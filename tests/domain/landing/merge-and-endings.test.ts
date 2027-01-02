@@ -110,8 +110,8 @@ const runOf = (...said: readonly Said[]): RunState =>
     run: idOf("run", "payments"), replyUses: new Map(), entries: said.map((entry, index) => ({ ...entryHead, at: at(index + 1), entry })),
     begun: { at: at(0), core, session: entryHead.session, bionic: "3.0.0", plan: "/shop/plan.md", project: "/shop", recordFolder: "/shop/record", beginsAgain: false },
   });
-const readyToLand = (task: typeof T1, made = MERGED): readonly Said[] => [
-  { kind: "task-started", task, worktree: idOf("worktree", `tree-${task}`) }, { kind: "task-ready", task, commit: A }, { kind: "landing-prepared", task, commit: made, base: B },
+const readyToLand = (task: typeof T1, made = MERGED, how: "queue" | "by-hand" = "queue"): readonly Said[] => [
+  { kind: "task-started", task, worktree: idOf("worktree", `tree-${task}`) }, { kind: "task-ready", task, commit: A }, { kind: "landing-prepared", task, commit: made, base: B, how },
 ];
 const firstOf = (run: RunState): QueuedTask => {
   const [first] = landingQueueOf(run);
@@ -125,7 +125,7 @@ const readBy = (said: readonly Said[], since: readonly ReturnType<typeof commit>
 tried.add(landingGetsItsEntry.name);
 describe(landingGetsItsEntry.name, () => {
   const before = readyToLand(T1);
-  const entry = { kind: "landed", task: T1, commit: MERGED } as const;
+  const entry = { kind: "landed", task: T1, commit: MERGED, how: "queue" } as const;
   test("a landing on the head that was checked moves the branch, and its entry comes after the move", () => {
     const run = runOf(...before);
     const state = stateOfALanding.decide({ queue: landingQueueOf(run), task: T1, head: B, joins: A });
@@ -152,6 +152,10 @@ describe(landingGetsItsEntry.name, () => {
     const run = runOf(...both);
     expect(run.tasks.get(T1)?.is).toBe("landed");
     expect(run.notCounted.map(({ why }) => why)).toEqual(["stands-already"]);
+  });
+  test("goes the way it was prepared, whoever adds its entry", () => {
+    const byHand = readyToLand(T1, MERGED, "by-hand");
+    expect(readBy(byHand, [MERGED])).toEqual([...byHand, { ...entry, how: "by-hand" }]);
   });
   test("is found too where something else was committed after it", () => expect(readBy(before, [D, MERGED])).toEqual([...before, entry]));
   test("is not given to a commit the landing check was not seen to pass on", () => expect(readBy(before, [MERGED], false)).toEqual(before));

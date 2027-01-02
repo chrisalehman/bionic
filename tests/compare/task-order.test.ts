@@ -79,7 +79,7 @@ function stateOf(id: TaskId, is: Is): TaskState {
   switch (is) {
     case "pending": return { is };
     case "working": return { is, started: { at: at(900), task: id, worktree: null } };
-    case "landed": return { is, landed: { at: at(100), task: id, commit: COMMIT } };
+    case "landed": return { is, landed: { at: at(100), task: id, commit: COMMIT, how: "queue" } };
     case "dropped": return { is, dropped: { at: at(100), task: id, reason: "not needed", direction: null } };
   }
 }

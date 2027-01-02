@@ -73,7 +73,7 @@ const DELIVERED = { is: "delivered", artifact: "record/T1.md" } as const;
 const started = (second = 1800, worktree: typeof TREE | null = TREE) => ({ at: ago(second), task: T1, worktree });
 const WORKING: TaskState = { is: "working", started: started() };
 const RETURNED: TaskState = { is: "returned", started: started(), returned: { at: ago(400), task: T1, reason: "the check is red" } };
-const LANDED: TaskState = { is: "landed", landed: { at: ago(500), task: T1, commit: A } };
+const LANDED: TaskState = { is: "landed", landed: { at: ago(500), task: T1, commit: A, how: "queue" } };
 const READY: TaskState = { is: "ready", started: started(), ready: { at: ago(450), task: T1, commit: A }, place: 1, prepared: null };
 const tree = (more: Partial<SeenWorktree> = {}): SeenWorktree => ({ head: A, isClean: true, ahead: 2, ...more });
 

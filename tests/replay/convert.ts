@@ -325,6 +325,14 @@ function noCommit({ note }: Pick<Run, "note">, what: string): Id<"commit"> {
   return commitOf("0".repeat(40));
 }
 
+/** Which way a line says a landing went. A merge made with git alone is one by hand, and a record is none. */
+function wayOf(line: Pick<Line, "get">, { note }: Pick<Run, "note">): "queue" | "by-hand" {
+  const kind = line.get("kind");
+  if (kind === "hand" || kind === "git") return "by-hand";
+  if (kind !== "queue" && kind !== "record") note("member way of a landing");
+  return "queue";
+}
+
 /** The checksum `cksum` prints, by which 2.x knows a text, and the text's length. */
 export function checksum(bytes: Uint8Array): string {
   const length = [];
@@ -565,10 +573,10 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   },
   drop: (line, run) => run.say({ kind: "task-dropped", task: taskOf(line), reason: words(run, line.get("why")), direction: line.get("by") === null || byOrchestrator(line) ? null : saidBy(line, run) }),
   ready: (line, run) => run.say({ kind: "task-ready", task: taskOf(line), commit: commitOf(line.get("commit")) }),
-  candidate: (line, run) => run.say({ kind: "landing-prepared", task: taskOf(line), commit: commitOf(line.get("commit")), base: commitOf(line.get("base")) }),
+  candidate: (line, run) => run.say({ kind: "landing-prepared", task: taskOf(line), commit: commitOf(line.get("commit")), base: commitOf(line.get("base")), how: wayOf(line, run) }),
   published: (line, run) => {
     if (line.get("part") !== null) return run.note("line published part");
-    run.say({ kind: "landed", task: taskOf(line), commit: line.get("commit") === null ? noCommit(run, "member commit of a landing") : commitOf(line.get("commit")) });
+    run.say({ kind: "landed", task: taskOf(line), commit: line.get("commit") === null ? noCommit(run, "member commit of a landing") : commitOf(line.get("commit")), how: wayOf(line, run) });
   },
   returned: (line, run) => run.say({ kind: "landing-returned", task: taskOf(line), reason: words(run, line.get("why"), line.get("detail")) }),
   opinion: (line, run) => {

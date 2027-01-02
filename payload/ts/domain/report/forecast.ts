@@ -1,6 +1,6 @@
 // When a run is expected to end: what its plan said, and what the tasks that are left come to, one after another.
 import type { TaskId } from "../../core/ids.ts";
-import { later, secondsOf, type Timestamp } from "../../core/time.ts";
+import { later, secondsBetween, secondsOf, type Timestamp, wholeMinutes } from "../../core/time.ts";
 import type { HeadValues } from "../../formats/documents/head.ts";
 import { behind, minutesFrom } from "../admission/start-order.ts";
 import type { TaskWait } from "../admission/types.ts";
@@ -10,7 +10,7 @@ import type { RunState, TaskState } from "../run/types.ts";
 import { isAtWork } from "../steps/asked.ts";
 import type { WaitingWork } from "./held.ts";
 import type { ExpectedEnd, HeldQuestion, LongestLine, RunSheet, TimeTaken } from "./types.ts";
-import { amountOf, stateOfTask, timeTakenBy, wholeMinutes, type WorkedTime } from "./work.ts";
+import { amountOf, stateOfTask, timeTakenBy, type WorkedTime } from "./work.ts";
 
 // ---- what the plan said
 
@@ -88,7 +88,7 @@ export function minutesLeft({ plan, run, worked, now, reportEvery }: LeftOver, m
     const whole = (minutes ?? 0) * (measure !== null && kind === "build" && !held.has(id) ? measure.minutes / measure.planned : 1);
     if (!isAtWork(state.is)) return [[id, wholeMinutes(whole * 60)]];
     const began = worked.get(id)?.began ?? now;
-    const passed = Math.max(0, secondsOf(now) - secondsOf(began)) / 60;
+    const passed = Math.max(0, secondsBetween(began, now)) / 60;
     return [[id, wholeMinutes(Math.max(whole - passed, reportEvery.get(id) ?? USUAL_REPORT) * 60)]];
   }));
 }

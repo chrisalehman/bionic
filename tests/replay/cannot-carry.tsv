@@ -81,6 +81,7 @@ member the one orchestrator	stand-in	In 2.x each session bound to a run directs 
 member cause of a finding	stand-in	2.x resolves each finding by itself. So each is the one finding of a cause with its own number.
 member commit a worktree was made from	stand-in	2.x kept a part of its name or none. The entry has forty zeros, which is the name of no commit.
 member commit of a landing	stand-in	2.x kept none with this line. The entry has forty zeros, which is the name of no commit.
+member way of a landing	stand-in	2.x kept none with a landing it prepared, nor with one that landed in an older log. The entry says the queue, as 2.x reads what names no other way.
 member digest of a page that is gone	stand-in	The line names the page by its path, and no file stands there. The entry has the digest of the path, which is that of no page.
 member branch of a worktree	stand-in	2.x kept none with this line. The text says so.
 member run of a worktree	stand-in	The worktree was made for none, by a session that is in a run now. The entry names that run.

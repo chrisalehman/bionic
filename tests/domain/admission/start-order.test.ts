@@ -49,7 +49,7 @@ const IS: { readonly [Is in TaskState["is"]]: TaskState } = {
   "pending": { is: "pending" }, "working": { is: "working", started: STARTED },
   "ready": { is: "ready", started: STARTED, ready: { at: at(101), task: T1, commit: COMMIT }, place: 1, prepared: null },
   "returned": { is: "returned", started: STARTED, returned: { at: at(102), task: T1, reason: "red" } },
-  "landed": { is: "landed", landed: { at: at(103), task: T1, commit: COMMIT } },
+  "landed": { is: "landed", landed: { at: at(103), task: T1, commit: COMMIT, how: "queue" } },
   "dropped": { is: "dropped", dropped: { at: at(104), task: T1, reason: "not needed", direction: null } },
 };
 const tasksAre = (states: Readonly<Record<string, TaskState["is"]>>): RunState["tasks"] => new Map(Object.entries(states).map(([id, is]) => [task(id), IS[is]]));
