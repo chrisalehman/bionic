@@ -101,7 +101,7 @@ describe("decision put", () => {
     expect([second, third]).toEqual([said(2), said(3)]);
     const [first, ...later] = inRun(where, "decision-put");
     expect(later).toHaveLength(2);
-    for (const one of later) expect({ ...one, whole: { ...one.whole, changed: null } }).toEqual({ ...first, whole: { ...first?.whole, changed: null } } as never);
+    for (const one of later) expect<unknown>({ ...one, whole: { ...one.whole, changed: null } }).toEqual({ ...first, whole: { ...first?.whole, changed: null } });
     // The reply that waited for it is not to what stands now.
     expect(new Set(inRun(where, "reply-awaited").map(({ digest }) => digest)).size).toBe(3);
   }, LIMIT);

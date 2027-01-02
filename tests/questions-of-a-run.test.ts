@@ -70,8 +70,8 @@ const dropped = (task: typeof T1): Entry => ({ kind: "task-dropped", task, reaso
 const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
 /** One put to hold a task whose own cell does not name it. */
 const holding = (...holds: readonly string[]): Entry => ({
-  ...put1("D2"), options: [], whole: { form: "yes-or-no", holds, undoing: "easy", undoingWhy: "it is a word", principle: null, facts: ["none"], why: "it is small", changed: null, yes: "it is painted", no: "it is not", recommends: "yes", grants: [] },
-} as Entry);
+  kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: [], recommended: null, whole: { form: "yes-or-no", holds, undoing: "easy", undoingWhy: "it is a word", principle: null, facts: ["none"], why: "it is small", changed: null, yes: "it is painted", no: "it is not", recommends: "yes", grants: [] },
+});
 const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", settled: null, direction });
 const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, number: null, direction: PROMPT });
 const waived = (of: string): Entry => ({ kind: "waiver-given", of, commit: first, reason: "not this year", direction: PROMPT });

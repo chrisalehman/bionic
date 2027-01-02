@@ -65,7 +65,7 @@ export function isRejected(put: Pick<Putting, "ruled">): boolean {
  * The decisions that keep tasks of the plan from starting, each with those it was put to hold. It holds them while it is open, and also
  * once the principal said no to it or sent it back: the work that rested on a yes has none.
  */
-export const decisionsThatHold = ({ decisions }: Pick<RunState, "decisions">, { tasks }: Pick<Plan, "tasks">): RunAtAStart["decisions"] => [...decisions.values()].flatMap((put) => {
+export const decisionsThatHold = ({ decisions }: Pick<RunState, "decisions">, { tasks }: { readonly tasks: Pick<Plan["tasks"], "keys"> }): RunAtAStart["decisions"] => [...decisions.values()].flatMap((put) => {
   const ruling = rulingIn(put);
   const holds = [...tasks.keys()].filter((task) => put.whole?.holds.includes(task) === true);
   return holds.length > 0 && (ruling === null || whatARulingDoes(put.decision, ruling, []).declines) ? [{ decision: put.decision, holds }] : [];

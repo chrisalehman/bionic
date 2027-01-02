@@ -45,7 +45,7 @@ describe("a decision that was put", () => {
 });
 
 describe("the tasks a decision holds", () => {
-  const plan = { tasks: new Map([idOf("task", "T1"), idOf("task", "T2")].map((id) => [id, {} as never])) };
+  const plan = { tasks: new Set([idOf("task", "T1"), idOf("task", "T2")]) };
   const held = (one: Putting) => decisionsThatHold({ decisions: new Map([[D7, { ...one, isAsked: true, earlier: [] }]]) }, plan);
   const T1 = [{ decision: D7, holds: [idOf("task", "T1")] }];
   test("they are held until the principal's yes, and a ruling of the orchestrator's own lets them go", () => {

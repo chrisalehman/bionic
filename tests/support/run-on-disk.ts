@@ -30,13 +30,17 @@ export function committed(folder: string, files: Readonly<Record<string, string>
   git(folder, "commit", "-q", "-m", "a change");
   return git(folder, "rev-parse", "HEAD");
 }
-/** A world whose project is a repository of git's with one commit on `main`. The folder of bionic's is no part of it. */
+/** Makes a folder a repository of git's with one commit on `main`. The folder of bionic's is no part of it. */
+export function makeRepository(folder: string): void {
+  git(folder, "init", "-q");
+  git(folder, "config", "user.name", "A Test");
+  git(folder, "config", "user.email", "test@example.invalid");
+  committed(folder, { ".gitignore": ".bionic/\n.worktrees/\n" });
+}
+/** A world whose project is such a repository. */
 export function repositoryWorld(): World {
   const one = world();
-  git(one.project, "init", "-q");
-  git(one.project, "config", "user.name", "A Test");
-  git(one.project, "config", "user.email", "test@example.invalid");
-  committed(one.project, { ".gitignore": ".bionic/\n.worktrees/\n" });
+  makeRepository(one.project);
   return one;
 }
 

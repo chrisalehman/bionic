@@ -25,5 +25,7 @@ unmarked	marks.ts	A name or a source in a document is the same words whether its
 shellWord	shell-word.ts	A command bionic has typed runs what was meant, whatever the setting, the path or the name of a branch in it holds.
 endNumber	numbers.ts	Of two tasks that may start, and of two permissions that cover one command, the one with the lower number goes first, and 9 stands before 10.
 together	lists.ts	The folders of a grant, and the questions an answer moves, are read in one sentence, however many there are.
+NONE	lists.ts	A person who has no fact or no work to name says so with one word, which is told from a name and from a cell left empty.
+isNone	lists.ts	A list that says there is nothing to name is not read as a list of one thing of that name.
 short	commit.ts	A sentence names a commit by its first characters, and every sentence by as many, so a person can tell two commits apart.
 changedLines	changed-lines.ts	The principal is asked about a change to a text they approved, and reads the lines it changes with those about them, and not the whole text again.

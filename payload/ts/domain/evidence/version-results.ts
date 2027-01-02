@@ -6,12 +6,18 @@ import { type QuestionAsRead, questionNow, questionState, standingCauses } from 
 import { headPassesItsFullTestRun, type ReleasedQuestion, releaseFollowsNoFailedReview, releaseHoldsNothingUnread, releaseLeavesNoCauseOpen } from "./rules.ts";
 import { headState, type SaidOfHead } from "./test-runs.ts";
 
-/** One bad result, by the name its waiver has. */
-export type BadResult =
-  /** The commit the failed run was made at. */
-  | { readonly of: "full-test-run"; readonly ran: string }
+interface FailedTestRun {
+  readonly of: "full-test-run";
+  /** The commit it was made at. */
+  readonly ran: string;
+}
+interface BadReview {
+  readonly of: ReviewQuestion;
   /** What is to be fixed, as a person would meet it. */
-  | { readonly of: ReviewQuestion; readonly found: readonly string[] };
+  readonly found: readonly string[];
+}
+/** One bad result, by the name its waiver has. */
+export type BadResult = FailedTestRun | BadReview;
 export interface ResultsOfAHead {
   readonly bad: readonly BadResult[];
   /** The full test run, a question of the reviews or a cause they found, by its name. */

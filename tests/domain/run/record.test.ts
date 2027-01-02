@@ -66,7 +66,7 @@ const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, 
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
 const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
-const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], commit: null, early, number: null, direction });
+const approval = (early: boolean, direction: Directed = yes, of = "plan"): Entry => ({ kind: "approval-given", of, documents: [PLAN], commit: null, early, number: null, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
 const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null, whole: null });
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
@@ -165,7 +165,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
     { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (one, by, again) => decided(again, null, [one, by]) },
     { does: "each time it was put is kept, in their order", entries: [put("a?"), put("b?"), ruled("b", yes), put("c?")], gives: (one, two, by, again) => decided(again, null, [one, null], [two, by]) },
-    { does: "put again, what its last answer approved is approved no more", entries: [put("a?"), { ...approval(false), of: "D1" } as Entry, put("b?"), approval(false)], gives: (one, _, again, other) => ({ ...decided(again, null, [one, null]), approvals: [other] }) },
+    { does: "put again, what its last answer approved is approved no more", entries: [put("a?"), approval(false, yes, "D1"), put("b?"), approval(false)], gives: (one, _, again, other) => ({ ...decided(again, null, [one, null]), approvals: [other] }) },
   ],
   "decision-ruled": [
     { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
