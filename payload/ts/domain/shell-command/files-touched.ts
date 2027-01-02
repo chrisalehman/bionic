@@ -8,7 +8,7 @@ import { gitWords } from "./git-commands.ts";
 import { has, isListed, type Options, textOf, type ToldApart, toldApart, valuesOf } from "./options.ts";
 import { IN_THIS_SHELL, SHELLS } from "./programs.ts";
 import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenWord, PrefixCommand, RunCommand, ShellCommand, Where } from "./types.ts";
-import { doer, goesTo, MOVES, prefixName, setBy, setsUnknown, startersOf } from "./where.ts";
+import { compoundsAround, doer, goesTo, MOVES, prefixName, setBy, setsUnknown, startersOf } from "./where.ts";
 
 /** What one command does to one path, or why that is in doubt. */
 type Touch = { readonly access: FileAccess["access"]; readonly path: Argument | string; readonly whole?: boolean } | { readonly doubt: FileDoubt["why"]; readonly at?: Pick<GivenWord, "from" | "to"> };
@@ -321,11 +321,10 @@ function afterPlacing(commands: readonly RunCommand[]): number {
   const at = commands[first]?.command.from ?? 0;
   const piped = commands.reduce((least, { command }) => (command.end === "pipe" ? Math.min(least, command.to) : least), Infinity);
   const anywhere = commands.some(({ command }) => {
-    const around: string[] = [];
-    for (let { inside } = command; inside !== null; { inside } = inside) around.push(inside.kind, inside.end);
+    const around = compoundsAround(command);
     return places(command)
-      ? around.some((one) => one === "loop" || one === "pipe") || command.end === "pipe" || piped <= command.from
-      : command.from < at && (command.end === "background" || around.includes("background"));
+      ? around.some(({ kind, end }) => kind === "loop" || end === "pipe") || command.end === "pipe" || piped <= command.from
+      : command.from < at && (command.end === "background" || around.some(({ end }) => end === "background"));
   });
   return anywhere ? 0 : first + 1;
 }

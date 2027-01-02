@@ -8,7 +8,8 @@ import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead }
 import type { FullTestRun } from "../evidence/types.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
-import { RUNNER, type TimedTests } from "./timed-tests.ts";
+import { RUNNER } from "../shell-command/kinds.ts";
+import type { TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
 
 type Commit = Id<"commit">;

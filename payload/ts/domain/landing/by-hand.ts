@@ -85,7 +85,7 @@ export const mergeByHandLandsItsTasks = chooses({
   appliesTo: "tool",
   decide: ({ head, isLanding, brought, tasks }: MergedWithGit): readonly Entry<"landed">[] => {
     const isBrought = ({ made }: TaskOfTheMerge): boolean => made.some((one) => brought?.includes(one) === true);
-    return isLanding ? [] : tasks.filter((one) => !one.hasLanded && (one.holdsReadyWork || isBrought(one))).map(({ task }) => ({ kind: "landed", task, commit: head }));
+    return isLanding ? [] : tasks.filter((one) => !one.hasLanded && (one.holdsReadyWork || isBrought(one))).map(({ task }) => ({ kind: "landed", task, commit: head, how: "by-hand" }));
   },
 });
 

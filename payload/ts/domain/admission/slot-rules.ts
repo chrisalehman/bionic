@@ -2,10 +2,11 @@
 // is given as the entries to add to the record. An end that stands twice in it changes nothing, so two readers may add the same.
 import type { AgentId, ProcessIdentity, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
 import { entryOfAgent } from "../agents/entries.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../agents/types.ts";
+import { FIGURE_SECONDS } from "./capacity.ts";
 import { agentOf, atItsPlace, isOfAgent, slotsOf } from "./slots.ts";
 import type { Slot, SlotHolder, SlotRequest } from "./types.ts";
 
@@ -105,16 +106,16 @@ export const slotsOfClosedAgentsGivenBack = chooses({
 });
 
 /**
- * How long a reservation stands. Room is given on a measuring that may be 30 seconds old, a measuring takes 2, and a program shows in it
+ * How long a reservation stands. Room is given on a figure that may be so old, a measuring takes 2 seconds, and a program shows in it
  * whole once it has run for 3: so after this time the cores in use tell of the work, and it is counted there.
  */
-export const RESERVATION_SECONDS = 30 + 2 + 3;
+export const RESERVATION_SECONDS = FIGURE_SECONDS + 2 + 3;
 export const reservationsLapse = chooses({
   name: "reservations-lapse",
   decides: "A reservation that no agent joined within its life has lapsed, and so has one of a heavy command after the same time: from then on the cores in use tell of it.",
   appliesTo: "tool",
   decide: ({ entries, now }: OfRecord & { readonly now: Timestamp }): readonly SlotEnd[] =>
-    ended("reservation-lapsed", slotsOf(entries).filter(({ is, request }) => is === "reserved" && secondsOf(now) - secondsOf(request.at) > RESERVATION_SECONDS)),
+    ended("reservation-lapsed", slotsOf(entries).filter(({ is, request }) => is === "reserved" && secondsBetween(request.at, now) > RESERVATION_SECONDS)),
 });
 
 // ---- the processes that hold slots

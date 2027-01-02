@@ -1,14 +1,13 @@
 // What the work of a run came to: the time each task was worked on, how many were at work at once, and the minutes its plan gave them.
 import type { TaskId } from "../../core/ids.ts";
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { sum } from "../../core/numbers.ts";
+import { secondsBetween, secondsOf, type Timestamp, wholeMinutes } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { Plan, Task } from "../plan/types.ts";
 import type { RunState, TaskState } from "../run/types.ts";
 import { isAtWork } from "../steps/asked.ts";
 import type { AddedFor, Amount, RunSheet, TimeTaken } from "./types.ts";
 
-/** The nearest whole minute, and the later one of two as near. */
-export const wholeMinutes = (seconds: number): number => Math.floor(seconds / 60 + 0.5);
 /** What a part is of the whole, in whole percent. Null where the whole is nothing. */
 export const shareOf = (part: number, whole: number): number | null => (whole > 0 ? Math.floor((part / whole) * 100 + 0.5) : null);
 
@@ -36,7 +35,7 @@ export function timeAtWork(entries: readonly RunEntry[]): ReadonlyMap<TaskId, Wo
     if (before !== undefined && before.landedAt !== null) continue;
     if (entry.kind === "task-started") worked.set(entry.task, before === undefined ? { began: at, seconds: 0, since: at, landedAt: null } : { ...before, since: before.since ?? at });
     else if (before !== undefined) {
-      const seconds = before.seconds + (before.since === null ? 0 : secondsOf(at) - secondsOf(before.since));
+      const seconds = before.seconds + (before.since === null ? 0 : secondsBetween(before.since, at));
       worked.set(entry.task, { ...before, seconds, since: null, landedAt: entry.kind === "landed" ? at : null });
     }
   }
@@ -46,7 +45,11 @@ export function timeAtWork(entries: readonly RunEntry[]): ReadonlyMap<TaskId, Wo
 // ---- the tasks by what became of them
 
 /** A task whose size the plan does not say counts as one of no minutes. */
-export const amountOf = (tasks: readonly Task[]): Amount => ({ tasks: tasks.length, minutes: tasks.reduce((sum, { minutes }) => sum + (minutes ?? 0), 0) });
+export const amountOf = (tasks: readonly Pick<Task, "minutes">[]): Amount => ({ tasks: tasks.length, minutes: sum(tasks.map(({ minutes }) => minutes ?? 0)) });
+
+/** The tasks that mend a cause some review found: the one a decision to fix it names, and each that was linked to it. */
+export const tasksOfCauses = ({ resolutions, causeLinks }: Pick<RunState, "resolutions" | "causeLinks">): ReadonlySet<TaskId> =>
+  new Set([...resolutions, ...causeLinks].flatMap(({ task }) => task ?? []));
 
 /** The plan as it is now, the run, and each text of the plan that was approved, the first one first. None before the first approval. */
 export interface PlannedWork {
@@ -59,7 +62,7 @@ export function workAdded({ plan, run, approvedPlans }: PlannedWork): Pick<RunSh
   if (approvedPlans === "not-read") return { planned: null, added: null, addedFor: null };
   const [first, ...later] = approvedPlans;
   const { planned = [], added = [] } = Object.groupBy(plan.tasks.values(), ({ id }) => (first === undefined || first.tasks.has(id) ? "planned" : "added"));
-  const ofFindings = new Set([...run.resolutions, ...run.causeLinks].map(({ task }) => task));
+  const ofFindings = tasksOfCauses(run);
   const because = (task: TaskId): AddedFor => (ofFindings.has(task) ? "finding" : later.some(({ tasks }) => tasks.has(task)) ? "approved-change" : "own-call");
   return { planned: amountOf(planned), added: amountOf(added), addedFor: added.map(({ id }) => ({ task: id, because: because(id) })) };
 }
@@ -81,12 +84,28 @@ export function workDone({ plan, run }: Pick<PlannedWork, "plan" | "run">): Pick
 // ---- the time they took
 
 /** The landed tasks of a list whose time is known, against the minutes the plan gave them. */
-export function timeTakenBy(landed: readonly Task[], worked: ReadonlyMap<TaskId, WorkedTime>): TimeTaken {
+export function timeTakenBy(landed: readonly Pick<Task, "id" | "minutes">[], worked: ReadonlyMap<TaskId, WorkedTime>): TimeTaken {
   const timed = landed.flatMap((task) => {
     const time = worked.get(task.id);
     return time === undefined ? [] : [{ task, time }];
   });
-  return { tasks: timed.length, minutes: wholeMinutes(timed.reduce((sum, { time }) => sum + time.seconds, 0)), planned: amountOf(timed.map(({ task }) => task)).minutes };
+  const seconds = sum(timed.map(({ time }) => time.seconds));
+  return { tasks: timed.length, seconds, minutes: wholeMinutes(seconds), planned: amountOf(timed.map(({ task }) => task)).minutes };
+}
+
+/** From one second to another, counted from any one moment. */
+export interface Stretch {
+  readonly from: number;
+  readonly to: number;
+}
+/** The time in which any of them was under way, in pieces, and how many were in each. */
+export function togetherIn(spans: readonly Stretch[]): readonly { readonly count: number; readonly seconds: number }[] {
+  const moments = [...new Set(spans.flatMap(({ from, to }) => [from, to]))].toSorted((a, b) => a - b);
+  return moments.slice(1).flatMap((to, before) => {
+    const from = moments[before] ?? to;
+    const count = spans.filter((span) => span.from <= from && span.to >= to).length;
+    return count === 0 ? [] : [{ count, seconds: to - from }];
+  });
 }
 
 /**
@@ -100,13 +119,8 @@ export function atWorkAtOnce({ plan, run }: Pick<PlannedWork, "plan" | "run">, w
     const end = state.is === "landed" ? state.landed.at : isAtWork(state.is) ? now : null;
     return time === undefined || end === null || end <= time.began ? [] : [{ from: secondsOf(time.began), to: secondsOf(end) }];
   });
-  const moments = [...new Set(spans.flatMap(({ from, to }) => [from, to]))].toSorted((a, b) => a - b);
-  const stretches = moments.slice(1).flatMap((to, before) => {
-    const from = moments[before] ?? to;
-    const count = spans.filter((span) => span.from <= from && span.to >= to).length;
-    return count === 0 ? [] : [{ count, seconds: to - from }];
-  }).toSorted((a, b) => a.count - b.count);
-  const all = stretches.reduce((sum, { seconds }) => sum + seconds, 0);
+  const stretches = togetherIn(spans).toSorted((a, b) => a.count - b.count);
+  const all = sum(stretches.map(({ seconds }) => seconds));
   let passed = 0;
   const middle = stretches.find(({ seconds }) => (passed += seconds) * 2 >= all);
   const most = stretches.at(-1);

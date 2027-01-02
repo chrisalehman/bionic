@@ -58,8 +58,8 @@ const runOf = (run: typeof PAYMENTS, ...said: readonly Said[]): RunState =>
   });
 const started = (task: typeof T1, worktree: string | null = `tree-${task}`): Said => ({ kind: "task-started", task, worktree: worktree === null ? null : idOf("worktree", worktree) });
 const ready = (task: typeof T1, commit = A): Said => ({ kind: "task-ready", task, commit });
-const prepared = (task: typeof T1, commit = MERGED, base = B): Said => ({ kind: "landing-prepared", task, commit, base });
-const landed = (task: typeof T1): Said => ({ kind: "landed", task, commit: MERGED });
+const prepared = (task: typeof T1, commit = MERGED, base = B): Said => ({ kind: "landing-prepared", task, commit, base, how: "queue" });
+const landed = (task: typeof T1): Said => ({ kind: "landed", task, commit: MERGED, how: "queue" });
 const returned = (task: typeof T1): Said => ({ kind: "landing-returned", task, reason: "its landing check failed" });
 const queued = (run: RunState): readonly string[] => landingQueueOf(run).map(({ task }) => task);
 

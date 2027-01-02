@@ -4,11 +4,10 @@ import type { Id } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { meets, type Target } from "../evidence/figures.ts";
 import type { HeadState } from "../evidence/test-runs.ts";
+import { RUNNER } from "../shell-command/kinds.ts";
 
 type Commit = Id<"commit">;
 
-/** A project that names no command for its tests may have this one. It alone knows which of its tests are timed. */
-export const RUNNER = "tests/run.sh";
 /** How often a missed limit is measured again, on the last release and on this version in turn. */
 const PAIRS = 5;
 
