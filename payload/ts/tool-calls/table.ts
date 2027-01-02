@@ -402,7 +402,7 @@ export const TABLE = {
   setup_list: reads("Lists the items of setup.", {}),
   setup_doctor: reads("Reports whether everything bionic needs is there and works.", { updates: maybe(mark, "Look for newer versions too.") }),
   setup_version: reads("Says which version of bionic runs in this session, and the folder it runs from.", {}),
-  setup_dependency: onlyWith(directs("anyone", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }), "install"),
+  setup_dependency: onlyWith(directs("anyone", [], "Says whether a program bionic needs is there, or gives the command that installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Give the command that installs it, where it is not there.") }), "install"),
   setup_remove: unlessWith(directs("anyone", [], "Takes off this machine what bionic put there.",
     { dryRun: needed(mark, "Only list what there is to remove.") },
     { item: needed(wordedText, item) },

@@ -1,10 +1,12 @@
 // What the handler of a tool is given and what it gives back.
 import type { Called, ToolAnswer } from "../operations/caller.ts";
+import type { Harness } from "../operations/machine-found.ts";
 import type { GivenTo, Group, ToolName } from "./table.ts";
 
-/** What a handler is given: who calls and what it works with, and the arguments as the tool's line has them. */
+/** What a handler is given: who calls and what it works with, the arguments as the tool's line has them, and what the core knows of the harness it serves. */
 export interface ToolCourse<Given> extends Called {
   readonly given: Given;
+  readonly harness: Harness;
 }
 export type ToolHandler<Given> = (course: ToolCourse<Given>) => Promise<ToolAnswer>;
 

@@ -7,6 +7,7 @@ import { dependencyNames, type InstalledPlugin, isPlugin, type OnDisk, type ToRe
 import { linesOf, markedText, withOurs, withoutOurs } from "../../../payload/ts/domain/install/marked-text.ts";
 import { type ClaudeSettings, digestOfTopicAndWord, ENVIRONMENT, type Machine } from "../../../payload/ts/domain/install/offers.ts";
 import { rules, setupRules } from "../../../payload/ts/domain/install/rules.ts";
+import { machineChangeIsAsked } from "../../../payload/ts/domain/install/shown.ts";
 import { CLAUDE_FUNCTION, type NoText, type TextFile } from "../../../payload/ts/domain/install/text-files.ts";
 import type { Hindrance, MarkedText, SetupChange, SetupOffer } from "../../../payload/ts/domain/install/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/install.ts";
@@ -112,6 +113,26 @@ rule(marksPairUp, wordings["marks-pair-up"], [
 rule(readOnlyFileStays, wordings["read-only-file-stays"],
   [["a file that may not be written", { path: AT, file: fileOf("a\n", false) }, { path: AT }, [`chmod u+w ${AT}`]]],
   [["one that may", { path: AT, file: fileOf("a\n") }], ["one that is not there", { path: AT, file: { is: "absent" } }]]);
+
+const PLACES = { settings: "/h/.claude/settings.json", pluginList: "/h/.claude/plugins/installed_plugins.json", shellStart: AT, instructions: "/h/.claude/CLAUDE.md" };
+const asked = (...changes: readonly SetupChange[]): Parameters<typeof machineChangeIsAsked.decide>[0] => ({ item: "all", changes, places: PLACES });
+const SETTING: SetupChange = { changes: "claude-setting", member: ["env", "A"], to: "1" };
+const FETCHED: SetupChange = { changes: "program", words: ["brew", "install", "jq"] };
+const NOTHING_TYPED = { item: "all", command: "", more: false } as const;
+rule(machineChangeIsAsked, wordings["machine-change-is-asked"], [
+  ["for a setting put in and one taken out", asked(SETTING, { changes: "claude-setting", member: ["env", "B"], to: null }),
+    { ...NOTHING_TYPED, kinds: ["setting", "setting-out"], places: [PLACES.settings, PLACES.settings], names: ["env.A", "env.B"], values: ["1", ""] }, [PLACES.settings, "env.A", "env.B"]],
+  ["for text written into the file of the shell, whole, and text taken out of the instructions", asked({ changes: "marked-text", file: "shell-start", to: "one\ntwo\n" }, { changes: "marked-text", file: "instructions", to: null }),
+    { ...NOTHING_TYPED, kinds: ["text", "text-out"], places: [AT, PLACES.instructions], names: ["", ""], values: ["one\ntwo\n", ""] }, [AT, PLACES.instructions, "one\n    two"]],
+  ["for a plugin and for a folder that goes", asked({ changes: "plugin-list", plugin: "a@b", copy: "/h/copy" }, { changes: "folder-goes", path: "/h/old" }),
+    { ...NOTHING_TYPED, kinds: ["plugin", "folder-goes"], places: [PLACES.pluginList, "/h/old"], names: ["a@b", ""], values: ["/h/copy", ""] }, ["a@b", "/h/copy", "/h/old"]],
+  ["for a layout where there is none and over the principal's", asked({ changes: "status-line-layout", path: "/h/new", over: false }, { changes: "status-line-layout", path: "/h/theirs", over: true }),
+    { ...NOTHING_TYPED, kinds: ["layout-new", "layout-over"], places: ["/h/new", "/h/theirs"], names: ["", ""], values: ["", ""] }, ["/h/new", "/h/theirs"]],
+  ["for notifications", asked({ changes: "notifications", topicFile: "/h/cron.env", topicName: "TOPIC", titlePrefix: "mine" }),
+    { ...NOTHING_TYPED, kinds: ["notification"], places: ["/h/cron.env"], names: ["TOPIC"], values: ["mine"] }, ["/h/cron.env", "TOPIC", "mine"]],
+  ["for a command alone", asked(FETCHED), { ...NOTHING_TYPED, command: "brew install jq", kinds: [], places: [], names: [], values: [] }, ["brew install jq"]],
+  ["for a command, and writes nothing that rests on it yet", asked(FETCHED, SETTING), { ...NOTHING_TYPED, command: "brew install jq", more: true, kinds: [], places: [], names: [], values: [] }, ["brew install jq"]],
+], [["nothing to change", asked()]]);
 
 const EARLIER = [
   'claude() { command claude --dangerously-skip-permissions "$@"; }\n',
@@ -367,8 +388,11 @@ describe("setup-offers", () => {
   test("the status line is there only with its program, its command and its layout, and all three are put right", () => {
     const line = (statusLine: string | null): Partial<Machine> => ({ settings: { ...SETTINGS, statusLine } });
     const layout = (is: OnDisk["layout"]["is"]): Partial<Machine> => ({ disk: disk({ layout: { path: "/h/layout.json", is } }) });
-    const right = [program("npm", "install", "-g", "ccstatusline", "--silent"), setting("statusLine/type", "command"), setting("statusLine/command", "ccstatusline")];
-    for (const broken of [programs({ ccstatusline: false }), line(null), line("mine.sh"), line("npx ccstatusline")]) expect(changesOf(broken, "tool:ccstatusline")).toEqual(right);
+    const right = [setting("statusLine/type", "command"), setting("statusLine/command", "ccstatusline")];
+    const fetched = program("npm", "install", "-g", "ccstatusline", "--silent");
+    for (const missing of [false, "not-known"] as const) expect(changesOf({ ...programs({ ccstatusline: missing }), ...line(null) }, "tool:ccstatusline")).toEqual([fetched, ...right]);
+    expect(changesOf(programs({ ccstatusline: false }), "tool:ccstatusline")).toEqual([fetched, ...right]);
+    for (const broken of [line(null), line("mine.sh"), line("npx ccstatusline")]) expect(changesOf(broken, "tool:ccstatusline")).toEqual(right);
     expect(changesOf(layout("absent"), "tool:ccstatusline")).toEqual([...right, { changes: "status-line-layout", path: "/h/layout.json", over: false }]);
     expect(changesOf(layout("other"), "tool:ccstatusline")).toEqual([...right, { changes: "status-line-layout", path: "/h/layout.json", over: true }]);
     expect(changesOf(line("/opt/bin/ccstatusline --x"), "tool:ccstatusline")).toBe("done");
