@@ -15,12 +15,11 @@ import { write } from "../../formats/format.ts";
 import { handoffItems, handoffPage, handoffSummary } from "../../messages/rules/close-out.ts";
 import { RULINGS_LISTED, stateOfAHandoff } from "../../messages/tell/handoff.ts";
 import { localTime } from "../../system/clock.ts";
-import { readEnvironment } from "../../system/environment.ts";
 import { makeDocumentFolder, replaceFile, type Unwritten } from "../../system/files.ts";
 import { standing } from "../../system/paths.ts";
 import { PASS_OVER } from "../../system/store.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { checkoutOf, known, projectOf } from "../checkout.ts";
+import { checkoutOf, known, projectHere } from "../checkout.ts";
 import { documentsOf } from "../plan-written.ts";
 import { addToRun, runNamed, runsOf } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
@@ -37,9 +36,7 @@ export interface ToHand {
 }
 export async function writeHandoff({ purpose, sections }: ToHand, called: Called): Promise<ToolAnswer> {
   const { clock, store, caller: { session }, call } = called;
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  const checkout = checkoutOf(project.value);
+  const checkout = checkoutOf(projectHere());
   const of = await runToHand(called);
   if (!of.ok) return of.error;
   const run = of.value;
