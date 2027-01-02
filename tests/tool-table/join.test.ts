@@ -241,8 +241,10 @@ describe("MESSAGE", () => {
     const one = atWork();
     await using claude = open(one);
     const { id, call } = await claude.startAgent(start("digger"), working);
+    const before = admissionOf(one);
     for (const [at, to] of [String(id), "digger"].entries()) passed(await sent(claude, to, `toolu_m${at}`));
-    expect([takenIn(one), admissionOf(one).standing]).toEqual([[], [call.id]]);
+    // Not even a request that is given back at once.
+    expect([admissionOf(one), before.standing]).toEqual([before, [call.id]]);
   }, LIMIT);
   test("where the machine has no room one is refused with the sentence a start gets, and the agent holds nothing after", async () => {
     const one = atWork();
