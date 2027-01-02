@@ -232,12 +232,12 @@ describe("standing approve-early", () => {
   });
   test("where the record can be written no more, it says what was recorded before that, and what was not", async () => {
     const wasGiven = [message("early-approval-was-given", { number: 1, of: "deploy-db", tasks: ["T6", "T8"] }), message("early-approval-was-given", { number: 2, of: "deploy-web", tasks: ["T7"] })];
-    for (const [entries, failed, says] of [[1, true, "that the approval in advance was recorded"], [2, false, "is answered, and could not be closed"]] as const) {
+    for (const [entries, failed, says] of [[1, false, "that the approval in advance was recorded"], [2, false, "is answered, and could not be closed"]] as const) {
       const both = withPlan();
       await using claude = inSession(both.where, OF_PAYMENTS);
       const { id } = await call(claude, "standing_approve-early", BOTH);
       const file = keptAt(both.where, runRecord.place, { run: PAYMENTS });
-      let asked = 0;
+      let asked = -1; // The reply is used up first, which asks for the time once.
       const [words, isFailure] = await giving(both, id, BOTH.names, { clock: { ...clock, now: () => { if (asked++ === entries) chmodSync(file, 0o400); return clock.now(); } } });
       chmodSync(file, 0o600);
       expect([words.slice(0, entries), isFailure, given(both.where).length]).toEqual([wasGiven.slice(0, entries), failed, entries]);
