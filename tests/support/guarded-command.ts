@@ -1,5 +1,6 @@
-// The world in which a shell command is put to the guardrail, as the plugin ships and through the stub: a project under git with a run at
-// work, the session and its agents, and the worktrees of its tasks. Each test changes what its case turns on.
+// The world in which a shell command is put to the guardrail, through the stub and with the plugin as it ships but for the core's own
+// measuring of the machine, which would end the quiet of this one: a project under git with a run at work, the session and its agents,
+// and the worktrees of its tasks. Each test changes what its case turns on.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { read, write } from "../../payload/ts/formats/format.ts";
@@ -8,9 +9,9 @@ import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/recor
 import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { idOf } from "../formats/samples.ts";
-import { session as sessionWith, SHIPPED, type World } from "../start/planted.ts";
+import { planted, session as sessionWith, type World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
-import { quiet } from "./admission-record.ts";
+import { MEASURES_NOTHING_ITSELF, quiet } from "./admission-record.ts";
 import { git } from "./host.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
@@ -93,7 +94,8 @@ export interface Typed {
   readonly tool?: "Bash" | "Monitor";
   readonly call?: string;
 }
-export const open = (one: World, { env = {} }: Setting = {}): ClaudeCode => sessionWith(SHIPPED, { session: SESSION, env }, one);
+let plugin: string | null = null;
+export const open = (one: World, { env = {} }: Setting = {}): ClaudeCode => sessionWith(plugin ??= planted(MEASURES_NOTHING_ITSELF), { session: SESSION, env }, one);
 /** What the guardrail says of a command, which nothing then runs. */
 export const heardOf = (claude: ClaudeCode, one: World, command: string, { by }: Setting = {}, { folder = one.project, background, timeout, tool = "Bash", call = "toolu_1" }: Typed = {}): Promise<Heard> =>
   claude.happened("PreToolUse", tool, {

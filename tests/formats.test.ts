@@ -179,7 +179,7 @@ describe("ADDED-LATER", () => {
       "run-record.entry<approval-given>.commit", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction",
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
-      "session-record.entry<refused>.action", "session-record.entry<refused>.said",
+      "session-record.entry<refused>.action", "session-record.entry<refused>.said", "monitor-pass.failed",
     ]);
   });
 });
