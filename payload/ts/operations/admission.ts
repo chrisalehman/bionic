@@ -5,7 +5,7 @@ import { parseId, type ProcessIdentity } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { MachineNow } from "../domain/admission/capacity.ts";
 import { loadIsMeasuredAgain } from "../domain/admission/load-rules.ts";
-import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, reservationsLapse, type slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
+import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, requestAtItsPlace, reservationsLapse, type slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf } from "../domain/admission/slots.ts";
 import type { SlotRequest } from "../domain/admission/types.ts";
 import type { Refusal } from "../domain/declared.ts";
@@ -43,16 +43,18 @@ export interface MachineAsked {
   /** Whether the answer on this machine is a no for want of cores and of nothing else. */
   readonly isShortOfCores: (now: MachineNow) => boolean;
 }
-/** The machine as room is decided on. The figure that was kept last counts, but where it is old, or would be a no, the cores are measured while the caller waits. */
-export async function machineNow({ entries, costs, askedAt, isShortOfCores }: MachineAsked, { clock, store }: Working): Promise<MachineNow> {
+/** The machine with the cores in use as they were kept last, for whoever waits for no measuring. */
+export async function machineAsKept({ entries, costs }: Pick<MachineAsked, "entries" | "costs">, store: Store): Promise<MachineNow> {
   const [cores, settings, memoryUsedPercent, kept] = await Promise.all([coresOfTheMachine(), valueAt(machineSettings, {}, store, failsOnUnread), memoryInUse(deadlineIn(SYSTEM_MS)), coresInUseKept(store)]);
-  const on = (inUse: CoresInUse | null): MachineNow => ({
-    cores, settings, load: { cores: inUse, memoryUsedPercent }, memoryWithoutBionic: entriesOfKind(costs, "memory-without-bionic").at(-1)?.percent ?? null, promised: coresHeld(slotsOf(entries)),
-  });
-  const last = on(kept);
-  if (!loadIsMeasuredAgain.decide({ cores: kept, isShortOfCores: isShortOfCores(last), askedAt, now: clock.now() })) return last;
+  return { cores, settings, load: { cores: kept, memoryUsedPercent }, memoryWithoutBionic: entriesOfKind(costs, "memory-without-bionic").at(-1)?.percent ?? null, promised: coresHeld(slotsOf(entries)) };
+}
+/** The machine as room is decided on. The figure that was kept last counts, but where it is old, or would be a no, the cores are measured while the caller waits. */
+export async function machineNow({ askedAt, isShortOfCores, ...asked }: MachineAsked, { clock, store }: Working): Promise<MachineNow> {
+  const last = await machineAsKept(asked, store);
+  const { load } = last;
+  if (!loadIsMeasuredAgain.decide({ cores: load.cores, isShortOfCores: isShortOfCores(last), askedAt, now: clock.now() })) return last;
   const measured = await measureCoresInUse(clock);
-  return on(measured.ok ? measured.value : null);
+  return { ...last, load: { ...load, cores: measured.ok ? measured.value : null } };
 }
 
 // ---- a slot
@@ -96,6 +98,15 @@ export async function requestSlot(asked: WorkAsking, working: Working): Promise<
   if (fault !== null) throw new Error(`no slot was asked for: ${fault}`);
   return request.value;
 }
+
+/** Adds the room as it is seen now to a request that waits to be let in, which keeps its place. */
+export async function addRoomSeen(request: SlotRequest["request"], room: SlotRequest["room"], working: Working): Promise<void> {
+  const fault = await added({ kind: "room-seen", request, room }, working);
+  if (fault !== null) throw new Error(`the room that was seen for ${request} was not kept: ${fault}`);
+}
+/** Whether a request is let in at its place as the record stands now. */
+export const isLetIn = async (request: SlotRequest["request"], { clock, store }: Working): Promise<boolean> =>
+  requestAtItsPlace.decide({ entries: await settledEntries(clock.now(), store), request }).answer === "let-in";
 
 /**
  * Asks for a slot for an agent that is to be set to work, and gives why it is not let in. What is not let in is given back at once.

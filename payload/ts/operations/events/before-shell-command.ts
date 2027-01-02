@@ -58,6 +58,7 @@ import { CONFIGURATION, configurationOf, mustBeRead, type ReadConfiguration, typ
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
+import { heldForRoom } from "./heavy-command-hold.ts";
 
 export interface ReportedCommand {
   readonly session: SessionId;
@@ -83,7 +84,7 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
   // In a session in which bionic is not active the store alone is protected, and nothing is recorded.
   if (!isActive(session)) return { ...QUIET, refusals: ofStore };
 
-  const found = await gathered(typed, session, working.store);
+  const found = await gathered(typed, session, working);
   const refusals = [...ofStore, ...refusalsOf(found)];
   const context = [...found.judged.context, ...(await toldOfHeavyWork(found, working))];
   if (refusals.length === 0) return goesOn(found, { opened: [], context }, working);
@@ -121,6 +122,8 @@ interface Found extends Typed {
   readonly memory: readonly InputOf<typeof noCommandIntoMemoryStore>[];
   /** Null where no agent commits, or no run is open. */
   readonly instructed: InputOf<typeof noCommitUnderUnreadInstructions> | null;
+  /** Where the command is heavy it waits for the machine's room, once however often it is asked, and gives why it may not go on. */
+  readonly room: () => Promise<readonly Refusal[]>;
   /** The open run the call is made in. It is read where something turns on it, and throws where it is not known. */
   readonly run: () => Promise<RunUnderWay | null>;
 }
@@ -157,7 +160,8 @@ const storeTouched = ({ files, project }: Typed, store: Store): InputOf<typeof n
   ({ touched: changing(files).map(({ access, path }) => ({ access, path, lies: whereLies({ access, path }, project).lies })), store: store.protected.path });
 
 type Changed = Changing & { readonly at: Place };
-async function gathered(typed: Typed, session: ActiveSession, store: Store): Promise<Found> {
+async function gathered(typed: Typed, session: ActiveSession, working: Working): Promise<Found> {
+  const { store } = working;
   const { agent, checkout, command, commands, files, folder, project } = typed;
   const entry = agent === null ? null : entryOfAgent(agent, session.agents.entries.values());
   const run = once(async () => {
@@ -172,8 +176,9 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
   const open = commits.length === 0 ? null : await run();
   const configuration = mustBeRead(await configurationOf(checkout.main));
   const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
+  const heavy = await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store);
   return {
-    ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
+    ...typed, ...actions, who, run, configuration, testRun, heavy, room: once(() => heldForRoom({ ...typed, typed: heavy.typed }, working)), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
   };
@@ -274,6 +279,8 @@ async function overridden(refusals: readonly Refusal[], found: Found, working: W
   const run = key === null ? null : await runIfKnown(found);
   const one = key === null || run === null || run.run.overrides.length === 0 ? null : await overrideFor(key, run, found, working.store);
   if (key === null || one === null) return { key, opened: [], standing: refusals };
+  // Without room the command does not run, and the override is there for the next time it is typed.
+  if ((await found.room()).length > 0) return { key, opened: key.rules, standing: [] };
 
   const claimed = await byThisCore(working, (by) => claimName(overrideUse, { "tool-call": one.direction.call }, { ...by, session, call: toolCall, key }));
   const entry = { kind: "action-let-through", action: "override", object: maskCommand(command) } as const;
@@ -316,6 +323,8 @@ interface GoingOn {
   readonly context: readonly AddedContext[];
 }
 async function goesOn(found: Found, { opened, context }: GoingOn, working: Working): Promise<Answer> {
+  const noRoom = await found.room();
+  if (noRoom.length > 0) return { ...QUIET, refusals: noRoom, context };
   const { actions, judged, command } = found;
   const asking = consult(QUESTIONS, actions, [], "never");
   const permission = asking.length === 0 ? null : await permissionFor(found);
