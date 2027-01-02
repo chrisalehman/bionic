@@ -465,11 +465,13 @@ describe("PUBLISH", () => {
     expect([failed, text.startsWith(reviewsIn(one)), text.includes(`work at ${short(headOf(one.project))} was not pushed`), text.includes("git refused: ")]).toEqual([true, true, true, true]);
     expect([pushedTo(one), requests(one), gh.asked().map(({ words }) => words[1])]).toEqual([before, [], ["list"]]);
   }, LIMIT);
-  test("a pull request the host does not open is none in the record, and the same call goes on from there", async () => {
+  test("a pull request the host does not open is none in the record, what the host said is told without its secrets, and the same call goes on from there", async () => {
+    const said = "no more today for https://someone:hunter2@host.invalid/it";
     const one = readyWorld({ then: page });
-    const gh = ghStandIn([{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], err: "no more today", code: 1 }]);
+    const gh = ghStandIn([{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], err: said, code: 1 }]);
     const failing = withGh(one, gh);
-    expect(await answer(failing, TOOL, { version: VERSION })).toEqual(not(reviewsIn(one), message("release-not-opened", { branch: "work", commit: headOf(one.project), why: "refused", said: "no more today", account: "" })));
+    expect(await answer(failing, TOOL, { version: VERSION })).toEqual(not(reviewsIn(one), message("release-not-opened", { branch: "work", commit: headOf(one.project), why: "refused", said: maskCommand({ raw: said }), account: "" })));
+    expect([maskCommand({ raw: said }).includes("no more today"), maskCommand({ raw: said }).includes("hunter2")]).toEqual([true, false]);
     expect([pushedTo(one), requests(one)]).toEqual([`work ${headOf(one.project)}`, []]);
     await failing[Symbol.asyncDispose]();
     await using claude = withGh(one, ghStandIn(NONE_OPEN));
@@ -637,12 +639,15 @@ describe("PROPOSE", () => {
     expect(runEntriesOf(one)).toHaveLength(before);
   }, LIMIT);
 
-  test("one that is approved as it stands is shown and not asked again, and once code came after it is asked again", async () => {
+  test("one that is approved as it stands is shown and not asked again, also with its reviews written after it, and once code came after it is asked again", async () => {
     const one = proposable();
     keepApproval(one);
     await using claude = open(one);
     expect(await answer(claude, TOOL)).toEqual(done(pageSaid(one, "approved"), ...facts(one)));
-    expect([proposed(one), questions(one)]).toEqual([[], []]);
+    const approved = headOf(one.project);
+    expect((await answer(claude, "release_write-part", { task: "T8", part: "reviews" }))[1]).toBe(false);
+    expect((await answer(claude, TOOL))[0].startsWith(pageSaid(one, "approved"))).toBe(true);
+    expect([git(one.project, "rev-parse", "HEAD~1"), proposed(one), questions(one)]).toEqual([approved, [], []]);
     committed(one.project, { "a.ts": "2\n" });
     keepFullTestRun(one, "passed", 30);
     QUESTIONS.forEach((question, i) => { keepReading(one, question, { seconds: 40 + i }); });
@@ -689,7 +694,6 @@ describe("PROPOSE", () => {
 
   test("the approval of a version whose full test run failed is not asked for, and why is told with its page", async () => {
     const one = proposable({ then: (it) => { keepFullTestRun(it, "failed"); } }, "tests");
-    keepApproval(one);
     await using claude = open(one);
     const [text, failed] = await answer(claude, TOOL);
     expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" })), failed]).toEqual([true, true, false]);

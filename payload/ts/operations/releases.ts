@@ -33,7 +33,7 @@ import type { Refusal } from "../domain/declared.ts";
 import type { RunState, TaskState } from "../domain/run/types.ts";
 import type { ReleaseToBePut } from "../domain/steps/approval-rules.ts";
 import { approvalIn, PLAN, RELEASE } from "../domain/steps/approvals.ts";
-import { commitIsJudgedByASoundPlan, conditionRules, versionIsApprovedForRelease } from "../domain/steps/condition-rules.ts";
+import { conditionRules, versionIsApprovedForRelease } from "../domain/steps/condition-rules.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import { notKept } from "../formats/change.ts";
 import { readConfiguration } from "../formats/documents/configuration.ts";
@@ -155,7 +155,7 @@ export async function heldBack(shown: ShownRelease): Promise<{ readonly held: Re
   const { run, begun: { project: main }, session, store } = under;
   // A reviewer another session started reads for this run as much as one of this session.
   const agents = agentsHeld([session, ...await otherSessionsOf(session.session, store)]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const [{ order }, { faults, told }, ...steps] = await Promise.all([
+  const [{ order }, { told }, ...steps] = await Promise.all([
     followedBranchOf(under, plan, agents), faultsOfThePlan(shown), ...BEFORE_THE_CLOSE.map((step) => stepFacts({ ...under, step, before: "next-step", commit: null })),
   ]);
   const recorded = new Set<string>(run.reviews.map(({ file }) => file));
@@ -168,7 +168,7 @@ export async function heldBack(shown: ShownRelease): Promise<{ readonly held: Re
       unrecorded: reviewsOfLaterWork(plan, progressOf(run)).filter((task) => !isRecorded(task)).map(({ id }) => id),
       unread: released.flatMap(({ question, state }, at) => (state.is === "not-read" || (state.is === "not-covered" && state.owes === "reading") || questions[at]?.isUnread === true ? [question] : [])),
       mending: questions.filter((one, at) => released[at]?.state.is === "failing" && canStillPass(one)).map(({ question }) => question),
-      refused: [...consult([commitIsJudgedByASoundPlan], { step: STEP_OF_THE_RELEASE, before: "commit", faults }, [], "never"), ...steps.flatMap((facts) => consult(conditionRules, facts, [], "never"))],
+      refused: steps.flatMap((facts) => consult(conditionRules, facts, [], "never")),
     },
   };
 }
