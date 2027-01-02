@@ -2,7 +2,9 @@
 // that makes one and the tool that starts a task make it here. Nothing of it is kept but the document and the entry that names it.
 import { consult } from "../core/consult.ts";
 import { type OwnedPath, parseId, type TaskId } from "../core/ids.ts";
+import type { Result } from "../core/result.ts";
 import { type Digest, digestOf } from "../core/text/digest.ts";
+import { pathIn } from "../core/text/paths.ts";
 import type { Timestamp } from "../core/time.ts";
 import {
   noBriefForUnknownTask, noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
@@ -28,6 +30,7 @@ import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { sectionOf, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { type IdsOf, pathOf, read, textOf, write } from "../formats/format.ts";
 import { runRecord } from "../formats/records/run-record.ts";
+import type { DeclaredMessage } from "../messages/message.ts";
 import { briefToKeep, type PartOfABrief } from "../messages/tell/task.ts";
 import { bytesOf } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
@@ -40,7 +43,7 @@ import { failsOnUnread, recordAt, why } from "./kept.ts";
 import { headOfBranch } from "./landings.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
-import { approvalsOf, branchOf, mustBeRead, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, branchOf, CONFIGURATION, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -57,12 +60,12 @@ export interface Work {
   readonly agents: readonly AgentEntry[];
   readonly notRead: AgentsOfRun["notRead"];
 }
-/** It throws where the project's configuration cannot be read: which test run is due and which files are prose would be a guess. */
-export async function workOf(run: RunState, { caller: { session }, store }: Called): Promise<Work> {
+/** Where the project's configuration cannot be read there is none, and that is said: which test run is due and which files are prose would be a guess. */
+export async function workOf(run: RunState, { caller: { session }, store }: Called): Promise<Result<Work, DeclaredMessage>> {
   const under = await runUnderWay(run, session, store);
-  mustBeRead(under.configuration);
+  if (!under.configuration.isRead) return { ok: false, error: { message: "configuration-of-tasks-not-read", facts: { file: pathIn(under.begun.project, CONFIGURATION) } } };
   const [{ document, reading, plan }, ofTheRun] = await Promise.all([planUnderWay(under), agentsOfRun(run.run, session, store)]);
-  return { under, document, plan, faults: reading.valid ? [] : reading.faults, ...ofTheRun };
+  return { ok: true, value: { under, document, plan, faults: reading.valid ? [] : reading.faults, ...ofTheRun } };
 }
 /** The rows that are not understood, by their ids as they are written. */
 export const rowsNotRead = (faults: readonly PlanFault[]): readonly string[] => [...new Set(faults.flatMap(({ in: at }) => (at.part === "task" ? [at.task] : [])))];

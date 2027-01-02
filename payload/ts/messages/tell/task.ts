@@ -41,6 +41,7 @@ export type StartCall = {
   readonly task: string; readonly step: number; readonly title: string; readonly name: string; readonly agentType: string; readonly brief: string; readonly project: string; readonly worktree: string; readonly branch: string; readonly base: string;
 };
 export type Facts = PartsOfABrief & {
+  readonly "configuration-of-tasks-not-read": { readonly file: string };
   readonly "task-started": StartCall;
   /** What is told below it stopped the start. */
   readonly "task-not-started": { readonly task: string; readonly brief: string };
@@ -147,6 +148,7 @@ export const briefToKeep = (parts: readonly PartOfABrief[]): string => `${parts.
 const wordsOf = <Name extends keyof PartsOfABrief>({ message, facts }: Message<Name, PartsOfABrief[Name]>): string => ofABrief[message](facts);
 
 export const wordings: Wordings<Facts> = {
+  "configuration-of-tasks-not-read": ({ file }) => `bionic: nothing was done. The project's configuration, ${file}, cannot be read, so which test run is due and which files are prose is not known. See that it can be read, then make this call again.`,
   ...ofABrief,
   "task-started": (call) => [
     `bionic: ${call.task} is started. Add this entry at the end of your task list, unless it is there: ${call.step}/${call.task}: ${call.title}`,

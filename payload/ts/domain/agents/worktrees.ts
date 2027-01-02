@@ -66,6 +66,9 @@ export const noWorktreeOverWhatStands = refuses({
 
 // ---- whose it is, and what is written in it
 
+/** Whether a worktree is this agent's. One that was given to another agent since is that one's, whatever this one's entry says. One whose record names no agent goes by the entry. */
+export const isWorktreeOf = ({ worktree, name }: Pick<JoinedAgentEntry, "worktree" | "name">, { id, agentName }: Pick<TaskWorktree, "id" | "agentName">): boolean => worktree === id && (agentName === null || agentName === name);
+
 interface Written {
   /** Null for the main thread. */
   readonly agent: AgentId | null;
@@ -76,12 +79,10 @@ interface Written {
   readonly worktree: Pick<TaskWorktree, "id" | "path" | "agentName"> | null;
 }
 type Anothers = { readonly agent: string; readonly worktree: string; readonly of: string };
-/** A worktree that was given to another agent since is that one's, whatever this one's entry says. One whose record names no agent goes by the entry. */
 function anothers({ agent, agentType, entry, worktree }: Written): Anothers | null {
   // An agent with no entry has no worktree at all, which is for the rules on a recorded start to say.
   if (agent === null || entry === null || worktree === null || roleOf(agentType) === null || isReadOnly(agentType)) return null;
-  const { id, path, agentName } = worktree;
-  return entry.worktree === id && (agentName === null || agentName === entry.name) ? null : { agent, worktree: path, of: agentName ?? "" };
+  return isWorktreeOf(entry, worktree) ? null : { agent, worktree: worktree.path, of: worktree.agentName ?? "" };
 }
 export const noWriteInAnothersWorktree = refuses({
   name: "no-write-in-anothers-worktree",

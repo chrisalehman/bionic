@@ -94,6 +94,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const planChanges: EntryOf<RunEntry, "plan-changed">[] = [];
   const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
   const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
+  const handoffs: EntryOf<RunEntry, "handoff-written">[] = [];
   const closeOutParts: EntryOf<RunEntry, "close-out-part-done">[] = [];
   const closeOutCallsEnded: EntryOf<RunEntry, "close-out-call-ended">[] = [];
   const notCounted: NotCounted[] = [];
@@ -262,6 +263,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "notification-sent":
         notifications.push(said(at, entry));
         return null;
+      case "handoff-written":
+        handoffs.push(said(at, entry));
+        return null;
       case "close-out-part-done":
         closeOutParts.push(said(at, entry));
         return null;
@@ -322,6 +326,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,
+    handoffs,
     closeOutParts,
     closeOutCallsEnded,
     closed,

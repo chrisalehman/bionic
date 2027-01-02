@@ -136,7 +136,7 @@ describe("UNREAD", () => {
     }
   }, LIMIT);
 
-  test("where the project's configuration cannot be read, none of them answers or does anything", async () => {
+  test("where the project's configuration cannot be read, each of them says so, and none does anything", async () => {
     const one = worldOf({});
     keepPlan(one);
     const settings = join(one.project, ".bionic/config.yaml");
@@ -144,7 +144,7 @@ describe("UNREAD", () => {
     mkdirSync(settings);
     await using claude = open(one);
     const before = runEntriesOf(one);
-    for (const [tool, given] of [...CALLS, ["task_start", { task: "T1" }] as const]) expect({ tool, failed: (await answerOf(claude, tool, given)).failed }).toEqual({ tool, failed: true });
+    for (const [tool, given] of [...CALLS, ["task_start", { task: "T1" }] as const]) expect({ tool, ...await answerOf(claude, tool, given) }).toEqual({ tool, failed: true, text: says({ message: "configuration-of-tasks-not-read", facts: { file: settings } }) });
     expect(runEntriesOf(one)).toEqual(before);
   }, LIMIT);
 });

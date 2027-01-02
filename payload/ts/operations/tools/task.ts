@@ -40,13 +40,23 @@ import { worktreeMade } from "./worktree.ts";
 
 // ---- what each of them goes by
 
+type WorkOfACall = { readonly work: Work } | { readonly answer: ToolAnswer };
+async function workIn(run: RunState, called: Called): Promise<WorkOfACall> {
+  const work = await workOf(run, called);
+  return work.ok ? { work: work.value } : { answer: not(work.error) };
+}
+/** The run a call that changes something is about, which is open. */
+async function workToChange(called: Called): Promise<WorkOfACall> {
+  const own = await openRunOf(called);
+  return own.ok ? await workIn(own.value.run, called) : { answer: own.error };
+}
 const READ = [runCanBeRead] as const;
 /** The run a call that only reads is about, which may be closed. */
-async function workAskedAbout(called: Called): Promise<{ readonly work: Work } | { readonly answer: ToolAnswer }> {
+async function workAskedAbout(called: Called): Promise<WorkOfACall> {
   const asked = await runAskedAbout(called);
   if (!asked.ok) return { answer: asked.error };
   const { run, plan } = asked.value;
-  return plan === null ? { answer: not(...consult(READ, { run: run.run, record: "read", plan: "absent" }, openedIn(READ, called), "never")) } : { work: await workOf(run, called) };
+  return plan === null ? { answer: not(...consult(READ, { run: run.run, record: "read", plan: "absent" }, openedIn(READ, called), "never")) } : await workIn(run, called);
 }
 
 /** The plan's rows by their ids, as the rules on a named task take them. One that is not understood is a row of the plan all the same. */
@@ -82,9 +92,9 @@ const RECORDED = [noSecondReaderOfAnUnrecordedReview] as const;
  * that brief and nothing else. The task counts as begun from its entry on, which comes last, once the agent has all it works with.
  */
 export async function startTask({ given: { task: id, agent, role }, ...called }: Called & { readonly given: AskedStart }, tools: readonly string[]): Promise<ToolAnswer> {
-  const own = await openRunOf(called);
-  if (!own.ok) return own.error;
-  const work = await workOf(own.value.run, called);
+  const found = await workToChange(called);
+  if ("answer" in found) return found.answer;
+  const { work } = found;
   const { under: { run, begun: { project } }, plan, faults } = work;
   const unfit = consult(STARTED, { task: id, plan: everyRow(work), faults, hasLanded: stateOfTask(run, id).is === "landed" }, openedIn(STARTED, called), "at-first-refusal");
   const task = plan.tasks.get(id);
@@ -151,9 +161,9 @@ async function beginningOf(task: Task, { under, plan: { header } }: Work, head: 
 const DROPPED = [dropFollowsTheApprovedPlan, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork] as const;
 
 export async function dropTask({ given: { task, why }, ...called }: Called & { readonly given: { readonly task: TaskId; readonly why: string } }): Promise<ToolAnswer> {
-  const own = await openRunOf(called);
-  if (!own.ok) return own.error;
-  const work = await workOf(own.value.run, called);
+  const found = await workToChange(called);
+  if ("answer" in found) return found.answer;
+  const { work } = found;
   const { under, agents } = work;
   const { run } = under;
   const { is } = stateOfTask(run, task);
@@ -170,9 +180,9 @@ export async function dropTask({ given: { task, why }, ...called }: Called & { r
 
 /** The names of bionic's tools are the table's, which hands them in: no operation knows it. */
 export async function briefTask({ given: { task, agent }, ...called }: Called & { readonly given: AskedOfABrief }, tools: readonly string[]): Promise<ToolAnswer> {
-  const own = await openRunOf(called);
-  if (!own.ok) return own.error;
-  const work = await workOf(own.value.run, called);
+  const found = await workToChange(called);
+  if ("answer" in found) return found.answer;
+  const { work } = found;
   const brief = await briefMade(work, { task, agent, tools }, called);
   return "refused" in brief ? not(...brief.refused) : did({ message: "task-brief-made", facts: { task, ...brief.made } }, ...notReadTold(work.notRead));
 }

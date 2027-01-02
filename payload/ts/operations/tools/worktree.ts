@@ -25,11 +25,11 @@ import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
-import { type InputOf, namedPath } from "../asked.ts";
+import { type InputOf, lastOfWorktree, namedPath } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askInTime, faultOfGit, toldByGit } from "../git-answers.ts";
-import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
+import { tried, why } from "../kept.ts";
 import { runUnderWay } from "../run-read.ts";
 import { openRunOf } from "../runs.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -140,7 +140,7 @@ function placeFor({ branch, parent }: ToMake, { main }: Checkout): Result<PlaceO
 }
 /** What stands where it is to be. A worktree of the same name in another folder is in its way too, for the two would have one record. */
 async function takenBy({ id, path }: PlaceOfOne, store: Store): Promise<InputOf<typeof noWorktreeOverWhatStands>> {
-  const other = (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1)?.path ?? path;
+  const other = (await lastOfWorktree(id, store))?.path ?? path;
   const taken = [path, other].find((one) => known(standing(one)) !== null);
   return { path: taken ?? path, isTaken: taken !== undefined };
 }
@@ -206,7 +206,7 @@ async function standingOne(named: string, called: Called): Promise<Standing | { 
   const none = consult(IS_ONE, { given: named, found }, openedIn(IS_ONE, called), "never");
   if (none.length > 0) return { refused: none };
   const id = parseId("worktree", nameIn(path));
-  const last = id.ok ? (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1) : undefined;
+  const last = id.ok ? await lastOfWorktree(id.value, store) : undefined;
   // A record is of a name, and a worktree that somebody made elsewhere may have the same one.
   const owner = last !== undefined && known(resolved(last.path)) === path ? last : null;
   const anothers = consult(OF_THE_RUN, { worktree: path, madeFor: owner?.run ?? null, run }, openedIn(OF_THE_RUN, called), "never");
