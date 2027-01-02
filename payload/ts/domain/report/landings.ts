@@ -28,6 +28,7 @@ interface WayToLand {
 
 const NO_TIME: LandingParts = { queued: 0, checked: 0, reworked: 0 };
 const inMinutes = (seconds: number): number => seconds / 60;
+const partsInMinutes = ({ queued, checked, reworked }: LandingParts): LandingParts => ({ queued: inMinutes(queued), checked: inMinutes(checked), reworked: inMinutes(reworked) });
 
 /**
  * The way of one task, from its own entries. Its time begins when it is first said ready, and is then of one of three parts at each moment:
@@ -37,6 +38,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
   // The orchestrator may make a record itself with no agent started, and a task that changes files never lands unstarted.
   let worktree: Id<"worktree"> | null = null;
   let readyAt: Timestamp | null = null;
+  // In seconds, which add up to the last digit: a sum of minutes would be told as another tenth now and then.
   let parts = NO_TIME;
   let now: { readonly in: keyof LandingParts; readonly since: Timestamp } | null = null;
   let landing: TaskLanding | null = null;
@@ -44,7 +46,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
   const merges: TestedMerge[] = [];
 
   const goOnTo = (next: keyof LandingParts, at: Timestamp): void => {
-    if (now !== null) parts = { ...parts, [now.in]: parts[now.in] + inMinutes(secondsBetween(now.since, at)) };
+    if (now !== null) parts = { ...parts, [now.in]: parts[now.in] + secondsBetween(now.since, at) };
     now = { in: next, since: at };
     const merge = merges.at(-1);
     if (merge?.to === null) merges.splice(-1, 1, { ...merge, to: at });
@@ -81,7 +83,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
       case "landed": {
         goOnTo("queued", at);
         const how = worktree === null ? "no-files" : entry.how;
-        const went = how === "queue" && readyAt !== null ? { minutes: inMinutes(secondsBetween(readyAt, at)), parts } : { minutes: null, parts: null };
+        const went = how === "queue" && readyAt !== null ? { minutes: inMinutes(secondsBetween(readyAt, at)), parts: partsInMinutes(parts) } : { minutes: null, parts: null };
         landing = { task, at, how, ...went, returned: returns.length };
         break;
       }

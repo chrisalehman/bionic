@@ -14,3 +14,16 @@ export function valueAt(share: number, values: readonly number[]): number | null
   const part = place - Math.floor(place);
   return below === undefined || above === undefined ? null : below * (1 - part) + above * part;
 }
+
+/**
+ * A number with so many decimals, as awk and printf write it. The two ways to round part only where a value stands exactly between two
+ * others, as 2.25 does between 2.2 and 2.3: these take the one that ends on an even figure, and `toFixed` takes the greater.
+ */
+export function withDecimals(decimals: number, value: number): string {
+  // Only a value that is a whole number of these parts can stand exactly between two: 2.35 is none, for it is held as a little more.
+  const isHeldWhole = Number.isInteger(value * 2 ** (decimals + 1));
+  const shifted = Math.abs(value) * 10 ** decimals;
+  if (!isHeldWhole || shifted % 1 !== 0.5) return value.toFixed(decimals);
+  const below = Math.floor(shifted);
+  return (Math.sign(value) * (below % 2 === 0 ? below : below + 1) / 10 ** decimals).toFixed(decimals);
+}

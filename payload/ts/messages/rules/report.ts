@@ -1,4 +1,5 @@
 // What the rules of `domain/report/` say.
+import { withDecimals } from "../../core/numbers.ts";
 import { counted } from "../../core/text/count.ts";
 import { wholeMinutes } from "../../core/time.ts";
 import type { FactsIn } from "../../domain/declared.ts";
@@ -9,8 +10,8 @@ type Facts = FactsIn<typeof rules>;
 
 // ---- the landings, the account of the time and the scorecard
 
-const minutes = (number: number): string => `${number.toFixed(1)} min`;
-const hours = (seconds: number): string => `${(seconds / 3600).toFixed(1)} h`;
+const minutes = (number: number): string => `${withDecimals(1, number)} min`;
+const hours = (seconds: number): string => `${withDecimals(1, seconds / 3600)} h`;
 /** Each of the names with the number that belongs to it. */
 const each = (names: readonly string[], times: readonly string[]): string => names.map((name, i) => `${name} (${times[i] ?? ""})`).join(", ");
 
@@ -25,7 +26,7 @@ type Scored = Facts["scorecard-figure-is-told"];
 const SCORED: { readonly [Figure in Scored["figure"]]: readonly [is: string, reads: (number: number) => string] } = {
   "answers-of-the-principal": ["Questions the principal answered since the plan was approved", String],
   "agents-after-the-release": ["Time from the yes to the release to the last start of an agent", (number) => `${number} min`],
-  "slowest-landing": ["The slowest landing, from ready to landed", (number) => `${Number(number.toFixed(1))} min`],
+  "slowest-landing": ["The slowest landing, from ready to landed", (number) => `${Number(withDecimals(1, number))} min`],
   "wait-for-the-principal": ["Time those questions stood open, added up", (number) => `${Math.round(number)} min`],
   "questions-put": ["Questions put to the principal since the plan was approved", String],
   "questions-open": ["Time in which at least one of them stood open", (number) => `${Math.round(number)} min`],
@@ -91,7 +92,7 @@ export const wordings: Wordings<Facts> = {
   "full-test-runs-are-told": ({ passed, failed, seconds }) => `Of the runs of all the tests ${passed} passed and ${failed} failed. They took ${wholeMinutes(seconds)} min together.`,
   "waits-for-room-are-told": ({ seconds }) => `Tasks waited ${hours(seconds)} for room on the machine. That is the waits added up, not hours of the clock.`,
   "work-against-the-plan-is-told": ({ tasks, seconds, minutes: whole, planned }) =>
-    `${counted(tasks, "landed task")} took ${whole} min of work against the ${planned} min the plan gave${planned === 0 ? "" : `, which is ${(seconds / 60 / planned).toFixed(2)} of it`}.`,
+    `${counted(tasks, "landed task")} took ${whole} min of work against the ${planned} min the plan gave${planned === 0 ? "" : `, which is ${withDecimals(2, seconds / 60 / planned)} of it`}.`,
   "questions-answered-are-told": ({ answered, seconds }) => `The principal answered ${counted(answered, "question")} since the plan was approved. They stood open for ${wholeMinutes(seconds)} min, added up.`,
   "decisions-are-told": ({ ruled, asRecommended, otherwise, byTheOrchestrator }) =>
     `${counted(ruled, "decision was", "decisions were")} ruled since the plan was approved: ${asRecommended} as recommended, ${otherwise} another way, ${byTheOrchestrator} by the orchestrator.`,

@@ -52,7 +52,7 @@ export async function reportLandings(asked: LandingsAsked, called: Called): Prom
   return on.ok ? reported(on.value.recorded, linesOfLandings(on.value.recorded, asked)) : on.error;
 }
 const LANDING_LINES = [landingsAreTold, landingTimesAreTold, landingChecksAreTold] as const;
-function linesOfLandings(run: RecordedRun, { tasks, byHand }: LandingsAsked): readonly Said[] {
+export function linesOfLandings(run: RecordedRun, { tasks, byHand }: LandingsAsked): readonly Said[] {
   const report = landingReport.decide({ run, among: null });
   const says = consult(LANDING_LINES, report, [], "never");
   const span = byHand === null ? null : spanOfTheActionsByHand.decide({ run, ...byHand });

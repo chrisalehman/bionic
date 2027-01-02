@@ -6,7 +6,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall } from "../payload/ts/core/calls.ts";
 import { consult, type NamesIn, type SaidIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
-import { sum, valueAt } from "../payload/ts/core/numbers.ts";
+import { sum, valueAt, withDecimals } from "../payload/ts/core/numbers.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, stableFacts, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, later, parseTimestamp, secondsBetween, secondsOf, type Timestamp, timestampAt, wholeMinutes } from "../payload/ts/core/time.ts";
@@ -328,6 +328,14 @@ describe("IDS", () => {
 });
 
 test("numbers are added up, and none of them come to nought", () => expect([[2, 3, -1], [7], []].map(sum)).toEqual([4, 7, 0]));
+// Each is what `awk 'BEGIN { printf "%.1f", 2.25 }'` prints, with the value and the decimals of its line.
+test("a number is written with so many decimals as awk writes it: one that is exactly halfway ends on an even figure", () => {
+  const PRINTED = [
+    [1, 2.25, "2.2"], [1, 2.75, "2.8"], [1, 2.35, "2.4"], [1, 0.05, "0.1"], [1, 0.15, "0.1"], [1, 1.45, "1.4"], [1, 0.25, "0.2"], [1, 3, "3.0"], [1, 0, "0.0"], [1, 1000000.25, "1000000.2"],
+    [1, -2.25, "-2.2"], [1, -2.75, "-2.8"], [1, -0.04, "-0.0"], [2, 0.125, "0.12"], [2, 0.375, "0.38"], [2, 0.515, "0.52"], [0, 0.5, "0"], [0, 1.5, "2"], [0, 2.5, "2"],
+  ] as const;
+  expect(PRINTED.map(([decimals, value]) => [decimals, value, withDecimals(decimals, value)])).toEqual(PRINTED.map((one) => [...one]));
+});
 describe("the value that a share of some numbers is not above", () => {
   for (const [what, share, values, expected] of [
     ["the one in the middle, whatever their order", 0.5, [10, 9, 2], 9],
