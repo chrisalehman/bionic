@@ -253,7 +253,7 @@ function testOf({ id, cell }: PlannedCriterion, { criterionTests }: RunState, re
 }
 
 /** Which of these tests a commit holds: the file is there, and the title stands in it. */
-async function heldAt(commit: Commit, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
+export async function heldAt(commit: Commit, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
   const files = new Map(await Promise.all([...new Set(tests.map(({ file }) => file))].map(async (path) => [path, await ask(COMMANDS.fileAt(main, { commit, path }))] as const)));
   return ({ file, title }) => files.get(file)?.raw.includes(title) === true;
 }

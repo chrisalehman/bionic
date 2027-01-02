@@ -10,7 +10,9 @@ import type { FullAnswer } from "../../payload/ts/events/handler.ts";
 import type { joined } from "../../payload/ts/events/joining.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 
+// What asks a rule of this module by its name still finds it.
 const RULES = `import { asks, refuses, tells } from "../../core/rule.ts";
+export * from "./rules-as-shipped.ts";
 const decide = (input: { readonly says: string }): { readonly says: string } => input;
 export const rules = [
   refuses({ name: "planted-refusal", decides: "Planted.", appliesTo: "shell-command", override: "never", measuredAfresh: [], decide }),
@@ -40,6 +42,7 @@ const isProgram = (found: Readonly<Record<string, unknown>>): found is Readonly<
 export function planted(rules: string, wordings: string): string {
   const root = join(realpathSync(mkdtempSync(join(tmpdir(), "planted-"))), "ts");
   cpSync(join(ROOT, "payload/ts"), root, { recursive: true });
+  cpSync(join(root, "domain/run/rules.ts"), join(root, "domain/run/rules-as-shipped.ts"));
   writeFileSync(join(root, "domain/run/rules.ts"), rules);
   writeFileSync(join(root, "messages/rules/run.ts"), wordings);
   return root;

@@ -651,7 +651,7 @@ const limits = (allowances: Partial<StatedLimits["allowances"]>, starts: readonl
   allowances: { code: null, comment: null, tests: null, tools: null, "review-passes": null, "live-spend": null, ...allowances }, startsOfAKind: new Map(starts),
 });
 const limited = (approved: StatedLimits, found: StatedLimits, raised: LimitsOfAChange["raised"] = []): LimitsOfAChange => ({ approved, found, raised });
-const RAISED: LimitsOfAChange["raised"] = [{ at: at(5), allowance: "live-spend", to: 20, direction: yes }];
+const RAISED: LimitsOfAChange["raised"] = [{ at: at(5), allowance: "live-spend", to: 20, adds: null, direction: yes }];
 rule(amending.amendmentMovesNoLimit, wordings["amendment-moves-no-limit"], [
   ["a limit that goes up", limited(limits({ "live-spend": 5 }), limits({ "live-spend": 9 })), { raisable: ["live-spend"], fixed: [] }, ["live-spend", "raise it instead"]], ["a limit that goes down", limited(limits({ code: 50 }), limits({ code: 10 })), { raisable: ["code"], fixed: [] }, ["approved: code."]],
   ["a limit that is taken out", limited(limits({ tests: 50 }), limits({})), { raisable: ["tests"], fixed: [] }, ["approved: tests."]],

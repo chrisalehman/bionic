@@ -116,7 +116,8 @@ const shape = members({
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
     "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
-    "allowance-raised": { allowance: text, to: wholeNumber, direction },
+    /** The minutes it adds to the run. Null where nobody said. */
+    "allowance-raised": { allowance: text, to: wholeNumber, adds: addedOrNull(wholeNumber), direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
     "criterion-test-changed": { criterion: text, from: text, to: text, direction },
     /** One about nothing the record knows more of is null there, and waits for the principal. */

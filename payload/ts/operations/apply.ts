@@ -45,6 +45,12 @@ export async function apply(change: Change, { store, over }: Working): Promise<C
       const gone = await removeOwned(pathOf(folderOf(store, format), format.place, ids));
       return gone.ok || ("code" in gone.error && gone.error.code === "ENOENT") ? { gave: "done" } : { gave: "failed", why: faultOf(gone.error) };
     }
+    // Its name is made from its bytes, so one that is there already is this very copy.
+    case "keep-copy": {
+      const { format, bytes } = change;
+      const put = await putClaim(pathOf(folderOf(store, format), format.place, { digest: format.digestOf(bytes) }), bytes);
+      return put.ok ? { gave: "done" } : { gave: "failed", why: faultOf(put.error) };
+    }
     default: throw new Error(`nothing carries out a change of the kind ${change.change}`);
   }
 }

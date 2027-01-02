@@ -5,7 +5,8 @@ import type { ProcessIdentity, ToolCallId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Question, Refusal } from "../domain/declared.ts";
 import { noToolWithoutCaller } from "../domain/permissions/rules.ts";
-import { directionFoundIn } from "../domain/steps/direction.ts";
+import type { CalledTool } from "../domain/permissions/types.ts";
+import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
 import { type Change, type ChangeResult, claimName } from "../formats/change.ts";
 import { toolCallClaim } from "../formats/claims/tool-call-claim.ts";
 import { pathOf, read } from "../formats/format.ts";
@@ -37,12 +38,26 @@ export interface TakenCall extends Pick<ToolCallFile, "folder"> {
   /** Null where they were asked nothing. */
   readonly asked: Asked | null;
   /** The principal's yes to this very call. Null where they were not asked, and then nothing of it stands under their name. */
-  readonly direction: ReturnType<typeof directionFoundIn>;
+  readonly direction: Way<"permission-prompt"> | null;
 }
 /** What a call is worked with, who makes it, the principal's direction where they were asked, and what they let through of it. */
 export interface Called extends Working, TakenCall {
   /** The refusals of this very call that an override of theirs opens. A tool hands them on by `openedIn` with each list of rules it consults, and reads no override itself. */
   readonly opened: readonly Refusal[];
+}
+/** A call before the principal is asked about it. What it finds of the run may have changed once they have answered. */
+export type CallToCome = Omit<Called, "asked" | "direction">;
+/** What a tool says of a call to come. */
+export interface BeforeAsking {
+  /** Why it would do nothing. With any, the principal is not asked. */
+  readonly refusals: readonly Refusal[];
+  /** What they are asked beside the question every call in their name has. */
+  readonly shows: readonly Question[];
+}
+/** A call of a tool as its event has it. */
+export interface ToolToCome extends CalledTool {
+  /** What the tool says of a call before the principal is asked about it. */
+  readonly beforeQuestion: (of: Pick<CalledTool, "tool" | "arguments">, call: CallToCome) => Promise<BeforeAsking>;
 }
 type RefusalsOf<Rules extends readonly { readonly name: string }[]> = Extract<Refusal, { readonly rule: Rules[number]["name"] }>;
 /** Those of them that the rules of one list gave, as `consult` takes them. */

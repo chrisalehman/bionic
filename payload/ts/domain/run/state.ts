@@ -7,7 +7,7 @@ import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, OpenQuestion, PutDecision, Putting, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -79,7 +79,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const permissions = new Map<Of<"standing-permission-given">["permission"], RunState["permissions"][number]>();
   const replies = new Map<Id<"reply">, WaitingReply>();
   const decisions = new Map<PutDecision["decision"], PutDecision>();
-  const questions = new Map<OpenQuestion["question"], OpenQuestion>();
+  const questions = new Map<RunQuestion["question"], RunQuestion>();
   const tasks = new Map<TaskId, TaskState>();
   const opinions = new Map<Of<"opinion-asked">["opinion"], RunState["opinions"][number]>();
   const acknowledged = new Map<string, Map<string, RunState["pendingActionsAcknowledged"][number]>>();
@@ -103,7 +103,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const notCounted: NotCounted[] = [];
 
   /** Counts one entry, or says why it does not count. A kind with no case here leaves the function without an answer, which does not compile. */
-  const count = (at: RunEntry["at"], entry: Entry): Why | null => {
+  const count = ({ at, session, entry }: RunEntry): Why | null => {
     const direction = "direction" in entry ? entry.direction : null;
     // An entry does not prove its own direction: the record has to hold that the question waited and was in front of the principal.
     if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
@@ -122,7 +122,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
 
       case "reply-awaited":
-        replies.set(entry.reply, { ...said(at, entry), shown: false, used: replyUses.get(entry.reply) ?? null });
+        replies.set(entry.reply, { ...said(at, entry), session, shown: false, used: replyUses.get(entry.reply) ?? null });
         return null;
       case "reply-shown": {
         const reply = replies.get(entry.reply);
@@ -304,7 +304,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     }
   };
   for (const entry of entries) {
-    const why = count(entry.at, entry.entry);
+    const why = count(entry);
     if (why !== null) notCounted.push({ entry, why });
   }
 

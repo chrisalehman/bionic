@@ -68,3 +68,5 @@ export function testNamedIn(cell: string): NamedTest | null {
   const title = trimmed(trimmed(words.slice(mark + BEFORE_THE_TITLE.length).replace(AFTER_THE_TITLE, "")).replace(/^§/, ""));
   return file === undefined || title === "" ? null : { file, title };
 }
+/** The test a cell says stands. Null too where it says, by the word before the mark, that the test is still to be written. */
+export const standingTestNamedIn = (cell: string): NamedTest | null => (/[ \t]new$/.test(cell.replaceAll("`", " ").split(BEFORE_THE_TITLE)[0] ?? "") ? null : testNamedIn(cell));

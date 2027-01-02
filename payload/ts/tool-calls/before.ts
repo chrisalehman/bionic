@@ -1,0 +1,21 @@
+// What a tool says of its own call before the principal is asked about it: why it would do nothing, so that no yes is asked for what the
+// tool then refuses, and what their question shows beside the arguments. A tool without a line here has nothing to say before.
+import type { BeforeAsking, CallToCome, ToolToCome } from "../operations/caller.ts";
+import { beforeRaise, beforeRecord } from "../operations/tools/approval.ts";
+import { beforeOverride } from "../operations/tools/override.ts";
+import { type GivenTo, isToolName, readCall, type ToolName } from "./table.ts";
+
+type Before<Given> = (given: Given, call: CallToCome) => Promise<BeforeAsking>;
+export const BEFORE: { readonly [Name in ToolName]?: Before<GivenTo[Name]> } = {
+  approval_record: async ({ name, undo }, call) => ({ refusals: await beforeRecord(name, undo === true, call), shows: [] }),
+  approval_raise: async (given, call) => ({ refusals: await beforeRaise({ ...given, adds: null }, call), shows: [] }),
+  override_request: ({ key }, call) => beforeOverride(key, call),
+};
+const NOTHING: BeforeAsking = { refusals: [], shows: [] };
+
+/** What the line of a call's tool says of it. A call whose arguments cannot be read is answered with that by its tool. */
+export const saysBefore: ToolToCome["beforeQuestion"] = ({ tool, arguments: given }, call) => (isToolName(tool) ? saidOf(tool, given, call) : Promise.resolve(NOTHING));
+async function saidOf<Name extends ToolName>(tool: Name, given: Parameters<typeof readCall>[1], call: CallToCome): Promise<BeforeAsking> {
+  const [before, read] = [BEFORE[tool], readCall(tool, given)];
+  return before === undefined || !read.ok ? NOTHING : before(read.value, call);
+}
