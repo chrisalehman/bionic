@@ -27,13 +27,13 @@ export async function otherSessionsOf(session: SessionId, store: Store, unread: 
   return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => unread(id))));
 }
 
-/** The longest the system is waited for when it is asked which processes run. */
-const PROCESSES_MS = 2000;
+/** The longest the system is waited for when it is asked which processes run, or how much of its memory is in use. */
+export const SYSTEM_MS = 3000;
 /**
  * Whether these sessions live, each by the core that wrote the last entry of its record. One without an entry is not among them. It is
  * not known of one that is not seen to run, where the processes or the whole of its record could not be read.
  */
-export async function livenessOfSessions(sessions: readonly SessionId[], store: Store, deadline = deadlineIn(PROCESSES_MS)): Promise<ReadonlyMap<SessionId, Liveness>> {
+export async function livenessOfSessions(sessions: readonly SessionId[], store: Store, deadline = deadlineIn(SYSTEM_MS)): Promise<ReadonlyMap<SessionId, Liveness>> {
   const last = await Promise.all(sessions.map(async (session) => {
     let isWhole = true;
     const entries = await recordAt(sessionRecord, { session }, store, () => { isWhole = false; });
