@@ -13,6 +13,8 @@ export type Facts = {
   readonly "permission-stands": { readonly number: number; readonly action: string; readonly on: string };
   readonly "early-approval-was-given": { readonly number: number; readonly of: string; readonly tasks: readonly string[] };
   readonly "given-in-advance-was-withdrawn": { readonly number: number; readonly what: "ruling" | "permission" | "early-approval" };
+  /** The configuration of the project is there and cannot be read. */
+  readonly "permission-configuration-not-read": { readonly file: string };
   readonly "given-in-advance-not-recorded": { readonly what: "ruling" | "permission" | "early-approval" | "question" | "withdrawal"; readonly fault: string };
   readonly "question-stays-open": { readonly question: string; readonly fault: string };
 
@@ -55,6 +57,8 @@ export const wordings: Wordings<Facts> = {
     `bionic: the principal's yes to ${of} in advance is recorded as number ${number}. ${waits(tasks)} for it no more. A task that is added for it or changed after this is asked about again.`,
   "given-in-advance-was-withdrawn": ({ number, what }) =>
     `bionic: number ${number} is withdrawn. ${what === "ruling" ? "The ruling binds nobody from here on." : what === "permission" ? "The principal is asked again each time." : "A task that waits for the approval and has not started waits for the principal again."}`,
+  "permission-configuration-not-read": ({ file }) =>
+    `bionic: no permission was recorded, because the project's configuration, ${file}, cannot be read, so which of its own commands ask the principal is not known. Make this call again once it can be read.`,
   "given-in-advance-not-recorded": ({ what, fault }) => `bionic: it could not be made sure that ${NAMES[what]} was recorded: ${fault}. List what stands before you try again.`,
   "question-stays-open": ({ question, fault }) => `bionic: the question ${question} is answered, and could not be closed: ${fault}. Close it.`,
 

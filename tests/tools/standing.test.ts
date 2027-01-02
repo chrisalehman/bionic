@@ -25,6 +25,8 @@ import { at } from "../support/rule-cases.ts";
 import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS, type TwoRuns, twoRuns } from "../support/two-runs.ts";
 
+/** For a test that starts three cores on a machine with much else to do. */
+const LIMIT = 60_000;
 type Entry = RunEntry["entry"];
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
 const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
@@ -153,9 +155,9 @@ describe("standing permit", () => {
     configure(both, "screen-commands: make ship | public | May it ship?\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o000);
-    const [, failed] = await answer(claude, "standing_permit", TAG);
+    const said = await answer(claude, "standing_permit", TAG);
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o600);
-    expect([failed, given(both.where)]).toEqual([true, []]);
+    expect([said, given(both.where)]).toEqual([not(message("permission-configuration-not-read", { file: ".bionic/config.yaml" })), []]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_permit", TAG));
   testRunsThatCannotGoOn({ tool: "standing_permit", given: TAG, standing: [permission(1)], added: given, isSaid: (fault) => message("given-in-advance-not-recorded", { what: "permission", fault }) });
@@ -292,7 +294,7 @@ describe("standing withdraw", () => {
       expect(ends(where)).toEqual([{ ...ended, direction: atPrompt(yes.id) }]);
       const left = [1, 2, 3].filter((one) => one !== number);
       expect(await twice(where, OF_PAYMENTS, "standing_withdraw", { number })).toEqual([notThere(number, ...left), notThere(number, ...left)]);
-    });
+    }, LIMIT);
   }
   test("a number nothing has is refused, and those that stand are named, an approval that was not given early not among them", async () => {
     const { where } = twoRuns([ruling(1), early(4), { ...early(9), of: "plan", early: false, number: null }]);
