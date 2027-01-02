@@ -148,6 +148,15 @@ describe("LIST", () => {
     expect(Object.keys(linesIn((await answerOf(claude, LIST, { ordered: true })).text))).toEqual(["T2", "T5", "T3", "T1", "T4"]);
   }, LIMIT);
 
+  test("what is over stands in the order in which it ended, whether it landed or was dropped", async () => {
+    const one = worldOf({ tasks: ROWS });
+    const T5 = idOf("task", "T5");
+    keepInRun(one, at(3), [started(T5), landed(one, T5)]);
+    keepInRun(one, at(4), [{ kind: "task-dropped", task: T2, reason: "no need", direction: null }]);
+    await using claude = open(one);
+    expect(Object.keys(linesIn((await answerOf(claude, LIST, { ordered: true })).text))).toEqual(["T5", "T2", "T3", "T1", "T4"]);
+  }, LIMIT);
+
   test("asked for what has landed it tells of nothing else, and where nothing has it says so", async () => {
     const one = worldOf({ tasks: ROWS });
     await using claude = open(one);
@@ -273,6 +282,14 @@ describe("SHOW", () => {
     const { text } = await show(claude);
     expect(text).toContain(`\n${commandOfALandingCheck.decide({ base, commit, releaseCheck: null, command: "sh check.sh" })}`);
     expect(text).toContain(`at the top of ${join(project, `.worktrees/landing-${base.slice(0, 16)}-${work.slice(0, 16)}`)}`);
+  }, LIMIT);
+
+  test("where git does not say what the merge of a prepared landing joins, that is told in place of the check", async () => {
+    const one = worldOf({ run: [started(T1, "T1-pond")] });
+    const [base, commit] = [headOf(one.project), idOf("commit", "e".repeat(40))];
+    keep(one, ready(one, T1), { kind: "landing-prepared", task: T1, commit, base, how: "queue" });
+    await using claude = open(one);
+    expect((await show(claude)).text).toContain(says({ message: "landing-check-not-known", facts: { task: "T1", why: "its-merge-was-not-read", said: commit } }));
   }, LIMIT);
 
   test("a task the plan no longer has is shown from the record, and one that nobody has is refused, as one whose row is not understood", async () => {
@@ -494,7 +511,7 @@ describe("BRIEF", () => {
   }, LIMIT);
 
   test("the task of a fix is told each finding it mends and what a fix owes, and the next review every finding with its fix and why the last one missed", async () => {
-    const one = approvedWorld({ tasks: [T1_ROW, REVIEW] });
+    const one = approvedWorld({ tasks: [T1_ROW, REVIEW, row("T3")] });
     const read = committed(one.project, { "a.ts": "1\n" });
     const entry = reviewed(one, "w/critic-evidence.md", { commit: read });
     keep(one, entry, { kind: "cause-resolved", review: entry.digest, cause: 1, resolution: "fix", reason: "it is wrong", task: T1, direction: null });
@@ -512,6 +529,10 @@ describe("BRIEF", () => {
     expect(text).toContain(`\nReviewed range (evidence): ${read}..${fix} (scope: piece)\n`);
     expect(text).toContain(`\nThe reading of evidence that failed is ${entry.file}, at ${read}.`);
     expect(text).toContain(`\n${finding}\nFix T1 of ${entry.file}#1 landed at ${fix}\nWhy the fixes of evidence did not hold: the cause is two sums; its mend belongs in the sum; the last attempt missed it because one caller was not seen; what the fixes change is one sum.`);
+    // A task that was put to the same finding later mends it as much.
+    keep(one, { kind: "cause-linked", review: entry.digest, cause: 1, task: idOf("task", "T3") });
+    await brief(claude, { task: "T3" });
+    expect(briefOf(one, "T3")).toContain(`\n${finding}\nA fix answers its finding's class:`);
     // A page that was changed since says nothing of its finding any more, and the finding is named all the same.
     put(entry.file, "changed\n");
     await brief(claude);

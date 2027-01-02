@@ -29,12 +29,12 @@ import { judgeStart } from "../events/before-agent-start.ts";
 import { hasRunnerAt } from "../events/before-shell-command.ts";
 import { faultOfGit } from "../git-answers.ts";
 import { tried } from "../kept.ts";
-import { checkOfALanding, joinedBy, placeOfALanding } from "../landings.ts";
+import { checkOfALanding, headOfBranch, joinedBy, placeOfALanding } from "../landings.ts";
 import { unrecordedReadings } from "../review-files.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { mergeOf, type SeenMerge, worktreesOfRun } from "../step-facts.ts";
-import { agentsWith, approvedPlanOf, briefMade, rowsNotRead, servedBy, tasksIn, type Work, workingHeadOf, workOf } from "../task-brief.ts";
+import { agentsWith, approvedPlanOf, briefMade, rowsNotRead, servedBy, tasksIn, type Work, workOf } from "../task-brief.ts";
 import { worktreeMade } from "./worktree.ts";
 
 // ---- what each of them goes by
@@ -96,8 +96,8 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
 
   const does = role ?? roleOfATask.decide({ task, rigor: plan.header.rigor });
   const branch = await followedBranchOf(work.under, plan, work.agents);
-  const head = await workingHeadOf(work);
-  if (!head.ok) return not({ message: "working-head-not-told", facts: { task: id, why: head.error } });
+  const head = await headOfBranch(project, plan.header.workingBranch);
+  if (!head.ok) return not({ message: "working-head-not-told", facts: { task: id, ...faultOfGit(head.error) } });
   const from = await beginningOf(task, work, head.value);
   const start = branch.order.find((one) => one.task === id);
   const stops: readonly Said[] = [
@@ -214,8 +214,9 @@ async function testRunOf({ id, files }: Task, worktree: string | null, { begun: 
 async function checkOf(task: TaskId, { under, plan: { header } }: Work): Promise<readonly Said[]> {
   const { run, begun: { project } } = under;
   const prepared = landingQueueOf(run).find((one) => one.task === task)?.prepared ?? null;
-  const joins = prepared === null || run.closed !== null ? null : await joinedBy(project, prepared);
-  if (prepared === null || joins === null) return [];
+  if (prepared === null || run.closed !== null) return [];
+  const joins = await joinedBy(project, prepared);
+  if (joins === null) return [{ message: "landing-check-not-known", facts: { task, why: "its-merge-was-not-read", said: prepared.commit } }];
   const place = placeOfALanding(project, { base: prepared.base, joins });
   if (!place.ok) return [{ message: "landing-check-not-known", facts: { task, ...faultOfGit(place.error) } }];
   const { folder } = place.value;

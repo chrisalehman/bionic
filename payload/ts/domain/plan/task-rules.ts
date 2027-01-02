@@ -298,9 +298,12 @@ export const taskSaysWhatItReuses = refuses({
 function dealtTo(task: Task & { readonly kind: "review" }, { header }: Plan): readonly ReviewQuestion[] {
   return header.rigor === null || header.scale === null ? task.questions ?? [] : questionsOf(task);
 }
-/** The records a cell of files names. The list of what an agent goes through and the one of its judgment calls are no record of a task. */
-const recordsIn = (files: string): readonly string[] => entriesOf(files).filter((entry) => entry.includes("record/") && entry.endsWith(".md") && !/\.progress\.md$|(?:^|\/)assumptions\.md$/.test(entry));
-const LEAVES_A_RECORD: ReadonlySet<TaskKind> = new Set<TaskKind>(["verify", "walk", "test", "review"]);
+/** The list of what an agent goes through and the one of its judgment calls are no record of a task. */
+export const isRecordOfATask = (path: string): boolean => path.includes("record/") && path.endsWith(".md") && !/\.progress\.md$|(?:^|\/)assumptions\.md$/.test(path);
+/** The records a cell of files names. */
+const recordsIn = (files: string): readonly string[] => entriesOf(files).filter(isRecordOfATask);
+/** What an agent on one of these leaves is a record and no part of the program. */
+export const LEAVES_A_RECORD: ReadonlySet<TaskKind> = new Set<TaskKind>(["verify", "walk", "test", "review"]);
 
 type Records = { readonly tasks: readonly string[]; readonly named: readonly string[]; readonly owed: readonly string[] };
 export const taskNamesItsRecords = refuses({

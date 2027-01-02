@@ -47,7 +47,7 @@ export type Facts = PartsOfABrief & {
   readonly "task-start-not-judged": { readonly task: string; readonly why: string };
   readonly "task-has-no-base": { readonly task: string; readonly branch: string };
   /** Git did not say at which commit the working branch stands. */
-  readonly "working-head-not-told": { readonly task: string; readonly why: string };
+  readonly "working-head-not-told": FaultOfGit & { readonly task: string };
   /** What the plan does not say of the task, without which its agent would be refused. */
   readonly "task-brief-made": { readonly task: string; readonly name: string; readonly path: string; readonly lacks: readonly ("minutes" | "artifact")[]; readonly hasSection: boolean };
   readonly "task-brief-not-made": { readonly task: string; readonly path: string; readonly why: string };
@@ -156,7 +156,7 @@ export const wordings: Wordings<Facts> = {
   ].join("\n"),
   "task-not-started": ({ task, brief }) => `bionic: ${task} was not started, for what is said below. Its brief stands at ${brief}. Once that is mended, make this call again.`,
   "task-start-not-judged": ({ task, why }) => `bionic: whether the agent of ${task} may start could not be told: ${why}.`,
-  "working-head-not-told": ({ task, why }) => `bionic: nothing was done for ${task}, because its work begins at the head of the working branch, and git did not say where that stands: ${why}.`,
+  "working-head-not-told": ({ task, ...git }) => `bionic: nothing was done for ${task}, because its work begins at the head of the working branch, and git did not say where that stands: ${faultInWords(git)}.`,
   "task-has-no-base": ({ task, branch }) => `bionic: ${task} was not started, because its worktree begins at the head of the working branch, and ${branch === "" ? "the plan names no such branch" : `the branch ${branch} has no commit`}. Name the branch in the plan's line \`working-branch:\` and make this call again.`,
   "task-brief-made": ({ task, name, path, lacks, hasSection }) => [
     `bionic: the brief of ${task} for the agent ${name} is made. The first line of the call that starts the agent is:\n${lineOfTheBrief({ brief: path })}`,

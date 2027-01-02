@@ -2,7 +2,6 @@
 // that makes one and the tool that starts a task make it here. Nothing of it is kept but the document and the entry that names it.
 import { consult } from "../core/consult.ts";
 import { type OwnedPath, parseId, type TaskId } from "../core/ids.ts";
-import { type Result, succeeded } from "../core/result.ts";
 import { type Digest, digestOf } from "../core/text/digest.ts";
 import type { Timestamp } from "../core/time.ts";
 import {
@@ -36,8 +35,9 @@ import { type Commit, COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { apply, folderOf } from "./apply.ts";
 import { type Called, openedIn, type Said } from "./caller.ts";
-import { askInTime, faultOfGit, toldByGit } from "./git-answers.ts";
-import { failsOnUnread, recordAt, tried, why } from "./kept.ts";
+import { askInTime, faultOfGit } from "./git-answers.ts";
+import { failsOnUnread, recordAt, why } from "./kept.ts";
+import { headOfBranch } from "./landings.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
 import { approvalsOf, branchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
@@ -66,9 +66,6 @@ export async function workOf(run: RunState, { caller: { session }, store }: Call
 export const rowsNotRead = (faults: readonly PlanFault[]): readonly string[] => [...new Set(faults.flatMap(({ in: at }) => (at.part === "task" ? [at.task] : [])))];
 /** The agents that have a task and have not ended, by their names. */
 export const agentsWith = (task: TaskId, agents: readonly AgentEntry[]): readonly string[] => agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName);
-/** Where the working branch stands, null where the plan names none or where it has no commit, or why git did not say. */
-export const workingHeadOf = async ({ under: { begun: { project } }, plan: { header: { workingBranch } } }: Pick<Work, "under" | "plan">): Promise<Result<Commit | null, string>> =>
-  (workingBranch === null ? succeeded(null) : tried(toldByGit(COMMANDS.commitAt(project, { name: `refs/heads/${workingBranch}` }))));
 /** What a task is for. A cell that says there is nothing has a sign and no letter. */
 export const servedBy = ({ serves }: Task): readonly string[] => serves.filter((one) => /[A-Za-z0-9]/.test(one));
 
@@ -130,7 +127,7 @@ const SECTION = [noLabelInTaskSection] as const;
 const TOOLS = [noBriefNamingUnknownTool] as const;
 
 export async function briefMade(work: Work, { task: id, agent, tools }: AskedBrief, called: Called): Promise<{ readonly made: MadeBrief } | { readonly refused: readonly Said[] }> {
-  const { under: { run: { run } }, document, plan, faults, agents } = work;
+  const { under: { run: { run }, begun }, document, plan, faults, agents } = work;
   const task = plan.tasks.get(id);
   // A row that is not understood is a row of the plan all the same, and the second rule says what is wrong with it.
   const isNotRead = rowsNotRead(faults).includes(id);
@@ -157,8 +154,8 @@ export async function briefMade(work: Work, { task: id, agent, tools }: AskedBri
   ];
   if (against.length > 0) return { refused: against };
 
-  const head = await workingHeadOf(work);
-  if (!head.ok) return { refused: [{ message: "working-head-not-told", facts: { task: id, why: head.error } }] };
+  const head = await headOfBranch(begun.project, plan.header.workingBranch);
+  if (!head.ok) return { refused: [{ message: "working-head-not-told", facts: { task: id, ...faultOfGit(head.error) } }] };
   const { parts, lacks } = await partsOf(task, { work, name, section, approvedAt: approved.at, head: head.value });
   const body = briefToKeep(parts);
   const unfit = consult(TOOLS, { task: id, named: toolsNamedIn({ raw: body }), tools: new Set(tools) }, openedIn(TOOLS, called), "never");

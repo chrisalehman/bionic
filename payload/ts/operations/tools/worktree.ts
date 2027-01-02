@@ -39,7 +39,7 @@ type Said = ToolAnswer["says"];
 // ---- what its agent was told
 
 /** The text of the brief bionic made under an agent's name in a run. Null where it made none. */
-export async function briefUnder(name: string, run: RunName, store: Store): Promise<string | null> {
+async function briefUnder(name: string, run: RunName, store: Store): Promise<string | null> {
   const document = parseId("document", name);
   if (!document.ok) return null;
   const file = read(renderedDocument, await readKept(pathOf(store.state, renderedDocument.place, { run, document: document.value })));
