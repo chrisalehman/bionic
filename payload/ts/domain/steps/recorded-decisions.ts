@@ -80,6 +80,6 @@ export function opinionsOn(of: OpinionQuestion["of"], { opinions }: Pick<RunStat
     if (asked.question !== of || given === null) return [];
     const result = RESULTS.find((word) => word === given.result);
     if (result === undefined) throw new Error(`the second opinion ${asked.opinion} came to ${given.result}, which is no result there is`);
-    return [{ opinion: asked.opinion, documents: asked.documents, result, reason: given.reason ?? "", keptBecause: kept?.reason ?? null }];
+    return [{ opinion: asked.opinion, documents: asked.documents, result, reason: given.reason ?? "", stands: given.stands, keptBecause: kept?.reason ?? null }];
   });
 }

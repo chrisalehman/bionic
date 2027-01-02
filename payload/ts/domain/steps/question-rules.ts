@@ -5,7 +5,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { Instruction, OpenQuestion } from "../run/types.ts";
 import { isAskedEachTime } from "./approvals.ts";
 import { unreadInstructions } from "./instructions.ts";
-import { type GivenOpinionOnAText, isOpen, type OpinionToAsk, opinionToAsk, type OpinionWanted } from "./opinions.ts";
+import { type GivenOpinionOnAText, isOpen, type OpinionQuestion, type OpinionToAsk, opinionToAsk, type OpinionWanted } from "./opinions.ts";
 import { type QuestionAbout, whatItWaitsOn } from "./questions.ts";
 import type { QuestionWait } from "./types.ts";
 
@@ -20,11 +20,11 @@ export const opinionToAskFor = chooses({
 
 /** What is to go on with a second opinion on it, and that opinion as it stands. */
 export interface OnAnOpinion {
-  readonly of: "call" | "design";
+  readonly of: OpinionQuestion["of"];
   /** Null where none was given on the text as it is. */
   readonly stands: GivenOpinionOnAText | null;
 }
-type Opinion = { readonly of: "call" | "design"; readonly reason: string };
+type Opinion = { readonly of: OpinionQuestion["of"]; readonly reason: string };
 export const objectionIsAnsweredBeforeACall = refuses({
   name: "objection-is-answered-before-a-call",
   decides: "What the orchestrator decides by itself, and a design, go no further while a second opinion objects: they are changed, or kept with the reason why the better design it names does not fit.",
@@ -35,7 +35,7 @@ export const onlyAnObjectionIsKeptOver = refuses({
   name: "only-an-objection-is-kept-over",
   decides: "A reason to keep a text over an objection is taken only where a second opinion on that very text objects.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ of, stands }: OnAnOpinion): { readonly of: "call" | "design" } | null => (stands?.result === "objects" ? null : { of }),
+  decide: ({ of, stands }: OnAnOpinion): { readonly of: OpinionQuestion["of"] } | null => (stands?.result === "objects" ? null : { of }),
 });
 export const noOpinionWasGiven = tells({
   name: "no-opinion-was-given",

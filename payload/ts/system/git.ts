@@ -109,6 +109,8 @@ export interface GitCommand<Gives> {
   readonly folder: string;
   /** What it makes, removes or empties. */
   readonly at: OwnedPath | null;
+  /** What it reads on its standard input. Null where it reads nothing there. */
+  readonly input: RawText | null;
   /** Of the words and the folder of `at`. */
   readonly words: (at: string) => readonly string[];
   /** What git prints where it ends well, as a value, or the first line that is not what the command prints. */
@@ -120,9 +122,9 @@ export interface GitCommand<Gives> {
   /** It fills a new worktree, where git asks the conditions of the included files anew. */
   readonly fillsNew: boolean;
 }
-type Particular<Gives> = Partial<Pick<GitCommand<Gives>, "at" | "codes" | "entersNested" | "fillsNew">>;
+type Particular<Gives> = Partial<Pick<GitCommand<Gives>, "at" | "input" | "codes" | "entersNested" | "fillsNew">>;
 function command<Gives>(folder: string, words: readonly string[] | ((at: string) => readonly string[]), reads: (out: RawText) => Result<Gives, RawText>, particular: Particular<Gives> = {}): GitCommand<Gives> {
-  return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, codes: new Map(), entersNested: false, fillsNew: false, ...particular };
+  return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, input: null, codes: new Map(), entersNested: false, fillsNew: false, ...particular };
 }
 
 /** The remote a project's code host goes by, which is the name git gives it where a repository is cloned. */
@@ -279,6 +281,26 @@ export const COMMANDS = {
 
   /** Moves the branch checked out here with its files, and only forwards. git refuses any other move, and changes nothing. */
   fastForward: (folder: string, { to }: { readonly to: Commit }) => command(folder, ["merge", "--ff-only", "--quiet", to], nothing),
+
+  // ---- for whoever reads a change
+
+  /** What the messages of the commits say that one commit holds and an older one does not, the oldest first. A merge has none of its own to say. */
+  messagesSince: (folder: string, { head, since }: { readonly head: Commit; readonly since: Commit }) =>
+    command(folder, ["log", "--no-merges", "--reverse", "--no-show-signature", "--format=%B", "--end-of-options", head, `^${since}`], (out) => succeeded(out)),
+
+  /** The lines in which the files of one commit differ from those of another, as a patch. */
+  linesBetween: (folder: string, { from, to }: { readonly from: Commit; readonly to: Commit }) =>
+    command(folder, ["diff", "--no-color", "--no-ext-diff", "--no-relative", "--end-of-options", from, to], (out) => succeeded(out)),
+
+  /** What stands at the top of a commit's files, each as git lists it. */
+  topOf: (folder: string, { commit }: { readonly commit: Commit }) =>
+    command(folder, ["ls-tree", "-z", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", listedOf)),
+  /** Files as one tree, from such a list. No commit holds it and nothing points to it, so git clears it away in time. */
+  makeTree: (folder: string, { listed }: { readonly listed: readonly Listed[] }) =>
+    command(folder, ["mktree", "-z"], (out) => only(out, treeOf), { input: { raw: listed.map(({ line }) => `${line}\0`).join("") } }),
+  /** A commit of such a tree, made from none. No branch holds it. */
+  commitOfTree: (folder: string, { tree, message }: { readonly tree: string; readonly message: MaskedText }) =>
+    command(folder, ["commit-tree", "-m", message, tree], (out) => only(out, commitOf)),
 } as const;
 
 // ---- reading what git prints
@@ -311,6 +333,16 @@ const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD
 function commitOf(text: string): Commit | undefined {
   const id = parseId("commit", text);
   return id.ok ? id.value : undefined;
+}
+
+/** What stands at the top of a commit's files, by its name, and the line git lists it by. */
+export interface Listed {
+  readonly name: string;
+  readonly line: string;
+}
+function listedOf(line: string): Listed | undefined {
+  const name = /^\d{6} (?:blob|tree|commit) [0-9a-f]{40,64}\t(.+)$/s.exec(line)?.[1];
+  return name === undefined || !isWhole(line) ? undefined : { name, line };
 }
 
 /** What git says where it made the commit, and did not go to one that stood. */
@@ -522,8 +554,8 @@ function liesOutside(file: string, folder: string, top: string | null): boolean 
 }
 
 /** The one start of git. */
-async function run<Gives>({ folder, words, reads, codes }: GitCommand<Gives>, at: string, deadline: Deadline): Promise<Result<Gives, NotRun | NoAnswer>> {
-  const ran = await start("git", [...SWITCHED_OFF, ...words(at)], { folder, deadline });
+async function run<Gives>({ folder, words, reads, codes, input }: GitCommand<Gives>, at: string, deadline: Deadline): Promise<Result<Gives, NotRun | NoAnswer>> {
+  const ran = await start("git", [...SWITCHED_OFF, ...words(at)], { folder, deadline, ...(input === null ? {} : { input }) });
   if (!ran.ok) return ran;
   const { code, out, err } = ran.value;
   const other = codes.get(code);

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { directionFoundIn } from "../../payload/ts/domain/steps/direction.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
+import { noAsker } from "../../payload/ts/operations/opinions.ts";
 import { waive } from "../../payload/ts/operations/tools/criterion.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
@@ -210,7 +211,7 @@ describe("criterion waive", () => {
     const caller = { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) };
     const own = idOf("tool-call", "toolu_waive");
     const direction = directionFoundIn({ how: "permission-prompt", call: own, answer: { is: "question", question: "May it?", moves: null } });
-    const { did, says } = await waive("AC-1", GIVEN.why, { clock: stopping, store: await storeOf(where), over: given.signal, folder: where.project, call: own, caller, asked: null, direction, opened: [] });
+    const { did, says } = await waive("AC-1", GIVEN.why, { clock: stopping, store: await storeOf(where), over: given.signal, folder: where.project, call: own, caller, asked: null, direction, opened: [], ask: noAsker });
     expect(did).toBe(true);
     expect(says).toMatchObject([
       { message: "criterion-was-waived", facts: { criterion: "AC-1", why: GIVEN.why, commit: headOf(where), questions: [] } },

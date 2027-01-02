@@ -7,13 +7,20 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 /** Handed to every program that is started. */
 const SHARED = ["HOME", "PATH", "TMPDIR", "LANG", "LC_ALL"] as const;
 /** What each program is handed beside them. A token and the agent's socket go to the one child they are for, and into no value. */
-const HANDED = { git: ["SSH_AUTH_SOCK"], gh: ["GH_TOKEN", "GITHUB_TOKEN"], system: [] } as const;
+const HANDED = {
+  git: ["SSH_AUTH_SOCK"], gh: ["GH_TOKEN", "GITHUB_TOKEN"], system: [],
+  // What the program that asks a model finds its account by, and its way out of this machine. Whoever signs in by another name gets no answer.
+  model: [
+    "CLAUDE_CONFIG_DIR", "USER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN",
+    "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS",
+  ],
+} as const;
 
 /** The closed list. */
 export type EnvironmentName =
   | (typeof SHARED)[number]
   | (typeof HANDED)[keyof typeof HANDED][number]
-  | "CLAUDE_CONFIG_DIR" | "CLAUDE_PROJECT_DIR" | "CLAUDE_PLUGIN_ROOT"
+  | "CLAUDE_PROJECT_DIR" | "CLAUDE_PLUGIN_ROOT"
   | "BASH_MAX_TIMEOUT_MS" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_SESSION_ATTENDED";
 
 type Source = Readonly<Record<string, string | undefined>>;
@@ -55,7 +62,7 @@ export function readEnvironment(source: Source = process.env): Environment {
 }
 
 /**
- * The environment a program is started with: git, gh, or one of the system's own. It may hold a token, so it is made for that one
+ * The environment a program is started with: git, gh, the one that asks a model, or one of the system's own. It may hold a token, so it is made for that one
  * start and kept nowhere.
  */
 export function childEnvironment(program: keyof typeof HANDED, source: Source = process.env): Readonly<Record<string, string>> {

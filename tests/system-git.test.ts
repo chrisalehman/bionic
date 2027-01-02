@@ -81,10 +81,12 @@ const settingsOf = (folder: string): readonly Setting[] =>
     return scope === undefined ? [] : [{ name, value, file, scope: scope === "unknown" ? "unknown" : "repository" }];
   });
 
+const matching: (pattern: RegExp) => unknown = expect.stringMatching;
 /** One of each command of the list, and what it does where nothing stops it. They follow on from each other. */
 type Sample = readonly [command: GitCommand<unknown>, gives: unknown, before?: () => void];
 function samples({ clone, bare, place, folder, first, main, task, clash }: Repository): Readonly<Record<keyof typeof COMMANDS, readonly Sample[]>> {
   const landing = folder("landing");
+  const top = git(clone, "ls-tree", task).split("\n").map((line) => ({ name: line.split("\t")[1] ?? "", line }));
   return {
     top: [[COMMANDS.top(folder("behind")), folder("behind")]],
     settings: [[COMMANDS.settings(clone), settingsOf(clone)]],
@@ -124,6 +126,11 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     moveBranch: [[COMMANDS.moveBranch(clone, { branch: "side", from: first, to: main }), null]],
     fastForward: [[COMMANDS.fastForward(folder("behind"), { to: main }), null]],
     removeWorktree: [[COMMANDS.removeWorktree(clone, { at: place("gone") }), null]],
+    messagesSince: [[COMMANDS.messagesSince(clone, { head: task, since: first }), { raw: "a task\n\n" }], [COMMANDS.messagesSince(clone, { head: first, since: first }), { raw: "" }]],
+    linesBetween: [[COMMANDS.linesBetween(clone, { from: first, to: task }), { raw: `${git(clone, "diff", first, task)}\n` }], [COMMANDS.linesBetween(clone, { from: first, to: first }), { raw: "" }]],
+    topOf: [[COMMANDS.topOf(folder("behind"), { commit: task }), top]],
+    makeTree: [[COMMANDS.makeTree(clone, { listed: top }), git(clone, "rev-parse", `${task}^{tree}`)]],
+    commitOfTree: [[COMMANDS.commitOfTree(clone, { tree: git(clone, "rev-parse", `${task}^{tree}`), message: maskCommand({ raw: "the files alone" }) }), matching(/^[0-9a-f]{40}$/)]],
   };
 }
 
@@ -858,8 +865,16 @@ describe("EDGE", () => {
       odd: [[`100644 blob ${ID}\ta\0`, `100644 blob ${ID}\ta`], [`100644 tree ${ID} -\ta\0`, `100644 tree ${ID} -\ta`], [`100644 blob ${ID} 3\ta`, `100644 blob ${ID} 3\ta`]],
     },
     sizesInIndex: { usual: "0 12 a b\n\uFFFD\x002 9 c\x000 - x\0", odd: [["4 12 a\0", "4 12 a"], ["0 big a\0", "0 big a"], ["0 12 \0", "0 12 "], ["0 12 a", "0 12 a"]] },
-    // Every text may stand in a file.
+    // Every text may stand in a file, and in the message of a commit.
     fileAt: { usual: "a\n\0\uFFFD", odd: [] },
+    messagesSince: { usual: "a\n\n\uFFFD\n", odd: [] },
+    linesBetween: { usual: "diff --git a/a b/a\n-\0\n+\uFFFD\n", odd: [] },
+    topOf: {
+      usual: `100644 blob ${ID}\ta b\n.txt\x00040000 tree ${ID}\td\x00160000 commit ${ID}\tx\0`,
+      odd: [[`100644 blob ${ID}\0`, `100644 blob ${ID}`], [`100644 blob ${ID}\ta\uFFFD\0`, `100644 blob ${ID}\ta\uFFFD`], [`100644 tag ${ID}\ta\0`, `100644 tag ${ID}\ta`], [`100644 blob ${ID}\ta`, `100644 blob ${ID}\ta`]],
+    },
+    makeTree: { usual: `${ID}\n`, odd: [[`${ID}\n${ID}\n`, `${ID}\n${ID}\n`], [`${ID.slice(1)}\n`, ID.slice(1)], [ID, ID], ["", ""]] },
+    commitOfTree: { usual: `${ID}\n`, odd: [[`${ID.slice(1)}\n`, ID.slice(1)], [ID, ID], ["", ""]] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     branchAt: { usual: "refs/heads/a/b\n", odd: [["main\n", "main"], ["refs/heads/\n", "refs/heads/"], ["refs/heads/a", "refs/heads/a"], ["", ""]] },
     branchesAndTags: { usual: "refs/heads/a/b\nrefs/tags/v1\n", odd: [["refs/heads/a\nrefs/notes/b\n", "refs/notes/b"], ["refs/heads/\n", "refs/heads/"], ["refs/tags/v1", "refs/tags/v1"]] },
@@ -890,6 +905,8 @@ describe("EDGE", () => {
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),
       everyCommitSince: COMMANDS.everyCommitSince("/", { branch: "a", since: some }), changedSinceTheMerge: COMMANDS.changedSinceTheMerge("/"),
+      messagesSince: COMMANDS.messagesSince("/", { head: some, since: some }), linesBetween: COMMANDS.linesBetween("/", { from: some, to: some }), topOf: COMMANDS.topOf("/", { commit: some }),
+      makeTree: COMMANDS.makeTree("/", { listed: [] }), commitOfTree: COMMANDS.commitOfTree("/", { tree: ID, message: maskCommand({ raw: "a" }) }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
     expect(read.map(([name]) => name).sort()).toEqual(Object.keys(made).sort());

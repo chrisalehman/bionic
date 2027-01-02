@@ -95,7 +95,7 @@ const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests f
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
-const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "objects", reason: "it builds what is there", file: null };
+const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "objects", reason: "it builds what is there", stands: "src/pond.ts:12", file: null };
 const opinionKept = (reason: string): Entry => ({ kind: "opinion-kept", opinion: idOf("opinion", "O1"), reason });
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };

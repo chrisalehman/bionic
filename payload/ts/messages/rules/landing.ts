@@ -127,6 +127,8 @@ export const wordings: Wordings<Facts> = {
     `No commit was made, because the branch holds commits that none of bionic's rules was asked about: ${commits.join(", ")}. Take the branch back to before the first of them, keep the files, and commit them again through the shell tool; or record each by its whole id, with the reason it may stand, as an action done by hand.`,
   "change-is-not-of-what-stands-already": ({ task, stands, reason }) =>
     `bionic: ${task} was not landed, because a second opinion says that what it builds stands in the code already, at ${stands}: ${reason} Use what is there, commit that, ${AGAIN}; or the principal lets the change through.`,
+  "objection-is-told-once-it-landed": ({ task, reason }) =>
+    `bionic: ${task} landed while a second opinion objects to its change: ${reason} Read it against the code. Where it holds, have it mended as a task of its own.`,
   "cut-test-has-its-line": ({ file, title, record }) =>
     `bionic: this change takes out the test “${title}” of ${file}, and ${record} does not say why. Write a line there, “cut: ${file} § ${title} · fault: what was planted · caught-by: file § title · red: log” or “cut: ${file} § ${title} · gone-with: the code that went”, ${AGAIN}.`,
   "cut-test-holds-in-the-change": ({ file, title, fault, names }) => `bionic: this change takes out the test “${title}” of ${file}, and the line that says why does not hold: it ${CUT_TEST[fault](names)}, ${AGAIN}.`,

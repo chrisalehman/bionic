@@ -4,7 +4,7 @@ import { faultInWords, type FaultOfGit } from "../fault-of-git.ts";
 import type { Wordings } from "../wording.ts";
 
 /** The kinds of entry these tools add. */
-type RecordedByALanding = "task-started" | "task-ready" | "landing-prepared" | "landed" | "landing-returned" | "manual-action" | "setting-chosen";
+type RecordedByALanding = "task-started" | "task-ready" | "landing-prepared" | "landed" | "landing-returned" | "manual-action" | "setting-chosen" | "opinion-given";
 const RECORDED: { readonly [Kind in RecordedByALanding]: (task: string) => string } = {
   "task-started": (task) => `that the work on ${task} was begun`,
   "task-ready": (task) => `that ${task} is ready to land`,
@@ -13,6 +13,7 @@ const RECORDED: { readonly [Kind in RecordedByALanding]: (task: string) => strin
   "landing-returned": (task) => `that ${task} left the landing queue`,
   "manual-action": () => "why the task was landed by hand",
   "setting-chosen": () => "the commit the checks are read from",
+  "opinion-given": (task) => `the second opinion on the change of ${task}`,
 };
 export type Facts = {
   readonly "landing-git-not-answered": FaultOfGit;

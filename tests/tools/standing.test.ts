@@ -12,6 +12,7 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import type { Called, Said } from "../../payload/ts/operations/caller.ts";
+import { noAsker } from "../../payload/ts/operations/opinions.ts";
 import { recordTypedAnswer } from "../../payload/ts/operations/principals-answers.ts";
 import { openRunOf, runOf } from "../../payload/ts/operations/runs.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
@@ -168,7 +169,7 @@ describe("standing permit", () => {
 
 /** The calls of a tool as an operation is given them. */
 async function calledIn({ where }: TwoRuns, of = "toolu_give"): Promise<Called> {
-  return { clock, store: await storeOf(where), over: new AbortController().signal, call: idOf("tool-call", of), folder: where.project, caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, asked: null, direction: null, opened: [] };
+  return { clock, store: await storeOf(where), over: new AbortController().signal, call: idOf("tool-call", of), folder: where.project, caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, asked: null, direction: null, ask: noAsker, opened: [] };
 }
 const wordsOf = (says: readonly Said[]): readonly string[] => says.map((one: Said) => ("message" in one ? wordingOfMessage(one) : "rule" in one ? wordingOfRule(one) : ""));
 /** What a typed yes to these names records: the reply of that name waited for it and was shown. */

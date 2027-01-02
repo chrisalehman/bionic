@@ -180,7 +180,7 @@ describe("ADDED-LATER", () => {
       "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
       "run-record.entry<standing-permission-given>.words", "run-record.entry<allowance-raised>.adds", "run-record.entry<criterion-test-changed>.why",
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction", "run-record.entry<landing-returned>.direction",
-      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason", "run-record.entry<manual-action>.direction",
+      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason", "run-record.entry<opinion-given>.stands", "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
       "test-runs.entry<test-run-intended>.typed", "monitor-pass.failed",
     ]);

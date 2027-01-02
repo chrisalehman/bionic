@@ -1,9 +1,17 @@
 // A second opinion: which one stands on a text, and what a fresh agent is asked about next.
+import type { RawText } from "../../core/calls.ts";
+import type { Id } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { SecondOpinion } from "./types.ts";
 
 // ---- what a fresh agent is asked, and what it answers
 
+/** The code an agent may read before it answers, as a commit holds it. */
+export interface CodeToRead {
+  /** The main checkout. */
+  readonly project: string;
+  readonly commit: Id<"commit">;
+}
 /** What is asked about, in the texts themselves: whoever answers is handed them and looks for none. */
 export type OpinionQuestion =
   /** What the orchestrator decides by itself. */
@@ -22,8 +30,12 @@ export type OpinionQuestion =
       /** The objections an earlier form was kept over, each with the reason. They are not to be raised again. */
       readonly kept: readonly { readonly objection: string; readonly because: string }[];
     } | null;
-  };
-export interface OpinionAnswer extends Pick<GivenOpinionOnAText, "result" | "reason"> {}
+    /** The code as it stands. Null where git did not say at which commit that is. */
+    readonly code: CodeToRead | null;
+  }
+  /** A finished change, before it lands: what its commits say and the lines it changes, and the code as it leaves it. */
+  | { readonly of: "change"; readonly change: RawText; readonly code: CodeToRead };
+export interface OpinionAnswer extends Pick<GivenOpinionOnAText, "result" | "reason" | "stands"> {}
 /** Asks a fresh agent, and gives what it answered, or that it did not and why. */
 export type AskForOpinion = (question: OpinionQuestion) => Promise<OpinionAnswer>;
 
@@ -34,6 +46,8 @@ export interface GivenOpinionOnAText extends Pick<SecondOpinion, "opinion" | "do
   readonly result: NonNullable<SecondOpinion["given"]>["result"];
   /** What the agent said, or why there is no answer. */
   readonly reason: string;
+  /** Where the code is that it says does the same already, by file and line. Null where it names none, and for any answer but an objection. */
+  readonly stands: string | null;
   /** Why the text was kept over the objection. Null where it was not. */
   readonly keptBecause: string | null;
 }

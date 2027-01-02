@@ -11,7 +11,7 @@ import type { CutLine } from "../../../payload/ts/domain/evidence/rules.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
   branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
-  commitWasAskedAbout, noCommitOverAnUnadmittedOne, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
+  commitWasAskedAbout, noCommitOverAnUnadmittedOne, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, objectionIsToldOnceItLanded, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
 import { checkRules, releaseCheckIsTakenFromTheWorkingBranch,commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, queueRules } from "../../../payload/ts/domain/landing/queue.ts";
@@ -307,6 +307,13 @@ rule(changeIsNotOfWhatStandsAlready, wordings["change-is-not-of-what-stands-alre
     ["a change with no objection", { task: T1, opinion: null }],
     ["an objection that names no code that stands", { task: T1, opinion: { stands: null, reason: "A simpler design would do." } }],
     ["an objection that names it by blanks alone", { task: T1, opinion: { stands: " ", reason: "A simpler design would do." } }],
+  ]);
+rule(objectionIsToldOnceItLanded, wordings["objection-is-told-once-it-landed"],
+  [["a change that landed over an objection", { task: T1, opinion: { result: "objects", reason: "A simpler design would do." } }, { task: "T1", reason: "A simpler design would do." }, ["T1", "A simpler design would do.", "a task of its own"]]],
+  [
+    ["a change nobody was asked about", { task: T1, opinion: null }],
+    ["an opinion that agrees", { task: T1, opinion: { result: "agrees", reason: "" } }],
+    ["a question nobody answered", { task: T1, opinion: { result: "no-answer", reason: "no answer came within 90 seconds." } }],
   ]);
 
 // ---- the tests a change takes out

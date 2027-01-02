@@ -15,15 +15,17 @@ import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { questionInWords } from "../../payload/ts/messages/second-opinion.ts";
 import { clearLandings, joinedBy } from "../../payload/ts/operations/landings.ts";
 import type { Commit } from "../../payload/ts/system/git.ts";
 import { idOf } from "../formats/samples.ts";
-import type { World } from "../start/planted.ts";
+import { WITH_BUN, type World } from "../start/planted.ts";
 import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
 import { copiedWorld, copyOf } from "../support/copied-world.ts";
-import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
+import { type Entry, headOf, heardOf, open as openWith, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
 import { besideOthers as test } from "../support/few-at-once.ts";
 import { codeHost, git } from "../support/host.ts";
+import { AGREES, modelStandIn, type ModelStandIn, objecting } from "../support/model-stand-in.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
@@ -32,6 +34,9 @@ import { ALONE, inSession, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
+/** A session where the model that is asked for a second opinion is a stand-in. It agrees, but where a case hands in another. */
+const AGREEING = modelStandIn(AGREES);
+const open = (one: World, { bin }: Pick<ModelStandIn, "bin"> = AGREEING): ClaudeCode => openWith(one, { env: { PATH: `${bin}:${WITH_BUN}` } });
 type Given = Readonly<Record<string, unknown>>;
 /** A call with the principal's yes, which a tool that asks for none never sees, and its answer without the offer to have a refusal let through that follows some of them. */
 async function call(claude: Caller, tool: string, given: Given = {}): Promise<Called> {
@@ -752,6 +757,99 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
     await using claude = open(one);
     await call(claude, SUBMIT, { task: "T2" });
     expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T2, commit: headOf(project), how: "queue" }]);
+  }, LIMIT);
+});
+
+describe("SUBMIT, WITH A SECOND OPINION", () => {
+  const OPINION = ["opinion-asked", "opinion-given"] as const;
+  const kindsOf = (one: World): readonly string[] => entriesOf(one, ...OPINION, ...LANDINGS).slice(1).map(({ kind }) => kind);
+  const givenIn = (one: World) => entriesOf(one, "opinion-given").map((entry) => (entry.kind === "opinion-given" ? [entry.result, entry.reason, entry.stands] : []));
+  const codeAt = ({ project }: World, commit: string) => ({ project, commit: idOf("commit", commit) });
+  const LEAKS = "A simpler design would do.";
+  const told = ruleSays(["objection-is-told-once-it-landed", { task: "T1", reason: LEAKS }]);
+
+  test("before a change lands a fresh model is asked about it, with what its commits say and its lines, in a folder that holds it, and both are in the record", async () => {
+    const one = atWork();
+    const { project } = one;
+    const [base, ready, model] = [headOf(project), headOf(treeOf(one)), modelStandIn(AGREES)];
+    await using claude = open(one, model);
+    const { id, result } = await call(claude, SUBMIT, { task: "T1" });
+    const commit = headOf(project);
+    expect(result).toEqual(did(landedWith(commit)));
+    const change = { raw: `a change\n\n${git(project, "diff", base, commit)}\n` };
+    const [asked] = model.asked();
+    expect([model.asked().length, asked?.holds.toSorted()]).toEqual([1, [".git", ".gitignore", "a.ts"]]);
+    expect(asked?.question).toBe(questionInWords({ of: "change", change, code: codeAt(one, commit) }, () => "").raw);
+    expect(entriesOf(one, ...OPINION)).toEqual([
+      { kind: "opinion-asked", opinion: idOf("opinion", id), question: "change", documents: [digestOf(ready)] }, { kind: "opinion-given", opinion: idOf("opinion", id), result: "agrees", reason: "", stands: null, file: null },
+    ]);
+    expect(kindsOf(one)).toEqual(["task-ready", "landing-prepared", ...OPINION, "landed"]);
+    expect(readdirSync(join(project, ".worktrees"))).toEqual(["T1-pond"]);
+  }, LIMIT);
+
+  test("an objection that names no code that stands does not hold the change up, and is told once it landed", async () => {
+    const one = atWork();
+    await using claude = open(one, modelStandIn(objecting(LEAKS)));
+    const { result } = await call(claude, SUBMIT, { task: "T1" });
+    expect(result).toEqual(did(told, landedWith(headOf(one.project))));
+    expect([givenIn(one), kindsOf(one).at(-1)]).toEqual([[["objects", LEAKS, null]], "landed"]);
+  }, LIMIT);
+
+  test("one that names code that stands gives the task back, nobody is asked again about the same commit, and the principal may let it through", async () => {
+    const one = atWork();
+    const [before, model] = [headOf(one.project), modelStandIn(objecting(LEAKS, "src/well.ts:12"))];
+    await using claude = open(one, model);
+    const words = refused(["change-is-not-of-what-stands-already", { task: "T1", stands: "src/well.ts:12", reason: LEAKS }]);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(words);
+    expect(entriesOf(one, "landing-returned")).toEqual([{ kind: "landing-returned", task: T1, reason: "code stands already", direction: null }]);
+    expect([headOf(one.project), givenIn(one)]).toEqual([before, [["objects", LEAKS, "src/well.ts:12"]]]);
+
+    await claude.endCore();
+    const { result } = await claude.call(`${OWN_TOOL}${SUBMIT}`, { task: "T1" });
+    expect(offered([result.text, result.failed]).rule).toBe("change-is-not-of-what-stands-already");
+    const key = /override_request, key (\S+)\.$/.exec(result.text)?.[1] ?? "";
+    expect((await call(claude, "override_request", { key })).result.failed).toBe(false);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(told, landedWith(headOf(one.project))));
+    expect([model.asked().length, entriesOf(one, "landed").length]).toEqual([1, 1]);
+  }, LIMIT);
+
+  test("it is asked once for the commit that is said ready: not again once its check passed, nor on a head that moved meanwhile, and again once the task has another commit", async () => {
+    const [one, model] = [atWork({ configuration: WITH_CHECK, entries: [SHOWN] }), modelStandIn(AGREES)];
+    await using claude = open(one, model);
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(kindsOf(one)).toEqual(["task-ready", "landing-prepared", ...OPINION]);
+    await typed(claude, one, "passed");
+    committed(one.project, { "c.ts": "1\n" });
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(model.asked()).toHaveLength(1);
+    committed(treeOf(one), { "d.ts": "1\n" });
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(model.asked()).toHaveLength(2);
+    expect(entriesOf(one, "landed")).toEqual([]);
+  }, LIMIT);
+
+  test("where no answer comes the change lands, and that none came is told", async () => {
+    const one = atWork();
+    await using claude = open(one, { bin: "/nowhere" });
+    const reason = "no program named claude is on the path.";
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(ruleSays(["no-opinion-was-given", { of: "change", reason }]), landedWith(headOf(one.project))));
+    expect(givenIn(one)).toEqual([["no-answer", reason, null]]);
+  }, LIMIT);
+
+  test("a change that writes documents alone is asked about by nobody, and one that writes one line of code beside them is", async () => {
+    for (const [files, times] of [[{ "docs/a.md": "# A\n", "README.md": "# B\n" }, 0], [{ "docs/a.md": "# A\n", "a.ts": "1\n" }, 1]] as const) {
+      const [one, model] = [atWork({ files }), modelStandIn(AGREES)];
+      await using claude = open(one, model);
+      expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(headOf(one.project))));
+      expect([model.asked().length, entriesOf(one, ...OPINION).length]).toEqual([times, 2 * times]);
+    }
+  }, LIMIT);
+
+  test("the work that lands by hand is asked about too", async () => {
+    const one = atWork();
+    await using claude = open(one, modelStandIn(objecting(LEAKS)));
+    const { result } = await call(claude, "landing_manual", { path: ".worktrees/T1-pond", why: "its agent is gone" });
+    expect(result).toEqual(did(told, landedWith(headOf(one.project), { how: "by-hand" })));
   }, LIMIT);
 });
 

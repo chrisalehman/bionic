@@ -4,6 +4,8 @@ import { wordingOfSaid } from "../messages/said.ts";
 import type { Wording } from "../messages/wording.ts";
 import type { Means, Working } from "../operations/apply.ts";
 import { type Called, takeCaller, type ToolAnswer } from "../operations/caller.ts";
+import { askerWith } from "../operations/fresh-model.ts";
+import type { FreshModel } from "../system/fresh-model.ts";
 import { answeredPast } from "../operations/overrides.ts";
 import { formText } from "./arguments.ts";
 import { shownArguments } from "./called.ts";
@@ -43,11 +45,12 @@ export function worded({ did, says }: ToolAnswer): Answered {
  * The answer to a call of a tool, and null where the table shows no such tool. Before the tool does anything, the call takes up what the
  * event before it kept of the caller: a call that nothing announced, or that comes a second time, is told why it is refused.
  */
-export async function answerToolCall({ tool, arguments: given, id }: ToolCall, means: Means, unwanted: AbortSignal): Promise<Answered | null> {
+export async function answerToolCall({ tool, arguments: given, id }: ToolCall, { model, ...means }: Means & { readonly model: FreshModel }, unwanted: AbortSignal): Promise<Answered | null> {
   if (!isToolName(tool)) return null;
   const working: Working = { ...means, over: unwanted };
   const call = await takeCaller(id, tool, working);
   if (!call.ok) return worded({ did: false, says: call.error });
   const called = { ...working, ...call.value };
-  return worded(await answeredPast({ tool, shown: shownArguments(given) }, { ...called, opened: [] }, (opened) => answerOf(tool, given, { ...called, opened })));
+  const ask = askerWith(model, called);
+  return worded(await answeredPast({ tool, shown: shownArguments(given) }, { ...called, opened: [] }, (opened) => answerOf(tool, given, { ...called, ask, opened })));
 }

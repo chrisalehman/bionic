@@ -7,21 +7,24 @@ import {
   approvalIsAsked, approvalStandsAlready, approvalStandsToBeTakenBack, changedPlanIsApprovedAsAnAmendment, documentIsSoundBeforeItIsApproved,
 } from "../../domain/steps/approval-rules.ts";
 import { approvalIn, APPROVED_AT, stepThatEndsWith } from "../../domain/steps/approvals.ts";
-import type { AskForOpinion, GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
+import type { CodeToRead, GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import { localMoment } from "../../system/clock.ts";
 import { textIn } from "../../system/files.ts";
+import { COMMANDS } from "../../system/git.ts";
 import { approvalInAList, approvalReplyLine, inWords } from "../../messages/tell/approval.ts";
 import { addAndRead } from "../added.ts";
-import { approvedText, copyKept, type DocumentName, type DocumentToPut, documentToPut, isDocumentName, keepDocument, readWithADesign } from "../approved-documents.ts";
+import { approvedText, copyKept, type DocumentName, type DocumentToPut, documentToPut, isDocumentName, keepDocument, type ReadText, readWithADesign } from "../approved-documents.ts";
 import { type BeforeAsking, type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { factsOf } from "../document-facts.ts";
+import { ask } from "../git-answers.ts";
 import { secondOpinionOn } from "../opinions.ts";
+import { commitOfOverrides as headOfTheRun } from "../overrides.ts";
 import { changeOfPlan } from "../plan-change.ts";
 import { closeQuestions, faultsAgainst, giveApproval, judgedApproval, putFor, unlessRead, type WhatCame } from "../approvals-given.ts";
 import { putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
 import { againstRaising, type Raise, recordRaise } from "../raises.ts";
-import { approvalsOf, runUnderWay } from "../run-read.ts";
+import { approvalsOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { planUnderWay } from "../step-facts.ts";
 
@@ -42,7 +45,7 @@ const stepOf = (of: string): number => stepThatEndsWith(of) ?? Infinity;
 /** What a question for a change of each says it changes. */
 const CHANGES = { step0: null, step1: "requirements", step2: "design", plan: "plan" } as const;
 
-export async function request(of: DocumentName, { whole, keep, amend }: HowAsked, ask: AskForOpinion, called: Called): Promise<ToolAnswer> {
+export async function request(of: DocumentName, { whole, keep, amend }: HowAsked, called: Called): Promise<ToolAnswer> {
   const own = await openRunOf(called);
   if (!own.ok) return own.error;
   const { run } = own.value;
@@ -58,7 +61,7 @@ export async function request(of: DocumentName, { whole, keep, amend }: HowAsked
   if (doc.approval.is === "absent" && run.step > stepOf(of)) return did({ message: "approval-not-asked", facts: { of, step: run.step } });
   const against = [...consult(AS_A_CHANGE, { approval: doc.approval, amends: false }, openedIn(AS_A_CHANGE, called), "never"), ...await faultsAgainst(doc, called)];
   if (against.length > 0) return not(...against);
-  const { refused, stands: opinion, says } = of === APPROVED_AT[2] ? await opinionOnTheDesign(doc, { whole, keep }, ask, called) : { refused: false, stands: null, says: [] };
+  const { refused, stands: opinion, says } = of === APPROVED_AT[2] ? await opinionOnTheDesign(doc, { whole, keep }, called) : { refused: false, stands: null, says: [] };
   return refused ? not(...says) : put(doc, { amends: doc.approval.is === "out-of-date", told: [...says, ...await shownOf(doc, opinion)] }, called);
 }
 
@@ -102,34 +105,45 @@ async function asAChange(doc: DocumentToPut, why: string, called: Called): Promi
 
 // ---- the second opinion on a design
 
+const joined = (texts: readonly string[]): string => texts.map((text) => text.replace(/\n+$/, "")).join("\n\n");
+/** At the head of the working branch, and before there is one at the commit of the main checkout. */
+async function codeAsItStands(under: RunUnderWay): Promise<CodeToRead | null> {
+  const { project } = under.begun;
+  const commit = await headOfTheRun(under) ?? await ask(COMMANDS.commitAt(project, { name: "HEAD" }));
+  return commit === null ? null : { project, commit };
+}
+
 interface OpinionHad {
   readonly refused: boolean;
   readonly stands: GivenOpinionOnAText | null;
   readonly says: readonly Said[];
 }
-async function opinionOnTheDesign(doc: DocumentToPut, { whole, keep }: Pick<HowAsked, "whole" | "keep">, ask: AskForOpinion, called: Called): Promise<OpinionHad> {
-  const { under: { run } } = doc;
+async function opinionOnTheDesign(doc: DocumentToPut, { whole, keep }: Pick<HowAsked, "whole" | "keep">, called: Called): Promise<OpinionHad> {
+  const { under } = doc;
   const read = await readWithADesign(doc);
-  const design = textOf(doc);
-  // Each text an opinion was given on is kept as it was read, for the next question to be about what changed since.
+  const textsOf = (...kinds: readonly ReadText["is"][]): readonly string[] => read.filter(({ is }) => kinds.includes(is)).map(({ text }) => text);
+  // All the texts an opinion was given on are kept as they were read, for the next question to be about what changed since.
   const before = new Map<string, string>();
-  for (const { asked: { opinion, question, documents: [first] } } of run.opinions) {
-    const copy = question !== "design" || first === undefined ? null : await copyKept(first, called.store);
-    if (copy?.ok === true && copy.value !== null) before.set(opinion, textIn(copy.value));
+  for (const { asked: { opinion, question, documents } } of under.run.opinions) {
+    if (question !== "design") continue;
+    const copies = await Promise.all(documents.map((digest) => copyKept(digest, called.store)));
+    const texts = copies.flatMap((copy) => (copy.ok && copy.value !== null ? [textIn(copy.value)] : []));
+    if (texts.length === documents.length) before.set(opinion, joined(texts));
   }
   const given = await secondOpinionOn({
     of: "design", documents: read.map(({ digest }) => digest), whole, keep, isKept: (one) => before.has(one),
-    question: (wanted) => Promise.resolve({
-      of: "design", design, requirements: read.find(({ is }) => is === "requirements")?.text ?? null,
+    question: async (wanted) => ({
+      of: "design", design: joined(textsOf("design", "design-pointed-to")), requirements: textsOf("requirements")[0] ?? null, code: await codeAsItStands(under),
       change: wanted.ask === "whole" ? null : {
-        changed: changedLines(before.get(wanted.since.opinion) ?? "", design), open: wanted.open?.reason ?? null,
+        changed: changedLines(before.get(wanted.since.opinion) ?? "", joined(read.map(({ text }) => text))), open: wanted.open?.reason ?? null,
         kept: wanted.kept.map(({ reason, keptBecause }) => ({ objection: reason, because: keptBecause ?? "" })),
       },
     }),
-  }, run, called, ask);
+  }, under.run, called, called.ask);
   if (!given.ok) return { refused: true, stands: null, says: [{ message: "approval-not-put", facts: { of: doc.of, fault: given.error } }] };
   const { stands, says } = given.value;
-  const unkept = doc.stands === null || stands === null || stands.result === "no-answer" ? null : await keepDocument(doc.stands, called);
+  const kept = stands === null || stands.result === "no-answer" ? [] : await Promise.all(read.map((one) => keepDocument(one, called)));
+  const unkept = kept.find((fault) => fault !== null) ?? null;
   return { refused: says.some((one) => one.says === "refuse"), stands, says: unkept === null ? says : [...says, { message: "design-not-kept", facts: { fault: unkept } }] };
 }
 

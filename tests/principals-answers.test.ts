@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { copyKept } from "../payload/ts/operations/approved-documents.ts";
 import type { Called } from "../payload/ts/operations/caller.ts";
 import { askEarly } from "../payload/ts/operations/early-approvals.ts";
+import { noAsker } from "../payload/ts/operations/opinions.ts";
 import { recordTypedAnswer } from "../payload/ts/operations/principals-answers.ts";
 import { digestOfCommit, putToPrincipal, questionOfApproval } from "../payload/ts/operations/put-to-principal.ts";
 import { openRunOf, runOf } from "../payload/ts/operations/runs.ts";
@@ -105,7 +106,7 @@ async function typingEarly(where: World, ...names: readonly string[]) {
     if (!open.ok) throw new Error("no run");
     return open.value;
   };
-  const asked = await askEarly(names, await run(), { ...by, call: idOf("tool-call", "toolu_early"), caller: { session, agent: null, run: idOf("run", RUN) }, opened: [], folder: where.project, asked: null, direction: null });
+  const asked = await askEarly(names, await run(), { ...by, call: idOf("tool-call", "toolu_early"), caller: { session, agent: null, run: idOf("run", RUN) }, opened: [], folder: where.project, asked: null, direction: null, ask: noAsker });
   expect(asked.did).toBe(true);
   keepInRun(where, at(2), [{ kind: "reply-shown", reply: idOf("reply", "toolu_early") }]);
   const said = `approve early ${names.join(", ")}`;

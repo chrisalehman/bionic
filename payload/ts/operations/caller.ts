@@ -7,6 +7,7 @@ import type { Question, Refusal } from "../domain/declared.ts";
 import { noToolWithoutCaller } from "../domain/permissions/rules.ts";
 import type { CalledTool } from "../domain/permissions/types.ts";
 import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
+import type { AskForOpinion } from "../domain/steps/opinions.ts";
 import { type Change, type ChangeResult, claimName } from "../formats/change.ts";
 import { toolCallClaim } from "../formats/claims/tool-call-claim.ts";
 import { pathOf, read } from "../formats/format.ts";
@@ -42,11 +43,13 @@ export interface TakenCall extends Pick<ToolCallFile, "folder"> {
 }
 /** What a call is worked with, who makes it, the principal's direction where they were asked, and what they let through of it. */
 export interface Called extends Working, TakenCall {
+  /** Asks a fresh agent for a second opinion. Every tool asks by this one. */
+  readonly ask: AskForOpinion;
   /** The refusals of this very call that an override of theirs opens. A tool hands them on by `openedIn` with each list of rules it consults, and reads no override itself. */
   readonly opened: readonly Refusal[];
 }
 /** A call before the principal is asked about it. What it finds of the run may have changed once they have answered. */
-export type CallToCome = Omit<Called, "asked" | "direction">;
+export type CallToCome = Omit<Called, "ask" | "asked" | "direction">;
 /** What a tool says of a call to come. */
 export interface BeforeAsking {
   /** Why it would do nothing. With any, the principal is not asked. */

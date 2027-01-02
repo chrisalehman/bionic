@@ -49,16 +49,16 @@ function faults(files: ReadonlyMap<string, string>): readonly string[] {
   const one = files.get(START) ?? "";
   const places = [...one.matchAll(/\bspawn\w*/g)].length;
   if (!one.includes('\nimport { spawn } from "node:child_process";\n') || places !== 2 || [...one.matchAll(new RegExp(STARTS, "g"))].length !== 1) found.push(`${START}: starts a process in more than its one place`);
-  for (const program of programs(one)) if (!['"git"', '"/bin/ps"', '"/usr/bin/memory_pressure"', "program.gh"].includes(program)) found.push(`${START}: can start ${program}`);
+  for (const program of programs(one)) if (!['"git"', '"/bin/ps"', '"/usr/bin/memory_pressure"', "program.gh", "program.model"].includes(program)) found.push(`${START}: can start ${program}`);
   return found;
 }
 
 describe("TOOLS", () => {
-  test("one function can start a process, and the programs it can start are git, gh, the system's list of processes and its word on the memory", () => {
+  test("one function can start a process, and the programs it can start are git, gh, the one that asks a fresh model, the system's list of processes and its word on the memory", () => {
     const files = sources("payload/ts");
     expect(faults(files)).toEqual([]);
     const text = files.get(START) ?? "";
-    expect(programs(text)).toEqual(['"/bin/ps"', '"/usr/bin/memory_pressure"', '"git"', "program.gh"]);
+    expect(programs(text)).toEqual(['"/bin/ps"', '"/usr/bin/memory_pressure"', '"git"', "program.model", "program.gh"]);
 
     const planted: readonly (readonly [string, string, string])[] = [
       ["payload/ts/events/a.ts", 'import { spawnSync } from "node:child_process";\nspawnSync("grep", ["a"]);\n', "payload/ts/events/a.ts: starts a process of its own"],

@@ -17,8 +17,12 @@ export interface GhProgram {
   /** The tokens of the environment, or this one and no other, or none. */
   readonly tokens: "environment" | { readonly only: string | null };
 }
+/** The program that asks a fresh model, by the name the adapter gives. */
+export interface ModelProgram {
+  readonly model: string;
+}
 /** The closed list. `ps` is the system's list of processes, and `memory_pressure` says how much memory a Mac has to give. */
-export type Program = "git" | "ps" | "memory_pressure" | GhProgram;
+export type Program = "git" | "ps" | "memory_pressure" | GhProgram | ModelProgram;
 
 /** A program that runs. */
 export interface Child {
@@ -58,8 +62,14 @@ export type NoAnswer =
   /** It ended well, and this is not what it prints. */
   | { readonly why: "not-understood"; readonly said: RawText };
 
-export async function start(program: Program, words: readonly string[], how: { readonly folder: string; readonly deadline: Deadline }): Promise<Result<Ran, NotRun>> {
-  const { folder, deadline } = how;
+export interface HowToStart {
+  readonly folder: string;
+  readonly deadline: Deadline;
+  /** What it reads on its standard input. Left out it finds the end there at once. */
+  readonly input?: RawText;
+}
+export async function start(program: Program, words: readonly string[], how: HowToStart): Promise<Result<Ran, NotRun>> {
+  const { folder, deadline, input } = how;
   if (deadline.isPast()) return failed({ why: "deadline", ended: true });
   const { at, env } = prepared(program);
   const found = outsideProject(at, env, folder);
@@ -70,7 +80,7 @@ export async function start(program: Program, words: readonly string[], how: { r
   } catch (error) {
     return failed({ why: "not-started", code: String(codeOf(error)) });
   }
-  const { pid, stdout, stderr } = child;
+  const { pid, stdin, stdout, stderr } = child;
   const out: Buffer[] = [];
   const err: Buffer[] = [];
   stdout.on("data", (bytes: Buffer) => { out.push(bytes); });
@@ -88,9 +98,13 @@ export async function start(program: Program, words: readonly string[], how: { r
     });
   });
   if (pid === undefined) return done;
+  // One that ends before it has read all of it says by its code how it ended, so the broken pipe says nothing more.
+  stdin.on("error", () => {});
+  stdin.end(input?.raw);
 
   const late = deadline.holds({ hasEnded: () => hasEnded, ended, kill: (signal) => { child.kill(signal); } }).then((gone): Result<Ran, NotRun> => {
     // What it started itself may still hold the other ends, and nobody waits for that, nor for one that no signal ended.
+    stdin.destroy();
     stdout.destroy();
     stderr.destroy();
     child.unref();
@@ -100,7 +114,7 @@ export async function start(program: Program, words: readonly string[], how: { r
 }
 
 /** It is started by its whole path and told the name it was asked for by, since a program of many names goes by that. */
-const begin = (argv0: string, { file, env }: Found, words: readonly string[], cwd: string) => spawn(file, words, { argv0, cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+const begin = (argv0: string, { file, env }: Found, words: readonly string[], cwd: string) => spawn(file, words, { argv0, cwd, env, stdio: ["pipe", "pipe", "pipe"] });
 const textOf = (bytes: readonly Buffer[]): RawText => ({ raw: Buffer.concat(bytes).toString() });
 
 /**
@@ -118,6 +132,7 @@ function prepared(program: Program): { readonly at: string; readonly env: Readon
   if (program === "ps") return { at: "/bin/ps", env: ofTheSystem() };
   if (program === "memory_pressure") return { at: "/usr/bin/memory_pressure", env: ofTheSystem() };
   if (program === "git") return { at: "git", env: { ...childEnvironment("git"), ...NO_FETCH } };
+  if ("model" in program) return { at: program.model, env: childEnvironment("model") };
   const { GH_TOKEN, GITHUB_TOKEN, ...others } = childEnvironment("gh");
   const given = { ...(GH_TOKEN === undefined ? {} : { GH_TOKEN }), ...(GITHUB_TOKEN === undefined ? {} : { GITHUB_TOKEN }) };
   const only = program.tokens === "environment" ? given : program.tokens.only === null ? {} : { GH_TOKEN: program.tokens.only };

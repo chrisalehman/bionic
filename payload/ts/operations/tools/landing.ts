@@ -7,6 +7,7 @@ import type { AgentId, TaskId, WorktreeId } from "../../core/ids.ts";
 import { maskCommand, type MaskedText } from "../../core/mask.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { short } from "../../core/text/commit.ts";
+import { digestOf } from "../../core/text/digest.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { type Result, succeeded } from "../../core/result.ts";
 import { secondsBetween } from "../../core/time.ts";
@@ -18,7 +19,8 @@ import {
 } from "../../domain/evidence/rules.ts";
 import { testRunAt, typedAs } from "../../domain/evidence/test-runs.ts";
 import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
-import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
+import { branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, objectionIsToldOnceItLanded, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
+import { isProse } from "../../domain/landing/changed-paths.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
 import { generatedFileIsMadeAgain, generatedFilesAreToBeMadeAgain, mergeChangesOnlyGeneratedFiles, unfinishedMergeOfALanding } from "../../domain/landing/generated-files.ts";
@@ -42,6 +44,8 @@ import { hasLanded, stateOfTask, tasksOfCauses } from "../../domain/report/work.
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { manualActionSaysWhy } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
+import type { GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
+import { noOpinionWasGiven } from "../../domain/steps/question-rules.ts";
 import { notKept } from "../../formats/change.ts";
 import { readConfiguration } from "../../formats/documents/configuration.ts";
 import { type RunEntry, runRecord } from "../../formats/records/run-record.ts";
@@ -64,8 +68,9 @@ import {
   changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
+import { opinionStandingOn } from "../opinions.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
-import { CONFIGURATION, isUnderWay } from "../run-read.ts";
+import { CONFIGURATION, isUnderWay, proseOf } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
 import { TEST_RUN } from "../shell-call-ended.ts";
 import { unadmittedCommitsAt } from "../unadmitted-commits.ts";
@@ -522,6 +527,36 @@ interface Prepared {
   readonly own: QueuedTask;
   readonly move: BranchMove & { readonly folder: string | null };
 }
+const BUILT_ALREADY = [changeIsNotOfWhatStandsAlready] as const;
+const WRITTEN_ALREADY = "code stands already";
+/**
+ * The second opinion on a change that is to land. It is held at the commit the task was said ready with, so that a merge that is made again
+ * asks nothing. Null where the change writes no code.
+ */
+async function opinionOnTheChange({ at: { under }, task: { id: task } }: ReadyToLand, { place: { folder }, own: { ready }, move: { from, to } }: Prepared, called: Called): Promise<{ readonly opinion: GivenOpinionOnAText | null } | { readonly answer: ToolAnswer }> {
+  const { run, begun: { project }, configuration: { values } } = under;
+  const [files, said, lines] = await Promise.all([
+    askInTime(COMMANDS.filesAhead(folder, { of: from })), askInTime(COMMANDS.messagesSince(project, { head: to, since: from })), askInTime(COMMANDS.linesBetween(project, { from, to })),
+  ]);
+  if (!files.ok) return { answer: byGit(files.error) };
+  if (!said.ok) return { answer: byGit(said.error) };
+  if (!lines.ok) return { answer: byGit(lines.error) };
+  const prose = proseOf(project, values);
+  if (files.value.every((path) => isProse(path, prose))) return { opinion: null };
+  const given = await opinionStandingOn({
+    of: "change", documents: [digestOf(ready.commit)], whole: false, isKept: () => false,
+    question: () => Promise.resolve({ of: "change", change: { raw: `${said.value.raw}${lines.value.raw}` }, code: { project, commit: to } }),
+  }, run, called, called.ask);
+  if (!given.ok) return { answer: notRecorded("opinion-given", task, given.error) };
+  const refused = consult(BUILT_ALREADY, { task, opinion: given.value }, openedIn(BUILT_ALREADY, called), "never");
+  if (refused.length === 0) return { opinion: given.value };
+  const fault = await added(run, { kind: "landing-returned", task, reason: WRITTEN_ALREADY, direction: null }, called);
+  return { answer: after(refused, fault ?? NOTHING_MORE) };
+}
+const GONE_ON_WITH = [objectionIsToldOnceItLanded, noOpinionWasGiven] as const;
+/** What is left of the second opinion on a change that landed. */
+const leftByTheOpinion = (task: TaskId, opinion: GivenOpinionOnAText | null): Says => consult(GONE_ON_WITH, { task, opinion, of: "change" as const, stands: opinion }, [], "never");
+
 const COPY = [releaseCheckLeavesItsCopy] as const;
 const CHECK = [landingCheckPassed] as const;
 const UNDER_TESTS = [noMoveUnderATestRun] as const;
@@ -538,6 +573,8 @@ async function checkAndMove(landing: ReadyToLand, { place, own, move }: Prepared
   if (copy?.ok === false) return byGit(copy.error);
   const changed = copy === null ? [] : consult(COPY, copy.value, openedIn(COPY, called), "never");
   if (changed.length > 0) return not(...changed);
+  const asked = await opinionOnTheChange(landing, { place, own, move }, called);
+  if ("answer" in asked) return asked.answer;
   if (command !== null) {
     const needed = await neededCheck({ task, commit: move.to }, place, command, under);
     const [refused] = consult(CHECK, needed, openedIn(CHECK, called), "never");
@@ -557,7 +594,8 @@ async function checkAndMove(landing: ReadyToLand, { place, own, move }: Prepared
   const entry = landingGetsItsEntry.decide({ waiting: own, since, passed: true });
   if (entry === null) throw new Error(`the working branch holds the landing of ${task} and no entry is made of it`);
   const gone = await addAndRead(run, entry, called);
-  return gone.ok ? landedNow({ ...landing, at: { ...landing.at, under: { ...under, run: gone.value.run } } }, entry, called) : notRecorded("landed", task, gone.error);
+  if (!gone.ok) return notRecorded("landed", task, gone.error);
+  return after(leftByTheOpinion(task, asked.opinion), await landedNow({ ...landing, at: { ...landing.at, under: { ...under, run: gone.value.run } } }, entry, called));
 }
 
 const RUN = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;

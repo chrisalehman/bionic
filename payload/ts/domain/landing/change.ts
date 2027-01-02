@@ -1,7 +1,7 @@
 // The rules on the change that is to land: the branch it goes to, the worktree it is in, its commits, and the tests it takes out. What git
 // and the files say is handed in.
 import type { Id, TaskId, ToolCallId } from "../../core/ids.ts";
-import { chooses, refuses } from "../../core/rule.ts";
+import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
@@ -110,6 +110,13 @@ export const changeIsNotOfWhatStandsAlready = refuses({
   decide: ({ task, opinion }: OfTask & { /** The objection to the change as it is committed now. Null where there is none. */ readonly opinion: { readonly stands: string | null; readonly reason: string } | null }): Again | null =>
     (opinion === null || opinion.stands === null || isBlank(opinion.stands) ? null : { task, stands: opinion.stands, reason: opinion.reason }),
 });
+export const objectionIsToldOnceItLanded = tells({
+  name: "objection-is-told-once-it-landed",
+  decides: "Of a change that landed while a second opinion objects to it, the objection is told with the landing, for the orchestrator to settle.",
+  appliesTo: "tool",
+  decide: ({ task, opinion }: OfTask & { /** Null where none was asked for, as of a change that writes no code. */ readonly opinion: { readonly result: string; readonly reason: string } | null }): { readonly task: string; readonly reason: string } | null =>
+    (opinion?.result === "objects" ? { task, reason: opinion.reason } : null),
+});
 
 // ---- the tests it takes out
 
@@ -188,5 +195,5 @@ export const criterionKeepsItsTest = refuses({
 export const changeRules = [
   branchToLandOntoIsThere, workingBranchHasOneCheckout, noLandingOntoProtectedBranch, noLandingFromNoBranch, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOfUnadmittedCommit,
   commitWasAskedAbout, noCommitOverAnUnadmittedOne,
-  changeIsNotOfWhatStandsAlready, cutTestHasItsLine, cutTestHoldsInTheChange, criterionKeepsItsTest,
+  changeIsNotOfWhatStandsAlready, objectionIsToldOnceItLanded, cutTestHasItsLine, cutTestHoldsInTheChange, criterionKeepsItsTest,
 ] as const;

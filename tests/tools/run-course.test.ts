@@ -10,6 +10,7 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { DeclaredMessage } from "../../payload/ts/messages/message.ts";
 import type { Called, ToolAnswer } from "../../payload/ts/operations/caller.ts";
+import { noAsker } from "../../payload/ts/operations/opinions.ts";
 import { CONFIGURATION } from "../../payload/ts/operations/run-read.ts";
 import { advance, declareManual, goOn, halt, PAGES_THAT_TAKE_A_RUN_UP, set, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
@@ -57,7 +58,7 @@ const sent = async (claude: ClaudeCode, tool: string, given: Arguments, id: stri
 /** A call of the first run's own session as its tool is handed it, for what the arguments of the tool already keep from it. */
 const calledIn = async (where: World): Promise<Called> => ({
   store: await storeOf(where), clock, over: new AbortController().signal, call: idOf("tool-call", "toolu_direct"), folder: where.project, opened: [], asked: null,
-  caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, direction: null,
+  caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, direction: null, ask: noAsker,
 });
 const TAKEN = { step: 0, isFinished: false, halt: "", instructions: [], waiting: [], page: "" } as const;
 const takenUp = (where: World, run: string, plan: string, more: Partial<Extract<DeclaredMessage, { readonly message: "run-taken-up" }>["facts"]> = {}): Answer =>
@@ -532,7 +533,7 @@ describe("run advance", () => {
   test("what the principal lets through of this call is passed over, and nothing else", async () => {
     const one = worldOf({});
     const working = { store: await storeOf(one), clock, over: new AbortController().signal };
-    const called: Called = { ...working, call: idOf("tool-call", "toolu_direct"), folder: one.project, opened: [], asked: null, direction: null, caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) } };
+    const called: Called = { ...working, call: idOf("tool-call", "toolu_direct"), folder: one.project, opened: [], asked: null, direction: null, ask: noAsker, caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) } };
     const { did, says: against } = await advance({ steps: [5], isOnlyTried: false }, called);
     expect([did, against.length]).toEqual([false, 1]);
     const opened = against.flatMap((one): readonly Refusal[] => ("says" in one && one.says === "refuse" ? [one] : []));

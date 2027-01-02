@@ -429,7 +429,7 @@ rule(on.oneAnswerAloneGrantsIt, wordings["one-answer-alone-grants-it"], [
 
 const OPINION = idOf("opinion", "o1");
 const opinion = (name: string, result: GivenOpinionOnAText["result"], documents = [DOC], keptBecause: string | null = null): GivenOpinionOnAText =>
-  ({ opinion: idOf("opinion", name), documents, result, reason: `${name} says so.`, keptBecause });
+  ({ opinion: idOf("opinion", name), documents, result, reason: `${name} says so.`, stands: null, keptBecause });
 const AGREES = opinion("o1", "agrees");
 const OBJECTS = opinion("o2", "objects");
 const KEPT = opinion("o3", "objects", [DOC], "it is not ours");

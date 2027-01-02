@@ -5,9 +5,9 @@ import type { Child, Deadline } from "./start.ts";
 /** How long a program may take to end after each signal, in milliseconds. */
 const PATIENCE = 1000;
 
-/** A deadline so many milliseconds from now. */
-export function deadlineIn(ms: number): Deadline {
-  const time = after(ms);
+/** A deadline so many milliseconds from now, or as soon as the answer is no longer wanted. */
+export function deadlineIn(ms: number, over?: AbortSignal): Deadline {
+  const time = after(ms, over);
   return {
     ...time,
     holds: async (child) => {
@@ -28,8 +28,13 @@ async function end(child: Child): Promise<boolean> {
 }
 
 /** The timer keeps no program running: what is waited for does. */
-function after(ms: number): Pick<Deadline, "passed" | "isPast"> {
+function after(ms: number, over?: AbortSignal): Pick<Deadline, "passed" | "isPast"> {
   let past = false;
-  const passed = new Promise<void>((resolve) => { setTimeout(() => { past = true; resolve(); }, ms).unref(); });
+  const passed = new Promise<void>((resolve) => {
+    const pass = (): void => { past = true; resolve(); };
+    setTimeout(pass, ms).unref();
+    if (over?.aborted === true) pass();
+    over?.addEventListener("abort", pass, { once: true });
+  });
   return { passed, isPast: () => past };
 }

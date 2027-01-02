@@ -315,6 +315,7 @@ const ADDED: readonly {
     ],
   },
   { kind: "criterion-test-changed", member: "why", absent: null, takes: "the test was split", refuses: ["", " ", 7, [], {}].map((wrong) => [wrong, ""] as const) },
+  { kind: "opinion-given", member: "stands", absent: null, takes: "src/queue.ts:12", refuses: [7, [], {}].map((wrong) => [wrong, ""] as const) },
   { kind: "open-question-closed", member: "reason", absent: null, takes: "it is gone", refuses: ["", " ", 7, [], {}].map((wrong) => [wrong, ""] as const) },
   ...(["instruction-ended", "open-question-closed", "landing-returned", "manual-action"] as const).map((kind) => ({
     kind, member: "direction", absent: null, takes: { how: "waiting-reply", reply: "r-0009", said: "yes" },

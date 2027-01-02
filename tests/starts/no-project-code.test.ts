@@ -97,7 +97,7 @@ describe("NO-PROJECT-CODE", () => {
       if (!path.startsWith("payload/ts/system/")) found.push(`${path}: starts a process from outside the system folder`);
       for (const [, names = ""] of imports) if (!/[{,]\s*start\s*[},]/.test(names)) found.push(`${path}: takes the one function under another name`);
       const rest = imports.reduce((left, [line]) => left.replace(line, ""), text);
-      for (const [, program] of rest.matchAll(/\bstart\b(\((?:"git"|"ps"|"memory_pressure"|\{ gh: gh\.program, tokens \}), )?/g)) {
+      for (const [, program] of rest.matchAll(/\bstart\b(\((?:"git"|"ps"|"memory_pressure"|\{ gh: gh\.program, tokens \}|\{ model: model\.program \}), )?/g)) {
         if (program === undefined) found.push(`${path}: hands the one function a program that is not of the list`);
       }
     }
@@ -115,6 +115,7 @@ describe("NO-PROJECT-CODE", () => {
       ["payload/ts/system/a.ts", `${IMPORT}await start("grep", ["a"], how);\n`, "a program that is not of the list"],
       ["payload/ts/system/a.ts", `${IMPORT}await start(config.testCommand, [], how);\n`, "a program that is not of the list"],
       ["payload/ts/system/a.ts", `${IMPORT}await start({ gh: config.gh, tokens }, [], how);\n`, "a program that is not of the list"],
+      ["payload/ts/system/a.ts", `${IMPORT}await start({ model: config.model }, [], how);\n`, "a program that is not of the list"],
       ["payload/ts/system/a.ts", `${IMPORT}await start("git", [], how);\nconst also = start;\n`, "a program that is not of the list"],
       ["payload/ts/system/a.ts", 'import { start as begin } from "./start.ts";\nawait begin(input.command, [], how);\n', "under another name"],
       ["payload/ts/system/a.ts", 'import * as all from "./start.ts";\nawait all.start("git", [], how);\n', "under another name"],

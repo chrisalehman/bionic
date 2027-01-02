@@ -17,6 +17,7 @@ import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/recor
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
+import { noAsker } from "../../payload/ts/operations/opinions.ts";
 import { cleanUp } from "../../payload/ts/operations/tools/session.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
@@ -396,7 +397,7 @@ describe("session cleanup", () => {
     const over = new AbortController().signal;
     let isChanged = false;
     const called: Called = {
-      clock, store, folder: one.project, call: idOf("tool-call", "call-1"), caller: { session: idOf("session", SESSION), agent: null, run: null }, asked: null, direction: null, opened: [],
+      clock, store, folder: one.project, call: idOf("tool-call", "call-1"), caller: { session: idOf("session", SESSION), agent: null, run: null }, asked: null, direction: null, ask: noAsker, opened: [],
       // The signal is asked for as the first change is made, when every session has been looked at.
       get over() {
         if (!isChanged) meanwhile(one, living);

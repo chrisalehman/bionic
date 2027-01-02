@@ -12,6 +12,7 @@ dependency	bun	Something must run TypeScript as it is written: the harness gives
 dependency	claude-code	It is the harness: it starts the core, offers its tools and reports the events, and an older one leaves out some of these.
 dependency	git	The work is kept, parted and joined in the project's own git repository, which nothing but git may be trusted to change.
 dependency	gh	A pull request and its checks stand at the code host, and with gh the principal's sign-in stays there: bionic keeps no password and holds no second way to speak to a host.
+dependency	model	A second opinion is worth something only from one that has no part in the run, which no session is: a model started anew, by the program the principal has and is signed in with. bionic holds no key and no second way to speak to a model.
 dependency	ps	Whether a session or the holder of a slot still runs is known to the system alone, which brings this program with it.
 dependency	memory_pressure	How much memory a Mac can still give is known to the system alone, which brings this program with it: the figure the runtime gives counts what is only kept for speed as used, and by it a Mac would have no room for agents it has room for.
 dependency	superpowers	The pages send Claude to its skills for ways of working that bionic would otherwise have to write and keep up itself.

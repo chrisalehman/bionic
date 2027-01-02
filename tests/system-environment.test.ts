@@ -18,13 +18,16 @@ const TMP = realpathSync(mkdtempSync(join(tmpdir(), "system-")));
 const LISTED = {
   HOME: "/home", PATH: "/bin:/usr/bin", TMPDIR: "/temp", LANG: "en_US.UTF-8", LC_ALL: "C", CLAUDE_CONFIG_DIR: "/claude",
   CLAUDE_PROJECT_DIR: "/project", CLAUDE_PLUGIN_ROOT: "/plugin", SSH_AUTH_SOCK: "/agent.sock", GH_TOKEN: "gh-token", GITHUB_TOKEN: "github-token",
+  USER: "/user", ANTHROPIC_API_KEY: "model-key", ANTHROPIC_AUTH_TOKEN: "model-token", ANTHROPIC_BASE_URL: "https://host.invalid", CLAUDE_CODE_OAUTH_TOKEN: "sign-in-token",
+  HTTPS_PROXY: "https://proxy.invalid", HTTP_PROXY: "http://proxy.invalid", NO_PROXY: "near.invalid", NODE_EXTRA_CA_CERTS: "/certificates",
   BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1",
 };
 /** Names a shell, Claude Code, Bun or 2.x sets, and no name of the list. */
 const UNLISTED = {
   CLAUDE_CODE_SESSION_ID: "another-session", CLAUDE_CODE_VERSION: "unlisted-version", BIONIC_NOW_EPOCH: "1", BIONIC_CLAUDE_HOME: "/unlisted-home",
-  BUN_OPTIONS: "--unlisted", GIT_DIR: "/unlisted-git", GH_HOST: "unlisted-host", ANTHROPIC_API_KEY: "unlisted-key", home: "/unlisted-case",
+  BUN_OPTIONS: "--unlisted", GIT_DIR: "/unlisted-git", GH_HOST: "unlisted-host", AWS_SECRET_ACCESS_KEY: "unlisted-key", home: "/unlisted-case",
 };
+const PROGRAMS = ["git", "gh", "system", "model"] as const;
 const there = (value: string) => ({ ok: true, value }) as const;
 
 describe("NAMES", () => {
@@ -47,26 +50,30 @@ describe("NAMES", () => {
       },
     });
     readEnvironment(source);
-    for (const program of ["git", "gh", "system"] as const) childEnvironment(program, source);
+    for (const program of PROGRAMS) childEnvironment(program, source);
     expect([...asked].sort()).toEqual(Object.keys(LISTED).sort());
     expectTypeOf<EnvironmentName>().toEqualTypeOf<keyof typeof LISTED>();
   });
 
   test("a name outside the list, a session's id among them, is in no value", () => {
     const given = (source: Readonly<Record<string, string>>): string =>
-      JSON.stringify([readEnvironment(source), ...(["git", "gh", "system"] as const).map((program) => childEnvironment(program, source))]);
+      JSON.stringify([readEnvironment(source), ...PROGRAMS.map((program) => childEnvironment(program, source))]);
     expect(given({ ...UNLISTED, ...LISTED })).toBe(given(LISTED));
     for (const value of ["/home", "/claude", "gh-token"]) expect(given(LISTED)).toContain(value);
     expect(given(UNLISTED)).toBe(given({}));
   });
 
   test("no value of the environment holds a token or the agent's socket, and only the child each is for is given it", () => {
-    const secrets = (value: unknown): readonly string[] => [LISTED.SSH_AUTH_SOCK, LISTED.GH_TOKEN, LISTED.GITHUB_TOKEN].filter((one) => JSON.stringify(value).includes(one));
+    const secrets = (value: unknown): readonly string[] => [LISTED.SSH_AUTH_SOCK, LISTED.GH_TOKEN, LISTED.GITHUB_TOKEN, LISTED.ANTHROPIC_API_KEY, LISTED.ANTHROPIC_AUTH_TOKEN, LISTED.CLAUDE_CODE_OAUTH_TOKEN].filter((one) => JSON.stringify(value).includes(one));
     expect(secrets(readEnvironment(LISTED))).toEqual([]);
     const shared = { HOME: "/home", PATH: "/bin:/usr/bin", TMPDIR: "/temp", LANG: "en_US.UTF-8", LC_ALL: "C" };
     expect(childEnvironment("system", LISTED)).toEqual(shared);
     expect(childEnvironment("git", LISTED)).toEqual({ ...shared, SSH_AUTH_SOCK: "/agent.sock" });
     expect(childEnvironment("gh", LISTED)).toEqual({ ...shared, GH_TOKEN: "gh-token", GITHUB_TOKEN: "github-token" });
+    const { CLAUDE_CONFIG_DIR, USER, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_OAUTH_TOKEN, HTTPS_PROXY, HTTP_PROXY, NO_PROXY, NODE_EXTRA_CA_CERTS } = LISTED;
+    expect(childEnvironment("model", LISTED)).toEqual({
+      ...shared, CLAUDE_CONFIG_DIR, USER, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_OAUTH_TOKEN, HTTPS_PROXY, HTTP_PROXY, NO_PROXY, NODE_EXTRA_CA_CERTS,
+    });
   });
 
   test("a child is given no name that is absent or empty", () => {

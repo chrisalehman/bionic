@@ -138,15 +138,17 @@ async function absentTests(design: WrittenDocument, main: string): Promise<Param
 export interface ReadText {
   readonly is: "design" | "design-pointed-to" | "requirements";
   readonly digest: Digest;
+  readonly bytes: Uint8Array;
   readonly text: string;
 }
+const readText = (is: ReadText["is"], bytes: Uint8Array): ReadText => ({ is, digest: digestOf(bytes), bytes, text: textIn(bytes) });
 /** The page of the design, the file it points to, and the requirements it is made from. */
 export async function readWithADesign({ stands, document, plan, under: { begun } }: Pick<DocumentToPut, "stands" | "document" | "plan" | "under">): Promise<readonly ReadText[]> {
   const at = async (is: ReadText["is"], pointer: string | null): Promise<readonly ReadText[]> => {
     const text = pointer === null ? null : known(await readAnyText(pointedFrom(pointer, { main: begun.project })));
-    return text === null ? [] : [{ is, digest: digestOf(bytesOf(text)), text }];
+    return text === null ? [] : [readText(is, bytesOf(text))];
   };
-  const own: readonly ReadText[] = stands === null ? [] : [{ is: "design", digest: digestOf(stands.bytes), text: textIn(stands.bytes) }];
+  const own: readonly ReadText[] = stands === null ? [] : [readText("design", stands.bytes)];
   return [...own, ...await at("design-pointed-to", document.head.values.design ?? null), ...await at("requirements", plan.head.values.requirements ?? null)];
 }
 
@@ -157,7 +159,7 @@ export const opinionOnADesign = async (doc: Parameters<typeof readWithADesign>[0
 // ---- the copies
 
 /** Keeps the bytes of a document under their digest. Gives why they could not be kept. */
-export const keepDocument = async ({ bytes }: StandingDocument, working: Working): Promise<string | null> => notKept(await apply(keepCopy(documentCopy, bytes), working));
+export const keepDocument = async ({ bytes }: Pick<StandingDocument, "bytes">, working: Working): Promise<string | null> => notKept(await apply(keepCopy(documentCopy, bytes), working));
 /** The document that was kept under this digest, and null where none was, or why it cannot be read. */
 export async function copyKept(digest: Digest, store: Store): Promise<Result<Uint8Array | null, string>> {
   const copy = read(documentCopy, await readKept(pathOf(store.protected, documentCopy.place, { digest })), digest);

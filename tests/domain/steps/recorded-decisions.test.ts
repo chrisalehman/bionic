@@ -81,14 +81,14 @@ describe("how a decision was settled", () => {
 describe("the opinions of a run", () => {
   const [first, second, third] = [idOf("opinion", "o1"), idOf("opinion", "o2"), idOf("opinion", "o3")];
   const asked = (opinion: typeof first, question: string) => ({ at: at(1), opinion, question, documents: [PLAN] });
-  const given = (opinion: typeof first, result: string, reason: string | null) => ({ at: at(2), opinion, result, reason, file: null });
+  const given = (opinion: typeof first, result: string, reason: string | null, stands: string | null = null) => ({ at: at(2), opinion, result, reason, stands, file: null });
   const opinions: RunState["opinions"] = [
-    { asked: asked(first, "design"), given: given(first, "objects", "It builds the pond twice."), kept: { at: at(3), opinion: first, reason: "The old one leaks." } },
+    { asked: asked(first, "design"), given: given(first, "objects", "It builds the pond twice.", "src/pond.ts:12"), kept: { at: at(3), opinion: first, reason: "The old one leaks." } },
     { asked: asked(second, "call"), given: given(second, "agrees", null), kept: null }, { asked: asked(third, "design"), given: null, kept: null },
   ];
   test("those on one kind of text are given, with why it was kept, and one that never came is not among them", () => {
-    expect(opinionsOn("design", { opinions })).toEqual([{ opinion: first, documents: [PLAN], result: "objects", reason: "It builds the pond twice.", keptBecause: "The old one leaks." }]);
-    expect(opinionsOn("call", { opinions })).toEqual([{ opinion: second, documents: [PLAN], result: "agrees", reason: "", keptBecause: null }]);
+    expect(opinionsOn("design", { opinions })).toEqual([{ opinion: first, documents: [PLAN], result: "objects", reason: "It builds the pond twice.", stands: "src/pond.ts:12", keptBecause: "The old one leaks." }]);
+    expect(opinionsOn("call", { opinions })).toEqual([{ opinion: second, documents: [PLAN], result: "agrees", reason: "", stands: null, keptBecause: null }]);
   });
   test("one whose result is no word there is cannot be gone by, and it says so", () => {
     expect(() => opinionsOn("call", { opinions: [{ asked: asked(first, "call"), given: given(first, "maybe", null), kept: null }] })).toThrow("maybe");

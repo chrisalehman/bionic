@@ -166,7 +166,12 @@ const shape = members({
     "diagnosis-recorded": { question: text, missed: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text), decided: wordedText },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
     /** The reason is what the agent said, or why no answer came. */
-    "opinion-given": { opinion, result: text, reason: addedOrNull(text), file: orNull(absolutePath) },
+    "opinion-given": {
+      opinion, result: text, reason: addedOrNull(text),
+      /** Where the code is that an objection says does the same already, by file and line. Null where it names none. */
+      stands: addedOrNull(text),
+      file: orNull(absolutePath),
+    },
     /** The text stands as it is over what the opinion objects to, for this reason. */
     "opinion-kept": { opinion, reason: text },
 

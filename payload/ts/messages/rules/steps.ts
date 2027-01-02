@@ -110,7 +110,7 @@ const CALLED_ALREADY: { readonly [Why in Facts["cause-is-called-once-and-stands"
 };
 const GRANTED: Readonly<Record<string, string>> = { "release-over": "releases over bad results", "cause": "decides a cause", "allowance": "raises what the run may spend" };
 const ONCE: Readonly<Record<string, string>> = { "plan": "adopt the change to the plan", "release-over": "release over bad results", "landing-size": "say how far a landing may grow" };
-const ON: { readonly [Of in Facts["only-an-objection-is-kept-over"]["of"]]: string } = { call: "the decision", design: "the design" };
+const ON: { readonly [Of in Facts["only-an-objection-is-kept-over"]["of"]]: string } = { call: "the decision", design: "the design", change: "the change" };
 
 const PART: { readonly [Part in Facts["words-of-a-decision-fit-its-frame"]["part"]]: string } = {
   title: "the title", undoing: "why undoing it is as it is", principle: "the principle", fact: "fact", measure: "measure", option: "option", value: "value", yes: "what a yes does", no: "what a no does", why: "why", changed: "what changed",

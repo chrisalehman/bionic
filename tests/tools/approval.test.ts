@@ -4,17 +4,19 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { readPlan, soundOf } from "../../payload/ts/domain/plan/reader.ts";
 import { tasksWaitingFor, textOfTask } from "../../payload/ts/domain/steps/approvals.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { questionInWords } from "../../payload/ts/messages/second-opinion.ts";
 import { documentOf } from "../../payload/ts/operations/plan-written.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
-import type { World } from "../start/planted.ts";
+import { WITH_BUN, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
+import { AGREES, modelStandIn, objecting } from "../support/model-stand-in.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, digestAt, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
@@ -88,7 +90,7 @@ describe("approval request", () => {
 
   const judged = (where: World, result: "objects" | "agrees"): void => keepInRun(where, at(2), [
     { kind: "opinion-asked", opinion: idOf("opinion", "o1"), question: "design", documents: [digestAt(designAt(where)), digestAt(requirementsAt(where))] },
-    { kind: "opinion-given", opinion: idOf("opinion", "o1"), result, reason: "It will leak.", file: null },
+    { kind: "opinion-given", opinion: idOf("opinion", "o1"), result, reason: "It will leak.", stands: null, file: null },
   ]);
   test("a design a second opinion objects to is not put, until the objection is answered by a reason to keep it", async () => {
     const where = runToApprove();
@@ -99,6 +101,33 @@ describe("approval request", () => {
     const [words, failedThen] = await ask(claude, "step2", { keepDesign: "The clay holds." });
     expect([failedThen, words.endsWith(isPut(where, "step2")), words.includes("The reason to keep it: The clay holds.")]).toEqual([false, true, true]);
     expect(inRun(where, "opinion-kept")).toEqual([{ kind: "opinion-kept", opinion: idOf("opinion", "o1"), reason: "The clay holds." }]);
+  }, LIMIT);
+  test("a fresh model is asked about the design, the file it points to and the requirements, where the code stands, and about the change alone once they were changed", async () => {
+    const where = runToApprove();
+    const DEEPER = "The clay is a hand deep.\n";
+    const deeper = join(where.project, "docs/deeper.md");
+    put(deeper, DEEPER);
+    put(designAt(where), DESIGN.replace("scale: task", "scale: task\ndesign: docs/deeper.md"));
+    const [objects, agrees] = [modelStandIn(objecting("It will leak.")), modelStandIn(AGREES)];
+    const asking = (bin: string): ClaudeCode => inSession(where, SESSION, { env: { PATH: `${bin}:${WITH_BUN}` } });
+    const textOf = (at: string): string => readFileSync(at, "utf8");
+    const design = { of: "design", code: null, requirements: REQUIREMENTS } as const;
+    const whole = `${textOf(designAt(where))}\n${DEEPER}`;
+    {
+      await using claude = asking(objects.bin);
+      const [words, failed] = await ask(claude, "step2");
+      expect([failed, words.includes("It will leak.")]).toEqual([true, true]);
+    }
+    expect(objects.asked().map(({ question, holds }) => ({ question, holds: holds.toSorted() }))).toEqual([{ question: questionInWords({ ...design, design: whole, change: null }, () => "").raw, holds: [".git", ".gitignore"] }]);
+    for (const at of [designAt(where), deeper, requirementsAt(where)]) expect(textOf(keptAt(where, documentCopy.place, { digest: digestAt(at) }))).toBe(textOf(at));
+
+    put(deeper, "The clay is two hands deep.\n");
+    await using claude = asking(agrees.bin);
+    expect((await ask(claude, "step2"))[1]).toBe(false);
+    const [asked] = agrees.asked();
+    expect([agrees.asked().length, asked?.question.includes("<open>\nIt will leak.\n</open>")]).toEqual([1, true]);
+    const changed = /<change>\n([^]*?)\n<\/change>/.exec(asked?.question ?? "")?.[1] ?? "";
+    expect(changed.split("\n").filter((line) => /^[-+]/.test(line))).toEqual(["-The clay is a hand deep.", "+The clay is two hands deep."]);
   }, LIMIT);
   test("a design is kept over an objection only, and an opinion that stands on the same text is not asked again", async () => {
     const where = runToApprove();

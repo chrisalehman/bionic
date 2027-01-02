@@ -15,6 +15,7 @@ import { makeStore, type Project, type Store } from "../system/store.ts";
 import { answerToolCall } from "../tool-calls/answering.ts";
 import { OFFERED } from "../tool-calls/table.ts";
 import { answerEntrance } from "./events-in.ts";
+import { FRESH_MODEL } from "./fresh-model.ts";
 import { ENTRANCES } from "./list-source.ts";
 import type { Answer, IncomingCall } from "./protocol.ts";
 import type { Program } from "./serve.ts";
@@ -37,7 +38,7 @@ function answerWith(store: Store, timers: OnHeard): (call: IncomingCall, unwante
   return async (call, unwanted) => {
     const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, late, heard);
     if (ofEvent !== null) return ofEvent;
-    const ofTool = await answerToolCall(call, means, unwanted);
+    const ofTool = await answerToolCall(call, { ...means, model: FRESH_MODEL }, unwanted);
     return ofTool === null ? null : { text: paragraphs(ofTool.says), failed: ofTool.failed };
   };
 }

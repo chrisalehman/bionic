@@ -644,7 +644,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     const opinion = idOf(parseId("opinion", line.need("id")), NO_ID);
     const answer = line.get("answer");
     run.say({ kind: "opinion-asked", opinion, question: words(run, line.get("form")), documents: [] });
-    run.say({ kind: "opinion-given", opinion, result: answer === "pass" ? "agrees" : answer === "object" ? "objects" : "no-answer", reason: null, file: null });
+    run.say({ kind: "opinion-given", opinion, result: answer === "pass" ? "agrees" : answer === "object" ? "objects" : "no-answer", reason: null, stands: null, file: null });
   },
 };
 

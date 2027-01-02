@@ -191,13 +191,13 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:47:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0147","override":null,"entry":{"kind":"opinion-asked","opinion":"O1","question":"Is one queue enough?","documents":["3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a"]}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:48:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0148","override":null,"entry":{"kind":"opinion-given","opinion":"O1","result":"objects","reason":"It patches a symptom: the queue has two owners.","file":"/home/sample/shop/docs/record/wave-02-payments/opinion-1.md"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:48:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0148","override":null,"entry":{"kind":"opinion-given","opinion":"O1","result":"objects","reason":"It patches a symptom: the queue has two owners.","stands":"src/queue.ts:12 enqueue · src/orders.ts:40","file":"/home/sample/shop/docs/record/wave-02-payments/opinion-1.md"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:48:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0148k","override":null,"entry":{"kind":"opinion-kept","opinion":"O1","reason":"The second owner goes with the next task."}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0149","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no-answer","reason":"no answer came in time","file":null}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0149","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no-answer","reason":"no answer came in time","stands":null,"file":null}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0208","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no-answer","reason":null,"file":null}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0208","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no-answer","reason":null,"stands":null,"file":null}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:50:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0150","override":null,"entry":{"kind":"manual-action","action":"merged the branch fix-rounding by hand","reason":"the landing tool was not loaded","direction":{"how":"permission-prompt","call":"toolu_01Sample0150"}}}
 

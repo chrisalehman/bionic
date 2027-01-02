@@ -25,7 +25,7 @@ function begun(): World {
 /** An asker that answers so, and what it was asked. */
 function asker(result: "agrees" | "objects" | "no-answer", reason: string): { readonly ask: AskForOpinion; readonly asked: OpinionQuestion[] } {
   const asked: OpinionQuestion[] = [];
-  return { asked, ask: (question) => { asked.push(question); return Promise.resolve({ result, reason }); } };
+  return { asked, ask: (question) => { asked.push(question); return Promise.resolve({ result, reason, stands: null }); } };
 }
 /** What comes of a text, each time from what the run's record holds at that moment. */
 async function on(one: World, call: string, ask: AskForOpinion, more: Partial<TextToAskAbout> = {}) {
@@ -41,12 +41,12 @@ test("a text is asked about once, and what came of it is kept and gone by", asyn
   const one = begun();
   const { ask, asked } = asker("agrees", "the ground is soft");
   const first = await on(one, "toolu_1", ask);
-  const stands = { opinion: "toolu_1", documents: [FIRST], result: "agrees", reason: "the ground is soft", keptBecause: null };
+  const stands = { opinion: "toolu_1", documents: [FIRST], result: "agrees", reason: "the ground is soft", stands: null, keptBecause: null };
   expect<unknown>(first).toEqual({ ok: true, value: { stands, says: [] } });
   expect(asked).toEqual([DECIDED]);
   expect<unknown>(opinionsIn(one)).toEqual([
     { kind: "opinion-asked", opinion: "toolu_1", question: "call", documents: [FIRST] },
-    { kind: "opinion-given", opinion: "toolu_1", result: "agrees", reason: "the ground is soft", file: null },
+    { kind: "opinion-given", opinion: "toolu_1", result: "agrees", reason: "the ground is soft", stands: null, file: null },
   ]);
   expect<unknown>(await on(one, "toolu_2", ask)).toEqual(first);
   expect([asked.length, opinionsIn(one).length]).toEqual([1, 2]);
