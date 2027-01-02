@@ -1,6 +1,6 @@
 // What git answers whoever gathers what a rule is asked about, and how long it is waited for.
 import { maskCommand } from "../core/mask.ts";
-import type { FaultOfGit } from "../messages/fault-of-git.ts";
+import { faultInWords, type FaultOfGit } from "../messages/fault-of-git.ts";
 import { askGit, type GitCommand, type NotAnswered } from "../system/git.ts";
 import { deadlineIn } from "../system/signals.ts";
 
@@ -21,4 +21,11 @@ export function faultOfGit(error: NotAnswered): FaultOfGit {
   const { why } = error;
   if ("settings" in error) return { why, said: error.settings.map(({ name, file }) => `${name} in ${file}`).join(", ") };
   return { why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
+}
+
+/** What it answers, for whoever can do nothing without it: where it did not, this throws with why, as a message says it. */
+export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
+  const answer = await askInTime(command);
+  if (!answer.ok) throw new Error(faultInWords(faultOfGit(answer.error)));
+  return answer.value;
 }
