@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { World } from "../start/planted.ts";
+import { quiet } from "./admission-record.ts";
 
 const made = new Map<string, World>();
 /** A copy of the world of this name, which is made where it was not yet. No case gets the one that was made, so none finds what another left. */
@@ -12,13 +13,16 @@ export function copiedWorld(name: string, make: () => World): World {
   made.set(name, one);
   return copyOf(one);
 }
+/** What is kept of a busy machine counts for half a minute, and the world may have been made long before, so each copy is laid quiet anew. */
 export function copyOf(one: World): World {
   const [from, to] = [dirname(one.project), realpathSync(mkdtempSync(join(tmpdir(), "world-")))];
   const ran = spawnSync("/bin/cp", ["-Rpc", `${from}/.`, to], { encoding: "utf8" });
   if (ran.status !== 0) throw new Error(`the world was not copied: ${ran.stderr}`);
   renamed(to, { from, to });
   const moved = (path: string): string => path.replace(from, to);
-  return { project: moved(one.project), git: moved(one.git), claudeHome: moved(one.claudeHome) };
+  const copy = { project: moved(one.project), git: moved(one.git), claudeHome: moved(one.claudeHome) };
+  quiet(copy);
+  return copy;
 }
 
 /** git names the folders of its worktrees, and bionic's records those of the run, by their whole paths. What git keeps of files and commits names none. */

@@ -21,6 +21,7 @@ import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
 import { copiedWorld, copyOf } from "../support/copied-world.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
 import { besideOthers as test } from "../support/few-at-once.ts";
+import { givenBack } from "../support/held-command.ts";
 import { codeHost, git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -227,6 +228,7 @@ async function typed(claude: ClaudeCode, one: World, as: "passed" | "failed", { 
   expect(heard.decision).not.toBe("refused");
   const [worktree = ""] = at.split("/").slice(-1);
   ended(one, worktree, as);
+  givenBack(one, id);
 }
 /** What the harness reports of the test run that was typed last in a checkout. */
 function ended(one: World, worktree: string, as: "passed" | "failed"): void {
