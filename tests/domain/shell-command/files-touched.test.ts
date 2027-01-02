@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import { filesTouched } from "../../../payload/ts/domain/shell-command/files-touched.ts";
 import { commitsIn, gitCommandsIn, pushOf } from "../../../payload/ts/domain/shell-command/git-commands.ts";
-import { type DeclaredCommands, kindOf, kindsIn, weightOf } from "../../../payload/ts/domain/shell-command/kinds.ts";
+import { type DeclaredCommands, kindsIn, weightOf } from "../../../payload/ts/domain/shell-command/kinds.ts";
 import type { Argument, CommandsRun, FilesTouched, GitCommand, Where } from "../../../payload/ts/domain/shell-command/types.ts";
 import { commandsRun } from "../../../payload/ts/domain/shell-command/where.ts";
 import { ROOT } from "../../../tools/ts/sandbox.ts";
@@ -374,7 +374,11 @@ table("what a commit takes in", commits, [
 // ---- kinds
 
 const DECLARED: DeclaredCommands = { "test-command": "just test --all", "heavy-commands": [" just  bench ", "cargo fuzz run", " "] };
-const kind = (text: string): string => run(text).commands.map((one) => kindOf(one, DECLARED) ?? "-").join(" ");
+const kind = (text: string): string => {
+  const read = run(text);
+  const found = new Map(kindsIn(read, DECLARED).map(({ command, kind: one }) => [command, one]));
+  return read.commands.map((one) => found.get(one) ?? "-").join(" ");
+};
 
 table("the kind of a command", kind, [
   ["the project's own test command", "just test --all; just test --all b; just test; just build; env A=1 just test --all", "test-run test-run - - test-run"],
@@ -386,12 +390,16 @@ table("the kind of a command", kind, [
   ["a start that runs nothing", "bash -n a.test.sh; bash tests/run.sh --list; tests/run.sh --dry-run; bash tests/run.sh --only; bash --version; bash -o noexec a.test.sh", "- - - - - -"],
   ["a test behind options of a shell that take a value, or none", "bash +eo pipefail a.test.sh; bash -oe pipefail a.test.sh; zsh -opipefail a.test.sh; zsh -O a.test.sh; fish -d 3 a.test.sh; bash --frob a.test.sh; fish -C a a.test.sh; zsh -b a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - test-run"],
   ["a shell that reads no script, or runs nothing of it", "bash -s a.test.sh; bash +s a.test.sh; csh -t a.test.sh; zsh --no-exec a.test.sh; bash -n +n a.test.sh; fish --no-execute a.test.sh; bash -norc a.test.sh", "- - - - test-run - test-run"],
-  ["a script that may be no word, beside what the shell then reads", "echo a | bash $X; bash <(echo a)", "- perhaps-test-run - - - -"],
-  ["a script whose name only the shell knows", "bash \"$X\"; for t in a.test.sh b.sh; do bash $t; done; X=a.sh; bash $X; bash -c \"$X\"", "perhaps-test-run - test-run - - - - -"],
-  ["a script of which the end of the name is typed", "bash $X/run.sh; bash $(a b/c)/a.test.sh; bash $X.sh; bash *.test.sh; bash $X/a.sh; bash $X.py; bash $X/b$Y", "perhaps-test-run - perhaps-test-run perhaps-test-run perhaps-test-run - - perhaps-test-run"],
+  ["a script that may be no word, beside what the shell then reads", "echo a | bash $X; bash <(echo a)", "- test-run - - - -"],
+  ["a script whose name only the shell knows", "bash \"$X\"; for t in a.test.sh b.sh; do bash $t; done; X=a.sh; bash $X; bash -c \"$X\"", "test-run - test-run - - - - -"],
+  ["a pattern or a variable before the end of a test's name", "bash tests/*.test.sh; tests/$x.test.sh; bash $(a b/c)/a.test.sh; bash tests/[ab].test.sh; bash tests/{a,b}.test.sh; bash -x \"$D/a.test.sh\"; bash -n tests/*.test.sh; cat tests/*.test.sh; bash $D/b.sh", "test-run test-run - test-run test-run test-run test-run - - -"],
+  ["the runner in a folder only the shell knows", "bash $D/tests/run.sh; \"$D\"/tests/run.sh --only a.test.sh; bash $D/tests/run.sh --list", "test-run test-run -"],
+  ["a variable the text gives a value that names no test", "T=$(mktemp); bash $T; U=$(mktemp -d)/a.sh; bash $U; V=$D/b.sh; bash \"$V\"; for f in *.py; do bash $f; done", "- - - - - - - - - -"],
+  ["a variable the text gives a value that may name one, or names it too late", "for f in tests/*.test.sh; do bash $f; done; for g in *; do bash tests/$g; done; A=$(ls b); bash $A; read B; bash $B; bash ${C}; C=a$X.sh; bash $1; bash $E.sh; bash tests/*", "- test-run - test-run - - test-run - test-run test-run - perhaps-test-run perhaps-test-run perhaps-test-run"],
+  ["a script of which the end of the name is typed", "bash $X/run.sh; bash $(a b/c)/a.test.sh; bash $X.sh; bash *.test.sh; bash $X/a.sh; bash $X.py; bash $X/b$Y", "perhaps-test-run - test-run perhaps-test-run test-run - - perhaps-test-run"],
   ["a file that is named and not run", "cat a.test.sh; ls tests/run.sh; grep a tests/run.sh; a.test.sh; git add tests/run.sh", "- - - - -"],
   ["the usual programs for tests", "pytest; jest a; vitest run; npm test; pnpm test; yarn test; cargo test; go test ./...; make test; make check", Array.from({ length: 10 }, () => "test-run").join(" ")],
-  ["through a runner of packages", "npx vitest; bunx jest; python3 -m pytest; uv run pytest; pnpm exec playwright test; pnpm vitest; yarn eslint a; npx --yes tsc", "test-run test-run test-run test-run browser test-run check check"],
+  ["through a runner of packages", "python3 -W error -mpytest; npx vitest; bunx jest; python3 -m pytest; uv run pytest; pnpm exec playwright test; pnpm vitest; yarn eslint a; npx --yes tsc", "test-run test-run test-run test-run test-run browser test-run check check"],
   ["an install", "npm install; npm ci; pnpm add a; yarn install; pip install a; pip3 install a; uv sync; uv pip install a; brew install a", Array.from({ length: 9 }, () => "install").join(" ")],
   ["a build", "npm run build; cargo build; go build; make; make all; docker build .", Array.from({ length: 6 }, () => "build").join(" ")],
   ["what runs a browser, compiles or checks", "playwright test; cypress run; lighthouse a; next dev; next build; tsc -p a; eslint .; mypy a; pyright; cargo clippy; npm run lint; yarn typecheck; bun run lint; next lint; vue-tsc", "browser browser browser compile compile check check check check check check check check check check"],
@@ -402,13 +410,13 @@ table("the kind of a command", kind, [
 
 /** The script of each command that is of a kind, as it is handed out beside the kind. */
 const scripts = (test: string) => (text: string): string => kindsIn(run(text), { ...DECLARED, "test-command": test })
-  .map(({ script }) => (script === null ? "-" : script.is === "runner" ? `runner${script.namesFiles ? " of files" : ""}` : script.name)).join(" ");
+  .map(({ script }) => (script === null ? "-" : script.is === "runner" ? `runner${script.namesFiles ? " of files" : ""}` : script.name ?? `? ${script.path}`)).join(" ");
 table("the script of a test run", scripts("just test"), [
   ["the runner", "bash tests/run.sh; tests/run.sh --jobs 4; bash -x /p/tests/run.sh; cd tests && ./run.sh", "runner runner runner runner"],
   ["the runner that is told its files", "tests/run.sh --only a.test.sh; cd tests && bash run.sh --jobs 2 --only a.test.sh b.test.sh", "runner of files runner of files"],
   ["a file of tests", "bash -x tests/a.test.sh b.test.sh; ./B.test.sh; env A=1 bash tests/run.test.sh tests/run.sh", "a.test.sh B.test.sh run.test.sh"],
   ["a run of tests by no script", "just test tests/run.sh; npm test tests/a.test.sh; cargo test", "- - -"],
-  ["a script whose name only the shell knows", "bash \"$X\"; bash $X/run.sh; cd /p/tests/run.sh && bash \"$X\"", "- - -"],
+  ["a script whose name only the shell knows", "bash \"$X\"; bash $X/run.sh; cd /p/tests/run.sh && bash \"$X\"; bash tests/*.test.sh; bash $X/tests/run.sh --only a.test.sh", "? $X - ? $X ? tests/*.test.sh runner of files"],
   ["work of another kind that names one", "just bench tests/run.sh; eslint a.test.sh", "- -"],
 ]);
 table("the script of a test run where the project names a script of the runner's name for its tests", scripts("scripts/run.sh"), [
@@ -420,6 +428,8 @@ table("the script of a test run where the project names the runner itself for it
   ["the runner that runs nothing", "tests/run.sh --list; tests/run.sh --only", "- -"],
 ]);
 
+test("a script that runs tests is given with its path, as it was typed", () =>
+  expect(kindsIn(run("bash /x/a.test.sh; cd tests && ./run.sh; bash '$a'/b.test.sh; bash \"$D\"/a.test.sh"), DECLARED).map(({ script }) => script?.path)).toEqual(["/x/a.test.sh", "./run.sh", "$a/b.test.sh", "$D/a.test.sh"]));
 test("each kind stands beside its command, and those that wait for room are told from those that do not", () => {
   expect(kindsIn(run("echo a; npm ci && pytest"), DECLARED).map(({ kind: one, command: { command } }) => [one, command.from])).toEqual([["install", 8], ["test-run", 18]]);
   expect((["test-run", "browser", "compile", "check", "install", "build", "perhaps-test-run"] as const).map(weightOf)).toEqual(["heavy", "heavy", "heavy", "heavy", "light", "light", "perhaps-heavy"]);

@@ -2,7 +2,7 @@
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
 import { nameIn } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { nameOf, readCommand } from "../shell-command/command-text.ts";
+import { nameOf, readCommand, withoutVersion } from "../shell-command/command-text.ts";
 import { FEEDS, SHELLS } from "../shell-command/programs.ts";
 import type { Argument, ShellCommand } from "../shell-command/types.ts";
 import { commandsRun, doer } from "../shell-command/where.ts";
@@ -30,14 +30,10 @@ export const naming = (named: string | null): Hidden | null => (named === null ?
 /** A word as it was given, and as it was typed where only the shell knows it. */
 export const typed = (one: Argument): string => (one.is === "given" ? one.value : one.word.text);
 
-/** A program's name without the version a package runner takes after it. */
-const bareName = (name: string): string => name.replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
-/** The program that does the work of a command, without its version, and the words it is given. `python -mtwine` is twine too. */
+/** The program that does the work of a command, without its version, and the words it is given. */
 export function programOf(command: ShellCommand): { readonly name: string; readonly words: readonly string[] } {
-  const { name, words: given } = doer(command);
-  const words = given.map(typed);
-  const module = /^python/.test(name) ? /^-[bBdEiIOPqsSuvx]*m(.+)$/s.exec(words[0] ?? "")?.[1] : undefined;
-  return module === undefined ? { name: bareName(name), words } : { name: bareName(module), words: words.slice(1) };
+  const { name, words } = doer(command);
+  return { name: withoutVersion(name), words: words.map(typed) };
 }
 
 /** A command of the project's list, read once for every command that is held against it. */
@@ -166,9 +162,10 @@ export function handedOn(command: ShellCommand, gitCommand: string | null, liste
   for (const [at, one] of words.entries()) {
     const word = typed(one);
     // The folder of a program may be what only the shell knows.
-    const program = bareName(one.is === "given" ? nameOf(one) : nameIn(word));
+    const program = withoutVersion(one.is === "given" ? nameOf(one) : nameIn(word));
     if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map((each) => (each.is === "given" ? shellWord(each.value) : each.word.text))].join(" ") }];
-    if (/[\s;&|]/.test(word)) for (const text of [word, word.replace(/^[^=]*=/, ""), word.replace(/^-./, "")]) handed.push({ is: "word", text });
+    const { text: whole } = one.word.read;
+    if (/[\s;&|]/.test(whole)) for (const text of [whole, whole.replace(/^[^=]*=/, ""), whole.replace(/^-./, "")]) handed.push({ is: "word", text });
   }
   return handed;
 }

@@ -11,9 +11,11 @@ import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenW
 import { compoundsAround, doer, goesTo, MOVES, prefixName, setBy, setsUnknown, startersOf } from "./where.ts";
 
 /** What one command does to one path, or why that is in doubt. */
-type Touch = { readonly access: FileAccess["access"]; readonly path: Argument | string; readonly whole?: boolean } | { readonly doubt: FileDoubt["why"]; readonly at?: Pick<GivenWord, "from" | "to"> };
+type Touch = { readonly access: FileAccess["access"]; readonly path: Argument | string; readonly whole?: boolean } | { readonly doubt: FileDoubt["why"]; readonly at?: Pick<GivenWord, "from" | "to">; readonly reads?: true };
 
 const MORE: Touch = { doubt: "does-more" };
+/** More files than its words name, which it only reads. */
+const READS_MORE: Touch = { doubt: "does-more", reads: true };
 const each = (access: FileAccess["access"], paths: readonly (Argument | string)[], whole = false): readonly Touch[] => paths.map((path) => ({ access, path, whole }));
 
 /**
@@ -57,7 +59,7 @@ const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>(
   ["cat", { ...reads, takes: "", does: ({ operands }) => each("read", operands) }],
   ["head", firstLines],
   ["tail", firstLines],
-  ["wc", { ...reads, takes: "--files0-from", does: (told) => [...each("read", told.operands), ...each("read", valuesOf(told, "--files0-from")), ...(has(told, "--files0-from") ? [MORE] : [])] }],
+  ["wc", { ...reads, takes: "--files0-from", does: (told) => [...each("read", told.operands), ...each("read", valuesOf(told, "--files0-from")), ...(has(told, "--files0-from") ? [READS_MORE] : [])] }],
   ["ls", { ...reads, takes: "", alone: "-a -A -C -d -F -G -h -i -l -L -n -o -p -q -r -R -s -S -t -u -U -w -x -1 --recursive", does: (told) => each("read", told.operands.length === 0 ? ["."] : told.operands, has(told, "-R --recursive")) }],
   ["grep", {
     onlyReads: true,
@@ -306,7 +308,7 @@ function byProgram(command: ShellCommand, told: ReturnType<typeof gitWords>): re
   return [
     ...known.does(own, words, false),
     ...(stopping === undefined || (known.stopping !== undefined && stopping.unknown.length > 0) ? [] : known.does(stopping, words, true)),
-    ...(own.unknown.some((word) => known.onlyReads === undefined || isCut(word.value)) ? [MORE] : []),
+    ...(known.onlyReads === undefined && own.unknown.length > 0 ? [MORE] : own.unknown.some((word) => isCut(word.value)) ? [READS_MORE] : []),
     ...unknown,
   ];
 }
@@ -332,13 +334,17 @@ function afterPlacing(commands: readonly RunCommand[]): number {
 /** Every path the commands of a text would touch. Its doubts are all reasons why there may be more. */
 export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
   const accesses: FileAccess[] = [];
-  const doubts: FileDoubt[] = unread.map(({ from, to, why }) => ({ from, to, why }));
-  const met = new Set(doubts.map(({ from, to, why }) => `${from} ${to} ${why}`));
+  const met = new Set<string>();
   /** Whether it is met for the first time. */
   const isNew = (one: string): boolean => met.size < met.add(one).size;
-  const doubt = ({ from, to }: Pick<GivenWord, "from" | "to">, why: FileDoubt["why"]): void => {
-    if (isNew(`${from} ${to} ${why}`)) doubts.push({ from, to, why });
+  const doubts = new Map<string, FileDoubt>();
+  /** One of each kind for a place: about the command as a whole where one is, and else of reading only where nothing else is done. */
+  const doubt = ({ from, to }: Pick<GivenWord, "from" | "to">, why: FileDoubt["why"], access: FileDoubt["access"] = null): void => {
+    const key = `${from} ${to} ${why}`;
+    const other = doubts.get(key);
+    if (other === undefined || other.access === "read" || access === null) doubts.set(key, { from, to, why, access });
   };
+  for (const one of unread) doubt(one, one.why);
   const late = afterPlacing(commands);
   /** A text in quotes that holds a command, which nobody read since no shell was seen to run it. */
   const hidesCommand = commands.some(({ command }) => wordsOf(command).some((word) => /`|\$\(/.test(textOf(word))));
@@ -359,23 +365,23 @@ export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
     ];
     for (const [from, touch] of touches) {
       if ("doubt" in touch) {
-        doubt(touch.at ?? command, touch.doubt);
+        doubt(touch.at ?? command, touch.doubt, touch.reads === true ? "read" : null);
         continue;
       }
       const { access, path, whole = false } = touch;
       if (typeof path !== "string" && path.is === "unread") {
-        doubt(path, path.why);
+        doubt(path, path.why, access);
         continue;
       }
       const named = typeof path === "string" ? path : path.value;
       if (named === "") continue;
       const paths = pathsOf(from.folders, named);
-      if (paths === null) doubt(command, "folder-not-known");
-      if (at >= late) doubt(command, "link-may-stand-there");
+      if (paths === null) doubt(command, "folder-not-known", access);
+      if (at >= late) doubt(command, "link-may-stand-there", access);
       for (const one of (paths ?? []).map((each) => ({ access, path: each, whole }))) {
         if (isNew(`${access} ${whole} ${one.path}`)) accesses.push(one);
       }
     }
   }
-  return { accesses, doubts };
+  return { accesses, doubts: [...doubts.values()] };
 }

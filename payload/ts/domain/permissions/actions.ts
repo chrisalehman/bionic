@@ -238,21 +238,33 @@ export function actionsNamed({ text: { raw: text }, run, files }: CommandRead, l
 
 // ---- the settings of the table itself
 
-/** The configuration file, as a folder that tells no capitals apart reads its name, and its folder, bare or with a pattern in it. */
-const CONFIGURATION = /\.bionic(?:[/.]*(?:[^/a-z0-9_.-]|$)|\/[^\s/]*[*?[{])|con(?:fi|\ufb01)g\.yaml/i;
-const namesConfiguration = (text: string): boolean => CONFIGURATION.test(text) || text.split(/\s/).some((word) => {
+/** The configuration file, as a folder that tells no capitals apart reads its name. */
+const ITS_FILE = /con(?:fi|\ufb01)g\.yaml/i;
+const ITS_FILE_BEHIND_ITS_FOLDER = new RegExp(`\\.bionic[^]*${ITS_FILE.source}`, "i");
+/** Its folder, bare or with a pattern in it, or a way out of that. */
+const ITS_FOLDER = /\.bionic(?:[/.]*(?:[^/a-z0-9_.-]|$)|\/[^\s/]*[*?[{])/i;
+const namesFolder = (text: string): boolean => ITS_FOLDER.test(text) || text.split(/\s/).some((word) => {
   const from = word.search(/\.bionic\//i);
   return from >= 0 && word.includes("/..", from);
 });
 const TELLS_OF_IT = /^(?:git (?:commit|log|show|diff|grep|blame|add|status)|gh (?:pr|issue))(?: |$)/;
 
-/** Whether a command that may write anything names the configuration file or its folder, or stands in that folder. */
-function settingsNamed(text: string, run: CommandsRun, { doubts }: FilesTouched): string | null {
-  const isInDoubt = doubts.some(({ from, to, why }) => why !== "folder-not-known" && why !== "link-may-stand-there" && run.commands.some(({ command, where }) => {
-    if (from < command.from || to > command.to) return false;
-    const said = text.slice(command.from, command.to).replace(/["'\\]/g, "");
-    if (TELLS_OF_IT.test(said) && !/ --output[ =]/.test(said)) return false;
-    return [said, ...(where.folders ?? [])].some(namesConfiguration);
+const unquoted = (text: string): string => text.replace(/["'\\]/g, "");
+/**
+ * Whether what may write anything names the configuration file or its folder, or stands in that folder. A path that only the shell knows
+ * may have its name from anywhere in the text, and anything else from the words of its own command.
+ */
+function settingsNamed(text: string, { commands }: CommandsRun, { doubts }: FilesTouched): string | null {
+  const whole = [...(commands[0]?.where.folders ?? []), unquoted(text)].join(" ");
+  // A file of that name elsewhere is not this one.
+  if (!namesFolder(whole) && !ITS_FILE_BEHIND_ITS_FOLDER.test(whole)) return null;
+  // What a path leads to behind a copy or a link is asked where it is known what stands there.
+  const isInDoubt = doubts.some(({ from, to, why, access }) => access !== "read" && (why !== "link-may-stand-there" || access === null) && commands.some(({ command: { from: begins, to: ends, program }, where: { folders } }) => {
+    if (from < begins || to > ends) return false;
+    const isNamedAnywhere = why === "known-only-when-run" && (access !== null || (program?.from === from && program.to === to));
+    const said = isNamedAnywhere ? unquoted(text) : unquoted(text.slice(begins, ends));
+    if (!isNamedAnywhere && TELLS_OF_IT.test(said) && !/ --output[ =]/.test(said)) return false;
+    return [said, ...(folders ?? [])].some((one) => namesFolder(one) || ITS_FILE.test(one));
   }));
   return isInDoubt ? ".bionic/config.yaml" : null;
 }

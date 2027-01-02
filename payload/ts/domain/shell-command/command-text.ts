@@ -28,6 +28,11 @@ function programName(typed: string): string {
 }
 /** The name a command is known by, from the word that names its program. Empty where only the shell knows it. */
 export const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
+/** A program's name, with its folder or without, less the version a runner of packages takes behind it. */
+export const withoutVersion = (named: string): string => {
+  const name = nameIn(named);
+  return named.slice(0, named.length - name.length) + name.replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
+};
 
 /** What a command does of itself: its name and its words, `builtin` taken off. Empty where only the shell knows the name. */
 export function doer({ program, arguments: words }: Pick<ShellCommand, "program" | "arguments">): { readonly name: string; readonly words: readonly Argument[] } {
@@ -48,6 +53,9 @@ interface Started {
   readonly prefix: PrefixCommand;
   /** Where the program it starts stands, or the option that hands it a text in that one's place. Behind all the words where there is neither. */
   readonly next: number;
+  /** What of that word is the program, where an option stands in it too. Null where the word is the program. */
+  readonly program: Argument | null;
+  readonly ofPackages: boolean;
   readonly text: Handed | undefined;
   readonly doubts: readonly Unread[];
 }
@@ -56,7 +64,7 @@ interface Started {
 function started(words: readonly Argument[], from: number): Started | undefined {
   const [program, second, third] = words.slice(from, from + 3);
   if (!isGiven(program)) return undefined;
-  const typed = nameOf(program).replace(/@.*/, "").replace(/^(?:python|pypy)[\d.]*$/, "python").replace(/^bundler$/, "bundle");
+  const typed = withoutVersion(nameOf(program)).replace(/^(?:python|pypy)[\d.]*$/, "python").replace(/^bundler$/, "bundle");
   const tool = typed === "uv" && isGiven(second) && second.value === "tool" && isGiven(third) && third.value === "run";
   const front = FRONTS.get(tool ? "uvx" : typed);
   if (front === undefined) return undefined;
@@ -65,28 +73,34 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   let hasUnknown = false;
   let [at, verbs] = [from + (tool ? 3 : 1), front.verbs];
   const isText = (one: Argument | undefined): boolean => isGiven(one) && front.text?.test(one.value) === true;
-  /** Past its options, and whether they ended with a `--`. */
-  const options = (): boolean => {
+  /** Past its options: whether they ended with a `--`, and the program where that is the value of one of them. */
+  const options = (): { readonly ended: boolean; readonly named: Argument | null } => {
     for (let one = words[at]; isGiven(one) && !isText(one); one = words[at]) {
       if (one.value === "--") {
         at += 1;
-        return true;
+        return { ended: true, named: null };
       }
-      if (verbs !== undefined && isListed(verbs, one.value)) {
-        verbs = undefined;
-        at += 1;
-      } else if (one.value.startsWith("-")) {
+      if (one.value.startsWith("-")) {
         const read = optionsAt(words, at, front);
         told.push(...(read?.options ?? []));
         hasUnknown ||= read === undefined;
         // Asked for its version or its help it starts nothing.
         if (read === undefined && !/^--(?:version|help)$/.test(one.value)) doubts.push(unread(one, "not-understood"));
         at += read?.words ?? 1;
+        const verb = read?.options.find(({ name }) => isListed(verbs ?? "", name));
+        if (verb === undefined) continue;
+        verbs = undefined;
+        if (verb.value === null) continue;
+        at -= 1;
+        return { ended: true, named: verb.value };
+      } else if (isListed(verbs ?? "", one.value)) {
+        verbs = undefined;
+        at += 1;
       } else break;
     }
-    return false;
+    return { ended: false, named: null };
   };
-  const ended = options();
+  const { ended, named } = options();
   const first = words[at];
   if (front.first !== undefined && first !== undefined && !isText(first) && (front.first !== "duration" || isGiven(first))) {
     // One that only the shell knows may come to an option, or to no word at all.
@@ -99,11 +113,13 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   const other = front.anyOrder === true ? words.slice(at + 1).find(isText) : undefined;
   if (other !== undefined) doubts.push(unread(other, "not-understood"));
   const option = words[at];
+  const ofPackages = front.ofPackages === true;
+  if (ofPackages && option !== undefined && /\s/.test(option.word.read.text)) return undefined;
   const text = isText(option) ? textBehind(words.slice(at), front) : undefined;
   // The letters that stand before the text's own in its word are options like others.
   const [, letters] = (isGiven(option) && text !== undefined ? /^-(\w+)\w$/.exec(front.text?.exec(option.value)?.[0] ?? "") : null) ?? [];
   if (isGiven(option) && letters !== undefined) told.push(...(optionsAt([{ ...option, value: `-${letters}` }], 0, front)?.options ?? []));
-  return { prefix: { program, name: tool ? "uvx" : typed, arguments: words.slice(from + 1, at), options: told, hasUnknown }, next: at, text, doubts };
+  return { prefix: { program, name: tool ? "uvx" : typed, arguments: words.slice(from + 1, at), options: told, hasUnknown }, next: at, program: named, ofPackages, text, doubts };
 }
 
 /** What stands in a word behind so many of its letters. */
@@ -372,7 +388,7 @@ function foundRuns(words: readonly Argument[], command: Command, depth: number):
 }
 
 /** One command, and beside it what is in doubt of it. */
-function simple(given: readonly Argument[], command: Command, fed: Fed | undefined, depth: number): readonly (ShellCommand | Unread)[] {
+function simple(typed: readonly Argument[], command: Command, fed: Fed | undefined, depth: number): readonly (ShellCommand | Unread)[] {
   const assignments: Assignment[] = [];
   const prefixes: PrefixCommand[] = [];
   const doubts: Unread[] = [];
@@ -381,9 +397,10 @@ function simple(given: readonly Argument[], command: Command, fed: Fed | undefin
   const filledIn = (words: readonly Argument[]): readonly Argument[] => (places.size === 0 ? words : words.map(filledBy(places)));
   let text: Handed | undefined;
   let handsOn: PrefixCommand | null = null;
-  let at = 0;
+  let [given, at, ofPackages] = [typed, 0, false];
   for (let first = given[at]; first !== undefined; first = given[at]) {
-    const [assigned, name] = ASSIGNS.exec(first.word.text) ?? [];
+    // A `name==6` that a runner of packages starts is no assignment.
+    const [assigned, name] = (ofPackages ? null : ASSIGNS.exec(first.word.text)) ?? [];
     if (assigned !== undefined && name !== undefined) {
       assignments.push({ name, value: argument(valueOf(first.word, assigned.length)), whole: assigned === `${name}=` });
       at += 1;
@@ -396,6 +413,8 @@ function simple(given: readonly Argument[], command: Command, fed: Fed | undefin
     if (one === undefined || text !== undefined || one.next >= given.length) break;
     prefixes.push(one.prefix);
     at = one.next;
+    ofPackages = one.ofPackages;
+    if (one.program !== null) given = given.with(at, one.program);
     if (one.prefix.name !== "xargs") continue;
     const place = replaced(one.prefix);
     if (place === undefined) doubts.push(unread(one.prefix.program, "known-only-when-run"));
