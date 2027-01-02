@@ -3,7 +3,6 @@
 // orchestrator types the check, and what the harness reported of it is read here.
 import { consult } from "../../core/consult.ts";
 import type { TaskId } from "../../core/ids.ts";
-import { maskCommand } from "../../core/mask.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { landingCheckPassed, releaseCheckIsTakenFromTheWorkingBranch } from "../../domain/landing/check.ts";
 import { landingGetsItsEntry } from "../../domain/landing/merge.ts";
@@ -14,10 +13,10 @@ import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import { wordingOfMessage } from "../../messages/message.ts";
+import type { FactsByMessage } from "../../messages/message.ts";
 import { COMMANDS, type NotAnswered } from "../../system/git.ts";
-import type { Called, Said, ToolAnswer } from "../caller.ts";
-import { ask, askInTime } from "../git-answers.ts";
+import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { ask, askInTime, faultOfGit } from "../git-answers.ts";
 import { checkOfALanding, headOfBranch, joinedBy, neededCheck, placeOfALanding } from "../landings.ts";
 import { CHECKS_FROM } from "../release-checks.ts";
 import { type RunUnderWay, runUnderWay } from "../run-read.ts";
@@ -27,11 +26,7 @@ import { planUnderWay } from "../step-facts.ts";
 type Entry = RunEntry["entry"];
 
 const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
-/** Why git did nothing, and its own words or the settings it was kept back for. What git says may hold a secret. */
-function byGit(error: NotAnswered): Said {
-  const said = "settings" in error ? error.settings.map(({ name, file }) => `${name} in ${file}`).join(", ") : "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "";
-  return { message: "landing-git-not-answered", facts: { why: error.why, said } };
-}
+const byGit = (error: NotAnswered): Said => ({ message: "landing-git-not-answered", facts: faultOfGit(error) });
 
 // ---- the run of a call
 
@@ -41,9 +36,9 @@ interface AtWork {
   readonly header: PlanHeader;
 }
 /** Adds an entry for the call. It gives back what the tool answers where that could not be done. */
-async function added(run: RunState, entry: Entry, what: string, called: Called): Promise<Said | null> {
+async function added(run: RunState, entry: Extract<Entry, { readonly kind: FactsByMessage["landing-not-recorded"]["kind"] }>, called: Called): Promise<Said | null> {
   const why = notKept(await addToRun(run.run, called.caller.session, entry, called, called.call));
-  return why === null ? null : { message: "landing-not-recorded", facts: { what, why } };
+  return why === null ? null : { message: "landing-not-recorded", facts: { kind: entry.kind, task: "task" in entry ? entry.task : "", why } };
 }
 
 /** What every one of these tools does first. Where there is no run to go on with, it gives what the tool answers. */
@@ -54,7 +49,7 @@ async function runOfTheCall(called: Called): Promise<{ readonly at: AtWork } | {
   const owed = (await Promise.all(landingQueueOf(at.under.run).map(async (waiting) => landingGetsItsEntry.decide({ waiting, ...(await movedFor(waiting, at)) })))).flatMap((entry) => entry ?? []);
   if (owed.length === 0) return { at };
   for (const entry of owed) {
-    const fault = await added(at.under.run, entry, `The landing of ${entry.task}`, called);
+    const fault = await added(at.under.run, entry, called);
     if (fault !== null) return { answer: not(fault) };
   }
   const now = await openRunOf(called);
@@ -91,12 +86,12 @@ export async function setCheck({ given: { commit: named }, ...called }: Called &
   const commit = named === null ? head : await askInTime(COMMANDS.commitAt(project, { name: named }));
   if (!commit.ok) return not(byGit(commit.error));
   const isHeld = commit.value === null || head.value === null ? false : await ask(COMMANDS.isHeldBy(project, { commit: commit.value, by: head.value }));
-  const refused = consult(FROM_THE_BRANCH, { branch, named: named ?? head.value ?? "", head: head.value, isHeld }, [], "never");
+  const refused = consult(FROM_THE_BRANCH, { branch, named: named ?? head.value ?? "", head: head.value, isHeld }, openedIn(FROM_THE_BRANCH, called), "never");
   if (refused.length > 0 || commit.value === null) return not(...refused);
   const { direction } = called;
   if (direction === null) throw new Error("the checks were to be read from another commit and the principal was not asked");
 
-  const fault = await added(run, { kind: "setting-chosen", setting: CHECKS_FROM, value: commit.value, direction }, "The commit the checks are read from", called);
+  const fault = await added(run, { kind: "setting-chosen", setting: CHECKS_FROM, value: commit.value, direction }, called);
   return fault !== null ? not(fault) : { did: true, says: [{ message: "landing-checks-set", facts: { commit: commit.value, hasCheck: !isBlank(configuration.values["release-check"] ?? "") } }] };
 }
 
@@ -104,20 +99,21 @@ export async function setCheck({ given: { commit: named }, ...called }: Called &
 
 const OUT = [noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued] as const;
 const LANDED = [noWithdrawalOfLandedTask] as const;
+/** Why the record says a task left the queue, for a reader to put into words. Who had it done is in the entry's direction. */
+const WITHDRAWN = "withdrawn";
 export async function withdraw({ given: { task }, ...called }: Called & { readonly given: { readonly task: TaskId } }): Promise<ToolAnswer> {
   const own = await runOfTheCall(called);
   if ("answer" in own) return own.answer;
   const before = own.at.under.run;
-  const refused = consult(OUT, { queue: landingQueueOf(before), task, is: stateOfTask(before, task).is }, [], "never");
+  const refused = consult(OUT, { queue: landingQueueOf(before), task, is: stateOfTask(before, task).is }, openedIn(OUT, called), "never");
   if (refused.length > 0) return not(...refused);
 
-  const reason = wordingOfMessage({ message: "landing-taken-back", facts: {} });
-  const fault = await added(before, { kind: "landing-returned", task, reason, direction: called.direction }, `That ${task} was taken out of the landing queue`, called);
+  const fault = await added(before, { kind: "landing-returned", task, reason: WITHDRAWN, direction: called.direction }, called);
   if (fault !== null) return not(fault);
   // A landing of it may have been under way, and what landed first stays landed.
   const now = await runOfTheCall(called);
   if ("answer" in now) return now.answer;
   const { run } = now.at.under;
-  const landed = consult(LANDED, { task, is: stateOfTask(run, task).is }, [], "never");
+  const landed = consult(LANDED, { task, is: stateOfTask(run, task).is }, openedIn(LANDED, called), "never");
   return landed.length > 0 ? not(...landed) : { did: true, says: [{ message: "landing-withdrawn", facts: { task, queue: landingQueueOf(run).map((one) => one.task) } }] };
 }
