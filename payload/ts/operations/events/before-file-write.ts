@@ -29,7 +29,6 @@ import {
 import type { Progress } from "../../domain/plan/waits.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { addEntry, notKept } from "../../formats/change.ts";
-import { runBegun } from "../../formats/claims/run-begun.ts";
 import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
 import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
@@ -44,8 +43,8 @@ import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
-import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "../kept.ts";
-import { runOf } from "../runs.ts";
+import { failsOnUnread, recordAt } from "../kept.ts";
+import { runOfPlan } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -394,12 +393,6 @@ async function designOf(document: WrittenDocument, plan: string, pointsTo: PlanT
   return (design === null ? null : await documentAt(pointsTo(design))) ?? documentAt(pathIn(folderOf(folderOf(folder)), `specs/${nameIn(folder)}/${name}.spec.md`));
 }
 
-/** The run that was begun for a plan, whichever session directs it. */
-async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
-  const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
-  const [run] = [...begun].find(([, one]) => holds(one.plan, plan)) ?? [];
-  return run === undefined ? null : runOf(run, store);
-}
 function progressOf(run: RunState | null): Progress {
   const tasks = [...(run?.tasks ?? [])];
   const landed = tasks.flatMap(([task, state]) => (state.is === "landed" ? [{ task, at: state.landed.at }] : [])).toSorted((one, other) => byBytes(one.at, other.at)).map(({ task }) => task);
