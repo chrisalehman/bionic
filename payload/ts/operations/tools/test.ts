@@ -22,12 +22,11 @@ type Says = ToolAnswer["says"];
 type Known = Pick<Called, "caller" | "store">;
 
 /**
- * The working branch as the run's own session follows it, whoever asks: a run of its tests goes on in that session's turn. Where the
- * project's configuration cannot be read it may name another command than the one that would be told, and where git cannot be asked a run may
- * be under way already, so none is.
+ * Where the project's configuration cannot be read it may name another command than the one that would be told, and where git cannot be asked
+ * a run may be under way already, so none is.
  */
 async function branchOfRun(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
-  const under = await runUnderWay(run, run.orchestrator ?? caller.session, store);
+  const under = await runUnderWay(run, caller.session, store);
   const notKnown = (why: string) => failed(not({ message: "test-commands-not-known", facts: { run: run.run, why } }));
   if (!under.configuration.isRead) return notKnown("");
   const { plan } = await planUnderWay(under);

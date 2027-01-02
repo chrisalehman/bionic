@@ -9,9 +9,9 @@ import type { RunState } from "../run/types.ts";
 import { isAtWork } from "../steps/asked.ts";
 import { endOf, forecastOf } from "./forecast.ts";
 import { type GoalSources, goalReadings, themeReadings, type ThemesToRead } from "./goals.ts";
-import { type AskedQuestion, heldQuestions, type WaitingWork } from "./held.ts";
+import type { WaitingWork } from "./held.ts";
 import { openCausesOf } from "./status.ts";
-import type { RunSheet, TimeAccount } from "./types.ts";
+import type { HeldQuestion, RunSheet, TimeAccount } from "./types.ts";
 import { atWorkAtOnce, hasLanded, type PlannedWork, shareOf, stateOfTask, timeAtWork, timeTakenBy, workAdded, workDone } from "./work.ts";
 
 export interface SheetFacts extends WaitingWork, PlannedWork {
@@ -24,7 +24,7 @@ export interface SheetFacts extends WaitingWork, PlannedWork {
   /** The words of the plan's own setting. */
   readonly forecast: HeadValues["forecast"];
   readonly reportEvery: Parameters<typeof endOf>[0]["reportEvery"];
-  readonly questions: readonly AskedQuestion[];
+  readonly questions: readonly HeldQuestion[];
   /** Where each question of the reviews stands at the head of the working branch. */
   readonly readings: ReadonlyMap<ReviewQuestion, QuestionState["is"]>;
   readonly causes: readonly StandingCause[];
@@ -54,19 +54,18 @@ function clockOf({ plan, run, now, approvedAt, forecast: words, time }: SheetFac
 }
 
 export function runSheet(facts: SheetFacts): RunSheet {
-  const { plan, run, entries, now, approvedAt, readings, causes, goals, time } = facts;
+  const { plan, run, entries, now, approvedAt, questions, readings, causes, goals, time } = facts;
   const worked = timeAtWork(entries);
   const tasks = [...plan.tasks.values()];
   const landed = tasks.filter(({ id }) => hasLanded(run, id));
   const timeTaken = timeTakenBy(landed, worked);
-  const questions = heldQuestions(facts.questions, facts);
   const byHand = entries.filter(({ entry }) => entry.kind === "manual-action");
   const standing = [...readings.values()];
   const count = (is: QuestionState["is"]): number => standing.filter((one) => one === is).length;
   return {
     release: plan.header.release, steps: stepsOf(facts), ...clockOf(facts), ...workAdded(facts), ...workDone(facts),
     atOnce: atWorkAtOnce(facts, worked, now), timeTaken, notTimed: landed.length - timeTaken.tasks,
-    ...endOf({ ...facts, worked, questions }),
+    ...endOf({ ...facts, worked }),
     reviews: {
       passed: count("covered"), failed: count("failing"), notCovered: count("not-covered"), notRead: count("not-read"),
       atWork: tasks.filter(({ id, kind }) => kind === "review" && isAtWork(stateOfTask(run, id).is)).length,

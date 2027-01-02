@@ -23,7 +23,7 @@ import type { Called } from "./caller.ts";
 import { known, worktreeOf } from "./checkout.ts";
 import { evidenceGiven, textAt } from "./evidence-files.ts";
 import { ask, askInTime } from "./git-answers.ts";
-import { listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
+import { planOfRun, pointedFrom, refusalsOfPlan } from "./plan-written.ts";
 import { type BranchFollowed, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { criteriaOfRun, mergeOf, planUnderWay } from "./step-facts.ts";
 
@@ -91,7 +91,7 @@ export async function goalsReadFrom(task: Pick<Task, "artifact" | "files">, at: 
 export async function rulesOnPlanBroken(at: AtWork): Promise<readonly Refusal["rule"][]> {
   const { under: { run, begun: { plan: file } }, read: { text, written } } = at;
   const plan = await planOfRun({ file, document: written, present: text, at: file, pointsTo: (pointer) => placeOf(pointer, at) }, run);
-  return [...new Set(listsOnPlan(plan, "never").flatMap((asked) => asked()).map(({ rule }) => rule))];
+  return [...new Set(refusalsOfPlan(plan).map(({ rule }) => rule))];
 }
 
 // ---- its branch

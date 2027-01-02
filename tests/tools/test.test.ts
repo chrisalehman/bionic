@@ -17,7 +17,7 @@ import { type ClaudeCode, shell } from "../stub/claude-code.ts";
 import { quiet } from "../support/admission-record.ts";
 import { type Entry, headOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
-import { keepLines, keptAt, lineOf } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
@@ -196,6 +196,14 @@ describe("test regression-status", () => {
     const [words, failed] = await regressionStatus(claude);
     expect([failed, words.startsWith(status(one, {})), words.includes(told(one, "full", RUNNER))]).toEqual([false, true, false]);
     expect(words).toContain(ruled("full-test-run-waits-for-work-under-way", { commit: headOf(one.project), atWork: [], ended: [], isRead: false }));
+  }, LIMIT);
+  test("names no command to another session while the record of the one that directs the run cannot be read, for a run of it may go on", async () => {
+    const one = project();
+    await using another = inSession(one, ALONE);
+    expect(await answer(another, "test_regression-status", { run: RUN })).toEqual(done(status(one, {}), told(one, "full", RUNNER)));
+    chmodSync(keptAt(one, sessionRecord.place, { session: SESSION }), 0);
+    const [words, failed] = await answer(another, "test_regression-status", { run: RUN });
+    expect([failed, words.startsWith(`bionic: which command tests the run ${RUN} is not known, so none is named: `), words.includes(SESSION)]).toEqual([true, true, true]);
   }, LIMIT);
   test("says why a run of the timed tests counts for nothing, and names the same command again", async () => {
     const one = project();

@@ -4,20 +4,19 @@ import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId } from "../../core/ids.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import type { Timestamp } from "../../core/time.ts";
-import { agentName, agentsHeld, isOpen } from "../../domain/agents/entries.ts";
+import { agentName, isOpen } from "../../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { standingCauses } from "../../domain/evidence/reviews.ts";
 import { rules as evidenceRules } from "../../domain/evidence/rules.ts";
 import { fullTestRunsOf, type MadeTestRun, type NamedTestRun, timedFullTestRuns } from "../../domain/evidence/test-runs.ts";
 import { criteriaOf } from "../../domain/plan/criteria.ts";
-import { entriesUnder, sectionTitled } from "../../domain/plan/documents.ts";
+import { entriesUnder } from "../../domain/plan/documents.ts";
 import { LAST_STEP, PLAN } from "../../domain/plan/steps.ts";
 import type { Plan, Step } from "../../domain/plan/types.ts";
 import { recordNamedBy, tasksOfOneFile } from "../../domain/report/goals.ts";
 import { landingReport } from "../../domain/report/landings.ts";
 import { approvedAt, type RecordedRun } from "../../domain/report/run-of-a-report.ts";
-import { askedQuestions } from "../../domain/report/open-questions.ts";
 import { runSheet, type SheetFacts } from "../../domain/report/sheet.ts";
 import { statusReport } from "../../domain/report/status.ts";
 import type { RunSheet, StatusReport } from "../../domain/report/types.ts";
@@ -25,7 +24,6 @@ import { stateOf } from "../../domain/run/state.ts";
 import { conditionRules } from "../../domain/steps/condition-rules.ts";
 import { conditionsOf } from "../../domain/steps/conditions.ts";
 import { taskRecordIn } from "../../domain/landing/task-record.ts";
-import { runBegun } from "../../formats/claims/run-begun.ts";
 import { STEPS } from "../../formats/documents/head.ts";
 import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
 import { type Lack, lackSaid, type ReportWords, sheetSaid, standsSaid, statusLine } from "../../messages/tell/report.ts";
@@ -34,14 +32,16 @@ import { readAnyText } from "../../system/files.ts";
 import type { Store } from "../../system/store.ts";
 import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
-import { failsOnUnread, tried, valueAt } from "../kept.ts";
-import { designOf, documentAt, listsOnPlan, planOfRun, pointedFrom } from "../plan-written.ts";
+import { goalOf } from "../document-facts.ts";
+import { nextCommand } from "../full-test-runs.ts";
+import { tried } from "../kept.ts";
+import { designOf, documentAt, planOfRun, pointedFrom, refusalsOfPlan } from "../plan-written.ts";
+import { type RunAsRead, runAsRead } from "../questions.ts";
 import { fullTestRunBy, plansApproved, runReportedOn, timeOf } from "../recorded-run.ts";
-import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import type { BranchFollowed } from "../run-read.ts";
 import { factsOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
-import { otherSessionsOf } from "../sessions.ts";
-import { planUnderWay, stepFacts } from "../step-facts.ts";
+import { stepFacts } from "../step-facts.ts";
 
 export async function reportStatus({ line }: { readonly line: boolean }, called: Called): Promise<ToolAnswer> {
   const of = await runReportedOn(called);
@@ -49,9 +49,9 @@ export async function reportStatus({ line }: { readonly line: boolean }, called:
   const { recorded } = of.value;
   const made = await tried(readReport({ recorded, session: called.caller.session, now: called.clock.now(), store: called.store }));
   if (!made.ok) return not({ message: "report-not-made", facts: { run: recorded.state.run, why: made.error } });
-  const { stands, sheet, words, lacks, needs, uncounted, purpose } = made.value;
+  const { stands, sheet, words, lacks, needs, uncounted, purpose, branch } = made.value;
   if (line) return did({ message: "report-in-one-line", facts: { lines: [statusLine(stands, sheet, words, lacks)] } });
-  const says: Said[] = [{ message: "report-stands", facts: { lines: standsSaid(stands, purpose, words) } }];
+  const says: Said[] = [{ message: "report-stands", facts: { lines: standsSaid(stands, purpose, words) } }, ...(stands.fullTestRunDue === null ? [] : nextCommand(branch, called).says)];
   if (needs !== null) says.push({ message: "report-needs", facts: { step: needs.step, asked: needs.asked, missing: needs.lacks.length } }, ...needs.lacks, ...needs.faults);
   says.push(...uncounted, { message: "report-figures", facts: { lines: sheetSaid(sheet, words) } });
   if (lacks.length > 0) says.push({ message: "report-not-whole", facts: { lines: lacks.map((one) => lackSaid(one, words)) } });
@@ -79,46 +79,43 @@ export interface ReadReport {
   readonly uncounted: readonly AddedContext[];
   /** What could not be read, or is not there. */
   readonly lacks: readonly Lack[];
+  /** By which the command that is to be typed now is told. */
+  readonly branch: BranchFollowed;
 }
 /** It throws where the run, git or a file the report rests on cannot be read, for a report of the rest would pass for the whole. */
 export async function readReport({ recorded, session: id, now, store }: ToReport): Promise<ReadReport> {
-  const begun = await valueAt(runBegun, { run: recorded.state.run }, store, failsOnUnread);
-  if (begun === null) throw new Error(`the run ${recorded.state.run} was taken away while it was read`);
+  const { under, read, now: { agents, sessions, notRead, branch: standing }, held } = await runAsRead(recorded.state, id, store);
+  if (!standing.ok) throw new Error(standing.error);
+  const { value: branch } = standing;
+  const { begun } = under;
+  const main = begun.project;
   // What came after the end, and what counts for nothing, changes no figure. Under whose name it stands is told all the same, and the
   // state names what does not count by the very entries it was worked out from.
   const kept = await factsOf(recorded.state.run, begun, store);
   const { entries } = kept;
   const run = stateOf(kept);
-  const under = await runUnderWay(run, id, store);
-  const main = begun.project;
-  const damaged: SessionId[] = [];
-  const [others, { text, written, document, plan, reading }] = await Promise.all([
-    otherSessionsOf(id, store, (session) => { if (!damaged.includes(session)) damaged.push(session); }), planUnderWay(under),
-  ]);
-  const sessions = [under.session, ...others];
-  const agents = agentsHeld(sessions).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const [branch, reports] = await Promise.all([followedBranchOf(under, plan, agents), reportsOf(agents, store)]);
-  const { underWay } = branch.followed;
-  if (typeof underWay !== "boolean") throw new Error(underWay.unread);
+  const { text, written, document, plan, reading } = read;
   const { header } = plan;
-  const [requirements, design] = await Promise.all([header.requirements === null ? null : documentAt(pointedFrom(header.requirements, { main })), designOf(document, under.begun.plan, (pointer) => pointedFrom(pointer, { main }))]);
+  const [reports, requirements, design] = await Promise.all([
+    reportsOf(agents, store), header.requirements === null ? null : documentAt(pointedFrom(header.requirements, { main })), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })),
+  ]);
 
   // The last step is followed by none, so what is asked there is asked of each commit made in it.
   const next = STEPS.find((step) => step > run.step);
   const facts = await stepFacts({ ...under, ...(next === undefined ? { step: LAST_STEP, before: "commit" } : { step: next, before: "next-step" }), commit: null });
   const conditions = run.closed === null ? conditionsOf(facts) : [];
-  const faults = text === null ? [] : listsOnPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo: (pointer) => pointedFrom(pointer, { main }) }, run), "never").flatMap((asked) => asked());
+  const faults = text === null ? [] : refusalsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo: (pointer) => pointedFrom(pointer, { main }) }, run));
   const criteria = new Map(facts.criteria.map(({ criterion, state }) => [criterion, { is: state }]));
 
   const fullTestRuns = branch.followed.said.flatMap((one) => (one.kind === "full-test-run" ? [one.run] : []));
   const causes = branch.reviewed.flatMap((question) => standingCauses(question));
-  const stands = statusReport({ run, entries, plan, conditions, sessions, causes, fullTestRuns, now, next: branch.order, criteria, fullTestRunDue: branch.runs.due });
+  const stands = statusReport({ run, entries, plan, conditions, sessions, causes, fullTestRuns, now, next: branch.order, criteria, fullTestRunDue: run.closed === null ? branch.runs.due : null });
   const sheet = runSheet({
-    ...await figuresOf({ under, recorded, plan, document, branch, reportEvery: reports.every, main }), causes,
+    ...await figuresOf({ under, read, held, recorded, branch, reportEvery: reports.every }), causes,
     themes: { requirements, plan: document, criteria: criteriaOf({ plan: document, design }), states: criteria },
   });
   return {
-    stands, sheet, purpose: purposeIn(document),
+    stands, sheet, branch, purpose: goalOf(document)[0] ?? null,
     words: { when: localMoment, does: (task) => plan.tasks.get(task)?.does ?? null, opens: (theme) => (requirements === null ? null : openingOf(requirements, requirements.sections.find(({ title }) => title === theme))) },
     needs: run.closed === null ? { step: facts.step, asked: conditions.length, lacks: consult(conditionRules, facts, [], "never"), faults } : null,
     uncounted: passesNotCounted(recorded, digestOf(under.configuration.bytes)),
@@ -126,7 +123,7 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
       ...(text === null ? [{ of: "plan", file: begun.plan } as const] : reading.valid ? [] : [{ of: "faults", faults: reading.faults.length } as const]),
       ...(header.requirements !== null && requirements === null ? [{ of: "requirements", file: header.requirements } as const] : []),
       ...(header.design !== null && design === null ? [{ of: "design", file: header.design } as const] : []), ...reports.unread.map((agent) => ({ of: "brief", agent }) as const),
-      ...damaged.map((session) => ({ of: "session", session }) as const), ...withoutId(sessions, run.run),
+      ...[...notRead].map((session) => ({ of: "session", session }) as const), ...withoutId(sessions, run.run),
     ],
   };
 }
@@ -135,22 +132,17 @@ const withoutId = (sessions: readonly SessionState[], run: RunName): readonly La
   sessions.flatMap(({ session, plan, agents: { startedWithoutId } }) => (plan?.run === run && startedWithoutId !== null ? [{ of: "agent", session, at: startedWithoutId.at } as const] : []));
 
 /** The first paragraph that stands in a section itself and in none it is divided into, as one line. */
-const openingOf = (document: WrittenDocument, section: Section | null | undefined): string | null => (section == null ? null : entriesUnder({ ...document, sections: [section] }, section)[0] ?? null);
-const purposeIn = (plan: WrittenDocument): string | null => openingOf(plan, sectionTitled(plan, "Goal"));
+const openingOf = (document: WrittenDocument, section: Section | undefined): string | null => (section === undefined ? null : entriesUnder({ ...document, sections: [section] }, section)[0] ?? null);
 
 // ---- the figures
 
-interface ToFigure {
-  readonly under: RunUnderWay;
+interface ToFigure extends Pick<RunAsRead, "under" | "read" | "held"> {
   readonly recorded: RecordedRun;
-  readonly plan: Plan;
-  readonly document: WrittenDocument;
   readonly branch: BranchFollowed;
   readonly reportEvery: SheetFacts["reportEvery"];
-  readonly main: string;
 }
-async function figuresOf({ under, recorded, plan, document, branch, reportEvery, main }: ToFigure): Promise<Omit<SheetFacts, "causes" | "themes">> {
-  const { store, configuration } = under;
+async function figuresOf({ under, read: { plan, document }, held, recorded, branch, reportEvery }: ToFigure): Promise<Omit<SheetFacts, "causes" | "themes">> {
+  const { store, configuration, begun: { project: main } } = under;
   const { state: run, entries, until: now } = recorded;
   const { command } = branch.followed;
   const named = command === null ? null : fullTestRunBy(command, configuration);
@@ -158,7 +150,7 @@ async function figuresOf({ under, recorded, plan, document, branch, reportEvery,
   return {
     plan, run, entries, now, next: branch.order, approvedAt: approvedAt(recorded, PLAN), forecast: document.head.values.forecast, approvedPlans, reportEvery, time,
     readings: new Map(branch.atStart.questions.entries().map(([question, { is }]) => [question, is === "not-known" ? "not-read" : is])),
-    questions: askedQuestions({ run, plan, approved: branch.atStart.approved, order: branch.order, reviewed: branch.reviewed }),
+    questions: held,
     goals: {
       landings: landingReport.decide({ run: recorded, among: null }), landingsOfOneFile: landingReport.decide({ run: recorded, among: tasksOfOneFile(plan) }),
       fullTestRun: named === null ? null : timedFullTestRuns(named, recorded.testRuns).at(-1) ?? null, records,

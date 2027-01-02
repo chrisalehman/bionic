@@ -13,6 +13,7 @@ import { textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { TASK_COLUMNS } from "../payload/ts/formats/documents/tasks-table.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
+import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { failsOnUnread, tried, valueAt } from "../payload/ts/operations/kept.ts";
 import { questionsNow } from "../payload/ts/operations/questions.ts";
 import { questionsReviewed } from "../payload/ts/operations/reviews.ts";
@@ -23,9 +24,10 @@ import type { Store } from "../payload/ts/system/store.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf } from "./start/planted.ts";
 import { git } from "./support/host.ts";
-import { CORE, SESSION } from "./support/recorded-session.ts";
+import { CORE, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { beginRun, committed, planAt, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
+import { ALONE } from "./support/two-runs.ts";
 
 type Entry = RunEntry["entry"];
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
@@ -204,6 +206,17 @@ test("where git cannot be asked each question is told as before, with the task i
   git(one.project, "config", "filter.one.clean", "cat");
   const then = await tried(open(...asked));
   git(one.project, "config", "--unset", "filter.one.clean");
+  expect(then).toEqual({ ok: true, value: before });
+});
+
+test("where the record of the session that directs the run is damaged, another session is told each question as before", async () => {
+  const asked = [{ kind: "orchestrator-named", session: idOf("session", ALONE), direction: PROMPT } as const, asks({ is: "decision", decision: idOf("decision", "D1") }), asks(null, "other")];
+  keepLines(one, [lineOf(at(1), { kind: "turn-started", turn: 1 }, ALONE)], ALONE);
+  const before = await open(...asked);
+  expect(before.map(back)).toEqual(["T1", "nothing"]);
+  put(keptAt(one, sessionRecord.place, { session: ALONE }), "\n{ damaged\n\n{ more\n");
+  const then = await tried(open(...asked));
+  unlinkSync(keptAt(one, sessionRecord.place, { session: ALONE }));
   expect(then).toEqual({ ok: true, value: before });
 });
 

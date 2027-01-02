@@ -44,9 +44,11 @@ export interface KeptTestRun {
   /** What was typed, where it is not `make test`. */
   readonly command?: string;
   readonly hasFailed?: boolean;
+  /** Nothing was reported of it. */
+  readonly goesOn?: boolean;
 }
 /** What the two events beside a shell call keep of a run of the tests in this worktree, which passed where nothing else is said, on a clean state of the commit. */
-export function keepTestRun(where: World, worktree: string, { session = SESSION, from, to, commit = "a".repeat(40), configuration = "", command: typed = "make test", hasFailed = false }: KeptTestRun): void {
+export function keepTestRun(where: World, worktree: string, { session = SESSION, from, to, commit = "a".repeat(40), configuration = "", command: typed = "make test", hasFailed = false, goesOn = false }: KeptTestRun): void {
   const head = { core: CORE, session: idOf("session", session), call: idOf("tool-call", `toolu_tests_${worktree}`), override: null };
   const state = { commit: idOf("commit", commit), clean: true };
   const command = maskCommand({ raw: typed });
@@ -56,7 +58,7 @@ export function keepTestRun(where: World, worktree: string, { session = SESSION,
   ];
   const record = keptAt(where, testRuns.place, { worktree });
   mkdirSync(dirname(record), { recursive: true, mode: 0o700 });
-  writeFileSync(record, entries.map((entry) => `\n${write(testRuns, entry)}`).join(""));
+  writeFileSync(record, entries.slice(0, goesOn ? 1 : undefined).map((entry) => `\n${write(testRuns, entry)}`).join(""));
 }
 /** The entry by which a run names the session that directs it. */
 export const directedBy = (session: string): RunEntry["entry"] => ({ kind: "orchestrator-named", session: idOf("session", session), direction: { how: "typed-command", said: "begin" } });

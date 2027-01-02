@@ -23,10 +23,11 @@ import { standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { lastOfWorktree } from "../asked.ts";
 import type { Checkout } from "../checkout.ts";
-import { askInTime, tipOfIntegration } from "../git-answers.ts";
+import { type BranchNow, branchNow } from "../full-test-runs.ts";
+import { askInTime, headOfBranch, tipOfIntegration } from "../git-answers.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
-import { followedBranchOf, mustBeRead, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
+import { mustBeRead, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
 import { mergeOf, planUnderWay } from "../step-facts.ts";
@@ -96,8 +97,8 @@ const documentPath = (ids: { readonly run: RunName; readonly document: NonNullab
 // ---- the run
 
 async function branchToHand(main: string, name: string | null): Promise<HandedBranch & { readonly head: Commit | null }> {
-  const head = name === null ? null : await askInTime(COMMANDS.commitAt(main, { name: `refs/heads/${name}` }));
-  return { name, head: head?.ok === true ? head.value : null, isRead: head?.ok !== false };
+  const head = await headOfBranch(main, name);
+  return { name, head: head.ok ? head.value : null, isRead: head.ok };
 }
 
 /** As everybody has it: what stands on the local branch alone may never have left this machine. */
@@ -111,11 +112,11 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
   const { plan } = await planUnderWay(under);
   const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
   // Settings nobody can read may name another command than the usual one, so without them it is not known whether a full test run goes on.
-  const tested = await tried((async () => { mustBeRead(under.configuration); return followedBranchOf(under, plan, agents); })());
+  const tested = await tried((async () => { mustBeRead(under.configuration); return (await branchNow(under, plan)).branch; })());
   const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);
   const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
   return {
-    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value.followed.underWay : { unread: tested.error },
+    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: isTestedBy(tested.ok ? tested.value : tested),
     working: await branchToHand(main, plan.header.workingBranch), integration: await integrationToHand(main, plan.header.integrationBranch),
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
@@ -124,6 +125,9 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
     })),
   };
 }
+
+/** Whether a full test run goes on, or why that is not known. */
+const isTestedBy = (branch: BranchNow["branch"]): Extract<HandedRun, { readonly is: "open" }>["isTested"] => (branch.ok ? branch.value.followed.underWay : { unread: branch.error });
 
 async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promise<HandedTask["worktree"]> {
   const last = await tried(lastOfWorktree(id, store));

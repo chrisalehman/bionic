@@ -11,7 +11,7 @@ import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
-import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
+import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { localMoment } from "../../payload/ts/system/clock.ts";
 import { TABLE } from "../../payload/ts/tool-calls/table.ts";
@@ -23,6 +23,7 @@ import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorde
 import { keepTestRun } from "../support/recorded-run.ts";
 import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import { ALONE, inSession, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
+import { ruled } from "../support/tool-answers.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -263,20 +264,66 @@ test("each tool the report sends its reader to is one of bionic's", async () => 
 // ---- the tests
 
 /** One run of the whole test command at the head, by the settings as they are, and how it was reported. */
-const keepFullTestRun = (one: World, minute: number, as: "passed" | "failed", { of = SESSION, worktree = "w1" } = {}): void =>
-  keepTestRun(one, worktree, { session: of, from: at(minute), to: at(minute), commit: headOf(one), configuration: readFileSync(join(one.project, ".bionic/config.yaml"), "utf8"), command: TESTS, hasFailed: as === "failed" });
+const keepFullTestRun = (one: World, minute: number, as: "passed" | "failed" | "begun", { of = SESSION, worktree = "w1" } = {}): void =>
+  keepTestRun(one, worktree, { session: of, from: at(minute), to: at(minute), commit: headOf(one), configuration: readFileSync(join(one.project, ".bionic/config.yaml"), "utf8"), command: TESTS, hasFailed: as === "failed", goesOn: as === "begun" });
+const dropped = (...tasks: readonly string[]): readonly Entry[] => tasks.map((task) => ({ kind: "task-dropped", task: T(task), reason: "not wanted", direction: null }));
+const DUE = "1 commit after the one the run began on, for as much has landed as the plan lets land between two.";
 describe("the full test run", () => {
   const SENTENCE = "type `false` through the shell tool in the foreground, and the run counts with no second one";
   test("one that is due is told with its commit and the exact command, and is none once a run there gave a result", async () => {
-    const one = atWork({ head: ["regression: 1"] });
+    const one = atWork({ head: ["regression: 1"], run: dropped("T2") });
     await using claude = claudeIn(one);
     const head = headOf(one).slice(0, 12);
-    expect(await statusIn(claude)).toContain(`\nFull test run: due now, on the commit ${head}, 1 commit after the one the run began on, for as much has landed as the plan lets land between two. Check that commit out and type this command, to the letter:\n${TESTS}\n`);
+    const due = await statusIn(claude);
+    expect(told(due, "Full test run:")).toEqual([`Full test run: due, on the commit ${head}, ${DUE}`]);
+    expect(due).toContain(ruled("full-test-run-is-told", { run: "full", commit: headOf(one), command: TESTS }));
     keepFullTestRun(one, 55, "failed");
     const after = await statusIn(claude);
     expect(told(after, "Full test run:")).toEqual(["Full test run: not due, for the head of the working branch has a result"]);
     expect(told(after, "Last full test run")).toEqual([`Last full test run: it failed on the commit ${head}, ${localMoment(at(55))}`]);
     expect(after).not.toContain(SENTENCE);
+  }, LIMIT);
+
+  test("one that is due while an agent that writes is at work waits for it, and no command is told", async () => {
+    const one = atWork({ head: ["regression: 1"] });
+    const text = await statusOf(one);
+    expect(told(text, "Full test run:")[0]).toEndWith(DUE);
+    expect(text).toContain(ruled("full-test-run-waits-for-work-under-way", { commit: headOf(one), atWork: ["reeds"], ended: [], isRead: true }));
+    expect(text).not.toContain(TESTS);
+  }, LIMIT);
+
+  test("one is due since nothing else can go on only where the agents of every session are known", async () => {
+    const one = atWork({ head: ["regression: 5"], run: dropped("T2", "T3", "T4") });
+    expect(told(await statusOf(one), "Full test run:")[0]).toEndWith("for nothing else can go on.");
+    keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 }, ALONE)], ALONE);
+    expect(told(await statusOf(one), "Full test run:")[0]).toEndWith("for nothing else can go on.");
+    put(keptAt(one, sessionRecord.place, { session: ALONE }), "\n{ damaged\n\n{ more\n");
+    const text = await statusOf(one);
+    expect(told(text, "Full test run:")).toEqual(["Full test run: not due yet"]);
+    expect(text).not.toContain(TESTS);
+    expect(text).toContain(`- the record of the session ${ALONE} is damaged`);
+  }, LIMIT);
+
+  test("one that the run's own session has under way is told so to another session that asks, and no command with it", async () => {
+    const one = atWork({ head: ["regression: 1"], run: dropped("T2") });
+    keepLines(one, [lineOf(at(54), { kind: "turn-started", turn: 1 })]);
+    await using another = claudeIn(one, ALONE);
+    expect(await statusIn(another, { run: RUN })).toContain(TESTS);
+    keepFullTestRun(one, 55, "begun");
+    const text = await statusIn(another, { run: RUN });
+    expect(told(text, "Full test run:")).toEqual(["Full test run: one is under way"]);
+    expect(text).not.toContain(TESTS);
+    expect(told(await statusOf(one), "Full test run:")).toEqual(["Full test run: one is under way"]);
+  }, LIMIT);
+
+  test("of a run that is closed none is said to be due", async () => {
+    const one = atWork({ head: ["regression: 1"], run: dropped("T2") });
+    expect(await statusOf(one)).toContain(TESTS);
+    keepInRun(one, at(70), [{ kind: "run-closed", how: "finished", reason: null }]);
+    const text = await statusOf(one, { run: RUN });
+    expect(text).toContain("Last full test run: none gave a result");
+    expect(text).not.toMatch(/^Full test run:/m);
+    expect(text).not.toContain(TESTS);
   }, LIMIT);
 
   test("one that passed where the session has shown no failure is answered with the one sentence, and counts with no second run once one was shown", async () => {
@@ -286,7 +333,7 @@ describe("the full test run", () => {
     const before = await statusIn(claude);
     expect(before.split(SENTENCE)).toHaveLength(2);
     expect(told(before, "Last full test run")).toEqual(["Last full test run: none gave a result"]);
-    expect(told(before, "Full test run:")[0]).toContain("due now");
+    expect(told(before, "Full test run:")[0]).toContain("due, on the commit");
     keepLines(one, [lineOf(at(56), { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_false"), exitLine: "Exit code 1" })]);
     const after = await statusIn(claude);
     expect(after).not.toContain(SENTENCE);

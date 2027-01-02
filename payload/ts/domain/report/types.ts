@@ -50,7 +50,8 @@ export interface StatusReport {
   readonly criteria: ReadonlyMap<string, Pick<CriterionState, "is">>;
   readonly causes: readonly OpenCause[];
   readonly lastFullTestRun: FullTestRun | null;
-  readonly fullTestRunDue: FullTestRunDue;
+  /** Null for a run that is closed, of which none is due any more. */
+  readonly fullTestRunDue: FullTestRunDue | null;
   readonly questions: readonly OpenQuestion[];
   readonly saidByPrincipal: readonly SaidByPrincipal[];
 }

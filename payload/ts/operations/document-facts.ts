@@ -11,7 +11,8 @@ import { type WrittenDocument } from "../formats/documents/written-document.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { type DocumentToPut, opinionOnADesign } from "./approved-documents.ts";
 
-const goalOf = (document: WrittenDocument): readonly string[] => { const goal = sectionTitled(document, "Goal"); return goal === null ? [] : entriesUnder(document, goal); };
+/** What a document says it is for, entry by entry. */
+export const goalOf = (document: WrittenDocument): readonly string[] => { const goal = sectionTitled(document, "Goal"); return goal === null ? [] : entriesUnder(document, goal); };
 /** The bullets of the parts of a page with this name. */
 const pointsOf = (document: WrittenDocument, name: RegExp): readonly string[] => partsNamed(document, name).flatMap((part) => bulletsUnder(document, part));
 

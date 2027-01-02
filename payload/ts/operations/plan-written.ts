@@ -81,10 +81,11 @@ export const listsOnPlan = (plan: PlanWritten, stop: Stop): readonly (() => read
 const owesSoundTasks = ({ head: { values: { scale, rigor, multi_agent: several } } }: WrittenDocument): boolean => scale !== "task" || (rigor === "double" && several === true);
 
 /**
- * In how many ways a plan that stands on the disk breaks the rules its write is held to. What its head lacks beside that leaves nothing
+ * Each way in which a plan that stands on the disk breaks the rules its write is held to. What its head lacks beside that leaves nothing
  * of the plan in doubt, and is asked when it is written alone.
  */
-export const faultsOfPlan = (plan: PlanWritten): number => listsOnPlan(plan, "never").reduce((count, asked) => count + asked().length, 0);
+export const refusalsOfPlan = (plan: PlanWritten): readonly Refusal[] => listsOnPlan(plan, "never").flatMap((asked) => asked());
+export const faultsOfPlan = (plan: PlanWritten): number => refusalsOfPlan(plan).length;
 
 // ---- what stands about it
 

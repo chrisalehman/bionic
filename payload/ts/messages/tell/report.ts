@@ -116,19 +116,21 @@ function unjoinedSaid(one: UnjoinedAgent, when: ReportWords["when"]): string {
 
 const STATE: { readonly [Is in OpenCause["state"]]: string } = { "undecided": "nobody decided on it", "asked": "the principal is asked about it", "to-fix": "to be fixed", "deferred": "left for later" };
 
+/** The command of one that is due, or what it waits for, is told after this by the rules that say so. */
 function fullTestRunSaid(due: StatusReport["fullTestRunDue"]): readonly string[] {
-  const [is, ...more] = ((): readonly string[] => {
-    if (due.due === "not-known") return ["whether one is due is not known, because git did not say what stands on the working branch"];
-    if (due.due === "not-asked") return [`whether one goes on or is due is not known: ${due.why}`];
+  if (due === null) return [];
+  const is = ((): string => {
+    if (due.due === "not-known") return "whether one is due is not known, because git did not say what stands on the working branch";
+    if (due.due === "not-asked") return `whether one goes on or is due is not known: ${due.why}`;
     if (due.due) {
       const since = due.landed === null ? "" : `, ${counted(due.landed, "commit")} after the ${due.last === null ? "one the run began on" : "last one that gave a result"}`;
-      return [`due now, on the commit ${short(due.commit)}${since}, ${due.because === "landings" ? "for as much has landed as the plan lets land between two" : "for nothing else can go on"}. Check that commit out and type this command, to the letter:`, due.command];
+      return `due, on the commit ${short(due.commit)}${since}, ${due.because === "landings" ? "for as much has landed as the plan lets land between two" : "for nothing else can go on"}.`;
     }
-    return [NOT_DUE[due.why]];
+    return NOT_DUE[due.why];
   })();
-  return [`Full test run: ${is}`, ...more];
+  return [`Full test run: ${is}`];
 }
-const NOT_DUE: { readonly [Why in Extract<StatusReport["fullTestRunDue"], { readonly due: false }>["why"]]: string } = {
+const NOT_DUE: { readonly [Why in Extract<NonNullable<StatusReport["fullTestRunDue"]>, { readonly due: false }>["why"]]: string } = {
   "ran-here": "not due, for the head of the working branch has a result", "under-way": "one is under way", "no-landing-since": "not due, for no code landed since the last one passed", "later": "not due yet",
   "never": "never, by the plan", "no-command": "none can be made, because the project has no command for one",
 };
@@ -312,7 +314,7 @@ export function statusLine({ run, queue, fullTestRunDue }: StatusReport, { lande
     `${run}: ${landed.tasks} of ${counted(landed.tasks + left.tasks, "task")} landed`, `${counted(onThePrincipal, "question")} on the principal`, `${questions.length - onThePrincipal} on the run's own record`, end,
     ...(turnEnds.all === 0 ? [] : [`ends of turns out of time: ${turnEnds.late} of ${turnEnds.all}`]),
     ...(first === undefined ? [] : [`${first.task} lands next, ${queue.length - 1} behind it`]),
-    ...(fullTestRunDue.due === true ? ["a full test run is due"] : []),
+    ...(fullTestRunDue?.due === true ? ["a full test run is due"] : []),
     ...(lacks.length === 0 ? [] : ["not all of it could be read"]),
   ].join(" · ");
 }
