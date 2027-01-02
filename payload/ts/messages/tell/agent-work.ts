@@ -6,33 +6,37 @@ import type { Wordings } from "../wording.ts";
 /** Whether an agent did what its brief asks, or why that is not known: it was started with no brief, or the brief cannot be read. */
 type Is = Delivery["is"] | "no-brief" | "brief-not-read";
 
+/** What was looked for, or that it could not be had. */
+export type Found<T extends string | number> = T | "not known";
+
+/** A text is empty where there is nothing it could say: an agent with no role, no task or no brief, and an entry that is not closed. */
 export type Facts = {
-  /** What was found of the project and the machine. A figure is null where it could not be had. */
+  /** What was found of the project and the machine. */
   readonly "readiness-seen": {
-    readonly isRecorded: boolean; readonly branch: string | null; readonly commit: string | null; readonly uncommitted: number | null; readonly otherSessions: number | null;
-    readonly cores: number | null; readonly memoryKb: number | null; readonly freeDiskKb: number | null;
+    readonly isRecorded: boolean; readonly branch: Found<string>; readonly commit: Found<string>; readonly uncommitted: Found<number>; readonly otherSessions: Found<number>;
+    readonly cores: Found<number>; readonly memoryKb: Found<number>; readonly freeDiskKb: Found<number>;
   };
   readonly "readiness-not-recorded": { readonly fault: string };
 
   readonly "nothing-to-take-over": {};
   /** `address`: what a message and a stop name it by. */
-  readonly "agent-taken-over": { readonly isDryRun: boolean; readonly agent: string; readonly role: string | null; readonly task: string | null; readonly from: string; readonly id: string; readonly address: string };
+  readonly "agent-taken-over": { readonly isDryRun: boolean; readonly agent: string; readonly role: string; readonly task: string; readonly from: string; readonly id: string; readonly address: string };
   readonly "agent-not-taken-over": { readonly agent: string; readonly from: string; readonly fault: string };
   /** Another session took it in the same moment, and has it. */
   readonly "agent-taken-by-another": { readonly agent: string; readonly by: string };
-  readonly "agent-left-to-others": { readonly agent: string; readonly role: string | null; readonly from: string; readonly because: "another-run" | "no-run" | "no-agent-id"; readonly run: string | null };
+  readonly "agent-left-to-others": { readonly agent: string; readonly role: string; readonly from: string; readonly because: "another-run" | "no-run" | "no-agent-id"; readonly run: string };
   readonly "agents-not-read": { readonly sessions: readonly string[] };
 
-  /** `artifact` and `why` are empty where there is none. `closed` says how and when its entry was closed, and is null for an open one. */
+  /** `why` is said of an agent that owes no artifact. `closed` is how its entry was closed, at `closedAt`. */
   readonly "agent-delivery": {
-    readonly agent: string; readonly task: string | null; readonly is: Is; readonly artifact: string; readonly because: NotDelivered | null; readonly why: string;
-    readonly closed: { readonly how: string; readonly at: string } | null; readonly progress: string | null; readonly lastSign: string;
+    readonly agent: string; readonly task: string; readonly is: Is; readonly artifact: string; readonly because: NotDelivered | ""; readonly why: string;
+    readonly closed: string; readonly closedAt: string; readonly progress: string; readonly lastSign: string;
   };
   readonly "agent-not-of-run": { readonly agent: string; readonly run: string; readonly agents: readonly string[] };
   readonly "run-without-agents": { readonly run: string };
 
-  /** The minutes are null where the time it had begins again. */
-  readonly "agent-given-time": { readonly agent: string; readonly minutes: number | null; readonly wasOpened: boolean; readonly why: string };
+  /** With no minutes, the time it had begins again. */
+  readonly "agent-given-time": { readonly agent: string; readonly minutes: number | ""; readonly wasOpened: boolean; readonly why: string };
   readonly "agent-not-opened": { readonly agent: string; readonly fault: string };
   readonly "agent-not-given-time": { readonly agent: string; readonly wasOpened: boolean; readonly fault: string };
 
@@ -42,28 +46,26 @@ export type Facts = {
 };
 
 /** What is known of an agent by its entry: its name, with its role and its task where it has them. */
-const known = (agent: string, role: string | null, task: string | null): string => [agent, ...(role === null ? [] : [`of the role ${role}`]), ...(task === null ? [] : [`for task ${task}`])].join(", ");
+const known = (agent: string, role: string, task: string): string => [agent, ...(role === "" ? [] : [`of the role ${role}`]), ...(task === "" ? [] : [`for task ${task}`])].join(", ");
 
 // ---- the readiness
 
 const BYTES_OF_A_KB = 1024;
 const MB_OF_A_GB = 1024;
-const gigabytes = (kb: number): string => `${Math.round(kb / BYTES_OF_A_KB / MB_OF_A_GB)} GB`;
+const gigabytes = (kb: Found<number>): string => (typeof kb === "string" ? kb : `${Math.round(kb / BYTES_OF_A_KB / MB_OF_A_GB)} GB`);
 function readiness({ isRecorded, branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb }: Facts["readiness-seen"]): string {
-  const or = <T>(value: T | null, words: (value: T) => string): string => (value === null ? "not known" : words(value));
-  const git = branch === null && commit === null ? "no branch and no commit could be read" : `branch ${or(branch, String)} at commit ${or(commit, String)}, files not committed: ${or(uncommitted, String)}`;
   return [
     `bionic: files can be written in the project's folder and in bionic's own, so an agent can be started${isRecorded ? "; this is recorded" : ". Nothing was recorded"}.`,
-    `The project: ${git}.`,
-    `Other sessions of this project at work: ${or(otherSessions, String)}.`,
-    `The machine: cores ${or(cores, String)}, memory ${or(memoryKb, gigabytes)}, free on the disk ${or(freeDiskKb, gigabytes)}.`,
+    `The project: branch ${branch}, commit ${commit}, files not committed: ${uncommitted}.`,
+    `Other sessions of this project at work: ${otherSessions}.`,
+    `The machine: cores: ${cores}, memory: ${gigabytes(memoryKb)}, free on the disk: ${gigabytes(freeDiskKb)}.`,
   ].join(" ");
 }
 
 // ---- agents of other sessions
 
-const LEFT: { readonly [Because in Facts["agent-left-to-others"]["because"]]: (run: string | null) => string } = {
-  "another-run": (run) => `it works for another run, ${run ?? ""}, and stays with the session that directs that one`,
+const LEFT: { readonly [Because in Facts["agent-left-to-others"]["because"]]: (run: string) => string } = {
+  "another-run": (run) => `it works for another run, ${run}, and stays with the session that directs that one`,
   "no-run": () => "it was started for no run, so nobody can say that it is of this one",
   "no-agent-id": () => "its id is not known, so no message and no stop would reach it. If it has ended, start the work again",
 };
@@ -78,8 +80,8 @@ const OWED: { readonly [Because in NotDelivered]: (artifact: string) => string }
   "older-than-the-start": (artifact) => `its artifact ${artifact} is from before it started`,
   "not-said": () => "it has not said that it is done",
 };
-function delivery({ agent, task, is, artifact, because, why, closed, progress, lastSign }: Facts["agent-delivery"]): string {
-  const missing = because === null ? "" : OWED[because](artifact);
+function delivery({ agent, task, is, artifact, because, why, closed, closedAt, progress, lastSign }: Facts["agent-delivery"]): string {
+  const missing = because === "" ? "" : OWED[because](artifact);
   const said: { readonly [One in Is]: string } = {
     "delivered": artifact === "" ? "has done its work by its own word, for its brief names no artifact" : `has delivered ${artifact}`,
     "waived": `owes no artifact: ${why}`,
@@ -90,9 +92,9 @@ function delivery({ agent, task, is, artifact, because, why, closed, progress, l
     "brief-not-read": "has a brief that cannot be read, so what it owes is not known",
   };
   return [
-    `${known(agent, null, task)} ${said[is]}.`,
-    closed === null ? "Its entry is open." : `Its entry is closed (${closed.how}, at ${closed.at}).`,
-    ...(progress === null ? [] : [`It writes its progress to ${progress}.`]),
+    `${known(agent, "", task)} ${said[is]}.`,
+    closed === "" ? "Its entry is open." : `Its entry is closed (${closed}, at ${closedAt}).`,
+    ...(progress === "" ? [] : [`It writes its progress to ${progress}.`]),
     `It last showed that it is there at ${lastSign}.`,
   ].join(" ");
 }
@@ -106,7 +108,7 @@ export const wordings: Wordings<Facts> = {
     `bionic: ${known(agent, role, task)}, ${isDryRun ? "would be" : "was"} taken over from session ${from}. Its id is ${id}. ${isDryRun ? "Nothing was recorded." : `Send it a message, or stop it, by naming it ${address}.`}`,
   "agent-not-taken-over": ({ agent, from, fault }) => `bionic: ${agent} was not taken over from session ${from}, because that could not be recorded: ${fault}. Mend the cause and take it over again.`,
   "agent-taken-by-another": ({ agent, by }) => `bionic: ${agent} was taken over by session ${by} in the same moment and belongs to that session.`,
-  "agent-left-to-others": ({ agent, role, from, because, run }) => `bionic: ${known(agent, role, null)}, of session ${from}, was left as it is: ${LEFT[because](run)}.`,
+  "agent-left-to-others": ({ agent, role, from, because, run }) => `bionic: ${known(agent, role, "")}, of session ${from}, was left as it is: ${LEFT[because](run)}.`,
   "agents-not-read": ({ sessions }) => `bionic: the records of ${counted(sessions.length, "session")} could not be read whole (${sessions.join(", ")}), so there may be an agent of theirs that is not named here.`,
 
   "agent-delivery": delivery,
@@ -114,7 +116,7 @@ export const wordings: Wordings<Facts> = {
   "run-without-agents": ({ run }) => `bionic: no agent was started for the run ${run}.`,
 
   "agent-given-time": ({ agent, minutes, wasOpened, why }) =>
-    `bionic: ${wasOpened ? `the entry of ${agent} is open again, and ` : ""}${agent} has ${minutes === null ? "the time it had, counted anew" : counted(minutes, "minute")} from now: ${why}.`,
+    `bionic: ${wasOpened ? `the entry of ${agent} is open again, and ` : ""}${agent} has ${minutes === "" ? "the time it had, counted anew" : counted(minutes, "minute")} from now: ${why}.`,
   "agent-not-opened": ({ agent, fault }) => `bionic: the entry of ${agent} was not opened again and it was given no time, because that could not be recorded: ${fault}. Mend the cause and do it again.`,
   "agent-not-given-time": ({ agent, wasOpened, fault }) =>
     `bionic: ${agent} was given no time, because that could not be recorded: ${fault}. ${wasOpened ? "Its entry is open again all the same. " : ""}Mend the cause and do it again.`,

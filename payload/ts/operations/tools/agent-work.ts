@@ -15,12 +15,13 @@ import { callHasAnOpenRun, runOfACall } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { isAtWork } from "../../domain/steps/asked.ts";
 import { notKept } from "../../formats/change.ts";
+import type { Found } from "../../messages/tell/agent-work.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { agentNamed, agentsHeldBy } from "../agents-named.ts";
 import type { Called, ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectOf } from "../checkout.ts";
 import { probedNow } from "../readiness.ts";
-import { runAskedAbout, runNamed, runsOf } from "../runs.ts";
+import { runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession, otherSessionsOf, sessionOf } from "../sessions.ts";
 
@@ -50,6 +51,7 @@ async function allSessions({ caller: { session: id }, store }: Pick<Called, "cal
 
 // ---- whether an agent can be started
 
+const found = <T extends string | number>(value: T | null): Found<T> => value ?? "not known";
 /** What was found is recorded also where no agent can be started on it, for it takes the place of what was found before. */
 export async function checkReadiness(isDryRun: boolean, { call, caller: { session }, ...working }: Called): Promise<ToolAnswer> {
   const probe = await probedNow({ session, project: mainFolder() }, working.store);
@@ -58,7 +60,9 @@ export async function checkReadiness(isDryRun: boolean, { call, caller: { sessio
   const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
   if (refusals.length > 0 || fault !== null) return didNot(...refusals, ...notRecorded);
   const { branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } = probe;
-  return did({ message: "readiness-seen", facts: { isRecorded: !isDryRun, branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } });
+  return did({ message: "readiness-seen", facts: {
+    isRecorded: !isDryRun, branch: found(branch), commit: found(commit), uncommitted: found(uncommitted), otherSessions: found(otherSessions), cores: found(cores), memoryKb: found(memoryKb), freeDiskKb: found(freeDiskKb),
+  } });
 }
 
 // ---- the agents earlier sessions left
@@ -88,7 +92,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
   if (of.found === "several") return didNot(...consult([callHasAnOpenRun] as const, { of, runs }, [], "never"));
   if (of.found === "none" && unread.length > 0) return didNot({ message: "runs-not-read", facts: { runs: unread } });
-  const { take, leave } = takenOver({ session, others, run: of.found === "one" ? runs.find(({ run }) => run === of.run) ?? null : null });
+  const { take, leave } = takenOver({ session, others, run: of.found === "one" ? await runOf(of.run, called.store) : null });
 
   const taken: HeldAgent[] = [];
   const faults: Says[number][] = [];
@@ -104,7 +108,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   const told = await Promise.all(taken.map((one) => takeoverTold(one, holders.get(one.entry.agentCall) ?? id, { isDryRun, session: id, main, called })));
   const says: Says = [
     ...told.flat(), ...faults,
-    ...leave.map(({ entry, holder, because }) => ({ message: "agent-left-to-others", facts: { agent: agentName(entry), role: entry.role, from: holder, because, run: entry.run } }) as const),
+    ...leave.map(({ entry, holder, because }) => ({ message: "agent-left-to-others", facts: { agent: agentName(entry), role: entry.role ?? "", from: holder, because, run: entry.run ?? "" } }) as const),
   ];
   return { did: faults.length === 0, says: [...(says.length === 0 ? [{ message: "nothing-to-take-over", facts: {} } as const] : says), ...notReadTold(notRead)] };
 }
@@ -118,7 +122,7 @@ async function takeoverTold({ entry, holder: from }: HeldAgent, by: SessionId, {
   const [agent, { role, task, name, joined }] = [agentName(entry), entry];
   if (by !== session) return [{ message: "agent-taken-by-another", facts: { agent, by } }];
   if (joined === null) throw new Error(`${agent} was taken over though its id is not known`);
-  return [{ message: "agent-taken-over", facts: { isDryRun, agent, role, task, from, id: joined.agent, address: name ?? joined.agent } }, await deliveryTold(entry, main, called)];
+  return [{ message: "agent-taken-over", facts: { isDryRun, agent, role: role ?? "", task: task ?? "", from, id: joined.agent, address: name ?? joined.agent } }, await deliveryTold(entry, main, called)];
 }
 
 // ---- what an agent delivered
@@ -126,18 +130,18 @@ async function takeoverTold({ entry, holder: from }: HeldAgent, by: SessionId, {
 /** What is said of an agent's delivery, as the disk has it now. */
 async function deliveryTold(entry: AgentEntry, project: string, { clock, store }: Pick<Called, "clock" | "store">): Promise<Says[number]> {
   const { state, task } = entry;
-  const of = { agent: agentName(entry), task, closed: "at" in state ? { how: state.is, at: state.at } : null };
+  const of = { agent: agentName(entry), task: task ?? "", ...("at" in state ? { closed: state.is, closedAt: state.at } : { closed: "", closedAt: "" }) };
   const brief = await briefOf(entry, store);
   if (brief === null) {
     const lastSign = "at" in state ? state.at : entry.joined?.at ?? entry.at;
-    return { message: "agent-delivery", facts: { ...of, is: entry.brief === null ? "no-brief" : "brief-not-read", artifact: "", because: null, why: "", progress: null, lastSign } };
+    return { message: "agent-delivery", facts: { ...of, is: entry.brief === null ? "no-brief" : "brief-not-read", artifact: "", because: "", why: "", progress: "", lastSign } };
   }
   const { delivery, lastSign } = await deliveryNow({ entry, brief, project, now: clock.now(), turnHasJustEnded: false });
   return {
     message: "agent-delivery",
     facts: {
-      ...of, is: delivery.is, artifact: "artifact" in delivery ? delivery.artifact ?? "" : "", because: "because" in delivery ? delivery.because : null,
-      why: "why" in delivery ? delivery.why : "", progress: brief.progress, lastSign,
+      ...of, is: delivery.is, artifact: "artifact" in delivery ? delivery.artifact ?? "" : "", because: "because" in delivery ? delivery.because : "",
+      why: "why" in delivery ? delivery.why : "", progress: brief.progress ?? "", lastSign,
     },
   };
 }
@@ -194,7 +198,7 @@ export async function extend({ agent: given, why, to }: MoreTime, { call, caller
   if (notOpened !== null) return didNot({ message: "agent-not-opened", facts: { agent, fault: notOpened } });
   const fault = notKept(await addToSession(id, { kind: "agent-time-extended", agentCall, minutes, reason: why }, working, call));
   if (fault !== null) return didNot({ message: "agent-not-given-time", facts: { agent, wasOpened, fault } });
-  return did({ message: "agent-given-time", facts: { agent, minutes, wasOpened, why } });
+  return did({ message: "agent-given-time", facts: { agent, minutes: minutes ?? "", wasOpened, why } });
 }
 
 // ---- more files
@@ -226,8 +230,8 @@ export async function addFiles({ agent: given, files: named, why }: MoreFiles, {
 }
 /** The task of the run's plan that is named, where this session holds no agent for it. A plan that cannot be read names none. */
 async function taskNotStarted(given: string, run: RunName | null, agents: readonly AgentEntry[], store: Called["store"]): Promise<TaskId | null> {
-  const found = run === null ? null : await runNamed(run, store);
-  if (found?.is !== "read" || found.plan === null || agents.some(({ task }) => task === given)) return null;
-  const reading = readPlan(found.plan);
+  const own = run === null ? null : await runNamed(run, store);
+  if (own?.is !== "read" || own.plan === null || agents.some(({ task }) => task === given)) return null;
+  const reading = readPlan(own.plan);
   return [...(reading.valid ? reading.plan : reading.sound).tasks.keys()].find((task) => task === given) ?? null;
 }
