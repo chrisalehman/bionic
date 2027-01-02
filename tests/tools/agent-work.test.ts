@@ -6,26 +6,25 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { digestOfValue } from "../../payload/ts/core/text/digest.ts";
 import { secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
-import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read } from "../../payload/ts/formats/format.ts";
-import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
-import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
 import { adopt } from "../../payload/ts/operations/tools/agent-work.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { worded } from "../../payload/ts/tool-calls/answering.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
-import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
 import { directedBy, keepRun } from "../support/recorded-run.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { beginRun, keepBrief, keepInRun, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
+import { answer as answerNow, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice as twiceNow } from "../support/tool-answers.ts";
 import { ALONE, type Agent, before, inSession, OF_PAYMENTS, PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
@@ -33,22 +32,12 @@ import { valueOf } from "../support/value-of.ts";
 const LIMIT = 60_000;
 const MINUTE = 60;
 const ago = (seconds: number): Timestamp => valueOf(timestampAt(Date.now() / 1000 - seconds));
-const message = <Name extends keyof FactsByMessage>(name: Name, facts: FactsByMessage[Name]): string => wordingOfMessage<Name>({ message: name, facts });
-const ruled = <Name extends keyof FactsByRule>(rule: Name, facts: FactsByRule[Name]): string => wordingOfRule({ rule, facts });
-
-/** What a tool answers, and whether that is a failure: its words, one part after the other. */
-type Answer = readonly [words: string, failed: boolean];
-const done = (...words: readonly string[]): Answer => [words.join("\n\n"), false];
-const not = (...words: readonly string[]): Answer => [words.join("\n\n"), true];
 /** When an agent last showed itself is told to the second, and only one test asks for it. */
 const SIGN = "2027-01-01T00:00:00Z";
-const answered = ({ text, failed }: { readonly text: string; readonly failed: boolean }): Answer => [text.replace(/(?<=showed that it is there at )\S+Z/g, SIGN), failed];
-const answer = async (claude: ClaudeCode, tool: string, given: Arguments = {}): Promise<Answer> => answered((await claude.call(`${OWN_TOOL}${tool}`, given)).result);
-/** The same call in two cores, one started after the other was ended. */
-async function twice(where: World, of: string, tool: string, given: Arguments = {}): Promise<readonly [Answer, Answer]> {
-  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return await answer(claude, tool, given); };
-  return [await once(), await once()];
-}
+const answered = ([words, failed]: Answer): Answer => [words.replace(/(?<=showed that it is there at )\S+Z/g, SIGN), failed];
+const answeredBy = ({ text, failed }: { readonly text: string; readonly failed: boolean }): Answer => answered([text, failed]);
+const answer = async (...of: Parameters<typeof answerNow>): Promise<Answer> => answered(await answerNow(...of));
+const twice = async (...of: Parameters<typeof twiceNow>): Promise<readonly Answer[]> => (await twiceNow(...of)).map(answered);
 
 // ---- a run with agents
 
@@ -441,7 +430,7 @@ describe("agent add-files", () => {
     start(one, "filler");
     await using claude = inSession(one, SESSION);
     const own = await before(claude, "agent_add-files", given("digger", "b.ts"), agent);
-    expect(answered(await claude.send("agent_add-files", given("digger", "b.ts"), own.id))).toEqual(gave("digger", ["b.ts"], ["a.ts", "tests/a.test.ts", "b.ts"]));
+    expect(answeredBy(await claude.send("agent_add-files", given("digger", "b.ts"), own.id))).toEqual(gave("digger", ["b.ts"], ["a.ts", "tests/a.test.ts", "b.ts"]));
     await using alone = inSession(one, ALONE);
     for (const [who, by, asks] of [[agent, "agent", claude], [null, "another-session", alone]] as const) {
       const { heard } = await before(asks, "agent_add-files", given("filler", "b.ts"), who);
@@ -533,5 +522,159 @@ describe("agent check-delivery", () => {
     expect(await answer(alone, "agent_check-delivery", { run: RUN })).toEqual(done(delivery("digger")));
     writeFileSync(keptAt(one, runBegun.place, { run: RUN }), "{ damaged");
     expect(await answer(alone, "agent_check-delivery", { run: RUN })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "not-read", plan: "not-read" })));
+  }, LIMIT);
+});
+
+// ---- rulings
+
+type Given = Extract<RunEntry["entry"], { readonly kind: "instruction-given" }>;
+const OWN = { cause: "the bank gives no names", belongs: "the plan's second part", adds: 10 } as const;
+const TEXT = "Use the id of the pond, not its name.";
+const RULED = { text: TEXT, ...OWN } as const;
+const instruction = (number: string, more: Partial<Given> = {}): Given =>
+  ({ kind: "instruction-given", instruction: idOf("instruction", number), words: TEXT, task: null, agent: null, direction: null, own: { ...OWN, kept: null }, ...more });
+const T1 = { task: idOf("task", "T1") } as const;
+
+describe("agent rule", () => {
+  type Told = FactsByMessage["agent-ruled"];
+  const UNASKED = ruled("no-opinion-was-given", { of: "call", reason: "bionic has no way yet to start the agent that would be asked" });
+  const toldOf = (agent: string, ruling: string, more: Partial<Told> = {}): string => message("agent-ruled", { agent, ruling, task: "", byPrincipal: false, isClosed: false, ...more });
+  const given = (one: World): readonly Given[] => entriesIn(one, RUN, "instruction-given");
+  const opinions = (one: World): readonly string[] => entriesIn(one, RUN, "opinion-asked", "opinion-given", "opinion-kept").map(({ kind }) => kind);
+  /** A second opinion that objects to the ruling as it stands. */
+  const OBJECTION: readonly RunEntry["entry"][] = [
+    { kind: "opinion-asked", opinion: idOf("opinion", "toolu_0"), question: "call", documents: [digestOfValue({ decided: TEXT, cause: OWN.cause, belongs: OWN.belongs })] },
+    { kind: "opinion-given", opinion: idOf("opinion", "toolu_0"), result: "objects", reason: "the id is given anew each day", file: null },
+  ];
+
+  test("it is kept for the agent's task after a second opinion was asked, and a core started again gives the next number", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    expect(await twice(one, SESSION, "agent_rule", { agent: "digger", ...RULED })).toEqual([done(UNASKED, toldOf("digger", "I1", { task: "T1" })), done(UNASKED, toldOf("digger", "I2", { task: "T1" }))]);
+    expect(given(one)).toEqual([instruction("I1", T1), instruction("I2", T1)]);
+    expect(opinions(one)).toEqual(["opinion-asked", "opinion-given", "opinion-asked", "opinion-given"]);
+  }, LIMIT);
+  test("one for an agent with no task is for that agent alone, by its id, and another agent of no task is not bound by it", async () => {
+    const one = underWay();
+    start(one, "digger");
+    start(one, "filler");
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_rule", { agent: idFor("digger"), ...RULED })).toEqual(done(UNASKED, toldOf("digger", "I1")));
+    expect(given(one)).toEqual([instruction("I1", { agent: idOf("agent", idFor("digger")) })]);
+    expect(await answer(claude, "agent_rulings", { agent: "filler" })).toEqual(done(message("no-rulings-for-agent", { agent: "filler", run: RUN })));
+  }, LIMIT);
+  test("one of no task whose id is not known yet is refused, for its ruling would bind every agent", async () => {
+    const one = underWay();
+    start(one, "digger", { id: null });
+    start(one, "filler", { id: null, task: "T2" });
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(not(message("agent-not-reached", { agent: "digger" })));
+    expect([given(one), opinions(one)]).toEqual([[], []]);
+    expect(await answer(claude, "agent_rule", { agent: "filler", ...RULED })).toEqual(done(UNASKED, toldOf("filler", "I1", { task: "T2" })));
+  }, LIMIT);
+  test("one for an agent whose entry is closed is kept for its task, which is said", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1", closed: "ended" });
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(done(UNASKED, toldOf("digger", "I1", { task: "T1", isClosed: true })));
+    expect(given(one)).toEqual([instruction("I1", T1)]);
+  }, LIMIT);
+  test("under the principal's name it is asked about first, with no second opinion, and is recorded with their yes or not at all", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    await using claude = inSession(one, SESSION);
+    const asks = { agent: "digger", ...RULED, byPrincipal: true };
+    const no = await call(claude, "agent_rule", asks, "person-no");
+    expect([no.before.decision, no.ran, given(one)]).toEqual(["asked", false, []]);
+    const yes = await call(claude, "agent_rule", asks);
+    expect(answerOf(yes)).toEqual(done(toldOf("digger", "I1", { task: "T1", byPrincipal: true })));
+    expect(given(one)).toEqual([instruction("I1", { ...T1, direction: { how: "permission-prompt", call: idOf("tool-call", yes.id) } })]);
+    expect(opinions(one)).toEqual([]);
+  }, LIMIT);
+  test("over an objection nothing is recorded until it is kept with a reason, and a reason is taken over an objection alone", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    keepInRun(one, ago(20 * MINUTE), OBJECTION);
+    const asks = { agent: "digger", ...RULED };
+    const held = not(ruled("objection-is-answered-before-a-call", { of: "call", reason: "the id is given anew each day" }));
+    expect(await twice(one, SESSION, "agent_rule", asks)).toEqual([held, held]);
+    await using claude = inSession(one, SESSION);
+    const keepDesign = "the id is kept in the file";
+    // The opinion is on the ruling with its cause and its place: with another of the three it is another ruling.
+    for (const other of [{ text: "Use its name." }, { cause: "haste" }, { belongs: "nowhere" }]) {
+      expect(await answer(claude, "agent_rule", { ...asks, ...other, keepDesign })).toEqual(not(ruled("only-an-objection-is-kept-over", { of: "call" })));
+    }
+    expect(given(one)).toEqual([]);
+    expect(await answer(claude, "agent_rule", { ...asks, keepDesign })).toEqual(done(toldOf("digger", "I1", { task: "T1" })));
+    expect([given(one), opinions(one)]).toEqual([[instruction("I1", { ...T1, own: { ...OWN, kept: keepDesign } })], ["opinion-asked", "opinion-given", "opinion-kept"]]);
+  }, LIMIT);
+  test("an agent that is on no list is refused, and nobody is asked about it", async () => {
+    const one = underWay();
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_rule", { agent: "nobody", ...RULED })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "nobody" })));
+    expect(opinions(one)).toEqual([]);
+  }, LIMIT);
+  test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "agent_rule", { agent: "implementor", ...RULED }), LIMIT);
+  test("where the run's record cannot be written, or the run cannot be gone on with, nothing is recorded, which is said", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    start(one, "stranger", { task: "T1", run: "refunds" });
+    await using claude = inSession(one, SESSION);
+    const record = keptAt(one, runRecord.place, { run: RUN });
+    for (const more of [{}, { byPrincipal: true }]) {
+      chmodSync(record, 0o400);
+      const [words, failed] = await answer(claude, "agent_rule", { agent: "digger", ...RULED, ...more });
+      chmodSync(record, 0o600);
+      expect([failed, words.includes("EACCES"), words.startsWith("bionic: no ruling was recorded for digger")]).toEqual([true, true, true]);
+    }
+    // The ruling is of the run the agent works for, and that one was never begun here.
+    expect(await answer(claude, "agent_rule", { agent: "stranger", ...RULED })).toEqual(not(ruled("call-has-an-open-run", { why: "none", runs: ["refunds"] })));
+    unlinkSync(planAt(one));
+    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "absent" })));
+    expect(given(one)).toEqual([]);
+  }, LIMIT);
+});
+
+describe("agent rulings", () => {
+  const line = (ruling: string, more: Partial<FactsByMessage["ruling-of-agent"]> = {}): string => message("ruling-of-agent", { ruling, words: TEXT, to: "the-agent", byPrincipal: false, isShown: false, ...more });
+  const none = (agent: string): string => message("no-rulings-for-agent", { agent, run: RUN });
+  const PROMPT = { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } as const;
+  const DIGGER = idOf("agent", idFor("digger"));
+
+  test("it lists what binds the agent, with whose word it is and whether the agent was shown it, and the same by a core started again", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    start(one, "filler", { task: "T2" });
+    start(one, "unseen", { task: "T1", id: null });
+    start(one, "helper");
+    keepInRun(one, ago(20 * MINUTE), [
+      instruction("I1", T1), instruction("I2", { direction: PROMPT, own: null }), instruction("I3", { agent: DIGGER }), instruction("I4", T1),
+      { kind: "instruction-ended", instruction: idOf("instruction", "I4"), how: "withdrawn", home: null, direction: null },
+      { kind: "instruction-shown", instruction: idOf("instruction", "I1"), agent: DIGGER },
+    ]);
+    const [toTask, toEvery] = [{ to: "the-task" }, { to: "every-agent", byPrincipal: true }] as const;
+    const all = done(line("I1", { ...toTask, isShown: true }), line("I2", toEvery), line("I3"));
+    expect(await twice(one, SESSION, "agent_rulings", { agent: "digger" })).toEqual([all, all]);
+    await using claude = inSession(one, SESSION);
+    for (const agent of ["filler", "helper"]) expect(await answer(claude, "agent_rulings", { agent })).toEqual(done(line("I2", toEvery)));
+    // One whose id is not known was shown nothing, and has what is for its task.
+    expect(await answer(claude, "agent_rulings", { agent: "unseen" })).toEqual(done(line("I1", toTask), line("I2", toEvery)));
+  }, LIMIT);
+  test("an agent nothing binds is said to have none, and one the run does not have is named with those it has", async () => {
+    const one = underWay();
+    start(one, "digger", { closed: "ended" });
+    start(one, "stranger", { run: "refunds" });
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_rulings", { agent: "digger" })).toEqual(done(none("digger")));
+    for (const agent of ["nobody", "stranger"]) expect(await answer(claude, "agent_rulings", { agent })).toEqual(not(message("agent-not-of-run", { agent, run: RUN, agents: ["digger"] })));
+  }, LIMIT);
+  test("anyone may ask it of a run by its name, also of an agent another session holds, and a session that could not be read whole is named", async () => {
+    const one = underWay();
+    start(one, "digger", { of: EARLIER });
+    keepLines(one, ["{}"], EARLIER);
+    await using alone = inSession(one, ALONE);
+    expect(await answer(alone, "agent_rulings", { agent: "digger", run: RUN })).toEqual(done(none("digger"), message("agents-not-read", { sessions: [EARLIER] })));
+    writeFileSync(keptAt(one, runBegun.place, { run: RUN }), "{ damaged");
+    expect(await answer(alone, "agent_rulings", { agent: "digger", run: RUN })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "not-read", plan: "not-read" })));
   }, LIMIT);
 });

@@ -43,6 +43,13 @@ export type Facts = {
   /** `all` is every file it may write from here on. Where its brief cannot be read, those the brief names are not among them. */
   readonly "agent-given-files": { readonly agent: string; readonly added: readonly string[]; readonly all: readonly string[]; readonly isBriefRead: boolean; readonly why: string };
   readonly "agent-not-given-files": { readonly agent: string; readonly files: readonly string[]; readonly fault: string };
+
+  readonly "agent-ruled": { readonly agent: string; readonly ruling: string; readonly task: string; readonly byPrincipal: boolean; readonly isClosed: boolean };
+  /** It was started for no task and its id is not known yet, so there is nothing to keep a ruling for it under. */
+  readonly "agent-not-reached": { readonly agent: string };
+  readonly "agent-not-ruled": { readonly agent: string; readonly fault: string };
+  readonly "ruling-of-agent": { readonly ruling: string; readonly words: string; readonly to: "every-agent" | "the-task" | "the-agent"; readonly byPrincipal: boolean; readonly isShown: boolean };
+  readonly "no-rulings-for-agent": { readonly agent: string; readonly run: string };
 };
 
 /** What is known of an agent by its entry: its name, with its role and its task where it has them. */
@@ -70,6 +77,18 @@ const LEFT: { readonly [Because in Facts["agent-left-to-others"]["because"]]: (r
   "record-not-read": () => "the record of its session could not be read whole, and nothing this session did afterwards could rest on it. If the agent has ended, start the work again",
   "no-agent-id": () => "its id is not known, so no message and no stop would reach it. If it has ended, start the work again",
 };
+
+// ---- a ruling
+
+/** Whom it binds beside the agent it is for. */
+const BINDS: { readonly [To in Facts["ruling-of-agent"]["to"]]: string } = { "every-agent": "for every agent of the run", "the-task": "for the agent's task", "the-agent": "for this agent alone" };
+function ruled({ agent, ruling, task, byPrincipal, isClosed }: Facts["agent-ruled"]): string {
+  return [
+    `bionic: ruling ${ruling} was recorded for ${known(agent, "", task)}${byPrincipal ? ", under the principal's name" : ""}.`,
+    isClosed ? "Its entry is closed, so it is shown the ruling only once it is set to work again." : "It is shown the ruling with the next call of a tool it makes, and can neither commit nor land before it was.",
+    ...(task === "" ? [] : [`Another agent that is started for task ${task} has it too.`]),
+  ].join(" ");
+}
 
 // ---- a delivery
 
@@ -125,4 +144,10 @@ export const wordings: Wordings<Facts> = {
   "agent-given-files": ({ agent, added, all, isBriefRead, why }) =>
     `bionic: ${agent} may write ${added.join(", ")} too: ${why}. ${isBriefRead ? `All it may write: ${all.join(", ")}.` : `Its brief cannot be read, so which files it names is not known. Added to those so far: ${all.join(", ")}.`}`,
   "agent-not-given-files": ({ agent, files, fault }) => `bionic: ${agent} was not given ${files.join(", ")}, because that could not be recorded: ${fault}. Mend the cause and give them again.`,
+
+  "agent-ruled": ruled,
+  "agent-not-reached": ({ agent }) => `bionic: no ruling was recorded for ${agent}: it was started for no task and its id is not known yet, so the ruling would bind every agent of the run. Rule again once it has begun.`,
+  "agent-not-ruled": ({ agent, fault }) => `bionic: no ruling was recorded for ${agent}: ${fault}. Mend the cause and rule again.`,
+  "ruling-of-agent": ({ ruling, words, to, byPrincipal, isShown }) => `${ruling}, ${BINDS[to]}${byPrincipal ? ", by the principal's word" : ""}, ${isShown ? "shown to the agent" : "not shown to the agent yet"}: ${words}`,
+  "no-rulings-for-agent": ({ agent, run }) => `bionic: no ruling and no instruction of the run ${run} binds ${agent}.`,
 };

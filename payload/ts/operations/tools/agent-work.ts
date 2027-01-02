@@ -1,12 +1,14 @@
 // What the tools on an agent's start and its work do: whether an agent can be started, the agents earlier sessions left and their takeover,
-// more time and more files for an agent, and whether an agent delivered what its brief asks.
+// more time and more files for an agent, the rulings for one, and whether an agent delivered what its brief asks.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId, TaskId } from "../../core/ids.ts";
+import { digestOfValue } from "../../core/text/digest.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
 import { filesIn } from "../../domain/agents/brief-reader.ts";
 import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../../domain/agents/briefs.ts";
 import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
+import { binds } from "../../domain/agents/instructions.ts";
 import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
 import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
 import { readPlan } from "../../domain/plan/reader.ts";
@@ -14,14 +16,17 @@ import { stateOfTask } from "../../domain/report/work.ts";
 import { callHasAnOpenRun, runOfACall } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { isAtWork } from "../../domain/steps/asked.ts";
+import type { AskForOpinion } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { agentNamed, agentsHeldBy } from "../agents-named.ts";
 import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectOf } from "../checkout.ts";
+import { giveInstruction } from "../numbered.ts";
+import { secondOpinionOn } from "../opinions.ts";
 import { probedNow } from "../readiness.ts";
-import { runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
+import { openRunOf, runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession, otherSessionsOf, sessionOf } from "../sessions.ts";
 
@@ -242,4 +247,63 @@ async function taskNotStarted(given: string, run: RunName | null, agents: readon
   if (own?.is !== "read" || own.plan === null || agents.some(({ task }) => task === given)) return null;
   const reading = readPlan(own.plan);
   return [...(reading.valid ? reading.plan : reading.sound).tasks.keys()].find((task) => task === given) ?? null;
+}
+
+// ---- rulings
+
+const RULING_RULES = [noChangeToUnlistedAgent] as const;
+
+interface Ruling {
+  readonly agent: string;
+  readonly text: string;
+  readonly cause: string;
+  readonly belongs: string;
+  /** In minutes. */
+  readonly adds: number;
+  /** Why it stands over an objection. Null where that is not said. */
+  readonly keep: string | null;
+}
+/**
+ * A ruling is an instruction. It is kept for the agent's task, so that the next agent of the task has it too, and for the one agent where it
+ * has none. The orchestrator's own is put to a second opinion first. What the principal said yes to is theirs, and nobody is asked about it.
+ */
+export async function rule({ agent: given, text, cause, belongs, adds, keep }: Ruling, called: Called, ask: AskForOpinion): Promise<ToolAnswer> {
+  const { caller, direction, store } = called;
+  const entry = agentNamed(given, (await agentsHeldBy(caller.session, store)).agents);
+  const refusals = consult(RULING_RULES, { given, entry }, openedIn(RULING_RULES, called), "never");
+  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+  const { task, joined, run: itsRun } = entry;
+  const [agent, to] = [agentName(entry), task === null ? joined?.agent ?? null : null];
+  if (task === null && to === null) return didNot({ message: "agent-not-reached", facts: { agent } });
+
+  const own = await openRunOf({ store, caller: { ...caller, run: itsRun ?? caller.run } });
+  if (!own.ok) return own.error;
+  const { run } = own.value;
+  const decided = { decided: text, cause, belongs };
+  const opinion = direction !== null ? null
+    : await secondOpinionOn({ of: "call", documents: [digestOfValue(decided)], whole: false, keep, isKept: () => false, question: () => Promise.resolve({ of: "call", ...decided }) }, run, called, ask);
+  if (opinion?.ok === false) return didNot({ message: "agent-not-ruled", facts: { agent, fault: opinion.error } });
+  const heard = opinion?.value.says ?? [];
+  if (heard.some(({ says }) => says === "refuse")) return didNot(...heard);
+
+  const ruling = await giveInstruction({ words: text, task, agent: to, direction, own: { cause, belongs, adds, kept: keep } }, run.run, called);
+  if (!ruling.ok) return didNot(...heard, { message: "agent-not-ruled", facts: { agent, fault: ruling.error } });
+  return did(...heard, { message: "agent-ruled", facts: { agent, ruling: ruling.value, task: task ?? "", byPrincipal: direction !== null, isClosed: !isOpen(entry) } });
+}
+
+/** Every instruction that binds the agent, with whether it was shown it. */
+export async function rulingsFor(given: string, called: Called): Promise<ToolAnswer> {
+  const asked = await agentsAskedAbout(called);
+  if ("says" in asked) return asked;
+  const { run: { run, instructions }, agents, notRead } = asked;
+  const entry = agentNamed(given, agents);
+  if (entry === null) return notOfRun(given, asked);
+  const agent = entry.joined?.agent ?? null;
+  const told = instructions.filter((one) => binds(one, { task: entry.task, agent })).map((one) => ({
+    message: "ruling-of-agent", facts: {
+      ruling: one.instruction, words: one.words, to: one.agent !== null ? "the-agent" : one.task !== null ? "the-task" : "every-agent",
+      byPrincipal: one.direction !== null, isShown: agent !== null && one.shownTo.has(agent),
+    },
+  }) as const);
+  return did(...(told.length === 0 ? [{ message: "no-rulings-for-agent", facts: { agent: agentName(entry), run } } as const] : told), ...notRead);
 }
