@@ -71,7 +71,7 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   const doubts: Unread[] = [];
   const told: ToldOption[] = [];
   let hasUnknown = false;
-  let [at, verbs] = [from + (tool ? 3 : 1), front.verbs];
+  let [at, subcommands] = [from + (tool ? 3 : 1), front.subcommands];
   const isText = (one: Argument | undefined): boolean => isGiven(one) && front.text?.test(one.value) === true;
   /** Past its options: whether they ended with a `--`, and the program where that is the value of one of them. */
   const options = (): { readonly ended: boolean; readonly named: Argument | null } => {
@@ -87,14 +87,14 @@ function started(words: readonly Argument[], from: number): Started | undefined 
         // Asked for its version or its help it starts nothing.
         if (read === undefined && !/^--(?:version|help)$/.test(one.value)) doubts.push(unread(one, "not-understood"));
         at += read?.words ?? 1;
-        const verb = read?.options.find(({ name }) => isListed(verbs ?? "", name));
-        if (verb === undefined) continue;
-        verbs = undefined;
-        if (verb.value === null) continue;
+        const subcommand = read?.options.find(({ name }) => isListed(subcommands ?? "", name));
+        if (subcommand === undefined) continue;
+        subcommands = undefined;
+        if (subcommand.value === null) continue;
         at -= 1;
-        return { ended: true, named: verb.value };
-      } else if (isListed(verbs ?? "", one.value)) {
-        verbs = undefined;
+        return { ended: true, named: subcommand.value };
+      } else if (isListed(subcommands ?? "", one.value)) {
+        subcommands = undefined;
         at += 1;
       } else break;
     }
@@ -108,7 +108,7 @@ function started(words: readonly Argument[], from: number): Started | undefined 
     at += 1;
   }
   if (front.anyOrder === true && !ended) options();
-  if (verbs !== undefined) return undefined;
+  if (subcommands !== undefined) return undefined;
   // Of two texts the last one counts, and what a program behind it is told by such an option one kind takes for its own.
   const other = front.anyOrder === true ? words.slice(at + 1).find(isText) : undefined;
   if (other !== undefined) doubts.push(unread(other, "not-understood"));

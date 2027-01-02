@@ -254,7 +254,7 @@ rule(of.workBeginsOnAnApprovedPlan, wordings["work-begins-on-an-approved-plan"],
   ["the making of the plan", { ...commit(3), approvals: [] }],
 ));
 
-rule(of.writerStartsOnAnApprovedPlan, wordings["writer-starts-on-an-approved-plan"], [
+rule(of.writingAgentStartsOnAnApprovedPlan, wordings["writing-agent-starts-on-an-approved-plan"], [
   ["an agent that writes, before the plan was approved", { agentType: "implementor", writes: true, isPrototype: false, plan: absent("plan") }, { agentType: "implementor" }, ["implementor"]],
 ], passing(
   ["one that only reads", { agentType: "researcher", writes: false, isPrototype: false, plan: absent("plan") }], ["one that tries something out", { agentType: "implementor", writes: true, isPrototype: true, plan: absent("plan") }],

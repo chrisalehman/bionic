@@ -1,13 +1,18 @@
-// What the store holds of a run, gathered for whoever handles an event or a tool call. It reads the files; what the entries add up to
-// is the domain's to say.
-import type { RunName } from "../core/ids.ts";
+// What the store holds of a run, gathered for whoever handles an event or a tool call, and the one way an entry of an event is added to
+// it. It reads the files; what the entries add up to is the domain's to say.
+import type { RunName, SessionId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
+import { entriesOfKind } from "../domain/run/entries.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
+import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { replyUse } from "../formats/claims/reply-use.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
-import { runRecord } from "../formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
+import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
+import type { Working } from "./apply.ts";
+import { byThisCore } from "./caller.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
 /** A run that was read whole, with the moment of its last entry, or of its beginning where it has none yet. */
@@ -19,7 +24,7 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
   const begun = await valueAt(runBegun, { run }, store, failsOnUnread);
   if (begun === null) return null;
   const entries = await recordAt(runRecord, { run }, store, failsOnUnread);
-  const replies = entries.flatMap(({ entry }) => (entry.kind === "reply-awaited" ? [entry.reply] : []));
+  const replies = entriesOfKind(entries, "reply-awaited").map(({ reply }) => reply);
   const replyUses = await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, store, failsOnUnread));
   return { state: stateOf({ run, begun, entries, replyUses }), lastEntryAt: entries.at(-1)?.at ?? begun.at };
 }
@@ -29,6 +34,13 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
  * one the rule would rest on, so with one there is none.
  */
 export const runOf = async (run: RunName, store: Store): Promise<RunState | null> => (await readRun(run, store))?.state ?? null;
+
+/** The run that was begun for a plan, whichever session directs it. */
+export async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
+  const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
+  const [run] = [...begun].find(([, one]) => holds(one.plan, plan)) ?? [];
+  return run === undefined ? null : runOf(run, store);
+}
 
 export interface RunsOfProject {
   /** Closed ones too, in the order of their names. */
@@ -46,3 +58,7 @@ export async function runsOf(store: Store): Promise<RunsOfProject> {
     unread: all.flatMap((one) => (one.ok ? [] : [one.error])),
   };
 }
+
+/** Adds an entry to the run's record for a session, of what no tool call led to and nobody overrode. */
+export const addToRun = (run: RunName, session: SessionId, entry: RunEntry["entry"], working: Working): Promise<ChangeResult> =>
+  byThisCore(working, (by) => addEntry(runRecord, { run }, { ...by, session, call: null, override: null, entry }));

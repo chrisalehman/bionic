@@ -1,9 +1,10 @@
 // What stands at a path, as the file system says and not by the path's text. "Nothing is there" is a value, and "it could not
 // be told" is an error, so no caller takes the second for the first.
-import { lstatSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { type Dirent, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { isWithin } from "../core/text/paths.ts";
+import { type Timestamp, timestampAt } from "../core/time.ts";
 
 export interface Unread {
   readonly path: string;
@@ -36,6 +37,50 @@ export function standing(path: string): Result<Stats | null, Unread> {
 function absentOr(path: string, error: unknown): Result<null, Unread> {
   const code = codeOf(error);
   return code === "ENOENT" ? succeeded(null) : failed({ path, code });
+}
+
+/** When what stands at a path was changed last. Null for a moment no timestamp has. */
+export function changedAt({ mtimeMs }: Stats): Timestamp | null {
+  const at = timestampAt(mtimeMs / 1000);
+  return at.ok ? at.value : null;
+}
+
+/** How deep a folder is looked through for its files, and how many of them are looked at: a person may name any folder. */
+const DEEPEST = 8;
+const MOST_FILES = 200;
+export interface FilesUnder {
+  readonly files: number;
+  /** When the newest of them was changed. Null where there is none, and where not all were looked at, so that another may be newer. */
+  readonly newest: Timestamp | null;
+}
+/** The files under a folder. No link is followed out of it, and a folder in it that cannot be read is passed over. */
+export function filesUnder(folder: string): Result<FilesUnder, Unread> {
+  const top = entriesOf(folder);
+  if (!top.ok) return top;
+  let files = 0;
+  let newest: Timestamp | null = null;
+  const left = [{ entries: top.value, depth: 1 }];
+  for (const { entries, depth } of left) {
+    for (const entry of entries) {
+      const path = join(entry.parentPath, entry.name);
+      const inside = entry.isDirectory() && depth < DEEPEST ? entriesOf(path) : null;
+      if (inside?.ok === true) left.push({ entries: inside.value, depth: depth + 1 });
+      if (!entry.isFile()) continue;
+      files += 1;
+      if (files === MOST_FILES) return succeeded({ files, newest: null });
+      const there = standing(path);
+      const at = there.ok && there.value !== null ? changedAt(there.value) : null;
+      if (at !== null && (newest === null || at > newest)) newest = at;
+    }
+  }
+  return succeeded({ files, newest });
+}
+function entriesOf(folder: string): Result<readonly Dirent[], Unread> {
+  try {
+    return succeeded(readdirSync(folder, { withFileTypes: true }));
+  } catch (error) {
+    return failed({ path: folder, code: codeOf(error) });
+  }
 }
 
 /**

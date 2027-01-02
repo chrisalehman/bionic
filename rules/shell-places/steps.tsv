@@ -312,7 +312,7 @@ hooks/session-poker.sh	1627	plan_verb_dry	f63e6ae6f539	refuses	no-rule A failure
 hooks/session-poker.sh	1641	plan_verb_dry	7e5d4d0229b2	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
 hooks/session-poker.sh	1654	pv_missing	ae59740f821a	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/session-poker.sh	1660	pv_missing	6ebf2d56bcef	refuses	no-rule It hands on what another place says, and that place has the rule.
-payload/scripts/lib/dispatch.sh	159	dispatch_say	a3403fee6f39	refuses	writer-starts-on-an-approved-plan
+payload/scripts/lib/dispatch.sh	159	dispatch_say	a3403fee6f39	refuses	writing-agent-starts-on-an-approved-plan
 payload/scripts/lib/dispatch.sh	204	dispatch_say	97f76090266c	refuses	task-has-the-approvals-it-waits-for
 payload/scripts/lib/dispatch.sh	207	dispatch_say	7095c8207f37	refuses	task-has-the-approvals-it-waits-for
 payload/scripts/lib/dispatch.sh	218	dispatch_say	b819d833597c	refuses	run-can-be-read

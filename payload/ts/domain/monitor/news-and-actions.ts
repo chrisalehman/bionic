@@ -10,7 +10,7 @@ import { type StartNow, takesAPlace } from "../admission/who-starts.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
 import type { WaitingReview } from "../evidence/reviews.ts";
 import { reviewWaitsOn } from "../evidence/rules.ts";
-import { headState } from "../evidence/test-runs.ts";
+import { failedTestsAt, headState } from "../evidence/test-runs.ts";
 import { sessionHasThePluginAsItIs } from "../install/health-rules.ts";
 import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay } from "../landing/full-test-runs.ts";
 import type { Plan } from "../plan/types.ts";
@@ -139,7 +139,7 @@ const waitsForAPlace = ({ order, startNow }: PlannedWork): boolean => order.some
 function ofPlannedWork({ run, agents }: Seen, { plan, order, startNow, added, free, tasks, testRuns, reviews, goals }: PlannedWork) {
   const moved = movedAt(run, agents);
   const state = headState(testRuns.said);
-  const failed = state.is === "failed" ? run.evidence.findLast(({ name, commit }) => name === "full-test-run" && commit === state.run.commit)?.failed ?? [] : [];
+  const failed = state.is === "failed" ? failedTestsAt(state.run.commit, run) : [];
   const writing = order.filter(({ task }) => { const one = plan.tasks.get(task); return one !== undefined && takesAPlace(one); });
   const places = freePlacesAreTold.consult({ free, startNow, writing });
   const waits = fullTestRunWaitsForWorkUnderWay.consult(testRuns);

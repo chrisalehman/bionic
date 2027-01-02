@@ -7,7 +7,7 @@ import type { Options } from "./options.ts";
  */
 export interface Front extends Options {
   /** One of these has to come before the program it starts. Where that is an option that takes a value, its value is the program. */
-  readonly verbs?: string;
+  readonly subcommands?: string;
   /**
    * It starts a program of a package by its name. A version may stand behind that, so a `name==6` is no assignment, and a word with a
    * blank in it is no name: that is a text the program itself is handed.
@@ -52,19 +52,19 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
     text: /^(?:-[adefFkpqr]*c|--command(?:=|$))/, oneText: true, first: "record", anyOrder: true,
   }],
   ["busybox", { takes: "", alone: "" }],
-  ["python", { ...PACKAGES, takes: "-m -W -X", alone: "-b -B -d -E -i -I -O -OO -P -q -s -S -u -v -x", verbs: "-m" }],
-  ["ruby", { ...PACKAGES, takes: "-I -r -C -E", alone: "-S -W -d -v -w", verbs: "-S" }],
-  ["pipx", { ...PACKAGES, takes: "--python --spec --pip-args --index-url -i", alone: "--no-cache --pypackages --quiet --verbose -q -v", verbs: "run" }],
+  ["python", { ...PACKAGES, takes: "-m -W -X", alone: "-b -B -d -E -i -I -O -OO -P -q -s -S -u -v -x", subcommands: "-m" }],
+  ["ruby", { ...PACKAGES, takes: "-I -r -C -E", alone: "-S -W -d -v -w", subcommands: "-S" }],
+  ["pipx", { ...PACKAGES, takes: "--python --spec --pip-args --index-url -i", alone: "--no-cache --pypackages --quiet --verbose -q -v", subcommands: "run" }],
   ["uvx", { ...PACKAGES, takes: "--from -w --with -p --python --with-editable --with-requirements --env-file --index --default-index -i --index-url -c", alone: "--isolated --no-cache --offline --quiet --verbose -n -q -v" }],
   ["npx", { ...PACKAGES, ...CALL, takes: "-p --package -w --workspace", alone: "-y -q --yes --no --no-install --quiet" }],
   ["pnpx", { ...PACKAGES, takes: "-p --package", alone: "-c -s --shell-mode --silent" }],
   ["bunx", { ...PACKAGES, takes: "-p --package", alone: "--bun --no-install --silent --verbose" }],
-  ["npm", { ...PACKAGES, ...CALL, takes: "-p --package -w --workspace --prefix", alone: "-s -y --silent --yes --no", verbs: "exec x dlx" }],
-  ["pnpm", { ...PACKAGES, takes: "--package -C --dir -F --filter --reporter", alone: "-c -r -s -w --recursive --shell-mode --silent --workspace-root", verbs: "exec dlx" }],
-  ["yarn", { ...PACKAGES, ...YARN, verbs: "exec dlx" }],
-  ["bun", { ...PACKAGES, ...YARN, verbs: "x exec dlx" }],
-  ["bundle", { ...PACKAGES, takes: "", alone: "--keep-file-descriptors", verbs: "exec" }],
-  ["uv", { ...PACKAGES, takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", verbs: "run" }],
+  ["npm", { ...PACKAGES, ...CALL, takes: "-p --package -w --workspace --prefix", alone: "-s -y --silent --yes --no", subcommands: "exec x dlx" }],
+  ["pnpm", { ...PACKAGES, takes: "--package -C --dir -F --filter --reporter", alone: "-c -r -s -w --recursive --shell-mode --silent --workspace-root", subcommands: "exec dlx" }],
+  ["yarn", { ...PACKAGES, ...YARN, subcommands: "exec dlx" }],
+  ["bun", { ...PACKAGES, ...YARN, subcommands: "x exec dlx" }],
+  ["bundle", { ...PACKAGES, takes: "", alone: "--keep-file-descriptors", subcommands: "exec" }],
+  ["uv", { ...PACKAGES, takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", subcommands: "run" }],
 ] satisfies [string, Front][]).flatMap(([names, front]) => names.split(" ").map((name) => [name, front])));
 
 /** How a shell reads its own words. A letter behind a `+` is another option than the same one behind a `-`. */
