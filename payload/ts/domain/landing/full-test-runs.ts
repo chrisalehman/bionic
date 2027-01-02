@@ -4,11 +4,16 @@ import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
+import { agentName, isOpen } from "../agents/entries.ts";
+import { isReadOnly } from "../agents/roles.ts";
+import type { AgentEntry } from "../agents/types.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
+import type { RunState } from "../run/types.ts";
 import { RUNNER } from "../shell-command/kinds.ts";
+import { isOver } from "../steps/questions.ts";
 import type { TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
 
@@ -47,6 +52,15 @@ export interface WorkUnderWay {
   readonly atWork: readonly string[];
   /** Ended, with work that has neither landed nor been given up. */
   readonly ended: readonly string[];
+}
+
+/** Of each agent that writes: the open ones, and where no other has its task the last one that had it. A landed or dropped task leaves no work. */
+export function workUnderWay({ tasks }: Pick<RunState, "tasks">, agents: readonly AgentEntry[]): WorkUnderWay {
+  const writing = agents.filter(({ role, task }) => !isReadOnly(role) && (task === null || !isOver(tasks.get(task)?.is ?? "pending")));
+  const open = writing.filter(isOpen);
+  const left = writing.filter(({ task }) => task !== null && !open.some((one) => one.task === task));
+  const last = left.filter(({ task }, at) => !left.slice(at + 1).some((later) => later.task === task));
+  return { atWork: open.map(agentName), ended: last.map(agentName) };
 }
 
 /** The working branch of a run, and what the run's record and git say of it. */

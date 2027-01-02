@@ -6,6 +6,7 @@ import type { MaskedText } from "../../core/mask.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
 import type { SessionState } from "../agents/types.ts";
+import type { RunState } from "../run/types.ts";
 import type { FullTestRun, ShownFailure, TestRun, TestRunEvidence } from "./types.ts";
 
 // ---- one shell call
@@ -130,6 +131,15 @@ export type CommitsSince =
   | "elsewhere" | "not-read"
   /** What a commit changes: prose alone; the documents a release writes, and prose with them; or anything else, which is code. */
   | readonly { readonly commit: Id<"commit">; readonly changes: "prose" | "release-documents" | "code" }[];
+
+/** The test files that failed in the full test run of a commit, as the run's record names them. None where it names none. */
+export const failedTestsAt = (commit: Id<"commit">, { evidence }: Pick<RunState, "evidence">): readonly string[] =>
+  evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];
+/** Whether each test that failed at a commit was shown there to have failed before the run of bionic's began. A failure that names no test was not. */
+export function failedBefore(commit: Id<"commit">, run: Pick<RunState, "evidence">): boolean {
+  const failed = failedTestsAt(commit, run);
+  return failed.length > 0 && failed.every((test) => run.evidence.some((one) => one.name === "earlier-failure" && one.commit === commit && one.value === test));
+}
 
 /** One thing that bears on whether a head passes its tests. */
 export type SaidOfHead =

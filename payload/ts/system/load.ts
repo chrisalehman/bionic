@@ -1,6 +1,7 @@
 // How many of the machine's cores are in use. The system counts the time its processors worked, so the figure is what was added between
 // two looks at that count, and a measuring takes as long as the time between them.
 import { availableParallelism, cpus } from "node:os";
+import { sum } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { Clock } from "./clock.ts";
@@ -49,8 +50,7 @@ type Times = ReturnType<typeof cpus>[number]["times"];
 /** The time of every processor added up, over one of them. */
 export function ofAll(all: readonly { readonly times: Times }[]): Worked | null {
   const spent = all.map(({ times: { user, nice, sys, idle, irq } }) => ({ used: user + nice + sys + irq, whole: user + nice + sys + irq + idle }));
-  const add = (what: "used" | "whole"): number => spent.reduce((sum, one) => sum + one[what], 0);
-  return all.length === 0 ? null : { used: add("used"), passed: add("whole") / all.length };
+  return all.length === 0 ? null : { used: sum(spent.map(({ used }) => used)), passed: sum(spent.map(({ whole }) => whole)) / all.length };
 }
 
 /** In a group that may use fewer cores than the machine has, what the group itself used counts, and else what the whole machine did. */
@@ -65,7 +65,7 @@ export const onLinux = (clock: Pick<Clock, "passed">, { proc, cgroup }: LinuxPla
   // Waiting for a disk is idle time.
   const [idle, waiting] = [times[3], times[4]];
   if (word !== "cpu" || idle === undefined || waiting === undefined || !times.every(Number.isFinite)) return null;
-  const whole = times.reduce((sum, one) => sum + one, 0);
+  const whole = sum(times);
   return { used: whole - idle - waiting, passed: whole / cores };
 };
 

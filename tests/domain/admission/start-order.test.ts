@@ -157,6 +157,7 @@ describe("a review", () => {
     for (const [state, owed] of [
       [{ is: "covered" }, false], [{ is: "not-covered", owes: "release-check" }, false], [{ is: "not-covered", owes: "reading" }, true],
       [{ is: "failing", waits: "fix" }, false], [{ is: "failing", waits: "decision" }, false], [{ is: "failing", waits: "ruling" }, false], [{ is: "failing", waits: "confirming-reading" }, true],
+      [{ is: "not-known" }, false],
     ] as const) expect([state, ready(rows, adversarialIs(state)).includes("T2")]).toEqual([state, owed]);
   });
   test("of every question starts again while one of them was never read, and is waited for until each was", () => {
@@ -166,6 +167,11 @@ describe("a review", () => {
   });
   test("lets a later one go first once it has nothing to read itself", () => {
     expect(ready(rows, { ...landed, questions: covered(["structure", { is: "not-covered", owes: "reading" }]) })).toEqual(["T3"]);
+  });
+  test("keeps a later one behind it while nobody knows what its own question came to", () => {
+    const owed: Question = ["structure", { is: "not-covered", owes: "reading" }];
+    expect(ready(rows, { ...landed, questions: covered(owed, ["adversarial", { is: "failing", waits: "decision" }]) })).toEqual(["T3"]);
+    expect(waitsIn(rows, "T3", { ...landed, questions: covered(owed, ["adversarial", { is: "not-known" }]) })).toEqual(on(T2));
   });
   test("is at work from its start until each of its questions was recorded", () => {
     const both: readonly Row[] = rows.filter(([id]) => id !== "T2");
@@ -197,6 +203,7 @@ describe("a task that waits for a review", () => {
   });
   test("where it writes prose alone starts once the review was read, whatever landed since", () => {
     expect(starting(new Map([["structure", { is: "not-covered", owes: "reading" }]]))).toEqual(["T4"]);
+    expect(starting(new Map([["structure", { is: "not-known" }]]))).toEqual(["T4"]);
     const ofEvery = rows.map((one): Row => (one[0] === "T2" ? ["T2", 6, "review", "", "record/w/r.md"] : one));
     expect(ready(ofEvery, { ofProse: new Set([task("T4")]), step: 7, states: { T1: "landed" }, questions: new Map([["structure", { is: "covered" }]]) })).toEqual(["T2", "T4"]);
   });
@@ -212,6 +219,7 @@ describe("the last tasks of a run", () => {
     expect(on("T3", { states: done, step: 8, head: "released-over", questions: ALL_READ })).toEqual([]);
     for (const head of ["failed", "changed-since", "not-known", "run-elsewhere", "never-run"] as const) expect(on("T3", { states: done, step: 8, head, questions: ALL_READ })).toEqual([["full-test-run"]]);
     expect(on("T3", { states: { T2: "landed" }, step: 8, head: "passed", questions: ALL_READ })).toEqual([["full-test-run", "T1"]]);
+    expect(on("T3", { states: done, step: 8, head: "passed", questions: covered(["structure", { is: "not-known" }]) })).toEqual([["reviews"]]);
   });
   test("the merge alone waits for the release check too", () => {
     const owed: Said = { states: done, step: 8, head: "passed", questions: covered(["structure", { is: "not-covered", owes: "release-check" }]) };

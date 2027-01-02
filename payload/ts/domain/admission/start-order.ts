@@ -15,8 +15,8 @@ import { isRelease, type Wait, waitsOf } from "../plan/waits.ts";
 import type { RunState } from "../run/types.ts";
 import type { TaskStart, TaskWait } from "./types.ts";
 
-/** Where a question of the reviews stands, as far as a start turns on it. */
-export type QuestionNow = Without<QuestionState, "by" | "after">;
+/** Where a question of the reviews stands, as far as a start turns on it. `not-known`: it was read, and what that came to could not be told. */
+export type QuestionNow = Without<QuestionState, "by" | "after"> | { readonly is: "not-known" };
 type Without<State, Member extends PropertyKey> = State extends unknown ? Omit<State, Member> : never;
 
 /** A run at the moment its tasks are put in order. */
@@ -76,9 +76,11 @@ function stillWaitedFor(at: RunAtAStart): StillWaiting {
     const one = now(question);
     return one.is === "not-read" || (one.is === "failing" ? one.waits === "confirming-reading" : one.is === "not-covered" && one.owes === "reading");
   };
+  /** A reading is owed, or nobody knows that none is. */
+  const holdsCode = (question: ReviewQuestion): boolean => owesAReading(question) || now(question).is === "not-known";
   const wasRead = (task: Review): boolean => (task.questions === null ? REVIEW_QUESTIONS.some(isRead) : task.questions.every(isRead));
   /** Every question of it was read, and nothing of them is to be read again, so it starts no more until more code lands. */
-  const isIdle = (task: Review): boolean => stages.get(task.id) === "pending" && wasRead(task) && !questionsOf(task).some(owesAReading);
+  const isIdle = (task: Review): boolean => stages.get(task.id) === "pending" && wasRead(task) && !questionsOf(task).some(holdsCode);
 
   /** The open tasks a wait is for. A review that has nothing to read is not waited for: it would be waited for until more code lands. */
   const openOf = ({ on, tasks }: Wait): readonly TaskId[] => tasks.filter((id) => {
@@ -86,10 +88,10 @@ function stillWaitedFor(at: RunAtAStart): StillWaiting {
     return isOpen(id) && !(on.on === "reviews" && other?.kind === "review" && isIdle(other));
   });
 
-  /** A review never lands of itself: what waits for it starts once it was read. Code waits for a reading that is owed too, and prose does not. */
+  /** A review never lands of itself: what waits for it starts once it was read. Code waits for a reading that is owed or not known too, and prose does not. */
   const isOver = (id: TaskId, task: Task): boolean => {
     const other = plan.tasks.get(id);
-    return !isOpen(id) || (other?.kind === "review" && wasRead(other) && (ofProse.has(task.id) || !questionsOf(other).some(owesAReading)));
+    return !isOpen(id) || (other?.kind === "review" && wasRead(other) && (ofProse.has(task.id) || !questionsOf(other).some(holdsCode)));
   };
 
   /** What a review waits for before there is code for it to read: null where there is some. */

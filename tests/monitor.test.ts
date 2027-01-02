@@ -286,7 +286,7 @@ const seenAt = async (one: World, seconds: number, running: readonly string[] | 
 /** What was seen of the session's run, which must be one that was read. */
 async function readAt(one: World, seconds: number, running: readonly string[] | null = null) {
   const { of } = await seenAt(one, seconds, running);
-  if (of.is !== "read") throw new Error(`the run is ${of.is}`);
+  if (of.is !== "read") throw new Error("the run was not read", { cause: of });
   return of.seen;
 }
 const started = (agentCall: string, task: string | null, brief: string | null = null): SessionEntry["entry"] => ({
@@ -649,19 +649,71 @@ describe("TEST RUNS", () => {
     keepLines(one, [lineOf(at(9), started("c2", "T2"))]);
     expect((await readAt(one, 120)).work?.testRuns.work).toEqual({ atWork: ["c2"], ended: [] });
   });
-  test("a review that passed is to be read again once code has landed after it, and not for prose", async () => {
-    const reviewed = "| T9 | 6 | review | Read it · questions: evidence | T1 | 30 | - | - | - |";
-    const { one, merged } = withALanding([TASKS[0] ?? "", reviewed]);
+  const reviewOf = (question: string, commit: string, result: "pass" | "fail"): Told =>
+    ({ kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: "/none/review.md", digest: digestOf(new Uint8Array()), result });
+  const waiverOf = (question: string, commit: string): Told =>
+    ({ kind: "waiver-given", of: question, commit: idOf("commit", commit), reason: "a trial", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "waive" } });
+  const LAST = "| T8 | 6 | test | Look once more | T1 | 30 | - | - | - |";
+  const READ = "| T9 | 6 | review | Read it · questions: evidence | T1 | 30 | - | - | - |";
+  /** What each task that did not start waits for, in a run whose first task has landed and was tested. */
+  const waitsIn = async (one: World) =>
+    Object.fromEntries((await readAt(one, 120)).work?.order.map(({ task, waits }) => [String(task), waits.map((wait) => (wait.for === "dependency" ? wait.dependency.on : wait.for))]) ?? []);
+  test("a question of the reviews that failed holds the last test until the principal waives it", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", LAST, READ]);
     keepTestRun(one, merged, 100, "passed");
-    const waits = async () => (await readAt(one, 120)).work?.order.map(({ task, waits: all }) => [String(task), all.map((wait) => (wait.for === "dependency" ? wait.dependency.on : wait.for))]);
+    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, waiverOf("adversarial", merged), waiverOf("structure", merged), reviewOf("evidence", merged, "fail")]);
+    expect(await waitsIn(one)).toEqual({ T8: ["reviews"], T9: ["code"] });
+    keepInRun(one, at(102), [waiverOf("evidence", merged)]);
+    expect(await waitsIn(one)).toEqual({ T8: [], T9: ["code"] });
+  });
+  test("a question that was waived is to be read once code has landed after that, and not for prose", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", READ]);
+    keepTestRun(one, merged, 100, "passed");
     keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }]);
-    expect(await waits()).toEqual([["T9", []]]);
-    keepInRun(one, at(102), [{ kind: "review-recorded", question: "evidence", commit: idOf("commit", merged), reviewer: null, file: "/none/review.md", digest: digestOf(new Uint8Array()), result: "pass" }]);
-    expect(await waits()).toEqual([["T9", ["code"]]]);
+    expect(await waitsIn(one)).toEqual({ T9: [] });
+    keepInRun(one, at(102), [waiverOf("evidence", merged)]);
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
     committed(one.project, { "README.md": "1" });
-    expect(await waits()).toEqual([["T9", ["code"]]]);
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
     keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
-    expect(await waits()).toEqual([["T9", []]]);
+    expect(await waitsIn(one)).toEqual({ T9: [] });
+  });
+  test("a question waived at the commit the run began from covers what needs no reading since, and no code", async () => {
+    const one = runUnderWay({ head: ["regression: 1"], tasks: ["| T1 | 4 | doc | Tell of it | - | 30 | - | README.md | - |", LAST], run: [taskStarted("T1")], session: [SHOWN] });
+    const began = git(one.project, "rev-parse", "HEAD");
+    const told = committed(one.project, { "README.md": "1" });
+    keepTestRun(one, told, 100, "passed");
+    keepInRun(one, at(101), [landed("T1", told), { kind: "step-taken", step: 6 }, ...["evidence", "adversarial", "structure"].map((question) => waiverOf(question, began))]);
+    expect(await waitsIn(one)).toEqual({ T8: [] });
+    keepTestRun(one, committed(one.project, { "a.ts": "1" }), 110, "passed");
+    expect(await waitsIn(one)).toEqual({ T8: ["reviews"] });
+  });
+  test("while a page was not read nobody knows what its review came to: it holds code that waits for it, and prose goes on", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", READ, "| T3 | 7 | doc | Tell of it | T9 | 30 | - | pond.ts | - |", "| T4 | 7 | doc | List it | T9 | 30 | - | CHANGELOG.md | - |"]);
+    keepTestRun(one, merged, 100, "passed");
+    for (const result of ["fail", "pass"] as const) {
+      keepInRun(one, at(101), [{ kind: "step-taken", step: 7 }, reviewOf("evidence", merged, result)]);
+      expect(await waitsIn(one)).toMatchObject({ T9: ["code"], T3: ["task"], T4: [] });
+    }
+    expect(newsAndActions(await readAt(one, 120)).actions.map(({ message, about }) => [message.message, about])).toEqual([["ready-task-is-started", "T4"]]);
+  });
+  test.each(["docs", ".bionic/docs", null])("a document of the plan is found where its pointer leads, in %p, and its approval stands until it changes", async (folder) => {
+    const [requirements, design] = ["a.requirements.md", "a.spec.md"].map((name) => `${folder === null ? "" : `${folder}/`}specs/${name}`);
+    const one = runUnderWay({ head: [`requirements: ${requirements}`, `spec: ${design}`], tasks: ["| T1 | 4 | build | Dig the pond | approval:step1, approval:step2 | 30 | - | a.ts | - |"] });
+    const waits = async () => (await readAt(one, 30)).work?.order.flatMap(({ waits: all }) => all.map((wait) => (wait.for === "dependency" && wait.dependency.on === "approval" ? wait.dependency.name : wait.for)));
+    expect(await waits()).toEqual(["step1", "step2"]);
+    for (const [step, pointer] of [["step1", requirements], ["step2", design]] as const) {
+      const file = join(one.project, folder === null ? ".bionic/docs" : "", pointer ?? "");
+      put(file, step);
+      const [reply, digest] = [idOf("reply", step), digestOf(new Uint8Array(readFileSync(file)))];
+      keepInRun(one, at(2), [
+        { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May it be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
+        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+      ]);
+    }
+    expect(await waits()).toEqual([]);
+    put(join(one.project, folder === null ? ".bionic/docs" : "", design ?? ""), "changed");
+    expect(await waits()).toEqual(["step2"]);
   });
   test("a folder of documents with its whole path is known by its place on the disk, whatever it is called", async () => {
     const { one, merged } = withALanding();
