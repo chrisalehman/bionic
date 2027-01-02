@@ -13,6 +13,7 @@ dependency	claude-code	It is the harness: it starts the core, offers its tools a
 dependency	git	The work is kept, parted and joined in the project's own git repository, which nothing but git may be trusted to change.
 dependency	gh	A pull request and its checks stand at the code host, and with gh the principal's sign-in stays there: bionic keeps no password and holds no second way to speak to a host.
 dependency	ps	Whether a session or the holder of a slot still runs is known to the system alone, which brings this program with it.
+dependency	memory_pressure	How much memory a Mac can still give is known to the system alone, which brings this program with it: the figure the runtime gives counts what is only kept for speed as used, and by it a Mac would have no room for agents it has room for.
 dependency	superpowers	The pages send Claude to its skills for ways of working that bionic would otherwise have to write and keep up itself.
 dependency	agent-skills	The pages send Claude to its skills for the work of single steps, such as reviewing, which bionic would otherwise have to write and keep up itself.
 process	core	A tool server is the one way the harness offers a plugin's tools, and the monitor needs something that runs between two calls. One process is both, and it holds nothing it could not read again.

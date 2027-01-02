@@ -43,6 +43,8 @@
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:12:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0212","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0032","how":"confirmed-stopped"}}
 
+{"format":"session-record","version":1,"at":"2027-01-04T09:12:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0033","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0033","how":"not-started"}}
+
 {"format":"session-record","version":1,"at":"2027-01-04T09:13:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0213","override":null,"entry":{"kind":"permission-chosen","question":"Push 3 commits to the branch payments?","chosen":"allowed"}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:14:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0214","override":null,"entry":{"kind":"permission-chosen","question":"Release version 2.4.0?","chosen":"denied"}}
