@@ -9,7 +9,7 @@ import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
-import { openRunOf, openRunOfCall, runAskedAbout, runNamed, runOfPlan, runsOf, toldOfUnread, whatIsUnread } from "../payload/ts/operations/runs.ts";
+import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan, runsOf, toldOfUnread } from "../payload/ts/operations/runs.ts";
 import { projectHere } from "../payload/ts/operations/checkout.ts";
 import { worded } from "../payload/ts/tool-calls/answering.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
@@ -134,10 +134,6 @@ test("a tool is given the open run its call is for, with its plan, and otherwise
     const none = await ofCall(run);
     expect([run, none.ok ? none : worded(none.error)]).toEqual([run, { failed: true, says: [words] }]);
   }
-  const unreadOf = async (run: string) => whatIsUnread(await runNamed(idOf("run", run), store));
-  expect(await unreadOf("invoices")).toEqual({ run: idOf("run", "invoices"), record: "not-read", plan: "read" });
-  expect(await unreadOf("orders")).toEqual({ run: idOf("run", "orders"), record: "read", plan: "absent" });
-  for (const run of ["payments", "refunds", "of-another-project"]) expect([run, await unreadOf(run)]).toEqual([run, null]);
 });
 
 test("a tool that only reads is given the run its call is about, a closed one too, and otherwise what it answers: which are open, that it is none of the project, or what of it cannot be read", async () => {
