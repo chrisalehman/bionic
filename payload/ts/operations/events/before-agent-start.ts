@@ -31,7 +31,7 @@ import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
 import type { Plan, Task } from "../../domain/plan/types.ts";
 import { approvalsNamedBy } from "../../domain/plan/waits.ts";
-import { stateOfTask } from "../../domain/report/work.ts";
+import { hasLanded, stateOfTask } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { runOfCall } from "../../domain/run/session.ts";
@@ -239,7 +239,7 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
   const { text, named, file } = await textOf(start, where, run, store);
   const brief = readBrief(text);
   const made = { task: taskOfStart({ brief, name: start.name, plan }), name: start.name, isPrototype: brief.isPrototype, named, ...file };
-  const task = (made.task === null ? undefined : plan?.tasks.get(made.task)) ?? null;
+  const task = taskIn(plan, made.task);
   const { worktree: own, ...prototype } = await prototypeOf(brief, where, store);
   const state = task === null || run === null ? null : stateOfTask(run.run, task.id);
   const asked: Asked = {
@@ -271,6 +271,8 @@ async function planOf(run: RunUnderWay): Promise<{ readonly read: Awaited<Return
   const read = found.ok && found.value.text !== null ? found.value : null;
   return { read, reading: { run: run.run.run, record: "read", plan: !found.ok ? "not-read" : read === null ? "absent" : "read" } };
 }
+/** The task of this id. Null for an agent of no task, and for a task the plan does not hold. */
+const taskIn = (plan: Plan | null, task: TaskId | null): Task | null => (task === null ? undefined : plan?.tasks.get(task)) ?? null;
 /** Whether an agent takes a place among those that write: by its task, and where it has none by its role. */
 const isInAPlace = (role: string | null, task: Task | null): boolean => (task === null ? !isReadOnly(role) : takesAPlace(task));
 const agentsIn = ({ session, others }: Sessions): readonly AgentEntry[] => agentsHeld([session, ...others]).map(({ entry }) => entry);
@@ -458,7 +460,7 @@ export async function beforeMessage({ session: id, agent, toolCall, start: { rec
 
   const binds = isAnInstruction({
     from: agent, isText, words: message.raw, role: entry.role, isOpen: isOpen(entry), isApproved: latestApproval(run.approvals, PLAN) !== null,
-    hasLanded: entry.task !== null && stateOfTask(run, entry.task).is === "landed",
+    hasLanded: hasLanded(run, entry.task),
   });
   return { refusals: [], context, messages: binds ? await instructed({ session, run, entry, toolCall, words: message, isAtWork }, working) : [] };
 }
@@ -490,7 +492,7 @@ async function slotForMessage({ session, run: open, entry, toolCall, askedAt }: 
   const run = await runUnderWay(open, session.session, store);
   const { read, reading } = await planOf(run);
   if (read === null) return { ...none, refusals: consult(READ, reading, [], "never") };
-  const task = (entry.task === null ? undefined : read.plan.tasks.get(entry.task)) ?? null;
+  const task = taskIn(read.plan, entry.task);
   if (!isInAPlace(entry.role, task)) return none;
 
   const unread = new Set<SessionId>();

@@ -25,7 +25,7 @@ test("an instruction that stands for more than one agent needs a home until it i
 });
 test("a message of the orchestrator's to an agent that may write and is at its task is an instruction, once the plan is approved, and no other is", () => {
   const DIG: MessageToWrite = { from: null, isText: true, words: "Dig on.", role: "bionic:implementor", isOpen: true, hasLanded: false, isApproved: true };
-  const others: readonly Partial<MessageToWrite>[] = [{ from: bob }, { isText: false }, { words: "" }, { words: " \n\t" }, { role: "bionic:critic" }, { role: "Explore" }, { isOpen: false }, { hasLanded: true }, { isApproved: false }];
+  const others: readonly Partial<MessageToWrite>[] = [{ from: bob }, { isText: false }, { words: "" }, { words: " \n\t" }, { words: "\u00a0\u3000" }, { role: "bionic:critic" }, { role: "Explore" }, { isOpen: false }, { hasLanded: true }, { isApproved: false }];
   expect([isAnInstruction(DIG), ...["general-purpose", null].map((role) => isAnInstruction({ ...DIG, role }))]).toEqual([true, true, true]);
   expect(others.map((other) => isAnInstruction({ ...DIG, ...other }))).toEqual(others.map(() => false));
 });

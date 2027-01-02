@@ -171,6 +171,14 @@ describe("THE SLOT", () => {
   test("nor does one to an agent whose start takes no place among those that write", async () => {
     for (const agent of [{ name: "looker", id: "a4", role: "bionic:researcher" }, { name: "looker", id: "a4", task: "T3" }]) await takesNothing(ready({ agents: [agent, AT_WORK], each: 500 }), "looker");
   }, LIMIT);
+  test("for an agent whose task the plan no longer holds its role decides, as for one without a task", async () => {
+    const [writes, reads] = [{ name: "digger", id: "a1", task: "T9" }, { name: "looker", id: "a4", task: "T9", role: "bionic:critic" }];
+    const one = ready({ agents: [writes, reads] });
+    haveEnded(one, "a1", "a4");
+    await using claude = open(one);
+    for (const [at, to] of ["looker", "digger"].entries()) expect(came(await sent(claude, to, { call: `toolu_${at}` }))).toEqual(PASSED);
+    expect(taken(one)).toEqual([["toolu_1", "a1"]]);
+  }, LIMIT);
   test("a slot whose holder is dead is none, and the message notes it", async () => {
     const one = ready();
     keepInAdmission(one, slotOf("a1", "message").map((entry) => lineIn(at(3), entry)));

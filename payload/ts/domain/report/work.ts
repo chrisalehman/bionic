@@ -12,6 +12,8 @@ import type { AddedFor, Amount, RunSheet, TimeTaken } from "./types.ts";
 export const shareOf = (part: number, whole: number): number | null => (whole > 0 ? Math.floor((part / whole) * 100 + 0.5) : null);
 
 export const stateOfTask = ({ tasks }: Pick<RunState, "tasks">, task: TaskId): TaskState => tasks.get(task) ?? { is: "pending" };
+/** Whether the task an agent was started for has landed. One that was started for none has nothing that could. */
+export const hasLanded = (run: Pick<RunState, "tasks">, task: TaskId | null): boolean => task !== null && stateOfTask(run, task).is === "landed";
 
 export interface WorkedTime {
   /** When it was started first. */

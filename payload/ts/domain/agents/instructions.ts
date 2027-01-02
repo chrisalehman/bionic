@@ -1,6 +1,7 @@
 // What an instruction of the run is: which agents it binds, which message to an agent is one, and which has to live on after the run. What
 // an agent is told at its start and what its work is held to rest on whom it binds.
 import type { AgentId, TaskId } from "../../core/ids.ts";
+import { isBlank } from "../../core/text/blanks.ts";
 import type { Instruction } from "../run/types.ts";
 import { isReadOnly } from "./roles.ts";
 
@@ -30,4 +31,4 @@ export interface MessageToWrite {
  * them. Before the plan is approved there is no such work, and after a landing or once its entry was closed there is none any more.
  */
 export const isAnInstruction = ({ from, isText, words, role, isOpen, hasLanded, isApproved }: MessageToWrite): boolean =>
-  from === null && isText && words.trim() !== "" && !isReadOnly(role) && isOpen && !hasLanded && isApproved;
+  from === null && isText && !isBlank(words) && !isReadOnly(role) && isOpen && !hasLanded && isApproved;
