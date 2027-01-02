@@ -1,7 +1,7 @@
 // What the tools on the machine do: how much of it bionic may keep busy, said and set, and what it has free at this moment.
 import { consult } from "../../core/consult.ts";
-import { coresForWork, counted, freeCores, keptBackOf, type Machine, shareOf } from "../../domain/admission/capacity.ts";
-import { coresKeptBackAreThere } from "../../domain/admission/load-rules.ts";
+import { coresForWork, counted, freeCores, keptBackOf, type Machine, type MachineNow, shareOf } from "../../domain/admission/capacity.ts";
+import { coresKeptBackAreThere, roomOfTheMachine } from "../../domain/admission/load-rules.ts";
 import { type ChangeResult, notKept, replaceValue } from "../../formats/change.ts";
 import { type MachineSettings, machineSettings } from "../../formats/home-store/machine-settings.ts";
 import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../../system/load.ts";
@@ -49,17 +49,22 @@ export async function shareOfTheMachine({ share, keptBack }: Share, called: Call
 
 // ---- what is free
 
+/** What the machine has free for work, as every start of work is decided on it. With the memory over the share there is no room at all. */
+export function freeForWork(now: MachineNow): number | "memory-over" | "not-read" {
+  const room = roomOfTheMachine.decide(now);
+  return room === null ? "not-read" : room.capacity === 0 ? "memory-over" : asRead(freeCores(now));
+}
+
 /** Nothing of it is kept: what the next start rests on is measured at that start. */
 export async function freeNow(working: Called): Promise<ToolAnswer> {
   const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working.clock.now(), working.store), costsMeasured(working.store), freeDiskAt(projectHere().folder)]);
   // A figure that was kept earlier says nothing of this moment, so the cores are measured.
   const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
   const { cores, load } = now;
-  const free = freeCores(now);
   return did({
     message: "machine-free",
     facts: {
-      cores, coresInUse: asRead(load.cores?.cores), coresPromised: now.promised, freeForWork: asRead(free),
+      cores, coresInUse: asRead(load.cores?.cores), coresPromised: now.promised, freeForWork: freeForWork(now),
       memoryKb: memoryOfTheMachine(), memoryUsedPercent: asRead(load.memoryUsedPercent), share: shareOf(now), freeDiskKb: asRead(freeDiskKb),
     },
   });

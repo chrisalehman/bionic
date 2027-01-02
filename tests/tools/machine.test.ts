@@ -3,16 +3,22 @@
 // that was started again.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
-import { coresForWork, counted } from "../../payload/ts/domain/admission/capacity.ts";
+import { timestampAt } from "../../payload/ts/core/time.ts";
+import { coresForWork, counted, type MachineNow } from "../../payload/ts/domain/admission/capacity.ts";
+import { roomOfTheMachine } from "../../payload/ts/domain/admission/load-rules.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
+import { measuredCosts } from "../../payload/ts/formats/home-store/measured-costs.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
-import { asRead } from "../../payload/ts/operations/tools/machine.ts";
+import { asRead, freeForWork } from "../../payload/ts/operations/tools/machine.ts";
 import { coresOfTheMachine } from "../../payload/ts/system/load.ts";
+import { ownIdentity } from "../../payload/ts/system/processes.ts";
+import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import type { World } from "../start/planted.ts";
+import { admissionAt, keepInAdmission, lineIn, slotOf } from "../support/admission-record.ts";
 import { type Answer, answer, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { ALONE, inSession, OF_PAYMENTS, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
@@ -112,11 +118,39 @@ describe("machine probe", () => {
   test("a figure the machine did not give is handed on as not read, and a nought it gave as that", () => {
     expect([null, undefined, 0, 3.5].map(asRead)).toEqual(["not-read", "not-read", 0, 3.5]);
   });
+  const NOW = valueOf(timestampAt(Date.now() / 1000));
+  /** A machine of 10 cores with 3.5 in use and 61 % of its memory, of which 92 % is bionic's. */
+  const machine = (other: Partial<MachineNow>, cores: number | null = 3.5, memoryUsedPercent: number | null = 61): MachineNow =>
+    ({ cores: 10, settings: null, load: { cores: cores === null ? null : { at: NOW, overSeconds: 2, cores }, memoryUsedPercent }, memoryWithoutBionic: null, promised: 0, ...other });
+  test.each<readonly [string, MachineNow, ReturnType<typeof freeForWork>]>([
+    ["the cores that are free where the machine lets work in", machine({ promised: 2 }), 2.7],
+    ["none of them while the memory in use is over the share", machine({}, 3.5, 93), "memory-over"],
+    ["none where others alone had more than the share before bionic let in what is at work", machine({ memoryWithoutBionic: 95, promised: 1 }), "memory-over"],
+    ["the cores again once nothing of bionic's is at work", machine({ memoryWithoutBionic: 95 }), 4.7],
+    ["no number where the memory could not be read, for no number is let in on it", machine({ promised: 1 }, 3.5, null), "not-read"],
+    ["no number where the cores could not be read", machine({}, null), "not-read"],
+    ["none free where every core is in use, whether the memory could be read or not", machine({}, 9.9, null), 0],
+  ])("what is free for work is what admission decides on: %s", (_, now, free) => {
+    expect(freeForWork(now)).toBe(free);
+    const room = roomOfTheMachine.decide(now);
+    expect(room === null ? "not-read" : room.capacity === 0 ? "memory-over" : Math.max(0, counted(room.capacity - room.inUse - now.promised))).toBe(free);
+  });
+  test("it calls no core free while what others held before bionic's work is over the share, as an agent's start would be refused then", async () => {
+    const { where } = twoRuns();
+    const harness = valueOf(await ownIdentity(deadlineIn(5000)));
+    keepInAdmission(where, slotOf("a1", "message").map((entry) => lineIn(NOW, entry.kind === "slot-requested" ? { ...entry, harness } : entry)));
+    appendFileSync(join(dirname(admissionAt(where)), "costs.jsonl"), `\n${write(measuredCosts, { at: NOW, entry: { kind: "memory-without-bionic", percent: 100 } })}`);
+    await using claude = inSession(where, ALONE);
+    const [words, failed] = await answer(claude, "machine_probe");
+    expect([failed, words.includes("1 more promised to work bionic let in"), words.includes("No more work is let in"), words.includes("free for more work")]).toEqual([false, true, true, false]);
+  });
   const facts: FactsByMessage["machine-free"] = { cores: 10, coresInUse: 3.5, coresPromised: 0, freeForWork: 4.7, memoryKb: 32 * 1024 * 1024, memoryUsedPercent: 61, share: 92, freeDiskKb: 1_572_864 };
   test.each<readonly [string, Partial<typeof facts>, string]>([
     ["what is promised is said beside what is in use", { coresPromised: 2 }, "3.5 of 10 cores in use, and 2 more promised to work bionic let in. 4.7 free for more work within bionic's share."],
     ["a figure that could not be read is not shown as none", { coresInUse: "not-read", freeForWork: "not-read" }, "How many of the 10 cores are in use could not be read, and that is not taken for none. 61 % of 32 GB"],
-    ["memory in use over the share lets no work in, whatever cores are free", { memoryUsedPercent: 95 }, "3.5 of 10 cores in use. 95 % of 32 GB of memory in use, which is over bionic's share of 92 %, so no more work is let in."],
+    ["with a figure missing it says what is let in all the same", { freeForWork: "not-read" }, "While a figure is missing, work is let in only where nothing else of bionic's is at work or waits."],
+    ["memory over the share lets no work in, whatever cores are free", { freeForWork: "memory-over" }, "3.5 of 10 cores in use. 61 % of 32 GB of memory in use. No more work is let in: the memory counts as over bionic's share of 92 %"],
+    ["the words rest on what was decided and compare no figures", { memoryUsedPercent: 95 }, "4.7 free for more work within bionic's share. 95 % of 32 GB of memory in use. "],
     ["the disk is given in the same unit, to the nearest whole one", {}, " 2 GB free on the project's disk."],
     ["less than half of one is none", { freeDiskKb: 524_287 }, " 0 GB free on the project's disk."],
     ["a disk nobody could read is said to be that", { freeDiskKb: "not-read" }, "How much room the disk has could not be read"],
