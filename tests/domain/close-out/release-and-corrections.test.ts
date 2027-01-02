@@ -15,7 +15,7 @@ import {
   factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, pullRequestRules, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
 } from "../../../payload/ts/domain/close-out/pull-request.ts";
 import {
-  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseCheckRules, releaseRangeHoldsCommits, startOfTheReleaseRange,
+  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseCheckRules, resultOfAReleaseCheck, releaseRangeHoldsCommits, startOfTheReleaseRange,
 } from "../../../payload/ts/domain/close-out/release-check.ts";
 import {
   askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, limitsLetStand, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, type RecordedRequest, releaseNamesItsBranches, releaseOfARun,
@@ -364,6 +364,12 @@ rule(releaseCheckLeavesItsCopy, wordings["release-check-leaves-its-copy"],
     ["one after which the copy cannot be read", { folder: "/tmp/last", commit: A, now: null, changed: [] }, { folder: "/tmp/last", moved: true, changed: [] }, ["/tmp/last"]],
   ],
   [["one that left the copy as it was", { folder: "/tmp/last", commit: A, now: A, changed: [] }]]);
+test("result-of-a-release-check: it passed where it was seen to and left its folder as it was, failed where it was seen to or changed that, and is none where nothing was seen", () => {
+  tried.add("result-of-a-release-check");
+  const resultOf = (check: ReturnType<typeof seen>, leavesItsCopy = true): string | null => resultOfAReleaseCheck.decide({ check, leavesItsCopy });
+  expect([resultOf(seen(ran())), resultOf(seen(ran()), false), resultOf(seen(ran({ as: "failed" })))]).toEqual(["passed", "failed", "failed"]);
+  expect([resultOf(seen()), resultOf(seen(ran({ as: null }))), resultOf(seen(ran({ clean: false }))), resultOf(seen(), false)]).toEqual([null, null, null, null]);
+});
 
 // ---- the parts of the entry
 

@@ -57,6 +57,8 @@ export type Facts = {
 
   /** A configuration that is there and that nobody can read. */
   readonly "release-configuration-not-read": { readonly file: string };
+  /** The page written for the pull request, which is there. */
+  readonly "release-page-not-read": { readonly file: string };
   /** A line of the project's configuration that gives a setting no value it can have. */
   readonly "release-setting-not-read": { readonly setting: string; readonly line: number };
   /** The address is empty where there is no such remote. */
@@ -148,6 +150,7 @@ export const wordings: Wordings<Facts> = {
     `bionic: nothing was written into the release's entry, because what the newest review of ${questions.join(", ")} found is not known: its page is gone, or was changed after it was recorded. Put the page back as it was, or record the review again.`,
   "release-configuration-not-read": ({ file }) =>
     `bionic: nothing was done and nothing was recorded. ${file} is there and cannot be read, so what the project asks of its release is not known: its checks, the files that are prose, and how it is published. Make the file readable and make this call again.`,
+  "release-page-not-read": ({ file }) => `${NOT_PUBLISHED} ${file}, which the pull request is to be opened with, is there and cannot be read. Make it readable and make this call again.`,
   "release-setting-not-read": ({ setting, line }) => `${NOT_PUBLISHED} Line ${line} of the project's configuration gives “${setting}:” a value it cannot have, so what is meant is not known. Write true or false, or take the line out.`,
   "release-has-no-host": ({ remote, address }) =>
     `${NOT_PUBLISHED} ${address === "" ? `The project has no remote ${remote}. Add the one the release is pushed to` : `The address of the remote ${remote}, ${address}, names no repository of a code host, so no pull request could be opened there. Give it that repository's address`}.`,

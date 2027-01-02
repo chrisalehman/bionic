@@ -153,7 +153,18 @@ export const releaseCheckLeavesItsCopy = refuses({
     (now === commit && changed.length === 0 ? null : { folder, moved: now !== commit, changed }),
 });
 
+export const resultOfAReleaseCheck = chooses({
+  name: "result-of-a-release-check",
+  decides: "A release check is recorded as passed where it was seen to pass and left the folder it is read from as it was, and as failed where it was seen to fail or changed that folder. Of any other nothing is recorded, for nobody knows yet how it ends.",
+  appliesTo: "tool",
+  decide: ({ check: { showed }, leavesItsCopy }: { readonly check: ReleaseCheck; readonly leavesItsCopy: boolean }): "passed" | "failed" | null => {
+    const found = foundOf(showed);
+    if (found === null) return leavesItsCopy ? "passed" : "failed";
+    return found === "failed" ? "failed" : null;
+  },
+});
+
 export const releaseCheckRules = [
   startOfTheReleaseRange, releaseRangeHoldsCommits, releaseCheckReadsOneCommit, commandOfTheReleaseCheck, releaseChangesItsOwnCheck,
-  releaseCheckOfAVersion, releaseCheckPassed, releaseCheckLeavesItsCopy,
+  releaseCheckOfAVersion, releaseCheckPassed, releaseCheckLeavesItsCopy, resultOfAReleaseCheck,
 ] as const;

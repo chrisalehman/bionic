@@ -440,7 +440,7 @@ describe("PUBLISH", () => {
     const says = done(message("release-request-recorded", carried(one)), message("release-entry-lacks-its-reviews", { version: VERSION, branch: "work" }));
     expect(await answer(claude, TOOL, { version: VERSION, pullRequest: PULL })).toEqual(says);
     await claude.endCore();
-    expect(await answer(claude, TOOL, { version: VERSION, pullRequest: PULL })).toEqual(says);
+    expect(await answer(claude, TOOL, { version: VERSION, pullRequest: `${PULL}/` })).toEqual(says);
     expect([gh.asked(), pushedTo(one), requests(one)]).toEqual([[], "", [{ kind: "pull-request-recorded", ...carried(one), byHand: true }]]);
   }, LIMIT);
 
@@ -543,6 +543,7 @@ describe("PUBLISH", () => {
       says: () => message("release-host-not-answered", { asked: "state", why: "no-request", said: `${HOSTED}/issues/3`, account: "" }),
     },
     "no page for the pull request": { world: () => readyWorld(), says: (one) => ruled("pull-request-page-is-whole", { file: pageAt(one), fault: "no-page", of: [], sections: SECTIONS }) },
+    "a page that nobody can read": { world: () => readyWorld({ then: (one) => { page(one); chmodSync(pageAt(one), 0); } }), says: (one) => message("release-page-not-read", { file: pageAt(one) }) },
     "a page with no title": { world: () => readyWorld({ then: (one) => { page(one, PAGE.replace("# A pond to swim in\n\n", "")); } }), says: (one) => ruled("pull-request-has-a-title", { file: pageAt(one), length: 0, atMost: 72 }) },
     "a count that the run does not show": { world: () => readyWorld({ then: (one) => { page(one, PAGE.replace("It holds", "4 of 9 hold")); } }), says: (one) => ruled("pull-request-counts-what-the-run-shows", { file: pageAt(one), counts: ["4 of 9"] }) },
     "a template that is not there": { world: () => readyWorld({ configuration: `${TESTED}pr-template: docs/pr.md\n`, then: page }), says: () => ruled("template-has-its-sections", { template: "docs/pr.md", isRead: false }) },
@@ -622,9 +623,9 @@ describe("PROPOSE", () => {
     expect(answerOf(made)).toEqual(done(pageSaid(one, "asked"), ...facts(one), ...asks(one)));
     expect(proposed(one)).toEqual([{ ...ofTheRelease, commit: headOf(one.project) }]);
     const [, sentence, replyLine] = asks(one);
-    expect(questions(one)).toEqual([
+    expect(questions(one)).toMatchObject([
       { kind: "open-question-asked", question: idOf("open-question", "approval-release"), words: `The principal's approval of the release of ${VERSION}`, about: { is: "approval", approval: "release", changes: null } },
-      expect.objectContaining({ kind: "reply-awaited", replies: ["approve release"], digest: digestOfValue({ commit: headOf(one.project) }), sentence, replyLine }),
+      { kind: "reply-awaited", replies: ["approve release"], digest: digestOfValue({ commit: headOf(one.project) }), sentence, replyLine },
     ]);
     await claude.endCore();
     expect(await answer(claude, TOOL)).toEqual(answerOf(made));

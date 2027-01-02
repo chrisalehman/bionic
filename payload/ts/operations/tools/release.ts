@@ -15,8 +15,8 @@ import {
 import {
   type AskedWithARelease, askedWithARelease, courseOfARelease, criterionNamesItsRequirement, limitsLetStand, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, releaseNamesItsBranches, versionApproved, versionIsThePlans,
 } from "../../domain/close-out/release.ts";
-import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits } from "../../domain/close-out/release-check.ts";
-import type { PullRequestText } from "../../domain/close-out/types.ts";
+import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits, resultOfAReleaseCheck } from "../../domain/close-out/release-check.ts";
+import type { PullRequestText, ReleaseCheck } from "../../domain/close-out/types.ts";
 import { headPassesItsFullTestRun, releaseFollowsNoFailedReview, releaseHoldsNothingUnread, releaseLeavesNoCauseOpen } from "../../domain/evidence/rules.ts";
 import { headState } from "../../domain/evidence/test-runs.ts";
 import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
@@ -44,6 +44,7 @@ import {
   added, approvalsPutWith, byGit, changeSinceTheApproval, checkOfTheVersion, entriesOf, factsToTell, faultsOfThePlan, filesOfTheCheck, hasReleaseCheck, heldBack, heldByTheRun, itemsOf, lineNotRead, listOfChangesAt, putIntoTheEntry, requestWrittenFor, runOfTheCall,
   type RunToRelease, SAYS_WHAT, type ShownRelease, shownRelease, toRelease, unapprovedOf, underWayRead, versionOf,
 } from "../releases.ts";
+import { releaseChecksIn } from "../reviews.ts";
 import { runAskedAbout } from "../runs.ts";
 import { testsBeforeItsReviews } from "../step-facts.ts";
 
@@ -63,7 +64,7 @@ interface SeenCheck {
   readonly base: Commit;
   /** Why it does not count as passed. Empty where it was seen to pass. */
   readonly notPassed: readonly Said[];
-  readonly hasFailed: boolean;
+  readonly result: ReleaseCheck;
   /** What is told of a version that changes its own check. */
   readonly weaker: readonly Said[];
   readonly counts: FactsByMessage["release-check-counts"];
@@ -90,12 +91,11 @@ async function seenCheck(at: RunToRelease, called: Called): Promise<SeenCheck | 
   const made = await testRunsMadeIn(testRunsKeptUnder(version.value.worktree), under);
   const result = releaseCheckOfAVersion.decide({ commit: head, command, configuration: digestOf(under.configuration.bytes), made });
   return {
-    head, folder, base: range.base, hasFailed: result.showed?.shows === "failed", notPassed: consult(PASSED, result, openedIn(PASSED, called), "never"),
+    head, folder, base: range.base, result, notPassed: consult(PASSED, result, openedIn(PASSED, called), "never"),
     weaker: consult(CHANGES, { base: range.base, changed: filesOfTheCheck(at, changed.value) }, [], "never"),
     counts: { commit: head, base: range.base, from: range.from.is, tag: range.from.is === "tag" ? range.from.tag : "" },
   };
 }
-const recordedCheck = ({ evidence }: RunState, head: Commit): string | null => evidence.findLast(({ name, commit }) => name === OF_THE_CHECK && commit === head)?.value ?? null;
 
 /** Reads what the harness reported of the release check of the version, and records it. Where it was not run yet, its command is named, and the folder it is read from is made. */
 export async function check(called: Called): Promise<ToolAnswer> {
@@ -104,12 +104,12 @@ export async function check(called: Called): Promise<ToolAnswer> {
   const { under: { begun: { project }, run } } = own.at;
   const seen = await seenCheck(own.at, called);
   if ("answer" in seen) return seen.answer;
-  const { head, folder, base, notPassed, hasFailed, weaker, counts } = seen;
+  const { head, folder, base, notPassed, result, weaker, counts } = seen;
   const copy = await copyOfChecks(project, base);
   if (!copy.ok) return byGit(copy.error);
   const left = notPassed.length > 0 ? [] : consult(LEAVES, copy.value, openedIn(LEAVES, called), "never");
-  const value = notPassed.length + left.length === 0 ? "passed" : left.length > 0 || hasFailed ? "failed" : null;
-  if (value !== null && recordedCheck(run, head) !== value) {
+  const value = resultOfAReleaseCheck.decide({ check: result, leavesItsCopy: left.length === 0 });
+  if (value !== null && releaseChecksIn(run).get(head) !== (value === "passed")) {
     const fault = await added(run, { kind: "evidence-recorded", step: run.step, name: OF_THE_CHECK, value, failed: [], commit: head, file: null }, called);
     if (fault !== null) return not(fault);
   }
@@ -135,7 +135,7 @@ async function shownCheck(at: RunToRelease, called: Called): Promise<ToolAnswer>
   const seen = await seenCheck(at, called);
   if ("answer" in seen) return seen.answer;
   const { head, base, notPassed, weaker, counts } = seen;
-  if (notPassed.length === 0) return did({ message: "release-check-seen", facts: { ...counts, isRecorded: recordedCheck(at.under.run, head) === "passed" } }, ...weaker);
+  if (notPassed.length === 0) return did({ message: "release-check-seen", facts: { ...counts, isRecorded: releaseChecksIn(at.under.run).get(head) === true } }, ...weaker);
   const copy = placeOfTheChecks(at.under.begun.project, base);
   if (!copy.ok) return byGit(copy.error);
   return did(...notPassed, ...weaker, ...(copy.value.isThere ? [] : [{ message: "release-check-needs-its-folder", facts: { copy: copy.value.folder } } as const]));
@@ -321,7 +321,7 @@ export async function publish(called: Called & { readonly given: { readonly vers
   const { given } = called;
   const own = await runOfTheCall(called);
   if ("answer" in own) return own.answer;
-  const byHand = "pullRequest" in given ? given.pullRequest : null;
+  const byHand = "pullRequest" in given ? given.pullRequest.replace(/\/+$/, "") : null;
   const to = await versionToPublish({ at: own.at, asked: given.version, byHand }, called);
   if ("answer" in to) return to.answer;
   const { head: commit, branch, into, at: { under: { run } } } = to;
@@ -448,7 +448,8 @@ async function isMergedAt(address: string, gh: Gh): Promise<Result<boolean, { re
 
 /** The text of the pull request, made of the page people wrote and of what the run shows, or why there is none to open it with. */
 async function textToOpen(shown: ShownRelease, called: Called): Promise<PullRequestText | { readonly answer: ToolAnswer }> {
-  const { file, page, named, text } = await requestWrittenFor(shown.under);
+  const { file, page, isUnread, named, text } = await requestWrittenFor(shown.under);
+  if (isUnread) return { answer: not({ message: "release-page-not-read", facts: { file } }) };
   const noTemplate = named === null ? [] : consult(TEMPLATE, { template: named, text }, openedIn(TEMPLATE, called), "never");
   if (noTemplate.length > 0) return { answer: not(...noTemplate) };
   const template = text === null ? null : requestTemplateIn(text);

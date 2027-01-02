@@ -18,7 +18,7 @@ import {
 import { factsOfThePullRequest, type PullRequestFacts, type RequestPage, requestPageIn } from "../domain/close-out/pull-request.ts";
 import { knownLimitsOfARelease, type ReleasedApproval, type ReleasedCriterion, releaseSaysWhatGoesWrong } from "../domain/close-out/release.ts";
 import { causeName, nextForAReview, type QuestionAsRead, questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
-import { type ReleasedQuestion, REVIEWERS } from "../domain/evidence/rules.ts";
+import { type ReleasedQuestion, releaseHoldsNothingUnread, REVIEWERS } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
 import { isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
 import { takesInProtected } from "../domain/permissions/pushes.ts";
@@ -166,7 +166,7 @@ export async function heldBack(shown: ShownRelease): Promise<{ readonly held: Re
     held: {
       reviewers: agents.filter((entry) => isOpen(entry) && REVIEWERS.has(roleOf(entry.role))).map(agentName),
       unrecorded: reviewsOfLaterWork(plan, progressOf(run)).filter((task) => !isRecorded(task)).map(({ id }) => id),
-      unread: released.flatMap(({ question, state }, at) => (state.is === "not-read" || (state.is === "not-covered" && state.owes === "reading") || questions[at]?.isUnread === true ? [question] : [])),
+      unread: released.filter((one, at) => consult([releaseHoldsNothingUnread], one, [], "never").length > 0 || questions[at]?.isUnread === true).map(({ question }) => question),
       mending: questions.filter((one, at) => released[at]?.state.is === "failing" && canStillPass(one)).map(({ question }) => question),
       refused: steps.flatMap((facts) => consult(conditionRules, facts, [], "never")),
     },
@@ -205,7 +205,9 @@ export function lineNotRead({ bytes }: RunUnderWay["configuration"], setting: st
 /** The page people wrote for it, and the template the project wants it by. */
 export interface WrittenRequest {
   readonly file: string;
+  /** Null where there is none, and where it is there and cannot be read, which `isUnread` tells. */
   readonly page: RequestPage | null;
+  readonly isUnread: boolean;
   /** The template's path as the project names it. Null where it names none. */
   readonly named: string | null;
   /** Null where it cannot be read. */
@@ -214,12 +216,10 @@ export interface WrittenRequest {
 export async function requestWrittenFor({ begun: { project, recordFolder }, configuration: { values } }: RunUnderWay): Promise<WrittenRequest> {
   const file = pathIn(recordFolder, PAGE_OF_A_REQUEST);
   const named = values["pr-template"] ?? null;
-  const textAt = async (path: string): Promise<string | null> => {
-    const read = await readAnyText(path);
-    return read.ok ? read.value : null;
+  const [page, template] = await Promise.all([readAnyText(file), named === null || isBlank(named) ? null : readAnyText(pathIn(project, named))]);
+  return {
+    file, page: page.ok && page.value !== null ? requestPageIn(page.value) : null, isUnread: !page.ok, named: named === null || isBlank(named) ? null : named, text: template?.ok === true ? template.value : null,
   };
-  const [page, text] = await Promise.all([textAt(file), named === null || isBlank(named) ? null : textAt(pathIn(project, named))]);
-  return { file, page: page === null ? null : requestPageIn(page), named: named === null || isBlank(named) ? null : named, text };
 }
 /** Its name in the folder of the run's records. */
 const PAGE_OF_A_REQUEST = "pr-summary.md";
