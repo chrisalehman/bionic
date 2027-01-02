@@ -131,8 +131,8 @@ const short = (told: readonly string[], plugin = SHIPPED): readonly string[] => 
 });
 const common = (leaf: string, ...more: readonly string[]): string => text("[survival]", `[scratch ${SESSION}/${leaf}]`, ...more);
 
-const given = (number: string, words: string, more: Partial<Extract<Ran, { readonly kind: "instruction-given" }>> = {}): Ran => ({ kind: "instruction-given", instruction: idOf("instruction", number), words, task: null, direction: null, ...more });
-const ended = (number: string, how: "withdrawn" | "settled"): Ran => ({ kind: "instruction-ended", instruction: idOf("instruction", number), how });
+const given = (number: string, words: string, more: Partial<Extract<Ran, { readonly kind: "instruction-given" }>> = {}): Ran => ({ kind: "instruction-given", instruction: idOf("instruction", number), words, task: null, agent: null, own: null, direction: null, ...more });
+const ended = (number: string, how: "withdrawn" | "settled"): Ran => ({ kind: "instruction-ended", instruction: idOf("instruction", number), how, home: null, direction: null });
 const HEADING = "Standing instructions of this run; each binds you until it is withdrawn:";
 const TO_READ = "Standing instructions of this run bind you, and they are not written here: read them before anything else, with bionic's tool instruction_list.";
 
@@ -243,6 +243,12 @@ describe("INSTRUCTIONS", () => {
     for (const [task, told] of [["T1", [ONE, ALL]], ["T2", [TWO, ALL]], ["T3", [ALL]], [undefined, [ALL]]] as const) {
       expect(short(await toldAt(waits(task), WRITERS[0]))).toEqual([common("N0", lines(...told)), "[checks-build]"]);
     }
+  });
+  test("one for one agent is told to that agent and to no other, beside those for its task and for everybody, also where its entry is not found", async () => {
+    const run = [given("I1", "one", { task: idOf("task", "T1") }), given("I2", "mine", { agent: idOf("agent", "a1b2c3") }), given("I3", "another's", { agent: idOf("agent", "a-other") }), given("I4", "all")];
+    const MINE = "instruction: I2 — mine";
+    expect(short(await toldAt({ ...waits("T1"), run }, WRITERS[0]))).toEqual([common("N0", lines(ONE, MINE, "instruction: I4 — all")), "[checks-build]"]);
+    expect(await toldAt({ run }, "general-purpose")).toEqual([lines(ONE, MINE, "instruction: I4 — all")]);
   });
   test("where the start may be of several, each that binds one of them is told with its task, and one for a task of none of them is not", async () => {
     for (const [tasks, told] of [[["T1", "T2"], [ONE, TWO, ALL]], [["T1", "T1"], [ONE, ALL]], [["T3", "T2"], [TWO, ALL]], [[undefined, "T1"], [ONE, ALL]], [["T3", undefined], [ALL]]] as const) {

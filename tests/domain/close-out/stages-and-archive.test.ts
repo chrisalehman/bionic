@@ -190,7 +190,7 @@ rule(closeOutLeavesNoCriterionOwed, wordings["close-out-leaves-no-criterion-owed
 
 const instruction = (number: number, settled = false): Instruction => {
   const id = idOf("instruction", `I${number}`);
-  return { at: at(number), instruction: id, words: `say it ${number} times`, task: null, direction: PROMPT, shownTo: new Set(), settled: settled ? { at: at(20), instruction: id, how: "settled" } : null };
+  return { at: at(number), instruction: id, words: `say it ${number} times`, task: null, agent: null, own: null, direction: PROMPT, shownTo: new Set(), settled: settled ? { at: at(20), instruction: id, how: "settled", home: null, direction: null } : null };
 };
 rule(standingInstructionHasAHome, wordings["standing-instruction-has-a-home"],
   [

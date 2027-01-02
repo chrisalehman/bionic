@@ -29,8 +29,10 @@ export interface WaitingWork {
   readonly next: readonly TaskStart[];
 }
 
+/** Those that wait for the approval of this name, and those a decision of that name was put to hold. */
 const waitsForApproval = (next: readonly TaskStart[], name: string): readonly TaskId[] => next
-  .filter(({ waits }) => waits.some((wait) => wait.for === "dependency" && wait.dependency.on === "approval" && wait.dependency.name === name)).map(({ task }) => task);
+  .filter(({ waits }) => waits.some((wait) => (wait.for === "dependency" && wait.dependency.on === "approval" && wait.dependency.name === name) || (wait.for === "decision" && wait.decision === name)))
+  .map(({ task }) => task);
 
 function heldBy(asksFor: AskedFor, { plan, run, next }: WaitingWork): Held {
   const work = (tasks: readonly TaskId[], ends: readonly ("release" | "merge")[] = []): Held => (tasks.length + ends.length === 0 ? { is: "nothing" } : { is: "work", tasks, ends });
