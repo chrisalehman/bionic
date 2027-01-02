@@ -1,4 +1,5 @@
 // What the rules of `domain/monitor/` say.
+import { isBlank } from "../../core/text/blanks.ts";
 import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/monitor/rules.ts";
@@ -52,7 +53,7 @@ function finished({ task, agent, commit, waits }: Facts["finished-task-is-landed
 /** The words of another, with a stop behind them where they have none, so that what follows is not read as theirs. */
 const stopped = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
 function objectedTo({ task, commit, reason, dropped }: Facts["objection-to-a-landing-is-answered"]): string {
-  const says = `bionic: task ${task} landed at ${short(commit)}, and a second opinion objects to it${reason.trim() === "" ? "." : `: ${stopped(reason)}`}`;
+  const says = `bionic: task ${task} landed at ${short(commit)}, and a second opinion objects to it${isBlank(reason) ? "." : `: ${stopped(reason)}`}`;
   const back = dropped === "" ? "" : ` Task ${dropped}, which was to answer it, was dropped.`;
   return `${says}${back} Answer it with session acknowledge: give the task that mends it, or say why it does not hold.`;
 }

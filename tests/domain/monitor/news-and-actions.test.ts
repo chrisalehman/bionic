@@ -414,6 +414,10 @@ describe("what stands", () => {
       expect([...given.news.map((one) => one.at), ...given.actions.map((one) => one.since)]).toEqual([since]);
     });
   }
+  test("owes the answer to an objection anew from the moment the task that was to give it was dropped", () => {
+    const { actions } = newsAndActions(seen({ agents: QUIET, takenUpAt: ago(5), run: { tasks: new Map<TaskId, TaskState>([[T1, LANDED], [T2, DROPPED]]), opinions: [objecting()], landingObjections: [objected(T2)] }, work: null }));
+    expect(actions.map(({ message, since }) => [message.message, since])).toEqual([["objection-to-a-landing-is-answered", ago(100)]]);
+  });
   test("has a case for each thing a pass can find", () => {
     const own = namesOf(whatStandsRules.filter(({ says }) => says === "tell"));
     expect(FINDS.map(([name]): string => name).filter((name) => !own.includes(name))).toEqual(["run-can-be-read", "full-test-run-waits-for-work-under-way", "full-test-run-is-told", "review-waits-on", "session-has-the-plugin-as-it-is"]);

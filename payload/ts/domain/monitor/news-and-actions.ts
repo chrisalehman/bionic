@@ -14,6 +14,7 @@ import { failedTestsAt, headState } from "../evidence/test-runs.ts";
 import { stateOfTask } from "../report/work.ts";
 import { sessionHasThePluginAsItIs } from "../install/health-rules.ts";
 import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay } from "../landing/full-test-runs.ts";
+import { notOfThePlan } from "../plan/drop-rules.ts";
 import type { Plan } from "../plan/types.ts";
 import { type ReadingOfRun, runCanBeRead } from "../run/rules.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
@@ -304,7 +305,7 @@ export const objectionGoesToATaskThatCanAnswerIt = refuses({
     if (action !== objectionToALandingIsAnswered.name || objection === undefined) return cannot("no-objection");
     if (task === about) return cannot("itself");
     if (plan === null) return cannot("plan-not-read");
-    if (!plan.tasks.has(task)) return cannot("not-in-the-plan");
+    if (notOfThePlan(task, plan) !== null) return cannot("not-in-the-plan");
     if (to.is === "dropped") return cannot("dropped");
     // Two entries of one second do not tell which came first.
     return to.is === "landed" && to.landed.at <= objection.at ? cannot("landed-before") : null;

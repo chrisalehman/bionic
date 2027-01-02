@@ -234,6 +234,23 @@ describe("PROTECTED", () => {
     }
     for (const path of ["holder/a", "tree/a.ts", "far/a.ts", "work/seconds", "far/.git/worktrees/tree/HEAD"]) expect({ path, said: one.said(path) }).toEqual({ path, said: "outside" });
   });
+  test("the place a file names is read as the disk reads it, where a link stands before a step up", () => {
+    const one = world("no git");
+    git(one.top, "init", "-q", "far");
+    mkdirSync(join(one.top, "far/inner"));
+    symlinkSync("far/inner", join(one.top, "through"));
+    writeFileSync(join(one.top, "work/project/.git"), "gitdir: ../../through/../.git\n");
+    expect(valueOf(protectedStoreOf(asOf(one.folder, one.home))).path).toBe(join(one.top, "far/.git/bionic-3"));
+  });
+  test("a link on the way to git's folder is known by its name on the disk, whatever case the one before it names it in", () => {
+    const one = world("no git");
+    git(one.top, "init", "-q", "far");
+    mkdirSync(join(one.top, "holder"));
+    symlinkSync("../../HOLDER/git", join(one.top, "work/project/.git"));
+    symlinkSync("../far/.git", join(one.top, "holder/git"));
+    // Where the disk tells the two cases apart, the first link leads nowhere.
+    expect([one.said("holder/git"), one.said("work/project/.git"), one.said("holder/gits")]).toEqual([isBlind ? "not-known" : "outside", "not-known", "outside"]);
+  });
   test("where Claude's folder has no proof, what would be this project's store in it is not known", () => {
     const { top, folder } = world("no git");
     const bare = join(top, "bare/.claude");

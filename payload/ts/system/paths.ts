@@ -95,15 +95,6 @@ function entriesOf(folder: string): Result<readonly Dirent[], Unread> {
  */
 export const resolved = (path: string): Result<string, Unread> => endOf(path, walked(path));
 const endOf = (path: string, { end }: Walk): Result<string, Unread> => (end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code }));
-/** The same, with each link it goes through, by where the link stands on the disk. */
-function followed(path: string): { readonly end: Result<string, Unread>; readonly links: readonly string[] } {
-  const walk = walked(path);
-  const links = walk.links.map((link) => {
-    const above = asOnDisk(dirname(link));
-    return above.ok ? join(above.value, basename(link)) : link;
-  });
-  return { end: endOf(path, walk), links };
-}
 
 /**
  * How many links one path may go through, the system's own limit being as low. It is counted over the whole path: links may name each
@@ -113,7 +104,7 @@ const MOST_LINKS = 40;
 
 interface Walk {
   readonly end: Result<string, Unread>;
-  /** The links on the way, by the names they were met under. */
+  /** The links on the way, each in the folder it stands in, for whatever leads to that folder was followed before. */
   readonly links: readonly string[];
 }
 /** Where the names of a path lead, taken one by one. What a link says is taken before the names behind it, so each name is read once. */
@@ -309,9 +300,9 @@ function gitFolderBy(folder: string): Pick<GitLookup, "found" | "leads"> {
   const leads: string[] = [];
   const found = gitFolderAlong(folder, {
     follow: (path) => {
-      const { end, links } = followed(path);
-      leads.push(...links);
-      return end;
+      const walk = walked(path);
+      leads.push(...walk.links);
+      return endOf(path, walk);
     },
     lineOf: (path) => {
       leads.push(path);
