@@ -2,6 +2,7 @@
 // again wherever a review is judged, by the file and the digest its entry names: a page with another digest is not that review.
 import type { Id } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import type { CausePart, ReadingLines } from "../../formats/documents/review-page.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import { type CriterionResult, criterionResultIn, type NamedTest } from "./criterion.ts";
@@ -15,34 +16,47 @@ export interface WrittenCommit {
   readonly commit: Id<"commit"> | null;
 }
 
-/** What a line says of the cause it numbers, beside where the cause is seen. */
-export type CausePart = "met-by" | "by-mistake" | "sentence" | "shown" | "restates" | "refutes";
-
-/** The lines of a review's page. What a line says has no blanks about it, and is empty where nothing stands there. */
-export interface ReviewAsRead {
+/** The last reading of a review's page, with what its names stand for. */
+export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criterionResults"> {
   readonly file: string;
   /**
    * The ranges that were read, the oldest first. A later reading of the same reviewer's is added below the earlier one and opens with its
    * own range. Null where the line names no range. All that stands below is of the last.
    */
   readonly ranges: readonly ({ readonly from: WrittenCommit; readonly to: WrittenCommit } | null)[];
-  readonly head: readonly { readonly name: "question" | "result" | "scope"; readonly says: string }[];
-  /** The answers of a structure review: to a check of the page it was given, and to a call it was asked about. */
-  readonly answers: readonly { readonly of: "check" | "call"; readonly id: string; readonly answer: string; readonly reason: string }[];
   /** What it says of each criterion, and the test it names beside that. */
   readonly criterionResults: readonly { readonly criterion: string; readonly says: string; readonly test: NamedTest | null }[];
-  /** What each line says that counts the causes. */
-  readonly counts: readonly string[];
-  readonly causes: readonly { readonly cause: string; readonly severity: string; readonly reach: string; readonly title: string }[];
-  /** Where a cause is seen: a path, a colon and a line, or a dash where it is in no file. */
-  readonly places: readonly { readonly cause: string; readonly place: string; readonly seen: string }[];
-  /**
-   * A line that refutes several criteria stands here once for each. A cause it restates is given by the file of the earlier review, as
-   * its entry names it, a number sign and the number.
-   */
-  readonly parts: readonly { readonly cause: string; readonly name: CausePart; readonly says: string }[];
-  /** The lines of an older form, as they stand: a count of findings, and a priority. */
-  readonly older: readonly string[];
+  /** A cause it restates is given by the file of the earlier review, as its entry names it, a number sign and the number. */
+  readonly parts: ReadingLines["parts"];
+}
+
+/** What the names on a page stand for, which the page alone does not say. */
+export interface NamesOnAPage {
+  readonly commitOf: (written: string) => Id<"commit"> | null;
+  /** The file of another review, as its entry names it. */
+  readonly fileOf: (written: string) => string;
+  /** The tests that a criterion may be shown by. */
+  readonly tests: readonly NamedTest[];
+}
+
+/** Whether a line names this test whole, by its file and its title. A longer title is another test. The marks of code about a word are no part of it. */
+function namesWhole(line: string, { file, title }: NamedTest): boolean {
+  const [words, test] = [line.replaceAll("`", ""), `${file} § ${title}`.replaceAll("`", "")];
+  return words.split(test).slice(1).some((after) => !/^[A-Za-z0-9_-]/.test(after));
+}
+
+/** The readings a page holds, the oldest first, as the last of them. Null where it holds none. */
+export function reviewAsRead(file: string, readings: readonly ReadingLines[], { commitOf, fileOf, tests }: NamesOnAPage): ReviewAsRead | null {
+  const last = readings.at(-1);
+  if (last === undefined) return null;
+  const { range: _, criterionResults, parts, ...lines } = last;
+  const commit = (written: string): WrittenCommit => ({ written, commit: commitOf(written) });
+  return {
+    ...lines, file,
+    ranges: readings.map(({ range }) => (range === null ? null : { from: commit(range.from), to: commit(range.to) })),
+    criterionResults: criterionResults.map(({ criterion, says, line }) => ({ criterion, says, test: tests.find((test) => namesWhole(line, test)) ?? null })),
+    parts: parts.map(({ cause, name, says }) => ({ cause, name, says: name === "restates" && says.includes("#") ? `${fileOf(says.slice(0, says.lastIndexOf("#")))}${says.slice(says.lastIndexOf("#"))}` : says })),
+  };
 }
 
 /** What the reviewer was asked. */
@@ -99,6 +113,9 @@ export interface ReviewPage {
   readonly criterionResults: readonly ResultOfCriterion[];
   readonly causes: readonly WrittenCause[];
 }
+/** What stands for the page of a reading where nobody can read it any more: what it found is not known, so it passed nothing. */
+export const pageNotRead = (question: ReviewQuestion, commit: Id<"commit">): ReviewPage =>
+  ({ question, result: "fail", scope: "piece", from: { written: commit, commit }, to: { written: commit, commit }, criterionResults: [], causes: [] });
 
 const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
 const isNumber = (words: string): boolean => /^[1-9]\d*$/.test(words);
@@ -232,7 +249,7 @@ export function resultFault({ head, answers, causes }: ReviewAsRead, { question,
 }
 
 /** The criteria that an evidence review says are refuted while none of its causes shows one. */
-export function refutedByNoCause({ criterionResults, parts }: ReviewAsRead,{ question }: AskedReview): readonly string[] {
+export function refutedByNoCause({ criterionResults, parts }: ReviewAsRead, { question }: AskedReview): readonly string[] {
   if (question !== "evidence") return [];
   const shown = new Set(refutedIn(parts));
   return [...new Set(criterionResults.filter(({ says }) => criterionResultIn(says) === "refuted").map(({ criterion }) => criterion))].filter((criterion) => !shown.has(criterion));
