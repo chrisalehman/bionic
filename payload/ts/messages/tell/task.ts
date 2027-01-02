@@ -134,16 +134,13 @@ const ofABrief: Wordings<PartsOfABrief> = {
 };
 /** The line by which a call names the brief of the agent it starts. */
 export const lineOfTheBrief = ({ brief }: Pick<StartCall, "brief">): string => `brief: ${brief}`;
-const callThatStarts = ({ task, title, name, agentType, project, worktree, branch, base, ...of }: StartCall): string => JSON.stringify({
-  name, subagent_type: agentType, description: `${task}: ${title}`,
-  prompt: [
-    lineOfTheBrief(of), "Read the brief first, whole: it is your contract.",
-    `Project root ${project}. ${worktree === ""
-      ? "This task writes no file of the project and has no worktree: work from the project root."
-      : `Your worktree is ${worktree}, on the branch ${branch}, made from ${base}. Write code only there, and open every command with \`${typedIn([["cd", worktree]])} || exit 1\`.`}`,
-  ].join("\n"),
-  run_in_background: true,
-});
+/** What the agent is told, in three lines. */
+const promptOf = ({ project, worktree, branch, base, ...of }: StartCall): readonly string[] => [
+  lineOfTheBrief(of), "Read the brief first, whole: it is your contract.",
+  `Project root ${project}. ${worktree === ""
+    ? "This task writes no file of the project and has no worktree: work from the project root."
+    : `Your worktree is ${worktree}, on the branch ${branch}, made from ${base}. Write code only there, and open every command with \`${typedIn([["cd", worktree]])} || exit 1\`.`}`,
+];
 
 /** The text of a brief as it is kept, for the agent reads it as a file and not as an answer. */
 export const briefToKeep = (parts: readonly PartOfABrief[]): string => `${parts.map(wordsOf).join("\n")}\n`;
@@ -152,7 +149,9 @@ const wordsOf = <Name extends keyof PartsOfABrief>({ message, facts }: Message<N
 export const wordings: Wordings<Facts> = {
   ...ofABrief,
   "task-started": (call) => [
-    `bionic: ${call.task} is started. Start its agent now, with this call of the tool \`Agent\` as it stands:`, callThatStarts(call), `Then add this entry at the end of your task list, unless it is there: ${call.step}/${call.task}: ${call.title}`,
+    `bionic: ${call.task} is started. Add this entry at the end of your task list, unless it is there: ${call.step}/${call.task}: ${call.title}`,
+    "Then start its agent, in the background, with these arguments and no others:", `name: ${call.name}`, `type of the agent: ${call.agentType}`, `description: ${call.task}: ${call.title}`,
+    "prompt, these three lines as they stand:", ...promptOf(call),
   ].join("\n"),
   "task-not-started": ({ task, brief }) => `bionic: ${task} was not started, for what is said below. Its brief stands at ${brief}. Once that is mended, make this call again.`,
   "task-start-not-judged": ({ task, why }) => `bionic: whether the agent of ${task} may start could not be told: ${why}.`,

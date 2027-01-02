@@ -596,7 +596,12 @@ describe("START", () => {
   const WITH_SECTION = [T1_ROW, row("T2"), ...section("T1", "Dig.", REUSE)];
   const readyWorld = (setting: Setting = {}): World => approvedWorld({ tasks: WITH_SECTION, ...setting });
   /** The call an answer tells to make, as the tool takes it. */
-  const callIn = (text: string): Readonly<Record<string, unknown>> => JSON.parse(text.split("\n").find((line) => line.startsWith("{")) ?? "null") as Readonly<Record<string, unknown>>;
+  const callIn = (text: string): Readonly<Record<string, unknown>> => {
+    const lines = text.split("\n");
+    const said = (name: string): string | undefined => lines.find((line) => line.startsWith(`${name}: `))?.slice(name.length + 2);
+    const prompt = lines.indexOf("prompt, these three lines as they stand:") + 1;
+    return { name: said("name"), subagent_type: said("type of the agent"), description: said("description"), prompt: lines.slice(prompt, prompt + 3).join("\n"), run_in_background: text.includes("start its agent, in the background,") };
+  };
   const briefPath = (name: string): string => `.bionic/state/runs/${RUN}/${name}/document.md`;
   const branches = (one: World): readonly string[] => git(one.project, "for-each-ref", "--format=%(refname:short)", "refs/heads/wt").split("\n").filter((name) => name !== "");
 
@@ -615,7 +620,7 @@ describe("START", () => {
         `Project root ${one.project}. Your worktree is ${path}, on the branch wt/24-1-T1, made from ${head}. Write code only there, and open every command with \`cd ${path} || exit 1\`.`,
       ].join("\n"),
     });
-    expect(result.text).toEndWith("4/T1: Dig the pond");
+    expect(result.text).toContain("your task list, unless it is there: 4/T1: Dig the pond\n");
     expect(briefOf(one, "T1")).toContain("Dig the pond. It is deep");
     expect([git(path, "branch", "--show-current").trim(), headOf(path)]).toEqual(["wt/24-1-T1", head]);
     expect(begun(one)).toEqual([started(T1, "24-1-T1")]);
