@@ -126,7 +126,7 @@ interface Found extends Typed, ActionsFound {
 }
 const refusalsOf = ({ who, actions, pushes, command, judged, heavy, onTheMainThread, memory, agent, commands, instructed, built }: Found): readonly Refusal[] => [
   ...consult(WHO, who, [], "never"), ...consult(ACTIONS, actions, [], "never"), ...consult(PUSHES, pushes, [], "never"), ...consult(DATABASE, command, [], "never"), ...judged.refusals,
-  ...consult(ON_THE_MAIN_THREAD, onTheMainThread, [], "never"),...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
+  ...consult(ON_THE_MAIN_THREAD, onTheMainThread, [], "never"), ...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
   ...memory.flatMap((one) => consult(MEMORY, one, [], "never")).slice(0, 1), ...consult(STASH, { isAgent: agent !== null, commands: gitCommandsIn(commands) }, [], "never"),
   ...(instructed === null ? [] : consult(INSTRUCTIONS, instructed, [], "never")), ...consult(UNADMITTED, built, [], "never"),
 ];
