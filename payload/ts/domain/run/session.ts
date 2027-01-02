@@ -13,9 +13,11 @@ function oneOf(runs: readonly RunName[]): RunOfCall {
   return others.length === 0 ? { found: "one", run: first } : { found: "several", runs: runs.toSorted(byBytes) };
 }
 
+/** The open ones among the runs of a project, whoever directs them. */
+export const openAmong = (runs: readonly Pick<DirectedRun, "run" | "closed">[]): readonly RunName[] => runs.filter(({ closed }) => closed === null).map(({ run }) => run);
 /** The open runs a session directs. It is one at most, but where the records say otherwise that is seen and not hidden. */
 export const openRunsOf = (session: SessionId, runs: readonly DirectedRun[]): readonly RunName[] =>
-  runs.filter(({ orchestrator, closed }) => orchestrator === session && closed === null).map(({ run }) => run);
+  openAmong(runs.filter(({ orchestrator }) => orchestrator === session));
 
 /**
  * The call of an agent that has an entry is never given its session's run: the session may have taken up another since the agent began. A
