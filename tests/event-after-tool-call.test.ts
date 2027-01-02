@@ -1,6 +1,6 @@
 // What the event after a tool call does, from end to end: it joins an agent that was started to the entry made before its call and to the
-// slot kept for it, adds nothing to the plan a write gave the session, and tells an agent the instructions it has yet to be shown. Each
-// case is put to the plugin as it ships, through the stub.
+// slot kept for it, adds nothing to the plan a write gave the session, keeps what a shell call showed, and tells an agent the instructions
+// it has yet to be shown. Each case is put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,17 +10,19 @@ import { agentJoin } from "../payload/ts/formats/claims/agent-join.ts";
 import { read } from "../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { afterCall } from "../payload/ts/operations/events/after-tool-call.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
-import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
+import { type ClaudeCode, type Ending, type Heard, shell } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
-import { type Entry, heardOf, kept, open, type Setting, worldOf } from "./support/guarded-command.ts";
+import { type Entry, headOf, heardOf, kept, open, type Setting, testEntries, TESTS, worldOf } from "./support/guarded-command.ts";
 import { CORE, keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { keepInRun, planAt, RUN } from "./support/run-on-disk.ts";
+import { heldByCommand, intended } from "./support/shell-call.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -187,6 +189,89 @@ test("a write of a plan leaves the one entry that was made before it, and nothin
   expect(kept(one, "session-plan-set").map(({ plan }) => plan)).toEqual([planAt(one)]);
 }, LIMIT);
 
+// ---- what a shell call showed
+
+const MAIN = "main-checkout";
+/** A shell call the event before it may have recorded something for. */
+function shellEnds(claude: ClaudeCode, ending: Ending, { command = TESTS, ...ended }: Omit<Ended, "tool" | "input" | "response"> & { readonly command?: string } = {}): Promise<Heard> {
+  if (ending.ends !== "passed") throw new Error("this event follows a call that did not fail");
+  return ends(claude, { tool: "Bash", input: { command }, response: ending.response, ...ended });
+}
+const isOfNoCommit = (one: World): string => wordingOfRule({ rule: "test-run-is-of-committed-code", facts: { commit: headOf(one.project), found: "uncommitted-change" } });
+
+describe("a shell call", () => {
+  test("whose commit was let through leaves the one entry that was made before it", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    await heardOf(claude, one, "git commit --allow-empty -m x", {}, { call: "toolu_9" });
+    const before = kept(one, "action-let-through");
+    expect(before).toMatchObject([{ action: "commit" }]);
+    const heard = await shellEnds(claude, shell.passed("[work 1a2b3c] x"), { command: "git commit --allow-empty -m x" });
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect([answered(heard), kept(one, "action-let-through")]).toEqual([["answer"], before]);
+  }, LIMIT);
+
+  test("that ran the tests to their end is recorded as passed, with the command as it ran, and its first report counts", async () => {
+    const one = worldOf({});
+    intended(one, { call: "toolu_9" });
+    await using claude = open(one);
+    for (const command of [`rtk ${TESTS}`, TESTS]) expect(await shellEnds(claude, shell.passed("12 passed"), { command })).toMatchObject(SAID_NOTHING);
+    expect(testEntries(one, MAIN).slice(1)).toMatchObject([{ call: "toolu_9", entry: { kind: "test-run-reported", report: { as: "passed" }, ran: `rtk ${TESTS}`, state: { commit: headOf(one.project), clean: true } } }]);
+    expect(kept(one, "failure-shown")).toEqual([]);
+  }, LIMIT);
+
+  test("under the id of no test run is none, though it ran the very same command", async () => {
+    const one = worldOf({});
+    intended(one, { call: "toolu_9" });
+    await using claude = open(one);
+    expect((await shellEnds(claude, shell.passed("12 passed"), { call: "toolu_10" })).context).toEqual([]);
+    expect(testEntries(one, MAIN)).toHaveLength(1);
+  }, LIMIT);
+
+  test("that is evidence of nothing is told of before the instructions of the agent that made it", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    intended(one, { call: "toolu_9", clean: false });
+    await using claude = open(one);
+    expect((await shellEnds(claude, shell.passed("12 passed"), { by: "a1" })).context).toEqual([[isOfNoCommit(one), ...tells("i1")].join("\n\n")]);
+  }, LIMIT);
+
+  for (const [what, ending, standing] of [
+    ["has ended", shell.passed("done"), ["toolu_8"]],
+    ["went on in the background", shell.wentOn(), ["toolu_9", "toolu_8"]],
+    ["was cut off, which may be either", shell.cutOff(), ["toolu_9", "toolu_8"]],
+    ["is reported in a form nobody knows", { ends: "passed", response: "done", text: "done" }, ["toolu_9", "toolu_8"]],
+  ] as const satisfies readonly (readonly [string, Ending, readonly string[]])[]) test(`of a heavy command that ${what} leaves these slots: ${standing.join(" and ")}`, async () => {
+    const one = worldOf({});
+    for (const call of ["toolu_9", "toolu_8"]) heldByCommand(one, call);
+    await using claude = open(one);
+    expect(answered(await shellEnds(claude, ending, { command: "npm test" }))).toEqual(["answer"]);
+    expect(admissionOf(one).standing).toEqual([...standing]);
+  }, LIMIT);
+
+  test("where the record of the test runs is damaged, the event fails, tells no instruction and records none as shown, and gives the slot back", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    intended(one, { call: "toolu_9" });
+    heldByCommand(one, "toolu_9");
+    const record = keptAt(one, testRuns.place, { worktree: MAIN });
+    appendFileSync(record, "\n{}\n");
+    await using claude = open(one);
+    const heard = await shellEnds(claude, shell.passed("12 passed"), { by: "a1" });
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect([answered(heard), shownIn(one), admissionOf(one).standing]).toEqual([["failure"], [], []]);
+    // The next call of any other tool tells it.
+    expect((await ends(claude, { by: "a1", call: "toolu_10" })).context).toEqual(tells("i1"));
+  }, LIMIT);
+
+  test("in a session in which bionic is not active leaves nothing and gives nothing back", async () => {
+    const one = worldOf({ inactive: true });
+    intended(one, { call: "toolu_9" });
+    heldByCommand(one, "toolu_9");
+    await using claude = open(one);
+    const heard = await shellEnds(claude, shell.passed("12 passed"));
+    expect([answered(heard), heard.context, testEntries(one, MAIN).length, admissionOf(one).standing]).toEqual([["answer"], [], 1, ["toolu_9"]]);
+  }, LIMIT);
+});
+
 // ---- what an agent is told
 
 const T1 = { type: WRITER, joined: { task: "T1" } };
@@ -252,7 +337,7 @@ describe("an instruction", () => {
     const store = await storeOf(one);
     // The last thing read before an instruction is recorded is the clock, so this is where the other call comes in between.
     const overtaken = { ...clock, passed: () => { keepInRun(one, at(5), [shown("i1")]); return 0; } };
-    const told = await afterCall({ session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null }, { clock: overtaken, store, over: new AbortController().signal, deadline: 1 });
+    const told = await afterCall({ session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), folder: one.project, ended: { of: "other" } }, { clock: overtaken, store, over: new AbortController().signal, deadline: 1 });
     expect(told.map((one): string => wordingOfRule(one))).toEqual([...tells("i2")]);
     expect(shownIn(one)).toEqual([["i1", "a1", null], ["i1", "a1", "toolu_9"], ["i2", "a1", "toolu_9"]]);
   }, LIMIT);
@@ -285,7 +370,7 @@ describe("an instruction", () => {
   test("is not recorded as shown once the answer is late, so that a commit still waits for it", async () => {
     const one = worldOf({ by: T1, run: [instruct("i1")] });
     const store = await storeOf(one);
-    const call = { session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null };
+    const call = { session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), folder: one.project, ended: { of: "other" } } as const;
     const told = (deadline: number) => afterCall(call, { clock, store, over: new AbortController().signal, deadline });
     expect(await told(clock.passed())).toEqual([]);
     expect(shownIn(one)).toEqual([]);

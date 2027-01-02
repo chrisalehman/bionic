@@ -50,7 +50,7 @@ import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../
 import { ask } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt, valueAt, valuesOf } from "../kept.ts";
-import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
+import { namedTestRun, type PlaceOfARun, stateOfAWorktree } from "../named-commands.ts";
 import { configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -307,9 +307,7 @@ async function testIntended(found: Found, working: Working): Promise<boolean> {
   if (background) return false;
   if (command.raw === FAILING_COMMAND) await recordedFirst(found, { kind: "failing-command-intended", shellCall: toolCall }, working);
   if (place === null) return false;
-  const changes = await ask(COMMANDS.status(place.folder));
-  const state = changes === null ? null : { commit: place.commit, clean: changes.length === 0 };
-  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state } as const;
+  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state: await stateOfAWorktree(place.folder, place.commit) } as const;
   must(await byThisCore(working, (by) => addEntry(testRuns, { worktree: place.worktree }, { ...by, session, call: toolCall, override: null, entry })));
   return true;
 }
