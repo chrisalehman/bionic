@@ -150,6 +150,10 @@ export const yesCoversTheMove = refuses({
 
 /** A plan by its whole path. */
 const PLAN = ".plan.md";
+/** Whether a run is begun for a file, by its path within the project's documents: a plan in one of two folders there, or in a folder of theirs. */
+export function isPlanOfARun([kind, ...below]: readonly string[]): boolean {
+  return (kind === "plans" || kind === "incidents") && below.length <= 2 && below.at(-1)?.endsWith(PLAN) === true;
+}
 /** The one plan of an epic's folder that is named for what it is and not for its work. */
 const OF_AN_EPIC = "epic";
 export const nameOfARun = chooses({

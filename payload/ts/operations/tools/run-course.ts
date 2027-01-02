@@ -12,7 +12,7 @@ import { choiceOf, linesOfChoice } from "../../domain/plan/document-rules.ts";
 import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
 import type { Step } from "../../domain/plan/types.ts";
 import {
-  abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
+  abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, isPlanOfARun, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
   severalStepsAreOnlyTried, yesCoversTheMove,
 } from "../../domain/run/rules.ts";
 import type { RunState, SettingChoice } from "../../domain/run/types.ts";
@@ -30,7 +30,7 @@ import { activate } from "../activation.ts";
 import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, valueAt } from "../kept.ts";
-import { documentsOf } from "../plan-written.ts";
+import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -115,12 +115,10 @@ function takenUp({ run, step, closed, halt, instructions, questions, decisions }
 
 // ---- a run begins
 
-/** The folders a plan of a run lies in, each among the project's documents. */
-const OF_PLANS = ["plans", "incidents"] as const;
-/** Whether a plan lies where the plans of a project do: in such a folder, or in one of its folders. */
+/** Whether a plan is there, and lies where the plans of the project do. */
 function isPlanOf(main: string, plan: string): boolean {
-  const places = OF_PLANS.map((name) => pathIn(documentsOf({ main }), name)).flatMap((folder) => namedFrom(folder, plan)?.slice(folder.length + 1).split("/").length ?? []);
-  return plan.endsWith(".plan.md") && places.some((depth) => depth <= 2) && isFile(plan);
+  const documents = documentsOf({ main });
+  return isPlanOfARun(namedFrom(documents, plan, RUN_FOLDERS)?.slice(documents.length + 1).split("/") ?? []) && isFile(plan);
 }
 
 const NEW = [namedRunIsOfTheProject, runNameIsFree] as const;

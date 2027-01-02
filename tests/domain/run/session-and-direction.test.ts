@@ -4,7 +4,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import {
-  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
+  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, isPlanOfARun, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
   runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
 } from "../../../payload/ts/domain/run/rules.ts";
 import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
@@ -170,6 +170,12 @@ describe("who directs a run", () => {
     expect(abandonedRunIsNotResumed.decide(run(A, other))).toBeNull();
     expect(wordings["abandoned-run-is-not-resumed"]({ run: "payments" })).toContain("payments");
   });
+});
+
+test("a run is begun for a plan in one of two folders of the documents, or in a folder of theirs, and for no other file", () => {
+  const begins = (path: string): boolean => isPlanOfARun(path.split("/"));
+  expect(["plans/a.plan.md", "plans/epic-1/a.plan.md", "incidents/a.plan.md"].map(begins)).toEqual([true, true, true]);
+  expect(["a.plan.md", "plans", "plans/a.md", "plans/e/f/a.plan.md", "specs/a.plan.md", "record/plans/a.plan.md", ""].filter(begins)).toEqual([]);
 });
 
 describe("call-has-an-open-run", () => {
