@@ -3,21 +3,27 @@
 // stub to the plugin as it ships, with real git under it where the tool reads a run as it stands.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import type { SessionId } from "../../payload/ts/core/ids.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { factsOf } from "../../payload/ts/domain/monitor/news-and-actions.ts";
+import { clearFolder } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
+import { liveSession } from "../../payload/ts/formats/home-store/live-session.ts";
+import { turnRequest } from "../../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { apply } from "../../payload/ts/operations/apply.ts";
+import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { idOf } from "../formats/samples.ts";
-import { session, SHIPPED, type World } from "../start/planted.ts";
+import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
 import { directedBy } from "../support/recorded-run.ts";
@@ -321,7 +327,7 @@ describe("session activate", () => {
 // ---- what dead sessions left
 
 describe("session cleanup", () => {
-  const [LIVING, DEAD, GIVER, DAMAGED] = ["a-living", "b-dead", "c-giver", "d-damaged"] as const;
+  const [LIVING, DEAD, GIVER, DAMAGED, UNKNOWN] = ["a-living", "b-dead", "c-giver", "d-damaged", "e-unknown"] as const;
   type Cleaned = FactsByMessage["sessions-cleaned-up"];
   const cleaned = (facts: Partial<Cleaned>): string => message("sessions-cleaned-up", { isDryRun: false, removed: [], living: [SESSION], unknown: [], bound: [], ...facts });
   const TURN: Told = { kind: "turn-started", turn: 1 };
@@ -346,9 +352,35 @@ describe("session cleanup", () => {
 
   test("it removes what a dead session left in every place, and leaves this one, a living one, one not known, and one a living one took an agent from", async () => {
     const one = await worldOf(LIVING, GIVER);
+    // Of a session with no entry nothing says which process it was.
+    for (const place of placesOf(one, UNKNOWN)) put(`${place}/left.json`, "{}");
     await using claude = inWorld(one);
-    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, LIVING], bound: [GIVER] })));
-    expect([SESSION, LIVING, DEAD, GIVER].map((of) => [of, ...stands(one, of)])).toEqual([[SESSION, true, true, true], [LIVING, true, true, true], [DEAD, false, false, false], [GIVER, true, true, true]]);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, LIVING], unknown: [UNKNOWN], bound: [GIVER] })));
+    const stays = [SESSION, LIVING, GIVER, UNKNOWN].map((of) => [of, true, true, true]);
+    expect([SESSION, LIVING, GIVER, UNKNOWN, DEAD].map((of) => [of, ...stands(one, of)])).toEqual([...stays, [DEAD, false, false, false]]);
+  }, LIMIT);
+  test("a link in the place of what a dead session left is not followed: where it leads all stays, and that is said", async () => {
+    const one = await worldOf();
+    const [, , home = ""] = placesOf(one, DEAD);
+    const elsewhere = join(one.project, "elsewhere");
+    renameSync(home, elsewhere);
+    symlinkSync(elsewhere, home);
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(not(cleaned({}), message("session-not-removed", { session: DEAD, fault: `link, at ${home}` })));
+    expect([existsSync(join(elsewhere, "left.json")), ...stands(one, DEAD)]).toEqual([true, true, false, true]);
+  }, LIMIT);
+  test("no name that leads out of a session's own folder is cleared, and nothing it leads to goes", async () => {
+    const one = await worldOf();
+    const KINDS = [turnRequest, liveSession, sessionRecord] as const;
+    const working = { clock, store: await storeOf(one), over: new AbortController().signal };
+    const cleared = (name: string) => Promise.all(KINDS.map((format) => apply(clearFolder(format, { session: JSON.parse(JSON.stringify(name)) as SessionId }), working)));
+    mkdirSync(join(one.git, "bionic-3/runs"));
+    for (const name of ["", ".", "..", "../runs", `../sessions/${DEAD}`, `${DEAD}/..`, "/"]) {
+      expect({ name, gave: (await cleared(name)).map((one) => (one.gave === "failed" ? one.why.split(",")[0] : one.gave)) }).toEqual({ name, gave: KINDS.map(() => "name") });
+      expect([existsSync(join(one.git, "bionic-3/runs")), ...stands(one, SESSION), ...stands(one, DEAD)]).toEqual([true, true, true, true, true, true, true]);
+    }
+    expect(await cleared(DEAD)).toEqual(KINDS.map(() => ({ gave: "done" })));
+    expect([...stands(one, SESSION), ...stands(one, DEAD)]).toEqual([true, true, true, false, false, false]);
   }, LIMIT);
   test("a dry run says the same and removes nothing", async () => {
     const one = await worldOf(LIVING);

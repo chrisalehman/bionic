@@ -63,10 +63,11 @@ export async function freeNow(working: Called): Promise<ToolAnswer> {
     says: [{
       message: "machine-free",
       facts: {
-        cores, coresInUse: load.cores === null ? NOT_READ : counted(load.cores.cores), coresPromised: now.promised, freeForWork: free ?? NOT_READ,
-        memoryKb: memoryOfTheMachine(), memoryUsedPercent: load.memoryUsedPercent ?? NOT_READ, share: shareOf(now), freeDiskKb: freeDiskKb ?? NOT_READ,
+        cores, coresInUse: asRead(load.cores?.cores), coresPromised: now.promised, freeForWork: asRead(free),
+        memoryKb: memoryOfTheMachine(), memoryUsedPercent: asRead(load.memoryUsedPercent), share: shareOf(now), freeDiskKb: asRead(freeDiskKb),
       },
     }],
   };
 }
-const NOT_READ = "not-read";
+/** A figure that is not there could not be read, and is never given as none. */
+export const asRead = (figure: number | null | undefined): number | "not-read" => (figure === null || figure === undefined ? "not-read" : counted(figure));

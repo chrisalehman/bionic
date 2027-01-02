@@ -12,6 +12,7 @@ import { read, write } from "../../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { asRead } from "../../payload/ts/operations/tools/machine.ts";
 import { coresOfTheMachine } from "../../payload/ts/system/load.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
@@ -123,6 +124,9 @@ describe("machine probe", () => {
       expect(words).toMatch(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9.]+ GB of memory in use.*\\. [0-9.]+ GB free on the project's disk\\.$`));
     }
     expect(settingsOf(where)).toBeNull();
+  });
+  test("a figure the machine did not give is handed on as not read, and a nought it gave as that", () => {
+    expect([null, undefined, 0, 3.5].map(asRead)).toEqual(["not-read", "not-read", 0, 3.5]);
   });
   const facts: FactsByMessage["machine-free"] = { cores: 10, coresInUse: 3.5, coresPromised: 0, freeForWork: 4.7, memoryKb: 32 * 1024 * 1024, memoryUsedPercent: 61, share: 92, freeDiskKb: 1_572_864 };
   test.each<readonly [string, Partial<typeof facts>, string]>([
