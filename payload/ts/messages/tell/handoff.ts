@@ -1,5 +1,6 @@
 // What the tool that writes the handoff says, beside what a rule says, and the words of what bionic itself knows on the page.
 import { short } from "../../core/text/commit.ts";
+import { itemized, listed } from "../../core/text/lists.ts";
 import type { Delivery } from "../../domain/agents/types.ts";
 import type { Step } from "../../domain/plan/types.ts";
 import type { TaskState } from "../../domain/run/types.ts";
@@ -36,7 +37,8 @@ export interface HandedAgent {
   readonly name: string;
   /** Null where its start named none. */
   readonly role: string | null;
-  readonly delivery: Delivery["is"];
+  /** Null where its brief cannot be read. */
+  readonly delivery: Delivery["is"] | null;
   /** Null where it was given none. */
   readonly brief: string | null;
   readonly progress: string | null;
@@ -69,7 +71,8 @@ export type HandedRun =
     readonly plan: string;
     /** When it was closed, as the machine's own zone has it. */
     readonly when: string;
-    readonly isPutOff: boolean;
+    /** Null where its plan is not there. That names the branches too. */
+    readonly isPutOff: boolean | null;
     readonly working: HandedBranch;
     readonly integration: HandedBranch;
     /** Whether the second holds the first. Null where git does not say. */
@@ -80,6 +83,8 @@ export type HandedRun =
 export interface HandedState {
   /** Where the open run stands, in one line, or why that could not be worked out. Null outside one. */
   readonly status: { readonly line: string } | { readonly unread: string } | null;
+  /** What could not be read of the open run, or is not there. */
+  readonly lacks: readonly string[];
   /** In the words they were asked in, each of the run with what it holds back. */
   readonly questions: readonly string[];
   readonly folder: HandedFolder;
@@ -91,8 +96,8 @@ export interface HandedState {
   readonly run: HandedRun | null;
 }
 
-/** A line with what it is about, and under it each of them. */
-const all = (name: string, each: readonly string[], about = ""): readonly string[] => (each.length === 0 ? [`- ${name}: none`] : [`- ${name} (${each.length})${about}:`, ...each.map((one) => `  - ${one}`)]);
+/** A point of the page with what it is about, and under it each of them. */
+const all = (name: string, each: readonly string[], about = ""): readonly string[] => itemized(`- ${name}`, each, about);
 const branch = ({ name, head, isRead }: HandedBranch): string => (name === null ? "the plan names none" : `${name}${head !== null ? ` at ${short(head)}` : isRead ? ", which is not there" : ", and git did not say where it stands"}`);
 const CHANGED = { "changed": "changed", "untracked": "untracked", "conflict": "in conflict" } as const;
 function folderSaid(folder: HandedFolder): readonly string[] {
@@ -103,8 +108,8 @@ function folderSaid(folder: HandedFolder): readonly string[] {
 const DELIVERY: { readonly [Is in Delivery["is"]]: string } = {
   "at-work": "at work", "owed": "owes what its brief asks", "delivered": "delivered", "waived": "its brief asks for no file", "waits-for-answer": "waits for an answer",
 };
-const agentSaid = ({ name, role, delivery, brief, progress }: HandedAgent): string => `${name} · ${role ?? "no role named"} · ${DELIVERY[delivery]} · brief: ${brief ?? "none"} · progress: ${progress ?? "none named"}`;
-const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${STATE_OF_TASK[is]} · agent: ${agents.length === 0 ? "none" : agents.join(", ")} · worktree: ${worktree ?? "none"}`;
+const agentSaid = ({ name, role, delivery, brief, progress }: HandedAgent): string => `${name} · ${role ?? "no role named"} · ${delivery === null ? "what it owes is not known, for its brief cannot be read" : DELIVERY[delivery]} · brief: ${brief ?? "none"} · progress: ${progress ?? (delivery === null ? "not known" : "none named")}`;
+const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${STATE_OF_TASK[is]} · agent: ${listed(agents)} · worktree: ${worktree ?? "none"}`;
 function runSaid(run: HandedRun): readonly string[] {
   const { plan, working, integration } = run;
   if (run.is === "open") {
@@ -114,16 +119,19 @@ function runSaid(run: HandedRun): readonly string[] {
     ];
   }
   const { when, isPutOff, isMerged, continuation } = run;
+  const end = `- On its end: ${continuation ?? "no page is there"}`;
+  if (isPutOff === null) return [`- Plan: ${plan}, which is not there. Its branches and whether it was put off are not known.`, `- Closed: ${when}`, end];
+  const into = integration.name ?? "the integration branch";
+  const merged = isMerged !== null ? `, ${isMerged ? "" : "not "}merged into ${into}` : working.head === null || integration.head === null ? "" : `. Git did not say whether ${into} holds it`;
   return [
     `- Plan: ${plan}`,
     isPutOff ? `- Put off: ${when}, on ${branch(working)}. The section “## Wake Note” of its plan says what it waits for.` : `- Nothing to go on with: the run was delivered ${when}, and ${branch(integration)} is where it went.`,
-    `- Working branch: ${working.name ?? "the plan names none"}${working.name === null ? "" : isMerged === null ? `. Git did not say whether ${integration.name ?? "the integration branch"} holds it` : `, ${isMerged ? "" : "not "}merged into ${integration.name ?? "the integration branch"}`}`,
-    `- On its end: ${continuation ?? "no page is there"}`,
+    `- Working branch: ${branch(working)}${merged}`, end,
   ];
 }
 /** What bionic read, line by line. The moment it was read is the page's own, at its head. */
-export const stateOfAHandoff = ({ status, questions, folder, agents, monitored, run }: HandedState): string => [
-  ...(status === null ? [] : [`- Status: ${"line" in status ? status.line : `not known, for not all of the run can be read: ${status.unread}`}`]), ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
+export const stateOfAHandoff = ({ status, lacks, questions, folder, agents, monitored, run }: HandedState): string => [
+  ...(status === null ? [] : [`- Status: ${"line" in status ? status.line : `not known, for not all of the run can be read: ${status.unread}`}`]), ...(lacks.length === 0 ? [] : all("Could not be read, so what rests on it may be missing here", lacks)), ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
   `- Monitor: ${monitored.is === "at" ? `its last pass was ${monitored.when}` : monitored.is === "never" ? "no pass was made yet" : "when its last pass was cannot be read"}`,
 ].join("\n");
 /** Where the rulings of a run are found, for a page that does not hold them. */

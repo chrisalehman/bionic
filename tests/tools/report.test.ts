@@ -173,6 +173,14 @@ describe("a run at work", () => {
   }, LIMIT);
 });
 
+test("a design that is gone and a brief that cannot be read are named, for criteria and the expected end rest on them", async () => {
+  const one = atWork({ head: ["spec: specs/gone.spec.md"] });
+  expect(await statusOf(one)).toContain("- the design is not there, so a criterion that stands there alone is left out: specs/gone.spec.md");
+  expect(await statusOf(one)).not.toContain("the brief of the agent");
+  put(join(one.project, ".bionic/state/runs", RUN, "b2/document.md"), "no head\n");
+  expect(await statusOf(one)).toContain("- the brief of the agent reeds cannot be read, so what it is to do and when it reports is not known");
+}, LIMIT);
+
 // ---- under the principal's name
 
 /** An entry of each kind that stands under the principal's name, as the samples of the record have it, and with a yes that was given at the prompt. */

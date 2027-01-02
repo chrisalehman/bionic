@@ -4,6 +4,7 @@ import type { FailedShellCommand, ShellReport } from "../../core/calls.ts";
 import type { Id, ToolCallId, WorktreeId } from "../../core/ids.ts";
 import type { MaskedText } from "../../core/mask.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { secondsBetween } from "../../core/time.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
 import type { SessionState } from "../agents/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -120,6 +121,10 @@ export function testRunAt(named: NamedTestRun, commit: Id<"commit">, made: reado
 /** What the project's whole test command showed, at each commit it showed something of, in the order of the results. */
 export const fullTestRunsOf = (named: NamedTestRun, made: readonly MadeTestRun[]): readonly FullTestRun[] =>
   shownByRunsOf(named, made).flatMap(({ showed }) => (showed.shows === "nothing" ? [] : [{ commit: showed.commit, at: showed.at, passed: showed.shows === "passed" }]));
+
+/** The same, each with how long it took from its call to its result. */
+export const timedFullTestRuns = (named: NamedTestRun, made: readonly MadeTestRun[]): readonly (FullTestRun & { readonly seconds: number })[] =>
+  made.flatMap((one) => fullTestRunsOf(named, [one]).map((full) => ({ ...full, seconds: secondsBetween(one.run.intended.at, full.at) })));
 
 // ---- a head, and the full test runs before it
 

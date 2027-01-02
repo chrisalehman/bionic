@@ -2,17 +2,17 @@
 // read, the domain is asked what follows, and the words are made of its answers. No figure is worked out here and nothing is decided, and none of it is kept.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId } from "../../core/ids.ts";
+import { maskCommand } from "../../core/mask.ts";
 import { digestOf } from "../../core/text/digest.ts";
-import { isBlank } from "../../core/text/blanks.ts";
-import { secondsBetween, type Timestamp } from "../../core/time.ts";
-import { agentsHeld, isOpen } from "../../domain/agents/entries.ts";
+import type { Timestamp } from "../../core/time.ts";
+import { agentName, agentsHeld, isOpen } from "../../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { standingCauses } from "../../domain/evidence/reviews.ts";
 import { rules as evidenceRules } from "../../domain/evidence/rules.ts";
-import { fullTestRunsOf, type MadeTestRun, type NamedTestRun, testRunEvidence } from "../../domain/evidence/test-runs.ts";
+import { fullTestRunsOf, type MadeTestRun, type NamedTestRun, timedFullTestRuns } from "../../domain/evidence/test-runs.ts";
 import { criteriaOf } from "../../domain/plan/criteria.ts";
-import { sectionTitled } from "../../domain/plan/documents.ts";
+import { entriesUnder, sectionTitled } from "../../domain/plan/documents.ts";
 import { readPlan, soundOf } from "../../domain/plan/reader.ts";
 import { LAST_STEP, PLAN } from "../../domain/plan/steps.ts";
 import type { Plan, Step } from "../../domain/plan/types.ts";
@@ -106,7 +106,7 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
   ]);
   const sessions = [under.session, ...others];
   const agents = agentsHeld(sessions).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const branch = await followedBranchOf(under, plan, agents);
+  const [branch, reports] = await Promise.all([followedBranchOf(under, plan, agents), reportsOf(agents, store)]);
   const { header } = plan;
   const [requirements, design] = await Promise.all([header.requirements === null ? null : documentAt(pointedFrom(header.requirements, { main })), designOf(document, under.begun.plan, (pointer) => pointedFrom(pointer, { main }))]);
 
@@ -121,17 +121,18 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
   const causes = branch.reviewed.flatMap((question) => standingCauses(question));
   const stands = statusReport({ run, entries, plan, conditions, sessions, causes, fullTestRuns, now, next: branch.order, criteria, fullTestRunDue: branch.runs.due });
   const sheet = runSheet({
-    ...await figuresOf({ under, recorded, plan, document, branch, agents, main }), causes,
+    ...await figuresOf({ under, recorded, plan, document, branch, reportEvery: reports.every, main }), causes,
     themes: { requirements, plan: document, criteria: criteriaOf({ plan: document, design }), states: criteria },
   });
   return {
     stands, sheet, purpose: purposeIn(document),
-    words: { when: inWords, does: (task) => plan.tasks.get(task)?.does ?? null, opens: (theme) => (requirements === null ? null : openingOf(requirements.sections.find(({ title }) => title === theme))) },
+    words: { when: inWords, does: (task) => plan.tasks.get(task)?.does ?? null, opens: (theme) => (requirements === null ? null : openingOf(requirements, requirements.sections.find(({ title }) => title === theme))) },
     needs: run.closed === null ? { step: facts.step, asked: conditions.length, lacks: consult(conditionRules, facts, [], "never"), faults } : null,
     uncounted: passesNotCounted(recorded, digestOf(under.configuration.bytes)),
     lacks: [
       ...(text === null ? [{ of: "plan", file: begun.plan } as const] : reading.valid ? [] : [{ of: "faults", faults: reading.faults.length } as const]),
       ...(header.requirements !== null && requirements === null ? [{ of: "requirements", file: header.requirements } as const] : []),
+      ...(header.design !== null && design === null ? [{ of: "design", file: header.design } as const] : []), ...reports.unread.map((agent) => ({ of: "brief", agent }) as const),
       ...damaged.map((session) => ({ of: "session", session }) as const), ...withoutId(sessions, run.run),
     ],
   };
@@ -140,15 +141,9 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
 const withoutId = (sessions: readonly SessionState[], run: RunName): readonly Lack[] =>
   sessions.flatMap(({ session, plan, agents: { startedWithoutId } }) => (plan?.run === run && startedWithoutId !== null ? [{ of: "agent", session, at: startedWithoutId.at } as const] : []));
 
-/** The first paragraph of a section, as one line. */
-function openingOf(section: Section | null | undefined): string | null {
-  const lines = (section?.lines ?? []).map(({ text }) => text.trim());
-  const from = lines.findIndex((line) => !isBlank(line));
-  if (from < 0) return null;
-  const end = lines.findIndex((line, at) => at > from && isBlank(line));
-  return lines.slice(from, end < 0 ? undefined : end).join(" ").replaceAll("`", "");
-}
-const purposeIn = (plan: WrittenDocument): string | null => openingOf(sectionTitled(plan, "Goal"));
+/** The first paragraph that stands in a section itself and in none it is divided into, as one line. */
+const openingOf = (document: WrittenDocument, section: Section | null | undefined): string | null => (section == null ? null : entriesUnder({ ...document, sections: [section] }, section)[0] ?? null);
+const purposeIn = (plan: WrittenDocument): string | null => openingOf(plan, sectionTitled(plan, "Goal"));
 
 // ---- the figures
 
@@ -158,36 +153,26 @@ interface ToFigure {
   readonly plan: Plan;
   readonly document: WrittenDocument;
   readonly branch: BranchFollowed;
-  /** Those of the run. */
-  readonly agents: readonly AgentEntry[];
+  readonly reportEvery: SheetFacts["reportEvery"];
   readonly main: string;
 }
-async function figuresOf({ under, recorded, plan, document, branch, agents, main }: ToFigure): Promise<Omit<SheetFacts, "causes" | "themes">> {
+async function figuresOf({ under, recorded, plan, document, branch, reportEvery, main }: ToFigure): Promise<Omit<SheetFacts, "causes" | "themes">> {
   const { store, configuration } = under;
   const { state: run, entries, until: now } = recorded;
-  const named = namedFullTestRun(branch.followed.command, digestOf(configuration.bytes), recorded.testRuns);
-  const [time, approvedPlans, reportEvery, records] = await Promise.all([timeOf(recorded, plan, store), plansApproved(entries, store), reportsOf(agents, store), resultsOf(plan, main)]);
+  const { command } = branch.followed;
+  const named: NamedTestRun | null = command === null ? null : { command: maskCommand({ raw: command }), configuration: digestOf(configuration.bytes) };
+  const [time, approvedPlans, records] = await Promise.all([timeOf(recorded, plan, store), plansApproved(entries, store), resultsOf(plan, main)]);
   return {
     plan, run, entries, now, next: branch.order, approvedAt: approvedAt(recorded, PLAN), forecast: document.head.values.forecast, approvedPlans, reportEvery, time,
     readings: new Map(branch.atStart.questions.entries().map(([question, { is }]) => [question, is === "not-known" ? "not-read" : is])),
     questions: askedQuestions({ run, plan, approved: branch.atStart.approved, order: branch.order, reviewed: branch.reviewed }),
     goals: {
       landings: landingReport.decide({ run: recorded, among: null }), landingsOfOneFile: landingReport.decide({ run: recorded, among: tasksOfOneFile(plan) }),
-      fullTestRun: named === null ? null : newestOf(named, recorded.testRuns), records,
+      fullTestRun: named === null ? null : timedFullTestRuns(named, recorded.testRuns).at(-1) ?? null, records,
       // No entry holds the result of a test file by itself.
       testFiles: new Map(),
     },
   };
-}
-
-/** The whole test command as a run of it was kept, for it is kept masked and compared whole. Null where none was made. */
-function namedFullTestRun(command: string | null, configuration: NamedTestRun["configuration"], made: readonly MadeTestRun[]): NamedTestRun | null {
-  const one = command === null ? undefined : made.find(({ run }) => run.intended.command === command);
-  return one === undefined ? null : { command: one.run.intended.command, configuration };
-}
-/** One at a time, since how long a run took is known only beside its own result. */
-function newestOf(named: NamedTestRun, made: readonly MadeTestRun[]): SheetFacts["goals"]["fullTestRun"] {
-  return made.flatMap((one) => fullTestRunsOf(named, [one]).map(({ commit, at }) => ({ commit, seconds: secondsBetween(one.run.intended.at, at) }))).at(-1) ?? null;
 }
 
 /** Each text of the plan that the principal approved, from the copies the store keeps by their digest. With one that is not there none says what was added since. */
@@ -203,10 +188,13 @@ async function plansApproved(entries: readonly RunEntry[], store: Store): Promis
   return found.length === plans.length ? found : "not-read";
 }
 
-/** The minutes between the reports of each agent at work that was told some. */
-async function reportsOf(agents: readonly AgentEntry[], store: Store): Promise<SheetFacts["reportEvery"]> {
-  const told = await Promise.all(agents.filter(isOpen).map(async (entry) => ({ task: entry.task, minutes: (await briefOf(entry, store))?.minutesBetweenReports ?? null })));
-  return new Map(told.flatMap(({ task, minutes }) => (task === null || minutes === null ? [] : [[task, minutes] as const])));
+/** The minutes between the reports of each agent at work that was told some, and each whose brief cannot be read. */
+async function reportsOf(agents: readonly AgentEntry[], store: Store): Promise<{ readonly every: SheetFacts["reportEvery"]; readonly unread: readonly string[] }> {
+  const told = await Promise.all(agents.filter(isOpen).map(async (entry) => ({ entry, brief: await briefOf(entry, store) })));
+  return {
+    every: new Map(told.flatMap(({ entry: { task }, brief }) => (task === null || brief === null || brief.minutesBetweenReports === null ? [] : [[task, brief.minutesBetweenReports] as const]))),
+    unread: told.flatMap(({ entry, brief }) => (brief === null && entry.brief !== null ? [agentName(entry)] : [])),
+  };
 }
 
 /** What each record that a goal is measured by gives as its result. */
@@ -225,7 +213,7 @@ const NEEDS_A_FAILURE = evidenceRules.filter((rule) => rule.name === "passing-te
  */
 function passesNotCounted({ testRuns }: RecordedRun, configuration: NamedTestRun["configuration"]): readonly AddedContext[] {
   const own = testRuns.filter(({ run }) => run.intended.configuration === configuration);
-  const shownElsewhere = ({ run: { intended } }: MadeTestRun): boolean => own.some(({ run, shown }) => run.intended.command === intended.command && run.intended.state?.commit === intended.state?.commit && testRunEvidence(run, shown).shows !== "nothing");
+  const shownElsewhere = ({ run: { intended: { command, state } } }: MadeTestRun): boolean => fullTestRunsOf({ command, configuration }, own).some(({ commit }) => commit === state?.commit);
   const waiting = own.filter((one) => !shownElsewhere(one) && consult(NEEDS_A_FAILURE, one, [], "never").length > 0);
   return [...Map.groupBy(waiting, ({ run }) => run.session).values()].flatMap((ofOne) => { const last = ofOne.at(-1); return last === undefined ? [] : consult(NEEDS_A_FAILURE, last, [], "never"); });
 }

@@ -5,7 +5,7 @@ import { sum } from "../../core/numbers.ts";
 import { chooses, tells } from "../../core/rule.ts";
 import { secondsBetween, secondsOf, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import { fullTestRunsOf, type NamedTestRun } from "../evidence/test-runs.ts";
+import { type NamedTestRun, timedFullTestRuns } from "../evidence/test-runs.ts";
 import { PLAN } from "../plan/steps.ts";
 import type { Task } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -101,8 +101,7 @@ export const accountOfTheTime = chooses({
     const halts = haltsOf(entries);
     const { madeReady, returns } = landingReportOf({ run, among: null });
     const landed = planned.filter(({ id, minutes }) => minutes !== null && stateOfTask(state, id).is === "landed");
-    // One at a time, since the length of a run is known only beside its own result.
-    const full = fullTestRun === null ? [] : run.testRuns.flatMap((one) => fullTestRunsOf(fullTestRun, [one]).map(({ passed, at }) => ({ passed, seconds: secondsBetween(one.run.intended.at, at) })));
+    const full = fullTestRun === null ? [] : timedFullTestRuns(fullTestRun, run.testRuns);
     const endsOfTurns = run.ofSessions.map(({ entry }) => entry);
     return {
       began: state.begunAt, approved, until, ended: state.closed?.how ?? null,

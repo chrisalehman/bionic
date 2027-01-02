@@ -90,7 +90,7 @@ export function protectedStoreOf(project: Project): Result<OwningFolder<"protect
 }
 
 /** What tells git to pass over the whole folder it stands in, and itself. */
-const PASS_OVER = "*\n";
+export const PASS_OVER = "*\n";
 
 /**
  * Makes the three places where they are not there, each its owner's alone. Where the project had no folder of bionic's before, git is

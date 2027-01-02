@@ -18,6 +18,7 @@ import { localTime } from "../../system/clock.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { makeDocumentFolder, replaceFile, type Unwritten } from "../../system/files.ts";
 import { standing } from "../../system/paths.ts";
+import { PASS_OVER } from "../../system/store.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectOf } from "../checkout.ts";
 import { documentsOf } from "../plan-written.ts";
@@ -107,12 +108,11 @@ function standsAt(path: string): Parameters<typeof handoffHasAPlaceOfItsOwn.deci
   return there === null ? "nothing" : there.isSymbolicLink() ? "link" : there.isDirectory() ? "folder" : "file";
 }
 /** A page says what a person is at and is for the one who goes on with it, so git never takes one up, whatever the project keeps of its documents. */
-const IGNORES_ALL = "*\n";
 async function put(text: string, { folder, path, main }: { readonly folder: string; readonly path: string; readonly main: string }): Promise<Unwritten | null> {
   const made = await makeDocumentFolder(folder, main);
   if (!made.ok) return made.error;
   const ignore = pathIn(folder, ".gitignore");
-  const ignored = standsAt(ignore) === "nothing" ? await replaceFile(ignore, IGNORES_ALL) : null;
+  const ignored = standsAt(ignore) === "nothing" ? await replaceFile(ignore, PASS_OVER) : null;
   if (ignored?.ok === false) return ignored.error;
   const page = await replaceFile(path, text);
   return page.ok ? null : page.error;

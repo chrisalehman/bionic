@@ -3,6 +3,7 @@
 // can be worked out and left unsaid. The words of the answer to the principal are Claude's, and its figures are from here.
 import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
+import { itemized, listed } from "../../core/text/lists.ts";
 import type { TaskId } from "../../core/ids.ts";
 import { type Timestamp, wholeMinutes } from "../../core/time.ts";
 import type { TaskStart, TaskWait } from "../../domain/admission/types.ts";
@@ -34,7 +35,8 @@ export const wordings: Wordings<Facts> = {
 
 /** What could not be read of what a report rests on, or is not there. */
 export type Lack =
-  | { readonly of: "plan" | "requirements"; readonly file: string }
+  | { readonly of: "plan" | "requirements" | "design"; readonly file: string }
+  | { readonly of: "brief"; readonly agent: string }
   | { readonly of: "faults"; readonly faults: number }
   | { readonly of: "session"; readonly session: string }
   /** A session started an agent the harness gave no id of. */
@@ -42,6 +44,8 @@ export type Lack =
 export function lackSaid(lack: Lack, { when }: Pick<ReportWords, "when">): string {
   switch (lack.of) {
     case "plan": return `the plan of the run is not there: ${lack.file}`;
+    case "design": return `the design is not there, so a criterion that stands there alone is left out: ${lack.file}`;
+    case "brief": return `the brief of the agent ${lack.agent} cannot be read, so what it is to do and when it reports is not known`;
     case "requirements": return `the requirements are not there: ${lack.file}`;
     case "faults": return `the plan has ${counted(lack.faults, "fault")}, and a task or a setting with one is left out`;
     case "session": return `the record of the session ${lack.session} is damaged, so an agent it holds may be missing`;
@@ -67,9 +71,6 @@ function linesOf<Values extends object>(values: Values, table: WordsOf<Values>, 
 
 // ---- small words
 
-const listed = (names: readonly string[]): string => (names.length === 0 ? "none" : names.join(", "));
-/** A line with what it is about, and under it each of them. One that has none is said as that, for a line that is missing would leave its reader to guess. */
-const all = (name: string, each: readonly string[]): readonly string[] => (each.length === 0 ? [`${name}: none`] : [`${name} (${each.length}):`, ...each.map((one) => `  - ${one}`)]);
 const minutes = (number: number): string => `${Number(number.toFixed(1))} min`;
 const inMinutes = (seconds: number): string => minutes(wholeMinutes(seconds));
 const percent = (share: number | null): string => (share === null ? "not known" : `${share}%`);
@@ -101,7 +102,7 @@ function waitSaid(wait: TaskWait): string {
 }
 function startsSaid(next: readonly TaskStart[]): readonly string[] {
   const { free = [], held = [] } = Object.groupBy(next, ({ waits }) => (waits.length === 0 ? "free" : "held"));
-  return [`Tasks that may start now: ${listed(free.map(({ task }) => task))}`, ...all("Tasks that wait", held.map(({ task, waits }) => `${task} waits for ${[...new Set(waits.map(waitSaid))].join("; ")}`))];
+  return [`Tasks that may start now: ${listed(free.map(({ task }) => task))}`, ...itemized("Tasks that wait", held.map(({ task, waits }) => `${task} waits for ${[...new Set(waits.map(waitSaid))].join("; ")}`))];
 }
 
 function unjoinedSaid(one: UnjoinedAgent, when: ReportWords["when"]): string {
@@ -178,21 +179,21 @@ const SHOWN = [["not-shown", "nothing shows"], ["failed", "what was recorded fai
 const STANDS: WordsOf<Omit<StatusReport, "run" | "at" | "needs">> = {
   step: (step) => [`Step: ${step}`],
   halt: (halt, { when }) => (halt === null ? [] : [`Halted since ${when(halt.at)}: “${halt.words}”. No task and no test run starts until the principal ends the halt.`]),
-  tasks: (tasks, { does, when }) => all("Tasks", [...tasks].map(([id, state]) => `${id} · ${STATE_OF_TASK[state.is]}${state.is === "landed" ? ` ${when(state.landed.at)}` : state.is === "dropped" ? `: ${state.dropped.reason}` : state.is === "returned" ? `: ${state.returned.reason}` : ""} · ${does(id) ?? "the plan has it no longer"}`)),
+  tasks: (tasks, { does, when }) => itemized("Tasks", [...tasks].map(([id, state]) => `${id} · ${STATE_OF_TASK[state.is]}${state.is === "landed" ? ` ${when(state.landed.at)}` : state.is === "dropped" ? `: ${state.dropped.reason}` : state.is === "returned" ? `: ${state.returned.reason}` : ""} · ${does(id) ?? "the plan has it no longer"}`)),
   next: startsSaid,
-  agents: (agents, { when }) => all("Agents at work", agents.map(({ name, agentCall, role, task, at }) => `${name ?? agentCall} · ${role ?? "no role named"} · ${task ?? "no task"} · started ${when(at)}`)),
-  unjoined: (agents, { when }) => (agents.length === 0 ? [] : all("Agents that bionic cannot tell who they are", agents.map((one) => unjoinedSaid(one, when)))),
-  queue: (queue) => all(`Tasks ${QUEUE}, in their order`, queue.map(({ task, prepared }) => (prepared === null ? task : `${task}, whose landing is prepared at ${short(prepared.commit)}`))),
+  agents: (agents, { when }) => itemized("Agents at work", agents.map(({ name, agentCall, role, task, at }) => `${name ?? agentCall} · ${role ?? "no role named"} · ${task ?? "no task"} · started ${when(at)}`)),
+  unjoined: (agents, { when }) => (agents.length === 0 ? [] : itemized("Agents that bionic cannot tell who they are", agents.map((one) => unjoinedSaid(one, when)))),
+  queue: (queue) => itemized(`Tasks ${QUEUE}, in their order`, queue.map(({ task, prepared }) => (prepared === null ? task : `${task}, whose landing is prepared at ${short(prepared.commit)}`))),
   criteria: (criteria) => {
     const parts = SHOWN.flatMap(([is, says]) => { const ids = criteriaIn(criteria, is); return ids.length === 0 ? [] : [`${says} ${ids.join(", ")}`]; });
     return [`Criteria: ${criteria.size === 0 ? "the design names none" : `${criteriaIn(criteria, "shown").length} of ${criteria.size} shown. ${parts.join("; ")}`}`];
   },
-  causes: (causes) => all("What the reviews found that is open", causes.map(({ name, told, state }) => `${name}: ${told} · ${STATE[state]}`)),
+  causes: (causes) => itemized("What the reviews found that is open", causes.map(({ name, told, state }) => `${name}: ${told} · ${STATE[state]}`)),
   lastFullTestRun: (run, { when }) => [`Last full test run: ${run === null ? "none gave a result" : `it ${run.passed ? "passed" : "failed"} on the commit ${short(run.commit)}, ${when(run.at)}`}`],
   fullTestRunDue: fullTestRunSaid,
   // Each stands among the figures, with what it holds back.
   questions: (questions) => [`Questions open to the principal: ${questions.length}`],
-  saidByPrincipal: (said, words) => all("Recorded under the principal's name", said.map((one) => saidByPrincipal(one, words))),
+  saidByPrincipal: (said, words) => itemized("Recorded under the principal's name", said.map((one) => saidByPrincipal(one, words))),
 };
 export const standsSaid = ({ run, at, needs: _, ...values }: StatusReport, purpose: string | null, words: ReportWords): readonly string[] =>
   [`The run ${run}, ${words.when(at)}.`, ...(purpose === null ? [] : [`What it is for: ${purpose}`]), ...linesOf(values, STANDS, words)];
@@ -201,7 +202,7 @@ export const standsSaid = ({ run, at, needs: _, ...values }: StatusReport, purpo
 
 const ADDED: { readonly [Why in AddedFor]: string } = { "finding": "for what a review found", "approved-change": "by a change the principal approved", "own-call": "by the orchestrator's own call" };
 function addedSaid(added: RunSheet["addedFor"], { does }: ReportWords): readonly string[] {
-  return added === null ? [] : all("Added tasks by their reason", added.map(({ task, because }) => `${task} · ${ADDED[because]} · ${does(task) ?? "the plan has it no longer"}`));
+  return added === null ? [] : itemized("Added tasks by their reason", added.map(({ task, because }) => `${task} · ${ADDED[because]} · ${does(task) ?? "the plan has it no longer"}`));
 }
 
 function heldSaid(held: Held): string {
@@ -260,7 +261,7 @@ function lineSaid(line: RunSheet["longestLine"]): readonly string[] {
 
 const SHEET: WordsOf<RunSheet> = {
   release: (release) => [`Release: ${release ?? "the plan names none"}`],
-  steps: (steps) => all("Steps", steps.map(({ step, is, tasks }) => `${step} · ${STEP[is]} · ${counted(tasks, "task")}`)),
+  steps: (steps) => itemized("Steps", steps.map(({ step, is, tasks }) => `${step} · ${STEP[is]} · ${counted(tasks, "task")}`)),
   approvedAt: (at, { when }) => figure("Plan approved", at === null ? "no" : when(at), "when the principal approved the plan first"),
   forecast: forecastSaid,
   elapsed: (passed) => figure("Time since the approval", passed === null ? "none" : minutes(passed), "on the clock, the time it waited on the principal included"),
@@ -282,10 +283,10 @@ const SHEET: WordsOf<RunSheet> = {
   reviews: ({ passed, failed, notCovered, notRead, atWork }) => figure("Reviews", `${passed} passed, ${failed} failed, ${notCovered} with code landed since, ${notRead} not made or not readable, ${atWork} at work`, "each question of the reviews once, by where it stands at the head of the working branch"),
   openCauses: (causes) => figure("Open findings", String(causes), "what the reviews found that nobody fixed, refuted or let go"),
   manualActions: (actions) => figure("Done by hand", String(actions), "what was recorded as done outside bionic's tools"),
-  questions: (questions, words) => all("Questions open to the principal", questions.map((one) => heldQuestionSaid(one, words))),
-  goals: (goals) => all("Goals of the plan", goals.map(goalSaid)),
+  questions: (questions, words) => itemized("Questions open to the principal", questions.map((one) => heldQuestionSaid(one, words))),
+  goals: (goals) => itemized("Goals of the plan", goals.map(goalSaid)),
   themes: ({ themes, byTheirNumber, toTheFirst, toNone }, words) => [
-    ...all("Sections of the requirements", themes.map((one) => themeSaid(one, words))),
+    ...itemized("Sections of the requirements", themes.map((one) => themeSaid(one, words))),
     ...(byTheirNumber.length === 0 ? [] : [`Criteria that name no requirement, counted by the number in their own name: ${byTheirNumber.join(", ")}`]),
     ...(toTheFirst.length === 0 ? [] : [`Criteria that serve several requirements, counted for the first: ${toTheFirst.join(", ")}`]),
     ...(toNone.length === 0 ? [] : [`Criteria that could be counted for no requirement: ${toNone.join(", ")}`]),

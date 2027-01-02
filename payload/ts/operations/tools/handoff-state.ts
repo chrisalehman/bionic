@@ -16,13 +16,13 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
-import { heldQuestionSaid, statusLine } from "../../messages/tell/report.ts";
+import { heldQuestionSaid, lackSaid, statusLine } from "../../messages/tell/report.ts";
 import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { isFile } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import type { Checkout } from "../checkout.ts";
-import { ask, askInTime } from "../git-answers.ts";
+import { askInTime } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
 import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
@@ -54,6 +54,7 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
   const reported = run === null || run.state.closed !== null ? null : await tried(reportOf(run.state.run, { session: id, now, store }));
   return {
     status: reported === null ? null : reported.ok ? { line: reported.value.line } : { unread: reported.error },
+    lacks: reported?.ok === true ? reported.value.lacks : [],
     questions: [...(reported?.ok === true ? reported.value.questions : (run?.state.questions ?? []).map(({ words }) => words)), ...session.questions.map(({ words }) => words)],
     folder: await folderToHand(checkout),
     agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),
@@ -67,10 +68,10 @@ async function lastPass(session: SessionId, store: Store): Promise<HandedState["
   return !pass.ok ? { is: "not-read" } : pass.value === null ? { is: "never" } : { is: "at", when: inWords(pass.value.at) };
 }
 
-/** The one line of the status report, and each question with what it holds back. */
-async function reportOf(run: RunName, { session, now, store }: Pick<ToRead, "session" | "now" | "store">): Promise<{ readonly line: string; readonly questions: readonly string[] }> {
+/** The one line of the status report, each question with what it holds back, and what could not be read for it. */
+async function reportOf(run: RunName, { session, now, store }: Pick<ToRead, "session" | "now" | "store">): Promise<{ readonly line: string; readonly questions: readonly string[]; readonly lacks: readonly string[] }> {
   const { stands, sheet, words, lacks } = await readReport({ recorded: await recordedRun(run, now, store), session, now, store });
-  return { line: statusLine(stands, sheet, words, lacks), questions: sheet.questions.map((question) => heldQuestionSaid(question, words)) };
+  return { line: statusLine(stands, sheet, words, lacks), questions: sheet.questions.map((question) => heldQuestionSaid(question, words)), lacks: lacks.map((one) => lackSaid(one, words)) };
 }
 
 /** As a person in the project's folder names it. */
@@ -84,8 +85,10 @@ async function folderToHand({ main, gitFolder }: Checkout): Promise<HandedFolder
 
 async function agentToHand(entry: AgentEntry, { main, now, store }: Pick<ToRead, "now" | "store"> & Pick<Checkout, "main">): Promise<HandedAgent> {
   const brief = await briefOf(entry, store);
-  const { delivery } = await deliveryNow({ entry, brief: brief ?? readBrief(""), project: main, now, turnHasJustEnded: false });
-  return { name: agentName(entry), role: entry.role, delivery: delivery.is, brief: brief === null || entry.run === null || entry.brief === null ? null : shown(documentPath({ run: entry.run, document: entry.brief }, store), main), progress: brief?.progress ?? null };
+  const given = entry.run === null || entry.brief === null ? null : shown(documentPath({ run: entry.run, document: entry.brief }, store), main);
+  // By a brief that cannot be read nothing is owed, so what the agent does is then not asked of it.
+  const delivery = brief === null && given !== null ? null : (await deliveryNow({ entry, brief: brief ?? readBrief(""), project: main, now, turnHasJustEnded: false })).delivery.is;
+  return { name: agentName(entry), role: entry.role, delivery, brief: given, progress: brief?.progress ?? null };
 }
 const documentPath = (ids: { readonly run: RunName; readonly document: NonNullable<AgentEntry["brief"]> }, { state }: Store): string => pathIn(state.path, pathOf(state, renderedDocument.place, ids).names.join("/"));
 
@@ -118,10 +121,11 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
 async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, plan: WrittenDocument | null, main: string): Promise<HandedRun> {
   const header = plan === null ? null : readHeader(withChoices(plan, run.settings)).header;
   const [working, integration] = await Promise.all([branchToHand(main, header?.workingBranch ?? null), branchToHand(main, header?.integrationBranch ?? null)]);
+  const merged = working.head === null || integration.head === null ? null : await askInTime(COMMANDS.isHeldBy(main, { commit: working.head, by: integration.head }));
   const continuation = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
   return {
-    is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan !== null && isPutOff(plan), working, integration,
-    isMerged: working.head === null || integration.head === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: working.head, by: integration.head })),
+    is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
+    isMerged: merged?.ok === true ? merged.value : null,
     continuation: isFile(continuation) ? shown(continuation, main) : null,
   };
 }

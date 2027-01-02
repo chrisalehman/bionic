@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSy
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { RULINGS_LISTED, stateOfAHandoff } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
@@ -132,7 +133,7 @@ describe("the forms a page has", () => {
     const { path, text } = pageOf(one);
     const [ended, ...more] = under(text, "State").filter((line) => /^- (?:Nothing|Working|On its end|Step)/.test(line));
     expect(ended).toMatch(new RegExp(`^- Nothing to go on with: the run was delivered .*, and trunk at ${head} is where it went\\.$`));
-    expect(more).toEqual(["- Working branch: main, merged into trunk", "- On its end: .bionic/docs/record/continuation.md"]);
+    expect(more).toEqual([`- Working branch: main at ${head}, merged into trunk`, "- On its end: .bionic/docs/record/continuation.md"]);
     expect(under(text, "Summary").filter((line) => line.startsWith("- Step"))).toEqual([]);
     expect(await handedPage(path, await storeOf(one))).toMatchObject({ page: { page: { run: RUN, closed: "finished" } } });
 
@@ -185,9 +186,44 @@ describe("the forms a page has", () => {
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").at(-1)).toBe("- Monitor: when its last pass was cannot be read");
     const unread = { name: "main", head: null, isRead: false };
-    const page = stateOfAHandoff({ status: null, questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { ...unread, isRead: true }, isTested: false, landings: [], tasks: [] } });
+    const page = stateOfAHandoff({ status: null, lacks: [], questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { ...unread, isRead: true }, isTested: false, landings: [], tasks: [] } });
     expect(page).toContain("- Working branch: main, and git did not say where it stands\n- Integration branch: main, which is not there");
     expect(page).toContain("- Branch, head and uncommitted files: git did not say");
+  }, LIMIT);
+
+  test("an agent whose brief cannot be read is not said to owe nothing, and a session whose record is damaged is named beside the tasks it may hold", async () => {
+    const one = atWork();
+    put(join(one.project, ".bionic/state/runs", RUN, "b2/document.md"), "no head\n");
+    put(keptAt(one, sessionRecord.place, { session: OTHER }), "\n{ damaged\n\n{ more\n");
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    const state = under(pageOf(one).text, "State");
+    expect(state[0]).toMatch(/ · not all of it could be read$/);
+    expect(state.slice(1, 4)).toEqual([
+      "- Could not be read, so what rests on it may be missing here (2):", "  - the brief of the agent reeds cannot be read, so what it is to do and when it reports is not known",
+      `  - the record of the session ${OTHER} is damaged, so an agent it holds may be missing`,
+    ]);
+    expect(state.find((line) => line.startsWith("  - reeds"))).toBe("  - reeds · bionic:implementor · what it owes is not known, for its brief cannot be read · brief: .bionic/state/runs/wave-1/b2/document.md · progress: not known");
+  }, LIMIT);
+
+  test("a closed run whose plan is gone is not said to have named no branches, nor to have been delivered", async () => {
+    const one = atWork();
+    keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);
+    renameSync(planAt(one), `${planAt(one)}.away`);
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    expect(under(pageOf(one).text, "State").filter((line) => /^- (?:Plan|Closed|Nothing|Working|On its end)/.test(line))).toEqual([
+      "- Plan: .bionic/docs/plans/a.plan.md, which is not there. Its branches and whether it was put off are not known.", `- Closed: ${inWords(at(3))}`, "- On its end: no page is there",
+    ]);
+  }, LIMIT);
+
+  test("a closed run whose branch was taken away after it was merged is said to have that branch no more", async () => {
+    const one = atWork();
+    writeFileSync(planAt(one), readFileSync(planAt(one), "utf8").replace("working-branch: main", "working-branch: wave/pond").replace("integration-branch: trunk", "integration-branch: main"));
+    keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    expect(under(pageOf(one).text, "State")).toContain("- Working branch: wave/pond, which is not there");
   }, LIMIT);
 
   test("git takes up no page, and no secret a session wrote stands on one", async () => {
