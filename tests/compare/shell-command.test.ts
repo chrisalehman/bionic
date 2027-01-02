@@ -7,11 +7,11 @@ import { compared, type Compared, type Typed } from "./shell-command.ts";
 
 const MAIN = [
   // what only reads, and what writes in the project
-  "ls -la", "cat .bionic/config.yaml", "echo one > a.txt", "git status", "git log -1 && git diff", "sed -i s/a/b/ a.txt", "rm -rf build", "mkdir -p a && cd a && touch b",
+  "ls -la", "cat .bionic/config.yaml", "echo one > a.txt", "git status", "git log -1 && git diff", "sed -i s/a/b/ a.txt", "rmdir build", "mkdir -p a && cd a && touch b",
   // the folder that holds the run's state, and the memory of Claude Code
-  "echo x > @C/projects/-work/memory/a.md", "cat @C/projects/-work/memory/a.md", "rm @C/projects/-work/memory/a.md", "cp a @C/projects/-work/memory/", "rm -rf .git", "mv .git @O/a", "cat .git/HEAD",
+  "echo x > @C/projects/-work/memory/a.md", "cat @C/projects/-work/memory/a.md", "rm @C/projects/-work/memory/a.md", "cp a @C/projects/-work/memory/", "rmdir .git", "mv .git @O/a", "cat .git/HEAD",
   // what the principal is asked about
-  "git push origin trunk", "gh pr merge 5 --merge --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill", "npm publish", "gh release create v1", "git push origin v1", "echo x >> .bionic/config.yaml", "rm -rf .bionic", "$RUN gh pr merge 7", "bash -c 'gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678'",
+  "git push origin trunk", "gh pr merge 5 --merge --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill", "npm publish", "gh release create v1", "git push origin v1", "echo x >> .bionic/config.yaml", "rmdir .bionic", "$RUN gh pr merge 7", "bash -c 'gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678'",
   "python3 -W error -Imtwine upload d", "pipx run twine==6.0.1 upload d", "uvx twine==6 upload d", "npx -c 'npm publish'", "twine --config-file x check d", "cat .bionic/$f",
   // a push
   "git push", "git push origin work", "git push origin work:main", "git push --force origin work", "git push origin +work", "git push origin $B", "git -C .worktrees/w1 push origin wt/w1", "git -C @O push", "git -C gone push origin work", "git --git-dir=@O/.git push origin work", "git --git-dir=.git push origin work", "git push --force origin main",
@@ -20,7 +20,7 @@ const MAIN = [
   // a commit
   "git commit -m x", "git add -A && git commit -m x", "git commit -am 'DROP TABLE ducks'", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git commit -m x", "git -C @O commit -m x", "cd @O && git commit -m x", "cd \"$D\" && git commit -m x", "git --git-dir=@O/.git commit -m x", "GIT_DIR=@O/.git git commit -m x", "git commit -m x && git -C @O commit -m x", "git merge other", "git commit --amend --no-edit", "git commit -m 'git push origin main'",
   // what is heavy
-  "npm test", "npm test &", "tests/run.sh", "tests/run.sh --only a.test.sh", "bash tests/a.test.sh", "npm run build", "npm install", "git clone @O a", "npx playwright test", "tsc --noEmit",
+  "npm test", "npm test &", "tests/run.sh", "tests/run.sh --only a.test.sh", "bash tests/a.test.sh", "npm run build", "npm install", "git clone https://host.invalid/a a", "npx playwright test", "tsc --noEmit",
   // the stash
   "git stash list", "git stash",
   // of several
@@ -30,7 +30,7 @@ const UNLIMITED = ["ls", "npm test", "npm run build", "npm install", "bash tests
 const WRITER = [
   "ls", "echo x > .worktrees/w1/a", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git add a.ts && git commit -m x", "git commit -m x", "git -C @O commit -m x", "git push origin wt/w1", "git -C .worktrees/w1 push origin wt/w1", "git push origin trunk", "gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill",
   "git stash list", "git -C .worktrees/w1 stash", "git update-ref -d refs/stash", "git reflog", "git reflog expire --all",
-  "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone @O a", "tests/run.sh --only a.test.sh &", "bash tests/*.test.sh", "bash /elsewhere/a.test.sh", "cd @O && tests/run.sh", "cd @O && tests/run.sh --only a.test.sh",
+  "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone https://host.invalid/a a", "tests/run.sh --only a.test.sh &", "bash tests/*.test.sh", "bash /elsewhere/a.test.sh", "cd @O && tests/run.sh", "cd @O && tests/run.sh --only a.test.sh",
   "echo x > @C/projects/-work/memory/a.md", "psql -c 'DROP TABLE ducks'", "echo x >> .bionic/config.yaml", "git stash; npm test &", "git push --force origin work; git stash",
 ] as const;
 const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
