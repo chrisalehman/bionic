@@ -360,7 +360,7 @@ describe("each kind of entry", () => {
   test("where lines were lost a session may have taken the run up from one that no line before names, and from no other", () => {
     const directs = (hasLostLines: boolean, ...entries: readonly Entry[]): string | null => stateFrom(recordOf(entries), new Map(), hasLostLines).orchestrator;
     const [afterALine, late, back] = [[takesUp("s-1", null), takesUp("s-3", "s-2")], [takesUp("s-1", null), takesUp("s-2", "s-1"), takesUp("s-3", "s-1")], [takesUp("s-3", "s-2"), takesUp("s-2", "s-3")]] as const;
-    expect([directs(true, ...afterALine), directs(true, ...late), directs(true, ...back), directs(true, takesUp("s-1", null), takesUp("s-2", null))]).toEqual(["s-3", "s-2", "s-2", "s-1"]);
+    expect([directs(true, ...afterALine), directs(true, ...late), directs(true, ...back), directs(true, takesUp("s-1", null), takesUp("s-2", null)), directs(true, takesUp("s-1", null), takesUp("s-2", null), takesUp("s-3", "s-2"))]).toEqual(["s-3", "s-2", "s-2", "s-1", "s-1"]);
     expect([directs(false, ...afterALine), directs(false, ...late), directs(false, ...back)]).toEqual(["s-1", "s-2", null]);
   });
   test("the use of a reply that waited is found with it, and another reply's is not", () => {
