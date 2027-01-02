@@ -2,8 +2,8 @@
 import { isWithin } from "../../core/text/paths.ts";
 import type { Task, TaskFile } from "./types.ts";
 
-/** Two patterns here may name one file where either covers the other, or where both hold marks and begin alike. */
-const MARK = /[*?]/;
+/** Whether a path holds a mark that stands for any letters. It is then a pattern and the path of no one file. */
+export const isPattern = (path: string): boolean => /[*?]/.test(path);
 const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
 /** What a path with marks in it may name. A mark goes over a `/` too. */
 export const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
@@ -14,15 +14,19 @@ export function fittingOneOf(patterns: readonly string[]): (path: string) => boo
 }
 const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
 
+/** A test that the shell runs, by its name. */
+export const isShellTest = (path: string): boolean => path.endsWith(".test.sh");
+
 /** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */
 function covers(entry: string, path: string): boolean {
-  if (MARK.test(entry)) return entry === path || matching(entry).test(path);
+  if (isPattern(entry)) return entry === path || matching(entry).test(path);
   return isWithin(entry, path) || entry.endsWith(`/${path}`) || path.endsWith(`/${entry}`);
 }
+/** Two patterns may name one file where either covers the other, or where both hold marks and begin alike. */
 function mayMeet(one: string, other: string): boolean {
   if (covers(one, other) || covers(other, one)) return true;
   const [a, b] = [beforeMarks(one), beforeMarks(other)];
-  return MARK.test(one) && MARK.test(other) && (a.startsWith(b) || b.startsWith(a));
+  return isPattern(one) && isPattern(other) && (a.startsWith(b) || b.startsWith(a));
 }
 
 /** The files a task names, as its row has them: the one that shows it was done, and each it may write. */

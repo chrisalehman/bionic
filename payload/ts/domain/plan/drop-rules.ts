@@ -1,7 +1,8 @@
-// The rules on a task that a call names, and on dropping one: its work is recorded as no longer needed, and the plan stays as it is.
+// The rules on a task that a call names: what is asked of it before it is started, and on dropping one, which records its work as no longer
+// needed and leaves the plan as it is.
 import { refuses } from "../../core/rule.ts";
 import { STEP_OF_THE_WORK } from "./steps.ts";
-import type { Plan, Step } from "./types.ts";
+import type { Plan, PlanFault, Step } from "./types.ts";
 
 interface NamedTask {
   /** As the call names it. */
@@ -21,6 +22,38 @@ export const namedTaskIsOfThePlan = refuses({
   decide: ({ task, plan }: NamedTask & { readonly plan: Parameters<typeof notOfThePlan>[1] }): NotOfThePlan | null => notOfThePlan(task, plan),
 });
 
+type NotRead = { readonly task: string; readonly columns: readonly string[]; readonly why: readonly string[]; readonly found: readonly string[] };
+export const namedTaskCanBeRead = refuses({
+  name: "named-task-can-be-read",
+  decides: "A task whose row in the plan is not understood is neither shown nor started, for what it is would be a guess.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  /** A column is empty where the whole row is meant. */
+  decide: ({ task, faults }: NamedTask & { readonly faults: readonly PlanFault[] }): NotRead | null => {
+    const own = faults.flatMap(({ in: at, why, found }) => (at.part === "task" && at.task === task ? [{ column: at.column ?? "", why, found: found ?? "" }] : []));
+    return own.length === 0 ? null : { task, columns: own.map(({ column }) => column), why: own.map(({ why }) => why), found: own.map(({ found }) => found) };
+  },
+});
+
+export const noStartOutsideTheApprovedPlan = refuses({
+  name: "no-start-outside-the-approved-plan",
+  decides: "A task is started only where the plan the principal approved has it, or where it was registered after that.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  /** `approved` are the texts of the plan that count: the one the principal approved last, and each that a task was registered with since. */
+  decide: ({ task, approved }: NamedTask & { readonly approved: readonly Parameters<typeof notOfThePlan>[1][] }): { readonly task: string; readonly isApproved: boolean } | null =>
+    (approved.some((text) => notOfThePlan(task, text) === null) ? null : { task, isApproved: approved.length > 0 }),
+});
+
+interface MaybeLanded extends NamedTask {
+  readonly hasLanded: boolean;
+}
+const landed = ({ task, hasLanded }: MaybeLanded): { readonly task: string } | null => (hasLanded ? { task } : null);
+export const noStartOfLandedTask = refuses({
+  name: "no-start-of-landed-task",
+  decides: "A task that has landed is done for good, and nobody starts it again: work that is owed again is another task.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: landed,
+});
+
 export const dropFollowsTheApprovedPlan = refuses({
   name: "drop-follows-the-approved-plan",
   decides: "Until the principal has approved the plan a task is taken out of it by an edit, and only after that is one dropped.",
@@ -33,7 +66,7 @@ export const noDropOfLandedTask = refuses({
   name: "no-drop-of-landed-task",
   decides: "The work of a task that has landed is done, so it is not dropped.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ task, hasLanded }: NamedTask & { readonly hasLanded: boolean }): { readonly task: string } | null => (hasLanded ? { task } : null),
+  decide: landed,
 });
 
 interface HeldTask extends NamedTask {
@@ -50,4 +83,4 @@ export const noDropOfTaskAtWork = refuses({
     (agents.length > 0 || waitsToLand ? { task, agents, waitsToLand } : null),
 });
 
-export const dropRules = [namedTaskIsOfThePlan, dropFollowsTheApprovedPlan, noDropOfLandedTask, noDropOfTaskAtWork] as const;
+export const dropRules = [namedTaskIsOfThePlan, namedTaskCanBeRead, noStartOutsideTheApprovedPlan, noStartOfLandedTask, dropFollowsTheApprovedPlan, noDropOfLandedTask, noDropOfTaskAtWork] as const;
