@@ -153,11 +153,8 @@ const startsSomething = (name: string): boolean => name === "git" || OUTWARD_PRO
 /** A text that a command may run though nothing says so: the words from another program's name on, or one word that is a command of its own. */
 export type Handed = { readonly is: "tail" | "word"; readonly text: string };
 
-/** A text less each folder that only the shell knows in front of a program: that is the same program in whatever folder. */
-const withoutUnknownFolders = (text: string): string => text.replace(/[^\s;&|=]+/g, (path) => {
-  const program = nameIn(path);
-  return program !== path && /[$`)]/.test(path) && startsSomething(withoutVersion(program)) ? program : path;
-});
+/** A text with each program by its name alone: it is the same one in whatever folder, and that may be what only the shell knows. */
+const withoutFolders = (text: string): string => text.replace(/(?:\$\([^()]*\)|`[^`]*`|[^\s;&|=])+/g, (path) => (startsSomething(withoutVersion(nameIn(path))) ? nameIn(path) : path));
 /** What a command that no list knows is handed, in the order it stands there. A shell's own texts are read with the command and stand in none of these. */
 export function handedOn(command: ShellCommand, gitCommand: string | null, listed: readonly ProjectAction[]): readonly Handed[] {
   const { name, words } = doer(command);
@@ -168,7 +165,7 @@ export function handedOn(command: ShellCommand, gitCommand: string | null, liste
     const word = typed(one);
     const program = withoutVersion(one.is === "given" ? nameOf(one) : nameIn(word));
     if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map((each) => (each.is === "given" ? shellWord(each.value) : each.word.text))].join(" ") }];
-    const whole = withoutUnknownFolders(one.word.read.text);
+    const whole = withoutFolders(one.word.read.text);
     if (/[\s;&|]/.test(whole)) for (const text of [whole, whole.replace(/^[^=]*=/, ""), whole.replace(/^-./, "")]) handed.push({ is: "word", text });
   }
   return handed;
