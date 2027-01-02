@@ -2,44 +2,39 @@
 // changed. What is changed is an entry of the run's record: the plan stays the person's.
 import { consult } from "../../core/consult.ts";
 import type { TaskId } from "../../core/ids.ts";
-import { digestOf } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
 import {
-  noCorrectionBeforeTheMerge, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, roleOfATask, taskTellsItsRole, type UnrecordedReview,
+  noCorrectionBeforeTheMerge, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, roleOfATask, taskTellsItsRole,
 } from "../../domain/admission/start-rules.ts";
 import type { TaskStart } from "../../domain/admission/types.ts";
 import { agentTypeOf } from "../../domain/agents/roles.ts";
-import { branchForTheTask, pathsOfATask } from "../../domain/agents/task-brief.ts";
+import { branchForTheTask } from "../../domain/agents/task-brief.ts";
 import type { Role, TaskWorktree } from "../../domain/agents/types.ts";
-import { type PageNow, waitsToBeRecorded } from "../../domain/evidence/reading-asked.ts";
 import { commandOfATasksTestRun, noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../../domain/landing/queue.ts";
 import {
   dropFollowsTheApprovedPlan, namedTaskCanBeRead, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork, noStartOfLandedTask, noStartOutsideTheApprovedPlan,
 } from "../../domain/plan/drop-rules.ts";
-import { isCode, writesCode } from "../../domain/plan/files.ts";
-import { questionsOf } from "../../domain/plan/readers.ts";
+import { writesCode } from "../../domain/plan/files.ts";
 import { titleOf } from "../../domain/plan/tasks.ts";
 import type { Task } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import { runCanBeRead } from "../../domain/run/rules.ts";
 import type { RunState, TaskState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
-import { readReviewPage } from "../../formats/documents/review-page.ts";
 import { lineOfTheBrief } from "../../messages/tell/task.ts";
-import { readBytes } from "../../system/files.ts";
 import type { Commit } from "../../system/git.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { judgeStart } from "../events/before-agent-start.ts";
 import { hasRunnerAt } from "../events/before-shell-command.ts";
 import { faultOfGit } from "../git-answers.ts";
-import { tried, why } from "../kept.ts";
+import { tried } from "../kept.ts";
 import { checkOfALanding, joinedBy, placeOfALanding } from "../landings.ts";
-import { pointedFrom } from "../plan-written.ts";
+import { unrecordedReadings } from "../review-files.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { mergeOf, type SeenMerge, worktreesOfRun } from "../step-facts.ts";
-import { agentsWith, approvedPlanOf, briefMade, pagesRead, rowsNotRead, servedBy, tasksIn, type Work, workingHeadOf, workOf } from "../task-brief.ts";
+import { agentsWith, approvedPlanOf, briefMade, rowsNotRead, servedBy, tasksIn, type Work, workingHeadOf, workOf } from "../task-brief.ts";
 import { worktreeMade } from "./worktree.ts";
 
 // ---- what each of them goes by
@@ -110,7 +105,7 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
     // One that was begun waits for nothing any more: its agent is gone, and another goes on with the work.
     ...(start === undefined ? [] : consult(WAITS, { ...start, kind: task.kind }, openedIn(WAITS, called), "never")),
     ...consult(MERGED, { task, merge: from.merge }, openedIn(MERGED, called), "never"),
-    ...consult(RECORDED, { task, unrecorded: await unrecordedReviews(task, work) }, openedIn(RECORDED, called), "never"), ...heldBy(work, branch, called),
+    ...consult(RECORDED, { task, unrecorded: task.kind === "review" ? await unrecordedReadings({ run, plan, main: project }, work.agents, called.store) : [] }, openedIn(RECORDED, called), "never"), ...heldBy(work, branch, called),
     ...(from.worktree === "none-to-begin-at" && from.merge === "seen" ? [{ message: "task-has-no-base", facts: { task: id, branch: plan.header.workingBranch ?? "" } } as const] : []),
   ];
   if (stops.length > 0 || does === null) return not(...stops);
@@ -148,29 +143,6 @@ async function beginningOf(task: Task, { under, plan: { header } }: Work, head: 
   if (task.kind === "integrate" || !writesCode(task)) return { merge: merged.is, worktree: "none-needed" };
   const standing = (await worktreesOfRun(under)).findLast((one) => one.task === task.id);
   return { merge: merged.is, worktree: standing ?? (merged.at === null ? "none-to-begin-at" : { base: merged.at, branch: branchForTheTask(task, { run: run.run, epic: header.epic }) }) };
-}
-
-/** The reviews of a task's questions that were written and that nobody recorded: on a page that was recorded before, or on one of a review that is at work. */
-async function unrecordedReviews(task: Task, { under: { run, begun: { project, recordFolder } }, plan }: Work): Promise<readonly UnrecordedReview[]> {
-  if (task.kind !== "review") return [];
-  const pages = pagesRead(run);
-  const atWork = [...plan.tasks.values()].flatMap((one) => (one.kind === "review" && "started" in stateOfTask(run, one.id) ? [{ asked: questionsOf(one), files: pathsOfATask(one, { folder: recordFolder, pages }).files }] : []));
-  const all = await Promise.all(questionsOf(task).map(async (question): Promise<readonly UnrecordedReview[]> => {
-    const files = new Set([...pages.get(question) ?? [], ...atWork.flatMap((one) => (one.asked.includes(question) ? one.files.filter((file) => file.endsWith(".md") && !isCode({ path: file, mergeable: true })) : []))].map((file) => pointedFrom(file, { main: project })));
-    const found = await Promise.all([...files].map(async (file) => ({ file, page: await lastReadingAt(file) })));
-    return found.flatMap(({ file, page }) => (page !== null && waitsToBeRecorded(page, question, run.reviews.filter((one) => one.question === question && one.file === file)) ? [{ question, file }] : []));
-  }));
-  return all.flat();
-}
-async function lastReadingAt(file: string): Promise<PageNow | null> {
-  const bytes = await readBytes(file);
-  if (!bytes.ok) throw new Error(`the page ${file} of a review was not read: ${why(bytes.error)}`);
-  if (bytes.value === null) return null;
-  const digest = digestOf(bytes.value);
-  const page = readReviewPage<never>({ ok: true, value: bytes.value }, digest);
-  if (!page.ok) throw new Error(`the page ${file} of a review was not read: ${why(page.error)}`);
-  const last = page.value.found ? page.value.value.at(-1) : undefined;
-  return last === undefined ? null : { ...last, digest };
 }
 
 // ---- drop

@@ -197,7 +197,7 @@ interface OfThisBrief {
   readonly head: Commit | null;
 }
 /** The pages that were recorded for each question. */
-export const pagesRead = ({ reviews }: Pick<RunState, "reviews">): PagesRead => new Map(REVIEW_QUESTIONS.map((one) => [one, reviews.filter(({ question }) => question === one).map(({ file }) => file)]));
+const pagesRead = ({ reviews }: Pick<RunState, "reviews">): PagesRead => new Map(REVIEW_QUESTIONS.map((one) => [one, reviews.filter(({ question }) => question === one).map(({ file }) => file)]));
 /** An agent on a task of this many minutes or more writes down how far it is, each time as many have gone by. */
 const REPORT_MINUTES = 15;
 async function partsOf(task: Task, { work, name, section, approvedAt, head }: OfThisBrief): Promise<Pick<MadeBrief, "lacks"> & { readonly parts: readonly PartOfABrief[] }> {
