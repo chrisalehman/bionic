@@ -3,7 +3,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type RecordFormat } from "../format.ts";
 import { call, commit, digest, entryHead } from "../parts.ts";
-import { flag, maskedText, members, orNull, text, type ValueOf, variants } from "../shape.ts";
+import { addedOrNull, flag, maskedText, members, orNull, text, type ValueOf, variants } from "../shape.ts";
 
 /** The commit the worktree was at, and whether it held no uncommitted change. Null where that could not be read, which is not clean. */
 const state = orNull(members({ commit, clean: flag }));
@@ -13,8 +13,11 @@ const shape = members({
   /** The shell call the run was typed in. The two entries of one run are joined by it and by nothing else, so it is never null. */
   call,
   entry: variants("kind", {
-    /** The configuration is the one approved with the plan, by its digest. */
-    "test-run-intended": { command: maskedText, configuration: digest, state },
+    /**
+     * The configuration is the one approved with the plan, by its digest. `typed` is the digest of the command as it was typed: the text
+     * kept covers each long hexadecimal number, so two commands that name different commits read alike in it.
+     */
+    "test-run-intended": { command: maskedText, typed: addedOrNull(digest), configuration: digest, state },
     /** `ran` is the command as the harness gave it after the call, for a person to read. */
     "test-run-reported": { report: variants("as", { passed: {}, failed: { exitLine: text } }), ran: maskedText, state },
   }),

@@ -9,10 +9,9 @@ import type { PlanHeader, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { Commit } from "../domain/shell-command/types.ts";
 import { commitLandsWhereItCanBeTold, conditionRules, type PlaceOfACommit, releaseGoesWhereItsEpicDoes, stepOfACommit, taskOfACommitIsNotAhead } from "../domain/steps/condition-rules.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { repositoryOver, resolved } from "../system/paths.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
-import { failsOnUnread, recordAt } from "./kept.ts";
 import { loadedTextGrownBy } from "./loaded-text.ts";
 import { documentAt, documentsOf } from "./plan-written.ts";
 import type { RunUnderWay } from "./run-read.ts";
@@ -88,7 +87,7 @@ async function judgedAt(worktree: string | null, commit: Commit, under: RunUnder
 /** The task of the run a worktree was made for, by its record. Null where it was made for none that the plan has. */
 async function taskOf(worktree: string, { run, store }: RunUnderWay, tasks: ReadonlyMap<Task["id"], Task>): Promise<Task | null> {
   const id = parseId("worktree", nameIn(worktree));
-  const last = id.ok ? (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1) : undefined;
+  const last = id.ok ? await lastOfWorktree(id.value, store) : undefined;
   return last?.run !== run.run || last.task === null ? null : tasks.get(last.task) ?? null;
 }
 
