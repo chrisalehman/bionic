@@ -12,7 +12,7 @@ export type QuestionAbout =
   | { readonly about: "delivery" }
   /** `isWaitedFor`: an open task waits for the principal's own answer to it. */
   | { readonly about: "decision"; readonly ruled: PutDecision["ruled"]; readonly isWaitedFor: boolean }
-  /** `tasks`: how each task stands that waits for the approval. */
+  /** `given`: an early one only where it counts now. `tasks`: how each task stands that waits for the approval. */
   | { readonly about: "approval"; readonly given: GivenApproval | null; readonly tasks: readonly TaskState["is"][] }
   /** That a task needs more than a limit leaves it. */
   | { readonly about: "limit"; readonly task: TaskState["is"] }
@@ -44,8 +44,8 @@ export function whatItWaitsOn(question: OpenQuestion, on: QuestionAbout): Questi
     case "delivery": return entry("run-closed");
     // A ruling of the orchestrator's own does not give what a task waits to have from the principal.
     case "decision": return on.ruled === null || (on.ruled.direction === null && on.isWaitedFor) ? principal : settled("decision-ruled");
-    // An approval given before the question was asked answered an earlier one.
-    case "approval": return on.given !== null && on.given.at > question.at ? settled("approval-given") : over(on.tasks);
+    // An approval given before the question was asked answered an earlier one. An early one is a yes to what is asked after it too.
+    case "approval": return on.given !== null && (on.given.early || on.given.at > question.at) ? settled("approval-given") : over(on.tasks);
     case "limit": return over([on.task]);
     case "review-passes": return on.areInside ? settled("review-recorded") : principal;
     case "cause": return on.isDeferred ? entry("approval-given") : on.settledBy === null ? principal : settled(on.settledBy);

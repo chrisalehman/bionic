@@ -11,6 +11,7 @@ import { sessionRecord } from "../../payload/ts/formats/records/session-record.t
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { canDirect } from "../../payload/ts/tool-calls/line.ts";
 import { TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { directedBy, keepRun } from "../support/recorded-run.ts";
 import { keepLines, keptAt, lineOf as sessionLine } from "../support/recorded-session.ts";
@@ -54,12 +55,16 @@ describe("CALLER", () => {
       for (const name of TOOL_NAMES) {
         const { id, heard } = await before(claude, name, plainCall(name), agent);
         const isTurnedAway = not.includes(name);
-        expect([name, heard.decision === "refused", isTurnedAway ? heard.reasons : []]).toEqual([name, isTurnedAway, isTurnedAway ? [turnedAway(name, by)] : []]);
         const file = left(where, id);
+        const rules = file?.answer.is === "refusal" ? file.answer.rules : [];
+        // A tool that directs may say for itself that it would do nothing, and then its call is refused for that and not for who makes it.
+        const byTheLine = rules.filter((rule) => rule === "tool-is-for-its-caller");
+        expect([name, heard.decision === "refused", byTheLine]).toEqual([name, rules.length > 0, isTurnedAway ? ["tool-is-for-its-caller"] : []]);
+        if (isTurnedAway) expect([name, heard.reasons]).toEqual([name, [turnedAway(name, by)]]);
+        if (rules.length > byTheLine.length) expect([name, canDirect(lineOf(name))]).toEqual([name, true]);
         expect<unknown>([name, file?.session, file?.agent, file?.tool]).toEqual([name, session, agent === null ? null : { id: agent.agent_id, type: agent.agent_type }, name]);
         // A tool that only reads is about the project's one open run where the caller has none, and here two are open.
         expect<unknown>([name, file?.run ?? null]).toEqual([name, run]);
-        expect([name, file?.answer.is === "refusal" ? file.answer.rules : []]).toEqual([name, isTurnedAway ? ["tool-is-for-its-caller"] : []]);
       }
     }, 60_000);
   }

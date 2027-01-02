@@ -11,7 +11,7 @@ import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import { isPattern, isShellTest, namedByOneOf } from "../plan/files.ts";
+import { fittingOneOf, isPattern, isShellTest } from "../plan/files.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -71,7 +71,7 @@ export const commandOfATasksTestRun = chooses({
   decides: "The test run of a task is one command for the test files the task names, and for no others: the project's runner for those it takes, and the project's command for one file for each of the rest.",
   appliesTo: "tool",
   decide: ({ files, named, testCommand, runsTheseAlone }: OfATask): { readonly command: string | null; readonly tests: readonly string[] } => {
-    const isNamed = namedByOneOf(named ?? []);
+    const isNamed = fittingOneOf(named ?? []);
     const tests = [...new Set(files)].filter((file) => !isPattern(file) && (isShellTest(file) || isNamed(file)));
     const command = testCommand === null || isBlank(testCommand) ? null : testCommand;
     const isTaken = (file: string): boolean => runsTheseAlone && OF_THE_RUNNER.test(file) && (isShellTest(file) || command === null);

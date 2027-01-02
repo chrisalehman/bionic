@@ -162,9 +162,6 @@ export async function joinedBy(project: string, { commit, base }: Pick<Joined, "
 
 // ---- the working branch
 
-/** Where a branch stands. Null where it has no commit. It fails where git does not say. */
-export const headOfBranch = async (project: string, branch: string | null): Promise<Result<Commit | null, NotAnswered>> =>
-  (branch === null ? succeeded(null) : askInTime(COMMANDS.commitAt(project, { name: `refs/heads/${branch}` })));
 /** The folders that have the working branch checked out. Null where git does not say. */
 export const checkoutsOf = async (project: string, { workingBranch }: Pick<PlanHeader, "workingBranch">): Promise<readonly string[] | null> => (await ask(COMMANDS.worktrees(project)))?.filter((one) => one.branch !== null && one.branch === workingBranch).map(({ path }) => path) ?? null;
 

@@ -26,7 +26,7 @@ import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, keepOwner, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { call, did, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
+import { callLessTheOffer as call, did, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { ALONE, inSession, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 

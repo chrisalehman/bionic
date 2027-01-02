@@ -340,7 +340,7 @@ describe("OVERRIDE", () => {
 });
 
 describe("PERMITTED", () => {
-  const permission: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push-to-integration-branch", object: "git push origin trunk", direction: PROMPT };
+  const permission: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push-to-integration-branch", object: "git push origin trunk", words: null, direction: PROMPT };
   const command = "git push origin trunk";
   test("an action the principal permitted beforehand goes on unasked, by no word of its command, and is recorded first", async () => {
     const { one, heard } = await saidOf(command, { run: [permission] });

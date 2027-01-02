@@ -3,7 +3,7 @@ import type { DecisionId, TaskId } from "../../core/ids.ts";
 import type { TaskStart } from "../admission/types.ts";
 import type { Plan, RunDocument } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
-import { APPROVED_AT } from "../steps/approvals.ts";
+import { stepThatEndsWith } from "../steps/approvals.ts";
 import type { QuestionWait } from "../steps/types.ts";
 import type { Held, HeldQuestion } from "./types.ts";
 import { stateOfTask } from "./work.ts";
@@ -39,8 +39,8 @@ function heldBy(asksFor: AskedFor, { plan, run, next }: WaitingWork): Held {
   switch (asksFor.is) {
     case "approval": {
       if (asksFor.changes !== null) return { is: "change", to: asksFor.changes };
-      const step = Object.entries(APPROVED_AT).find(([, name]) => name === asksFor.of)?.[0];
-      return step === undefined ? work(waitsForApproval(next, asksFor.of)) : { is: "step", step: Number(step) + 1 };
+      const step = stepThatEndsWith(asksFor.of);
+      return step === null ? work(waitsForApproval(next, asksFor.of)) : { is: "step", step: step + 1 };
     }
     case "ruling": return work(waitsForApproval(next, asksFor.of), asksFor.ends);
     case "way-to-the-merge": return work([...plan.tasks.values()].filter(({ id, kind }) => kind === "integrate" && !["landed", "dropped"].includes(stateOfTask(run, id).is)).map(({ id }) => id));

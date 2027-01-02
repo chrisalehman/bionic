@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { read } from "../../payload/ts/formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
+import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import { instead, planted, session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode, Result } from "../stub/claude-code.ts";
@@ -15,7 +16,7 @@ import { headOf, open, type Setting, worldOf } from "../support/guarded-command.
 import { git } from "../support/host.ts";
 import { keptAt, SESSION } from "../support/recorded-session.ts";
 import { keepBrief, keepOwner, planAt, put, RUN } from "../support/run-on-disk.ts";
-import { type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
+import { callLessTheOffer, letThrough, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
@@ -25,7 +26,7 @@ const containing: (text: string) => unknown = expect.stringContaining;
 const any: (kind: StringConstructor | ObjectConstructor) => unknown = expect.any;
 const [ANY_TIME, ANY_CORE] = [any(String), any(Object)];
 type Given = Readonly<Record<string, string>>;
-const called = async (claude: ClaudeCode, tool: string, given: Given): Promise<Result> => (await claude.call(`${OWN_TOOL}${tool}`, given)).result;
+const called = async (claude: ClaudeCode, tool: ToolName, given: Given): Promise<Result> => (await callLessTheOffer(claude, tool, given)).result;
 
 /** Every entry on whose a worktree is, the first one first. */
 function ownersOf(one: World, worktree: string): readonly WorktreeOwner[] {
@@ -151,6 +152,15 @@ describe("CREATE", () => {
       expect([branchesOf(one), worktreesOf(one), ownersOf(one, "T1-pond")]).toEqual(before);
     }, LIMIT);
   }
+
+  test("with the principal's yes to that call one is made before there is a brief, and the next call is refused as the first was", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    expect(await letThrough(claude, "worktree_create", MADE)).toBe("no-worktree-before-brief");
+    expect((await called(claude, "worktree_create", { ...MADE, branch: "wt/T1-well" })).failed).toBe(true);
+    expect((await called(claude, "worktree_create", MADE)).failed).toBe(false);
+    expect(worktreesOf(one)).toEqual([join(one.project, PLACE)]);
+  }, LIMIT);
 
   test("refused where the disk has less room than the largest worktree takes", async () => {
     const one = worldOf({ worktrees: { small: {}, large: {} } });

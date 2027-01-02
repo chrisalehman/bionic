@@ -7,13 +7,13 @@ export const isPattern = (path: string): boolean => /[*?]/.test(path);
 const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
 /** What a path with marks in it may name. A mark goes over a `/` too. */
 export const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
-const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
-
-/** Tells whether one of some patterns names a path. */
-export function namedByOneOf(patterns: readonly string[]): (path: string) => boolean {
+/** Whether a path fits one of some patterns, such as those the project has for its test files. */
+export function fittingOneOf(patterns: readonly string[]): (path: string) => boolean {
   const all = patterns.map(matching);
   return (path) => all.some((one) => one.test(path));
 }
+const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
+
 /** A test that the shell runs, by its name. */
 export const isShellTest = (path: string): boolean => path.endsWith(".test.sh");
 

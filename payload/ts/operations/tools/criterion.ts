@@ -2,6 +2,7 @@
 // the principal, and while a review holds it refuted none of these is recorded of it.
 import { consult } from "../../core/consult.ts";
 import { failed, succeeded } from "../../core/result.ts";
+import type { Refusal } from "../../domain/declared.ts";
 import { answeredByAWaiver, isSameTest, type NamedTest } from "../../domain/evidence/criterion.ts";
 import {
   correctedCriterionNamesATest, correctedTestIsAtTheWorkingHead, correctionNamesAnotherTest, correctionNamesATest, criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered,
@@ -16,8 +17,10 @@ import { type MeasurementLine, measurementIn } from "../../formats/documents/mea
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import type { Commit } from "../../system/git.ts";
-import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { closeQuestion } from "../approvals-given.ts";
+import { type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { commitNamed, evidenceGiven, judged, type Judging, textAt, workingHead } from "../evidence-files.ts";
+import { refusalsMet } from "../overrides.ts";
 import { proseOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, type CriterionOfRun } from "../step-facts.ts";
@@ -45,7 +48,7 @@ async function criterionIn(run: RunState, criterion: string, { caller: { session
 
 const ANSWERED = [criterionStandsRefutedUntilAnswered] as const;
 /** The criterion of the caller's open run, where something may be recorded of it. */
-async function criterionToRecord(criterion: string, called: Called): Judging<FoundCriterion> {
+async function criterionToRecord(criterion: string, called: CallToCome): Judging<FoundCriterion> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
   const found = await criterionIn(own.value.run, criterion, called);
@@ -115,7 +118,7 @@ interface Correction {
   readonly to: NamedTest;
   readonly isRefuted: boolean;
 }
-async function correctionOf(criterion: string, test: string, why: string, called: Called): Judging<Correction> {
+async function correctionOf(criterion: string, test: string, why: string, called: CallToCome): Judging<Correction> {
   const found = await criterionToRecord(criterion, called);
   if (!found.ok) return found;
   const { run, one, main, working: { commit: head } } = found.value;
@@ -127,6 +130,7 @@ async function correctionOf(criterion: string, test: string, why: string, called
   const from = one.criterion.test;
   return refused.length > 0 || from === null ? failed(not(...refused)) : succeeded({ run, from, to, isRefuted: isRefuted(one) });
 }
+export const refusalsOfCorrection = async (criterion: string, test: string, why: string, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await judged(correctionOf(criterion, test, why, called)));
 /** The design stays as it is. The correction waits for the evidence review, or for a design that names the test. */
 export async function setTest(criterion: string, test: string, why: string, called: Called): Promise<ToolAnswer> {
   const correction = await judged(correctionOf(criterion, test, why, called));
@@ -143,7 +147,7 @@ interface Waiver {
   readonly run: RunState;
   readonly head: Commit;
 }
-async function waiverOf(criterion: string, why: string, called: Called): Judging<Waiver> {
+async function waiverOf(criterion: string, why: string, called: CallToCome): Judging<Waiver> {
   const found = await criterionToRecord(criterion, called);
   if (!found.ok) return found;
   const { run, working } = found.value;
@@ -152,6 +156,7 @@ async function waiverOf(criterion: string, why: string, called: Called): Judging
   const at = workingHead(working);
   return at.ok ? succeeded({ run, head: at.value.head }) : at;
 }
+export const refusalsOfWaiver = async (criterion: string, why: string, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await judged(waiverOf(criterion, why, called)));
 /** The questions it answers are closed with it. One that could not be closed is told of, for the waiver stands all the same. */
 export async function waive(criterion: string, why: string, called: Called): Promise<ToolAnswer> {
   const waiver = await judged(waiverOf(criterion, why, called));
@@ -163,7 +168,7 @@ export async function waive(criterion: string, why: string, called: Called): Pro
   const questions: string[] = [];
   const left: Said[] = [];
   for (const { question } of answeredByAWaiver(criterion, run.questions)) {
-    const open = await recorded("question", question, run, { kind: "open-question-closed", question, how: "answered", reason: why, direction }, called);
+    const open = await closeQuestion(question, run, { ...called, session: called.caller.session, direction, reason: why });
     if (open.length === 0) questions.push(question);
     left.push(...open);
   }

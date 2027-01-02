@@ -10,8 +10,7 @@ export type Facts = {
   readonly "criterion-test-was-set": { readonly criterion: string; readonly from: string; readonly to: string; readonly isTheDesigns: boolean; readonly isRefuted: boolean };
   /** `questions` are those that were closed with it. */
   readonly "criterion-was-waived": { readonly criterion: string; readonly why: string; readonly commit: string; readonly questions: readonly string[] };
-  /** `criterion` is the question's name where a question was to be closed. */
-  readonly "criterion-not-recorded": { readonly what: "proof" | "test" | "waiver" | "question"; readonly criterion: string; readonly fault: string };
+  readonly "criterion-not-recorded": { readonly what: "proof" | "test" | "waiver"; readonly criterion: string; readonly fault: string };
   /**
    * `by` what it is shown or refuted, and `why` it was waived. `from`: who names the test, and `nowhere` where a correction waits to be
    * confirmed. `review` is what the evidence review says of it. Each is empty where there is none.
@@ -25,7 +24,7 @@ export type Facts = {
 type Stands = Facts["criterion-of-run"];
 
 const STILL_REFUTED = " A review holds it refuted all the same, and it counts as not met until a later review answers that.";
-const WHAT = { "proof": "the proof of", "test": "the test of", "waiver": "the waiver of", "question": "the end of the question" } as const satisfies Readonly<Record<Facts["criterion-not-recorded"]["what"], string>>;
+const WHAT = { "proof": "the proof of", "test": "the test of", "waiver": "the waiver of" } as const satisfies Readonly<Record<Facts["criterion-not-recorded"]["what"], string>>;
 /** Evidence of an older record may lack its commit or its file. */
 const seen = ({ by, file, commit }: Stands): string => `${evidenceInWords({ kind: by })}${commit === "" ? "" : ` at ${short(commit)}`}${file === "" ? "" : ` (${file})`}`;
 const STANDS: { readonly [Is in Stands["is"]]: (one: Stands) => string } = {

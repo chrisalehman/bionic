@@ -10,6 +10,7 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { Called, Caller } from "../stub/claude-code.ts";
 import { keptAt } from "./recorded-session.ts";
@@ -37,19 +38,43 @@ export const not = (...words: readonly string[]): Answer => [words.join("\n\n"),
 
 /** A call, and the answer to the question before it where one is asked. */
 export const call = (claude: Caller, tool: ToolName, given: Arguments = {}, answers: "person-yes" | "person-no" = "person-yes"): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers });
-export const answerOf = ({ result: { text, failed } }: Called): Answer => [text, failed];
+/** A tool may refuse its call before the principal is asked about it, and then that is its answer, in the same words. */
+export const answerOf = ({ before: { decision, reasons }, result: { text, failed } }: Called): Answer => (decision === "refused" ? not(...reasons) : [text, failed]);
 export const answer = async (claude: Caller, tool: ToolName, given: Arguments = {}): Promise<Answer> => answerOf(await call(claude, tool, given));
+/** The offer to have a refusal let through once, which comes after its words. */
+const OFFER = /\n\nTo have it let through once, ask the user with bionic's tool override_request, key (([a-z-]+)\.[0-9a-f]{12})\.$/;
+/** An answer without that offer, with the key the offer gives and the rule it is for. Both are empty where nothing was offered. */
+export function offered([words, failed]: Answer): { readonly answer: Answer; readonly key: string; readonly rule: string } {
+  const [, key = "", rule = ""] = OFFER.exec(words) ?? [];
+  return { answer: [words.replace(OFFER, ""), failed], key, rule };
+}
+/** A call, and its answer without that offer. */
+export async function callLessTheOffer(claude: Caller, tool: ToolName, given: Arguments = {}): Promise<Called> {
+  const { result, ...called } = await call(claude, tool, given);
+  const { answer: [text] } = offered([result.text, result.failed]);
+  return { ...called, result: { ...result, text } };
+}
+/** A call that is refused, and then the principal's yes to have that very call let through once. Gives the rule it was refused by. */
+export async function letThrough(claude: Caller, tool: ToolName, given: Arguments = {}): Promise<string> {
+  const { key, rule } = offered(await answer(claude, tool, given));
+  await call(claude, "override_request", { key });
+  return rule;
+}
+
 /** The same call in two cores, one started after the other was ended. */
 export async function twice(where: World, of: string, tool: ToolName, given: Arguments = {}): Promise<readonly [Answer, Answer]> {
   const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return await answer(claude, tool, given); };
   return [await once(), await once()];
 }
 
-type Entry = RunEntry["entry"];
+export type Entry = RunEntry["entry"];
+export type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
+/** What a yes at the prompt of this call is recorded with. */
+export const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 /** The entries of these kinds in a run's record, in its order. */
-export const entriesIn = <Kind extends Entry["kind"]>(where: World, run: string, ...kinds: readonly Kind[]): readonly Extract<Entry, { readonly kind: Kind }>[] =>
+export const entriesIn = <Kind extends Entry["kind"]>(where: World, run: string, ...kinds: readonly Kind[]): readonly Of<Kind>[] =>
   valueOf(read(runRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(where, runRecord.place, { run }))) })).entries
-    .map(({ entry }) => entry).filter((entry): entry is Extract<Entry, { readonly kind: Kind }> => kinds.some((kind) => kind === entry.kind));
+    .map(({ entry }) => entry).filter((entry): entry is Of<Kind> => kinds.some((kind) => kind === entry.kind));
 
 /** A tool of the orchestrator's alone is refused to a session that directs no run and to an agent of the run, before anything is done. */
 export async function expectOnlyTheOrchestrator({ where, agents: [agent] }: TwoRuns, tool: ToolName, given: Arguments): Promise<void> {

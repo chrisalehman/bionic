@@ -25,23 +25,22 @@ import { approvedTextIsKept } from "../domain/run/rules.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { approvalIn, PLAN } from "../domain/steps/approvals.ts";
 import { notKept, writeDocument } from "../formats/change.ts";
-import { documentCopy } from "../formats/claims/document-copy.ts";
 import { renderedDocument } from "../formats/documents/rendered-document.ts";
 import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { sectionOf, type WrittenDocument } from "../formats/documents/written-document.ts";
-import { type IdsOf, pathOf, read, textOf, write } from "../formats/format.ts";
+import { type IdsOf, pathOf, write } from "../formats/format.ts";
 import { runRecord } from "../formats/records/run-record.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { briefToKeep, type PartOfABrief } from "../messages/tell/task.ts";
-import { bytesOf } from "../system/files.ts";
+import { bytesOf, textIn } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { type AgentsOfRun, agentsOfRun } from "./agents-named.ts";
 import { apply, folderOf } from "./apply.ts";
+import { copyKept } from "./approved-documents.ts";
 import { type Called, openedIn, type Said } from "./caller.ts";
-import { askOrThrow, faultOfGit } from "./git-answers.ts";
+import { askOrThrow, faultOfGit, headOfBranch } from "./git-answers.ts";
 import { failsOnUnread, recordAt, why } from "./kept.ts";
-import { headOfBranch } from "./landings.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
 import { approvalsOf, branchOf, CONFIGURATION, listedSinceTheBase, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
@@ -85,9 +84,9 @@ export interface ApprovedPlan {
   readonly refused: readonly Said[];
 }
 const KEPT = [approvedTextIsKept] as const;
-export async function approvedPlanOf({ under, plan: { header } }: Work, called: Called): Promise<ApprovedPlan> {
+export async function approvedPlanOf({ under, plan }: Work, called: Called): Promise<ApprovedPlan> {
   const { run } = under;
-  const approval = approvalIn(await approvalsOf(under, header), PLAN);
+  const approval = approvalIn(await approvalsOf(under, plan), PLAN);
   if (approval.is === "absent") return { at: null, texts: [], refused: [] };
   const { given } = approval;
   const documents = [...given.documents, ...run.planChanges.filter(({ at }) => at >= given.at).map(({ digest }) => digest)];
@@ -98,9 +97,9 @@ export async function approvedPlanOf({ under, plan: { header } }: Work, called: 
 }
 /** What a document held when it was approved or a task was registered with it. Null where no copy of it is there. */
 async function copyOf(digest: Digest, store: Store): Promise<string | null> {
-  const copy = read(documentCopy, await readKept(pathOf(folderOf(store, documentCopy), documentCopy.place, { digest })), digest);
-  if (!copy.ok) throw new Error(`the copy ${digest} of a document was not read: ${why(copy.error)}`);
-  return copy.value.found ? textOf(copy.value.value) : null;
+  const copy = await copyKept(digest, store);
+  if (!copy.ok) throw new Error(`the copy ${digest} of a document was not read: ${copy.error}`);
+  return copy.value === null ? null : textIn(copy.value);
 }
 /** The tasks a text of the plan has, without a row that is not understood. */
 export const tasksIn = (text: WrittenDocument): Plan["tasks"] => soundOf(readPlan(text)).tasks;

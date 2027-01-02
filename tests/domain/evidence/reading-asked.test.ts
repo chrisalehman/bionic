@@ -32,7 +32,7 @@ describe("CALLS", () => {
   const PROMPT = { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } as const;
   const decision = (id: string, second: number, direction: typeof PROMPT | null): readonly [ReturnType<typeof idOf<"decision">>, RunState["decisions"] extends ReadonlyMap<infer _, infer One> ? One : never] => {
     const name = idOf("decision", id);
-    return [name, { at: at(1), decision: name, question: `How deep is ${id}?`, options: [], recommended: null, ruled: { at: at(second), decision: name, ruling: "deep", direction } }];
+    return [name, { at: at(1), decision: name, question: `How deep is ${id}?`, options: [], recommended: null, whole: null, isAsked: true, earlier: [], ruled: { at: at(second), decision: name, ruling: "deep", settled: null, direction } }];
   };
   const instruction = (id: string, second: number, direction: typeof PROMPT | null): RunState["instructions"][number] =>
     ({ at: at(second), instruction: idOf("instruction", id), words: `say ${id}`, task: null, direction, agent: null, own: null, shownTo: new Set(), settled: null });

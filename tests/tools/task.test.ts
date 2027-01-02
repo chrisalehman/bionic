@@ -20,7 +20,7 @@ import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { call, did, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
+import { callLessTheOffer as call, did, letThrough, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { ALONE, keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
@@ -702,6 +702,10 @@ describe("START", () => {
       tasks: [row("T1", { deps: "T2", does: "Dig · complexity: standard" }), row("T2")], run: [{ kind: "halt-given", words: HALT.words, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } }],
       says: [["no-start-before-its-waits-are-met", { task: "T1", tasks: ["T2"], outside: [], decisions: [], files: [], also: [] }], ["no-start-under-a-halt", HALT]],
     },
+    "a task that a decision holds which nobody ruled on": {
+      run: [{ kind: "decision-put", decision: idOf("decision", "D1"), question: "Is it deep", options: [], recommended: "no", whole: { form: "yes-or-no", holds: ["T1"], undoing: "easy", undoingWhy: "it can be filled", principle: null, facts: ["none"], why: "Children play there", changed: null, yes: "It is", no: "It is not", recommends: "no", grants: [] } }],
+      says: [["no-start-before-its-waits-are-met", { task: "T1", tasks: [], outside: [], decisions: ["D1"], files: [], also: [] }]],
+    },
     "a task while a full test run is due": {
       head: ["regression: 1"], then: ({ project }) => { committed(project, { "c.ts": "1\n" }); },
       says: ({ project }) => [["no-start-while-a-full-test-run-is-due", { run: "full", commit: headOf(project), landed: 1 }]],
@@ -738,6 +742,15 @@ describe("START", () => {
     expect({ failed, text }).toMatchObject({ failed: true, text: containing(ruleSays(["no-worktree-on-existing-branch", { branch: "wt/1-T1", head, subject: git(one.project, "log", "-1", "--format=%s").trim() }])) });
     expect(text).toStartWith(says({ message: "task-not-started", facts: { task: "T1", brief: briefPath("T1") } }));
     expect(begun(one)).toEqual([]);
+  }, LIMIT);
+
+  test("a task starts before what it waits for with the principal's yes to that call, which counts once", async () => {
+    const one = readyWorld({ tasks: [row("T1", { deps: "T2", does: "Dig · complexity: standard", files: "a.ts", artifact: ARTIFACT }), row("T2"), ...section("T1", REUSE)] });
+    await using claude = open(one);
+    expect(await letThrough(claude, START, { task: "T1" })).toBe("no-start-before-its-waits-are-met");
+    expect((await start(claude, { task: "T1", agent: "T1-other" })).failed).toBe(true);
+    expect(await start(claude)).toMatchObject({ failed: false });
+    expect(begun(one)).toHaveLength(1);
   }, LIMIT);
 
   notForOthers(START, { task: "T1" }, ["agent", "another-session"]);
