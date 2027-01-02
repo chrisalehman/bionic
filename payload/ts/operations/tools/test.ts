@@ -29,7 +29,7 @@ type Known = Pick<Called, "caller" | "store">;
 async function branchOfRun(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
   const under = await runUnderWay(run, run.orchestrator ?? caller.session, store);
   const notKnown = (why: string) => failed(not({ message: "test-commands-not-known", facts: { run: run.run, why } }));
-  if (!under.configuration.isRead) return notKnown("the configuration of the project, .bionic/config.yaml, cannot be read");
+  if (!under.configuration.isRead) return notKnown("");
   const { plan } = await planUnderWay(under);
   const { branch } = await branchNow(under, plan);
   return branch.ok ? succeeded({ ...branch.value, branch: plan.header.workingBranch }) : notKnown(branch.error);

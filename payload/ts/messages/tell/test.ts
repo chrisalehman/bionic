@@ -9,6 +9,7 @@ import type { Wordings } from "../wording.ts";
 
 export type Facts = {
   readonly "regression-of-closed-run": { readonly run: string };
+  /** Why git did not say. Empty where it is the project's configuration that cannot be read. */
   readonly "test-commands-not-known": { readonly run: string; readonly why: string };
   /** A commit that is not known, or that there is none of, is empty. */
   readonly "regression-status": {
@@ -72,7 +73,7 @@ const READ: { readonly [Result in TimedResult]: (limits: string, count: number) 
 
 export const wordings: Wordings<Facts> = {
   "regression-of-closed-run": ({ run }) => `bionic: the run ${run} is closed, so no full test run of it is due.`,
-  "test-commands-not-known": ({ run, why }) => `bionic: which command tests the run ${run} is not known, so none is named: ${why}. See to that, then ask again.`,
+  "test-commands-not-known": ({ run, why }) => `bionic: which command tests the run ${run} is not known, so none is named: ${why === "" ? "the configuration of the project, .bionic/config.yaml, cannot be read" : why}. See to that, then ask again.`,
   "regression-status": (facts) =>
     `bionic: ${facts.head === "" ? `${facts.branch === "" ? "the plan names no working branch" : `the working branch ${facts.branch} has no commit that could be read`}, and ` : `${facts.branch} is at ${short(facts.head)}. Of it this is known: `}${STATE[facts.state](facts)}. ${DUE[facts.due](facts)}.`,
   "test-run-shows-nothing": ({ of, why }) => `bionic: the newest ${of === "full" ? "full test run" : "run of the timed tests"} counts for nothing, because ${NOTHING[why]}.`,
