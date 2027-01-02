@@ -105,7 +105,7 @@ const NO_ROW: { readonly [Why in Facts["wave-can-be-listed"]["why"]]: Worded<"wa
   "decision-records": ({ wave, epic }) => `The row of wave ${wave} in ${epic} is to name the decisions the wave recorded, and neither the design nor the plan says which. Name them on the plan's line “adrs:”, or write “none” and why there where none was recorded`,
   "commit": ({ wave, epic, of }) => `The row of wave ${wave} in ${epic} is to name a commit, and the branch ${of} has no commit. Name a branch that is there`,
 };
-const NO_RESUME: { readonly [Why in Facts["handoff-leads-to-a-run"]["why"]]: Worded<"handoff-leads-to-a-run"> } = {
+const NO_RESUME: { readonly [Why in Exclude<Facts["handoff-leads-to-a-run"]["why"], "not-read">]: Worded<"handoff-leads-to-a-run"> } = {
   "no-file": ({ file }) => `There is no handoff page ${file}. Have bionic write one in the session that has the run, and name the path it gives`,
   "other-form": ({ file }) => `${file} is no handoff page that bionic 3.0 writes. Have bionic write one. A page of an earlier version is not gone on from`,
   "no-plan": ({ file }) => `${file} is of a run whose plan is not there. Check out the branch that holds the plan, then ask again`,
@@ -210,7 +210,7 @@ export const wordings: Wordings<Facts> = {
 
   "handoff-names-the-runs-step": ({ named, step }) => `bionic: nothing was written. The summary says step ${named}, and the run is at step ${step}. Leave the step out of the summary: the page names it itself.`,
   "handoff-has-a-place-of-its-own": ({ path, stands }) => `bionic: nothing was written. ${stands === "linked-folder" ? `The folder of ${path} is a link` : `At ${path} stands ${stands === "link" ? "a link" : "a folder"}`}, and a handoff is not written through or over it. Put that right, then ask again.`,
-  "handoff-leads-to-a-run": (facts) => `${NOT_RESUMED} ${NO_RESUME[facts.why](facts)}.`,
+  "handoff-leads-to-a-run": (facts) => `${NOT_RESUMED} ${facts.why === "not-read" ? `Whether the file is a handoff page is not known: ${facts.cause}. Put that right, then ask again` : NO_RESUME[facts.why](facts)}.`,
   "handoff-resumes-nothing": (facts) => `bionic: ${RESUMES_NOTHING[facts.why](facts)}.`,
 
   "ended-run-is-opened-again": (facts) => `bionic: no run was opened again. ${NOT_REOPENED[facts.why](facts)}.`,

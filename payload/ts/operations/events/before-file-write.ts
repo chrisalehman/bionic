@@ -3,7 +3,6 @@
 import type { FileWriteCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
-import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import { folderOf, nameIn, pathIn } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
@@ -22,15 +21,15 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { askGit, COMMANDS } from "../../system/git.ts";
-import { holds, namedFrom, resolved, standing } from "../../system/paths.ts";
+import { namedFrom, resolved, standing } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
+import { changed, settingsWritten } from "../actions-asked.ts";
 import type { Working } from "../apply.ts";
-import { askedBy, type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
+import { type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
 import { checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
-import { CONFIGURATION } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -133,16 +132,6 @@ async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
   return { store: ofStore, active: { who, memory: memoryWritten([at], project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
-/** What the change would make of a text, and null where it does not fit it. The harness then makes no change at all. */
-function changed(change: FileWriteCall["change"], text: string): string | null {
-  if (change.how === "whole") return change.content.raw;
-  if (change.how === "notebook-cell") return null;
-  const [from, to] = [change.from.raw, change.to.raw];
-  if (from === "") return text === "" ? to : null;
-  const parts = text.split(from);
-  return parts.length === 2 || (parts.length > 2 && change.every) ? parts.join(to) : null;
-}
-
 // ---- who writes
 
 async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Place, { agents }: ActiveSession, store: Store): Promise<NonNullable<Found["active"]>["who"]> {
@@ -151,21 +140,7 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
   const isHeld = entry !== null && roleOf(agentType) !== null;
   return { agent, agentType, agents, guarded: true, entry, needsEntry: worktree !== null, worktree: worktree === null || !isHeld ? null : await ownerOf(worktree, store) };
 }
-// ---- what the principal is asked about
 
-async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
-  const file = known(resolved(pathIn(main, CONFIGURATION)));
-  if (!spots.some((spot) => holds(file, spot))) return null;
-  const text = known(await readAnyText(file)) ?? "";
-  const then = changed(change, text);
-  if (then === null) return null;
-  const [before, after] = [askedBy(text), askedBy(then)];
-  const isAgent = agent !== null;
-  // Nothing says yet whether the principal confirmed that the question is off, so it stands. What an agent changes is the file's own word.
-  const holdsNow = { ...before, asks: isAgent ? before.asks : true };
-  return saidBy(holdsNow) === saidBy(after) ? null : { before: holdsNow, after, faults: after.faults, isAgent, prompt: before.asks ? "on" : "off-unconfirmed" };
-}
-const saidBy = ({ asks, commands, faults }: ReturnType<typeof askedBy>): Digest => digestOfValue({ asks, commands: commands.map((one) => ({ ...one })), faults: faults.map((one) => ({ ...one })) });
 // ---- the documents of a run
 
 const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
