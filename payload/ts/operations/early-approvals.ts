@@ -8,7 +8,7 @@ import { approvalAnswersARequest, approvalIsOfWhatWasPut } from "../domain/steps
 import { approvalsWaitedFor, tasksWaitingFor, textOfTask } from "../domain/steps/approvals.ts";
 import type { Way } from "../domain/steps/direction.ts";
 import { earlyApprovalIsOfWhatATaskWaitsFor, earlyApprovalLeavesOutWhatIsAskedEachTime } from "../domain/steps/question-rules.ts";
-import { wordingOfMessage } from "../messages/message.ts";
+import { earlyApprovalInAList, earlyApprovalQuestion, earlyApprovalReplyLine } from "../messages/tell/standing.ts";
 import { addAndRead } from "./added.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "./caller.ts";
 import { giveInAdvance } from "./numbered.ts";
@@ -45,9 +45,8 @@ export async function askEarly(names: readonly string[], open: OpenRun, called: 
   const each = waited.flatMap(({ of, tasks }) => tasks.map(({ id, does }) => ({ of, id, does })));
   const reply = replyTo(waited);
   const put = await putToPrincipal({
-    question: questionOf(waited), about: null, words: wordingOfMessage({ message: "early-approval-is-asked", facts: { names: waited.map(({ of }) => of) } }), digest: digestOf(waited), replies: [reply],
-    sentence: wordingOfMessage({ message: "early-approval-sentence", facts: { names: each.map(({ of }) => of), tasks: each.map(({ id }) => id), does: each.map(({ does }) => does) } }),
-    replyLine: wordingOfMessage({ message: "early-approval-reply-line", facts: { reply } }),
+    question: questionOf(waited), about: null, words: earlyApprovalInAList(waited.map(({ of }) => of)), digest: digestOf(waited), replies: [reply],
+    sentence: earlyApprovalQuestion(each), replyLine: earlyApprovalReplyLine(reply),
   }, open.run.run, called);
   return put.ok ? did(...put.value) : not({ message: "given-in-advance-not-recorded", facts: { what: "question", fault: put.error } });
 }

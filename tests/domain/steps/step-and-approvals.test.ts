@@ -40,7 +40,7 @@ const passing = <Input>(...cases: readonly (readonly [string, Input])[]): readon
 
 describe("state-of-an-approval", () => {
   tried.add("state-of-an-approval");
-  const decide = on.stateOfAnApproval.decide;
+  const decide = ({ waiting = [], ...one }: Parameters<typeof approvalOf>[0] & { readonly waiting?: readonly Digest[] }) => on.stateOfAnApproval.decide({ ...one, waiting });
   test("it is absent where none was given, where only another was, and where only the early one was", () => {
     expect(decide({ of: "step1", given: [], now: [DOC] })).toEqual(absent("step1"));
     expect(decide({ of: "step1", given: [given("step2", [DOC])], now: [DOC] })).toEqual(absent("step1"));
@@ -60,6 +60,19 @@ describe("state-of-an-approval", () => {
     const both = [given("step1", [DOC]), given("step1", [LATER])];
     expect(decide({ of: "step1", given: both, now: [LATER] })).toMatchObject({ is: "standing", given: { documents: [LATER] } });
     expect(decide({ of: "step1", given: both, now: [DOC] })).toMatchObject({ is: "out-of-date" });
+  });
+  test("an early one counts while each task that waits is one it was given for, in the same words, and for none of them once one is not", () => {
+    const early = (waiting: readonly Digest[], of = "deploy", all = [given(of, [DOC, OTHER], true)]) => decide({ of, given: all, now: [], waiting });
+    for (const waiting of [[DOC, OTHER], [OTHER], [DOC]]) expect(early(waiting)).toMatchObject({ is: "standing", of: "deploy", given: { early: true } });
+    for (const waiting of [[DOC, LATER], [LATER], [DOC, OTHER, LATER], []]) expect(early(waiting)).toEqual(absent("deploy"));
+    // Given again, the last one is the one that counts.
+    expect(early([DOC], "deploy", [given("deploy", [DOC], true), given("deploy", [LATER], true)])).toEqual(absent("deploy"));
+    // The approval itself stands beside it, and a yes to another name is none to this one.
+    expect(early([LATER], "deploy", [given("deploy", [DOC], true), given("deploy")])).toMatchObject({ is: "standing", given: { early: false } });
+    expect(early([DOC], "deploy-web", [given("deploy", [DOC], true)])).toEqual(absent("deploy-web"));
+  });
+  test("an early one never counts for what is asked each time, whatever the record holds", () => {
+    for (const of of ["release", "plan", "amend", "merge", "push", "tag", "rewrite", "step2", "D1"]) expect(decide({ of, given: [given(of, [DOC], true)], now: [], waiting: [DOC] })).toEqual(absent(of));
   });
   test("it never stands over a digest it was not given for, whatever was given and whatever is there now", () => {
     const all = some(43, 400, (pick, below) => {

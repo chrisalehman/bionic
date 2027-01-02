@@ -11,7 +11,7 @@ import { permittedActionIsListed, permittedThingIsOne, standingWordIsThereToWith
 import { readPlan, soundOf } from "../../domain/plan/reader.ts";
 import type { Plan } from "../../domain/plan/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { tasksWaitingFor, textOfTask } from "../../domain/steps/approvals.ts";
+import { isGivenFor, tasksWaitingFor, textOfTask } from "../../domain/steps/approvals.ts";
 import type { Way } from "../../domain/steps/direction.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { localTime } from "../../system/clock.ts";
@@ -157,10 +157,10 @@ function told({ number, at, ...one }: Standing, plan: Plan | null): Said {
     case "ruling": return { message: "ruling-of-run", facts: { ...when, words: one.entry.words } };
     case "permission": return { message: "permission-of-run", facts: { ...when, action: one.entry.action, on: one.entry.object, words: one.entry.words ?? "" } };
     case "early-approval": {
-      const { of, documents } = one.entry;
-      const tasks = plan === null ? [] : tasksWaitingFor(of, plan).map((task) => ({ id: task.id, isCovered: documents.includes(textOfTask(task)) }));
-      const which = (covered: boolean): readonly string[] => tasks.filter(({ isCovered }) => isCovered === covered).map(({ id }) => id);
-      return { message: "early-approval-of-run", facts: { ...when, of, covered: which(true), notCovered: which(false) } };
+      const { of } = one.entry;
+      const waiting = plan === null ? [] : tasksWaitingFor(of, plan);
+      const changed = waiting.filter((task) => !isGivenFor(one.entry, textOfTask(task)));
+      return { message: "early-approval-of-run", facts: { ...when, of, tasks: waiting.map(({ id }) => id), changed: changed.map(({ id }) => id) } };
     }
   }
 }

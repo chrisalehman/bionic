@@ -7,15 +7,15 @@ import type { SaidIn } from "../../core/consult.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import type { TestTier } from "../evidence/types.ts";
 import type { GivenApproval, SettingChoice } from "../run/types.ts";
-import { type ApprovalInRun, approvalOf, APPROVED_AT, limitNow, type LimitInRun, PLAN } from "./approvals.ts";
+import { type ApprovalInRun, approvalThatCounts, type ApprovalWaitedFor, APPROVED_AT, limitNow, type LimitInRun, PLAN } from "./approvals.ts";
 import type { conditionRules } from "./condition-rules.ts";
 import type { Approval } from "./types.ts";
 
 export const stateOfAnApproval = chooses({
   name: "state-of-an-approval",
-  decides: "An approval stands while each document it was given for is as it was then. A document that was changed, taken away or added ends it, and an early approval is not the approval itself.",
+  decides: "An approval stands while each document it was given for is as it was then. A document that was changed, taken away or added ends it. Where it was not given, an early approval counts for it while each task that waits for it is one the early one was given for, in the same words.",
   appliesTo: "tool",
-  decide: (one: ApprovalInRun): Approval => approvalOf(one),
+  decide: (one: ApprovalWaitedFor): Approval => approvalThatCounts(one),
 });
 
 // ---- asking for it
