@@ -1,4 +1,5 @@
-// The principal's settings for the machine. Setup's tool alone writes it.
+// The principal's settings for the machine. One function writes them, for setup's tool and for the one that sets the share, and each
+// value a tool was not given stays as it is.
 import { fixedName } from "../../core/ids.ts";
 import type { SingleValueFormat } from "../format.ts";
 import { digest } from "../parts.ts";

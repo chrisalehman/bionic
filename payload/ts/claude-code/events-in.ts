@@ -12,6 +12,7 @@ import { type EventResult, undecided } from "../events/event-result.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
+import type { OnHeard } from "../operations/activation.ts";
 import type { Means } from "../operations/apply.ts";
 import { calledTool } from "../tool-calls/called.ts";
 import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
@@ -235,16 +236,16 @@ export function readEvent<Name extends EventName>(name: Name, given: Members): R
 /**
  * The answer to a call of an event's entrance, and null where the call names no listed event. An entry of the plugin's list calls its
  * entrance with no tool call id, so a call that has one is Claude's, and no handler sees it.
- * `late` is told of each guardrail that refused because its time was over.
+ * `late` is told of each guardrail that refused because its time was over, and `heard` of each event that could be read.
  */
-export async function answerEntrance(call: IncomingCall, handlers: Handlers, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Answer | null> {
+export async function answerEntrance(call: IncomingCall, handlers: Handlers, means: Means, unwanted: AbortSignal, late: OnLate = () => {}, heard: OnHeard = () => {}): Promise<Answer | null> {
   const name = call.tool;
   if (!isEventName(name)) return null;
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
   const outcome = async <Name extends EventName>(one: Name): Promise<EventResult> => {
     const read = readEvent(one, call.arguments);
     if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
-    return answerEvent(one, handlers[one], read.value, means, unwanted, late);
+    return answerEvent(one, handlers[one], read.value, means, unwanted, late, heard);
   };
   return { text: writeAnswer(name, await outcome(name), call.arguments), failed: false };
 }
