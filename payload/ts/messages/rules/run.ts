@@ -6,6 +6,8 @@ import type { Wordings } from "../wording.ts";
 const HOW = { "read": "can be read", "absent": "is not there", "not-read": "is there and cannot be read" } as const;
 const listed = (names: readonly string[]): string => names.join(", ");
 const severalOpen = (runs: readonly string[]): string => `the records name this session for several open runs (${listed(runs)}), and none is taken for the one that is meant. Move all but one of them to other sessions.`;
+const BEGUN_ON_2 = "begun on bionic 2.x and left open";
+const BEGIN_AGAIN = "call bionic's tool run_bind with the plan and beginAgain, for which the principal is asked";
 
 export const wordings: Wordings<FactsIn<typeof rules>> = {
   "run-can-be-read": ({ run, record, plan }) =>
@@ -38,6 +40,9 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "run-name-is-free": ({ plan, run, taken }) => `No run was begun for ${plan}. ${run === ""
     ? "A run is named for its plan's file, and this file's name gives none that a run may have: one to 128 letters, digits, hyphens and underscores."
     : `Its name would be ${run}, which is that of the run of ${taken}. Two runs of one name would share a record.`} Give the plan's file another name, then begin again.`,
+  "no-run-beside-an-open-earlier-one": (held) => held.why === "open"
+    ? `The run of ${held.plan} was ${BEGUN_ON_2}: finish it on 2.x, or, to begin it again here, ${BEGIN_AGAIN}.`
+    : `No run was begun for ${held.plan}, because ${held.path} cannot be read (${held.cause}), which would say whether bionic 2.x left one open: restore read access to it and ask again, or, to begin one here all the same, ${BEGIN_AGAIN}.`,
   "named-run-is-of-the-project": ({ named, open }) =>
     `Nothing was done: ${named} is no run of this project, and no plan in its folder of documents. ${open.length === 0 ? "No run is open here." : `Open here: ${listed(open)}.`}`,
   "abandoned-run-is-not-resumed": ({ run }) =>
@@ -61,6 +66,8 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
       active ? "This session directs none of them. To go on with one, resume it by its name." : "bionic is not active in this session. To go on with a run, use bionic's main skill, then resume the run by its name.",
     ].join(" ");
   },
+  "earlier-runs-are-told": ({ plans }) =>
+    `${plans.length === 1 ? `The run of the plan ${listed(plans)} was` : `The runs of these plans were`} ${BEGUN_ON_2}${plans.length === 1 ? "" : ` (${listed(plans)})`}: finish ${plans.length === 1 ? "it" : "each"} on 2.x, or, to begin it again here, ${BEGIN_AGAIN}.`,
 
   "direction-has-words": ({ given }) =>
     `Nothing was recorded: ${given === "halt" ? "a halt" : "an instruction"} is recorded with the words it was given in, and there are none. Give those words.`,

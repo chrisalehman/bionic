@@ -10,6 +10,7 @@ import { openRunsOf } from "../domain/run/session.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { type FoundSession, runsSeen, sessionFound } from "./activation.ts";
 import type { Means } from "./apply.ts";
+import { toldOfEarlierRuns } from "./earlier-version.ts";
 import { handedPage } from "./handoffs.ts";
 import { tried } from "./kept.ts";
 import { runOf } from "./runs.ts";
@@ -37,12 +38,13 @@ export async function openingText(session: SessionId, means: Means): Promise<Ope
   const directed = only === undefined || others.length > 0 ? null : await tried(runOf(only, store));
   const runs = consult(OF_RUNS, { ...seen, step: directed?.ok === true ? directed.value?.step ?? null : null }, [], "never");
 
+  const earlier = await tried(toldOfEarlierRuns(seen, store));
   const agents = await agentsLeft(session, found, means);
   const first = seen.runs.find(({ run }) => run === firstNamed(runs))?.run ?? null;
   const handoff = await handedOn(first, active, means);
-  const unread = [...agents.unread, ...handoff.unread];
+  const unread = [...(earlier.ok ? [] : [earlier.error]), ...agents.unread, ...handoff.unread];
   return {
-    context: [...runs, ...agents.said],
+    context: [...runs, ...(earlier.ok ? earlier.value : []), ...agents.said],
     messages: [{ message: "decisions-go-through-the-skill", facts: {} }, ...handoff.said, ...messages, ...(unread.length === 0 ? [] : [{ message: "opening-not-whole", facts: { why: unread } } as const])],
   };
 }
