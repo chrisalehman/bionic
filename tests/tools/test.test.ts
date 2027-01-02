@@ -260,7 +260,8 @@ describe("test measure-again", () => {
     const one = project();
     {
       await using claude = open(one);
-      await timed(claude, one, { passed: true, prints: ok(["start"]) });
+      // The time of a file and of a report is read to the second, so the file is a second older than the report of its run.
+      await timed(claude, one, { passed: true, prints: ok(["start"]), meanwhile: () => Bun.sleepSync(1100) });
       expect(await measureAgain(claude)).toEqual(done(message("timed-tests-read", { commit: headOf(one.project), result: "passed", limits: [], file: outputOf(one, "first") })));
       expect(evidenceIn(one)).toEqual([recorded(one, "passed", [])]);
     }
