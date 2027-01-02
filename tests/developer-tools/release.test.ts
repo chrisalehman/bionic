@@ -3,7 +3,7 @@ import "../preload.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { type Environment, entriesIn, NotSearched, rangeOf, search } from "../../tools/ts/name-scan.ts";
@@ -24,7 +24,7 @@ const FIGURES = ["run-seconds", "file-seconds", "files-over-300", "tests-charact
 const entry = (version: string, how: { readonly opening?: string; readonly limits?: string; readonly numbers?: readonly string[] } = {}): string => [
   `## ${version} — 2027-01-02`, "", how.opening ?? "A door for cats. AC-1.2 is not met by the\nold door, and D4 is carried.", "",
   "### Known limits", "", how.limits ?? "- The old door sticks (AC-1.2, D4).", "",
-  "### The landing numbers", "", ...how.numbers ?? [`\`landing-report --rows\` at ${AT} on 2027-01-02T03:04:05Z:`, "", "```", "T1 seconds=1", ...FIGURES, "```"], "", "",
+  "### The landing numbers", "", ...how.numbers ?? [`\`landing-report --rows\` at ${AT} on 2027-01-02T03:04:05Z:`, "", "```", "T1 seconds=1", ...FIGURES, "```"], "", "D7 is carried, which is no word of the opening.", "",
 ].join("\n");
 const changes = (...entries: readonly string[]): string => `# What changed\n\n${entries.join("")}`;
 /** What a version holds that nothing is said of. */
@@ -163,9 +163,10 @@ describe("RELEASE", () => {
     ["a file, over the end of a line", (made) => { commit(made, { "b.ts": "/*\n * asked for by Marvella\n * Quandt\n */\n" }); }, "HIT entry=2 at blob <id> line 2"],
     ["a file that was taken out again", (made) => { commit(made, { "b.ts": KEPT }); commit(made, { "b.ts": "\n" }); }, "HIT entry=2 at blob <id> line 1"],
     ["a file's name", (made) => { commit(made, { "project heliotrope.md": "\n" }); }, "HIT entry=4 at path #4"],
-    ["a message", (made) => { commit(made, {}, "for Project Heliotrope"); }, "HIT entry=4 at commit <id> message"],
+    ["a message", (made) => { commit(made, {}, "Project Heliotrope and\n\nMarvella Quandt"); }, "HIT entry=2 at commit <id> message", "HIT entry=4 at commit <id> message"],
     ["the name of who made a commit", ({ folder }) => { git(folder, "-c", "user.name=Marvella Quandt", "-c", "user.email=a@example.invalid", "commit", "-q", "--allow-empty", "-m", "more"); }, "HIT entry=2 at commit <id> author", "HIT entry=2 at commit <id> committer"],
-    ["a tag's name", ({ folder }) => { as(folder, "tag", "project-heliotrope/marvella"); as(folder, "tag", "-a", "v9", "-m", "for project heliotrope"); }, "HIT entry=4 at tag <id>"],
+    ["a tag's name", ({ folder }) => { as(folder, "tag", "project\u00a0heliotrope/1"); }, "HIT entry=4 at tag <id>"],
+    ["the message of a tag", ({ folder }) => { as(folder, "tag", "-a", "v9", "-m", "for project heliotrope"); }, "HIT entry=4 at tag <id>"],
   ];
   for (const [name, plant, ...hits] of found) {
     test(`refused: a line of the private list in ${name}, and the line is not shown`, async () => {
@@ -184,28 +185,90 @@ describe("RELEASE", () => {
     // What stands between `<` and `>` with no letter is a tag or symbols, whichever lets the entry be found.
     [`Marvella<${ofSymbols(30)}>\nQuandt`, true], [`Marvella<->${`<${ofSymbols(30)}>`.repeat(3)}\nQuandt`, true], [`Marvella${`<${ofSymbols(30)}>`.repeat(4)}\nQuandt`, false], [`Marvella<a>${`<${ofSymbols(30)}>`.repeat(3)}\nQuandt`, false],
     [`Marvella ${"<".repeat(24)}\nQuandt`, true], ["Marvella\n<Quandt>", true], ["Marvella\n<a Quandt>", false],
-    ["Marvella\n\nQuandt", false], ["Marvella # Quandt", false], ["MarvellaQuandt", false], ["Marvella\na Quandt", false], ["Marvella and Quandt", false], ["Marvella Marvella Quandt", true],
+    ["Marvella\n\nQuandt", false], ["Marvella # Quandt", false], ["MarvellaQuandt", false], ["Marvella\na Quandt", false], ["Marvella and Quandt", false], ["Marvella Marvella Quandt", true], ["oooo bar", true],
     ["an der GROSSEN Straße ς", true], ["an der großen STRASSE Σ", true], ["an der grosen Strase σ", false],
   ];
   test("a name is found in every form it is written in, and two words that stand near each other are none", () => {
     const made = version(Object.fromEntries(written.map(([text], at) => [`forms/${String(at).padStart(2, "0")}`, text])));
-    const entries = entriesIn("\ufeffMarvella   Quandt \n#Marvella\n\nan der großen Strasse σ\n");
-    expect(entries.map(({ line, text }) => [line, text])).toEqual([[1, "Marvella   Quandt"], [4, "an der großen Strasse σ"]]);
+    const entries = entriesIn("\ufeffMarvella   Quandt \n#Marvella\n\nan der großen Strasse σ\nooo bar");
+    expect(entries.map(({ line, text }) => [line, text])).toEqual([[1, "Marvella   Quandt"], [4, "an der großen Strasse σ"], [5, "ooo bar"]]);
     const places = new Set(search(entries, rangeOf(made.folder, given())).hits.map(({ where }) => /^blob ([0-9a-f]{12}) line 1$/.exec(where)?.[1] ?? where));
     const blobs = git(made.folder, "ls-tree", "-r", "HEAD", "forms/").split("\n").map((line) => line.slice(12, 24));
     expect(written.filter((_, at) => places.has(blobs[at] ?? "")).map(([text]) => text)).toEqual(written.filter(([, isFound]) => isFound).map(([text]) => text));
   });
 
-  test("the find names the commit that brought it, and how it is taken out of the files or of the history", async () => {
+  /** What is told under a find: where its content came from, and how it is taken out. */
+  const toldUnder = async (made: Version, named?: Environment): Promise<readonly string[]> => (await checked(made, named)).lines.filter((line) => line.startsWith("  "));
+  const shortHead = ({ folder }: Version): string => git(folder, "rev-parse", "--short=12", "HEAD");
+  const outOfHistory = (path: string, from: string, commit: string): string => `  fix: write the history again: git filter-branch --tree-filter '<take it out of ${path}>' -- ${from}`
+    + " && git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin && git reflog expire --expire=now --all && git gc --prune=now;"
+    + ` the same for every other branch that holds ${commit} (git branch -a --contains ${commit}), then search again`;
+
+  test("a find names the commit that brought it, and how it is taken out of the files or of the history", async () => {
+    const made = version({}, { "a.md": `\n\n\n${KEPT}${KEPT}` });
+    commit(made, { "b \"é.ts": `\n\n\n${KEPT}\n${KEPT}` });
+    const [brought, name] = [shortHead(made), '"b \\"\\303\\251.ts"'];
+    expect((await refusalsOf(made)).slice(1)).toEqual(["HIT entry=2 at blob <id> line 4", "HIT entry=2 at blob <id> line 6"]);
+    expect(await toldUnder(made)).toEqual([`  in commit ${brought} path ${name}`, `  fix: take it out of ${name}, commit, and search again`]);
+    commit(made, { "b \"é.ts": "\n" });
+    expect(await toldUnder(made)).toEqual([`  in commit ${brought} path ${name}`, outOfHistory(name, `${brought}^..main`, brought)]);
+    git(made.folder, "checkout", "-q", "--detach");
+    expect((await toldUnder(made))[1]).toBe(outOfHistory(name, `${brought}^..<branch>`, brought));
+    expect((await toldUnder(made, { BIONIC_CHECK_BRANCH: "work/b" }))[1]).toBe(outOfHistory(name, `${brought}^..work/b`, brought));
+    expect((await toldUnder(made, { BIONIC_CHECK_BRANCH: "project\u00a0heliotrope" }))[1]).toBe(outOfHistory(name, `${brought}^..<branch>`, brought));
+  });
+
+  test("a find in what the release has already, and in the first commit, is told by the head and by the whole branch", async () => {
+    const made = version({}, { "old.ts": KEPT });
+    expect(await toldUnder(made)).toEqual([`  in commit ${shortHead(made)} path old.ts`, "  fix: take it out of old.ts, commit, and search again"]);
+    commit(made, { "old.ts": "\n" });
+    expect(await refusalsOf(made)).toEqual([0]);
+    const first = git(made.folder, "rev-parse", "--short=12", "last");
+    git(made.folder, "tag", "-d", "last");
+    expect(await toldUnder(made, { BIONIC_CHECK_BASE: undefined, BIONIC_CHECK_RELEASE: undefined })).toEqual([`  in commit ${first} path old.ts`, outOfHistory("old.ts", "main", first)]);
+  });
+
+  test("a path that holds an entry is told by its number, or withheld where the head has it no more", async () => {
     const made = version();
-    commit(made, { "b.ts": KEPT });
-    const brought = git(made.folder, "rev-parse", "--short=12", "HEAD");
-    const told = async (): Promise<readonly string[]> => (await checked(made)).lines.filter((line) => line.startsWith("  "));
-    expect(await told()).toEqual([`  in commit ${brought} path b.ts`, "  fix: take it out of b.ts, commit, and search again"]);
+    commit(made, { "project heliotrope.ts": KEPT });
+    const brought = shortHead(made);
+    expect(await toldUnder(made)).toEqual([`  in commit ${brought} path #4`, "  fix: take it out of the path at #4, commit, and search again"]);
+    git(made.folder, "mv", "project heliotrope.ts", "b.ts");
     commit(made, { "b.ts": "\n" });
-    const [where, fix = ""] = await told();
-    expect(where).toBe(`  in commit ${brought} path b.ts`);
-    expect(fix).toStartWith(`  fix: write the history again: git filter-branch --tree-filter '<take it out of b.ts>' -- ${brought}^..main && `);
+    expect(await toldUnder(made)).toEqual([`  in commit ${brought} path withheld (it holds an entry)`, outOfHistory("the withheld path", `${brought}^..main`, brought)]);
+  });
+
+  test("with no base named the range begins at the newest tag before the head", () => {
+    const { folder } = version();
+    const [last, head] = ["last", "HEAD"].map((name) => git(folder, "rev-parse", name));
+    as(folder, "tag", "-a", "here", "-m", "the head's own");
+    expect(rangeOf(folder, {})).toEqual({ repository: folder, base: last ?? null, head: head ?? "", branch: "main" });
+    git(folder, "tag", "-d", "last");
+    expect(rangeOf(folder, {}).base).toBeNull();
+    expect(() => rangeOf(folder, { BIONIC_CHECK_BASE: "none" })).toThrow(new NotSearched("the base names no commit"));
+    expect(() => rangeOf(folder, { BIONIC_CHECK_HEAD: "none" })).toThrow(new NotSearched("the head names no commit"));
+  });
+
+  test("who made a commit is read as a name and an address, without the time beside them", () => {
+    const { folder } = version();
+    const count = (list: string): number => search(entriesIn(list), rangeOf(folder, given())).hits.filter(({ where }) => where.startsWith("commit ")).length;
+    expect(["planted", "planted@example.invalid", "planted <planted", "planted@example.invalid> 1"].map(count)).toEqual([2, 2, 0, 0]);
+  });
+
+  test("what is searched is what a push would send: an object put in another's place is passed over, and one that is gone ends the search", async () => {
+    const made = version({}, { "kept.ts": "export const kept = 1;\n" });
+    commit(made, { "b.ts": KEPT });
+    const held = git(made.folder, "rev-parse", "HEAD:b.ts");
+    git(made.folder, "replace", held, git(made.folder, "rev-parse", "HEAD:a.md"));
+    expect((await refusalsOf(made))[0]).toBe(1);
+    const without = async (object: string): Promise<readonly unknown[]> => {
+      unlinkSync(join(made.folder, ".git/objects", object.slice(0, 2), object.slice(2)));
+      const { code, lines } = await checked(made);
+      return [code, lines.at(-1)];
+    };
+    const before = git(made.folder, "rev-parse", "HEAD:kept.ts");
+    expect(await without(before)).toEqual([2, `name-scan: the object ${before.slice(0, 12)} cannot be read whole`]);
+    expect(await without(held)).toEqual([2, "name-scan: git rev-list gave no answer, so not all could be read"]);
   });
 
   test("an entry that is not found where it is known to stand ends the search", () => {
@@ -218,6 +281,7 @@ describe("RELEASE", () => {
 
   const unread: readonly (readonly [name: string, words: (made: Version) => readonly string[], why: string])[] = [
     ["no list", () => [], "release-check: refused — usage: bun tools/ts/release-check.ts <private list> [--limits]"],
+    ["a list with no name", () => [""], "release-check: refused — usage: bun tools/ts/release-check.ts <private list> [--limits]"],
     ["a word it does not know", ({ list }) => [list, "--count"], "release-check: refused — usage: bun tools/ts/release-check.ts <private list> [--limits]"],
     ["a list that is not there", ({ list }) => [`${list}.gone`], "name-scan: the list is missing or is no file"],
     ["a folder in the list's place", ({ list }) => [dirname(list)], "name-scan: the list is missing or is no file"],
@@ -241,15 +305,17 @@ describe("RELEASE", () => {
 
   test("where the shell is gone, a version is held to the size of the last release, and its released check is not started", async () => {
     const released = { "tests/a.sh": "echo a\n", "tools/a.sh": "echo a\n", "set-up.sh": "echo a\n" };
-    expect((await checked(version({ "tests/a.sh": "echo  a\n\n" }, released))).lines.filter((line) => line.startsWith("size: "))).toEqual(["size: tests 5/5", "size: tools 5/5", "size: shipped 5/5"]);
+    expect((await checked(version({ "tests/a.sh": "\techo a\r\n\v\f\n" }, released))).lines.filter((line) => line.startsWith("size: "))).toEqual(["size: tests 5/5", "size: tools 5/5", "size: shipped 5/5"]);
     const grown = version({ "tests/a.sh": "echo ab\n", "tools/b.sh": "b\n", "set-up.sh": "echo abc\n" }, released);
     const over = ["size: tests 6/5 · over 1", "size: tools 6/5 · over 1", "size: shipped 7/5 · over 2"];
     expect(await refusalsOf(grown)).toEqual([1, ...over]);
     expect(await refusalsOf(grown, {}, "--limits")).toEqual([1, ...over]);
     commit(grown, { "b.md": "more\n" });
     expect(await refusalsOf(grown, { BIONIC_CHECK_BASE: "HEAD^" })).toEqual([0]);
+    commit(grown, { "tests/a.sh": "echo abc\n" });
+    expect(await refusalsOf(grown, { BIONIC_CHECK_BASE: "HEAD^" })).toEqual([1, "size: tests 7/5 · over 2"]);
     expect((await refusalsOf(grown, { BIONIC_CHECK_RELEASE: "no-such-release" }))).toEqual([2, "refused — size cannot count the release named"]);
-    expect((await checked(grown, { BIONIC_CHECK_RELEASE: undefined })).lines).toContain("size: tests 6 — no release named, so it is not held");
+    expect((await checked(grown, { BIONIC_CHECK_RELEASE: undefined })).lines).toContain("size: tests 7 — no release named, so it is not held");
   });
 
   const SHELL: Files = {
@@ -316,7 +382,7 @@ describe("RELEASE", () => {
 
   test("the command prints what is found, and ends with its code", () => {
     const made = version({ [PLUGIN]: '{ "version": "3.0.0" }' });
-    const ran = spawnSync(process.execPath, [join(ROOT, "tools/ts/release-check.ts"), made.list], { cwd: made.folder, env: given(), encoding: "utf8" });
+    const ran = spawnSync(process.execPath, [join(ROOT, "tools/ts/release-check.ts"), made.list], { cwd: made.folder, env: given({ GIT_DIR: join(ROOT, ".git"), GIT_WORK_TREE: ROOT }), encoding: "utf8" });
     expect([ran.status, ran.stdout.split("\n")[0], ran.stderr]).toEqual([1, "release-check: version mismatch — CHANGELOG.md says 3.1.0, plugin.json says 3.0.0", ""]);
     const nowhere = spawnSync(process.execPath, [join(ROOT, "tools/ts/release-check.ts"), made.list], { cwd: dirname(made.folder), encoding: "utf8" });
     expect([nowhere.status, nowhere.stdout]).toEqual([2, "release-check: refused — this is no checkout of git\n"]);

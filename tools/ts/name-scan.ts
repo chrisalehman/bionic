@@ -120,8 +120,13 @@ function proveEach(entries: readonly Entry[]): void {
 
 /** What starts git may name another repository, a file to trace into, or put one object in another's place, which no push does. */
 const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(?!CONFIG_|TERMINAL_PROMPT$|ALLOW_PROTOCOL$)/.test(name))), GIT_NO_REPLACE_OBJECTS: "1", LC_ALL: "C" };
+/** Where git refuses, its words are not passed on, for they may name what is private. */
 function gitBytes(folder: string, words: readonly string[], input?: string): Buffer {
-  return run("git", words, input === undefined ? undefined : Buffer.from(input), { cwd: folder, env: ENV });
+  try {
+    return run("git", words, input === undefined ? undefined : Buffer.from(input), { cwd: folder, env: ENV });
+  } catch {
+    throw new NotSearched(`git ${words.find((one) => /^[a-z]/.test(one) && !one.includes("=")) ?? ""} gave no answer, so not all could be read`);
+  }
 }
 /** What git prints in a folder. */
 export const gitText = (folder: string, ...words: readonly string[]): string => gitBytes(folder, words).toString();

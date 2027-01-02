@@ -1,6 +1,6 @@
 // § ALL: the one test command runs every test file inside the sandbox, and what it cannot run or cannot read fails it.
 import "../preload.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +29,7 @@ describe("ALL", () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { readonly scripts: Readonly<Record<string, string>> };
     expect(scripts["test"]).toBe('"$npm_execpath" tools/ts/test.ts');
     expect(IN_SANDBOX.slice(1, 4)).toEqual([join(ROOT, "tools/ts/sandbox.ts"), "bun", "test"]);
+    expect(IN_SANDBOX[4]).toBe("--parallel=2");
     expect(EVERY_TEST).toEqual([...IN_SANDBOX, "./tests/"]);
     const asked = testsOf(`test("where", () => { expect(process.env["BIONIC_SANDBOX_KEEP"]).toBeString(); expect(process.cwd()).toBe(${JSON.stringify(ROOT)}); });`);
     expect(await run(calls(), asked)).toEqual([0, "test: 1 passed, 0 failed, 0 not run, in 1 files", []]);
@@ -53,8 +54,7 @@ describe("ALL", () => {
 
   test("a run that ends before its tests are told fails it", async () => {
     const [code, tally, refusals] = await run(calls(), testsOf(PASSES, 'process.exit(0);'));
-    expect([code, tally]).toEqual([1, undefined]);
-    expect(refusals).toContain("test: refused — it did not say what it ran");
+    expect([code, tally, refusals]).toEqual([1, undefined, ["test: refused — it did not say what it ran"]]);
   }, LONG);
 
   test("a recorded call that cannot be read fails it, by the replay's own reading", async () => {
@@ -84,6 +84,17 @@ describe("ALL", () => {
     expect((await run(calls(), testsOf(`import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(ran)}, "ran");`, PASSES)))[0]).toBe(0);
     expect(readFileSync(ran, "utf8")).toBe("ran");
   }, LONG);
+
+  test("what the tests print is shown as it comes", async () => {
+    const shown: string[] = [];
+    const out = spyOn(process.stdout, "write").mockImplementation((some) => shown.push(String(some)) > 0);
+    try {
+      await testRun({ command: ["/bin/echo", "said by a test"], recordings: calls() });
+    } finally {
+      out.mockRestore();
+    }
+    expect(shown).toEqual(["said by a test\n"]);
+  });
 
   test("a word it does not know is refused", () => {
     for (const words of [["tests/all"], ["--count"]]) {

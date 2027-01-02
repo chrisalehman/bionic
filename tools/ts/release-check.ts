@@ -164,7 +164,7 @@ function sizesHold({ repository, head, env }: Checked): readonly Part[] {
   if (release === undefined) return KINDS.map(([kind], at) => passes(`size: ${kind} ${now[at]} — no release named, so it is not held`));
   if (release === null) return [cannot("size cannot count the release named")];
   const most = sizesAt(repository, release);
-  const before = base === undefined || base === null || base === release ? null : sizesAt(repository, base);
+  const before = base === undefined || base === null ? null : sizesAt(repository, base);
   return KINDS.map(([kind], at) => {
     const [size = 0, limit = 0, was] = [now[at], most[at], before?.[at]];
     const said = `size: ${kind} ${size}/${limit}`;
