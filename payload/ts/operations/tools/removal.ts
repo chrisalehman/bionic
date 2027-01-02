@@ -1,7 +1,7 @@
 // What takes bionic off a machine: what stands there is put to the rules, what they offer is shown, and what the principal said yes to is
 // taken out of their files or removed. A folder goes only by the owner that was proved for it, and never by a path from anywhere else.
 import { consult } from "../../core/consult.ts";
-import type { OwningFolder } from "../../core/ids.ts";
+import { type OwningFolder, parseId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { folderOf } from "../../core/text/paths.ts";
 import { typedIn } from "../../core/text/typed-command.ts";
@@ -14,15 +14,17 @@ import { type ChangedPlaces, comesNow, shownChanges } from "../../domain/install
 import type { FileAt } from "../../domain/install/text-files.ts";
 import type { RemovalHindrance, RemovalOffer, SetupChange } from "../../domain/install/types.ts";
 import { openAmong } from "../../domain/run/session.ts";
+import { runBegun } from "../../formats/claims/run-begun.ts";
 import { foldersIn } from "../../system/claude-home.ts";
 import { MARKS } from "../../system/earlier-version.ts";
 import type { Environment } from "../../system/environment.ts";
 import { removeOwned } from "../../system/files.ts";
-import { locate, type NotOwned, scratchFolder, worktreesFolder } from "../../system/owned.ts";
+import { locate, type NotOwned, PROJECTS, protectedStoreInHome, scratchFolder, worktreesFolder } from "../../system/owned.ts";
 import type { Unread } from "../../system/paths.ts";
-import { namesKept } from "../../system/store.ts";
+import { namesKept, type Store } from "../../system/store.ts";
 import { type BeforeAsking, type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectHere } from "../checkout.ts";
+import { valueAt, why } from "../kept.ts";
 import { changeFiles, hinderedByFile, isFileChange, notAsShown, questionOn } from "../machine-changed.ts";
 import { changedPlaces, earlierFolders, fileWithMarks, machineFound, type Places, placesOf } from "../machine-found.ts";
 import { runsOf } from "../runs.ts";
@@ -50,14 +52,12 @@ async function found(environment: Environment, { store, caller }: Caller): Promi
   const places = { ...from, ...changedPlaces(from) };
   const { main, gitFolder } = checkoutOf(projectHere(environment));
   const { runs, unread } = await runsOf(store);
-  const open = [...openAmong(runs), ...unread];
   const looked = {
     "agent-scratch": places.temp === null ? [] : await scratchFolders(caller.session),
     "worktrees": [await worktreesAt(main)],
     "state-folder": [lookAt(succeeded(store.state))],
-    "protected-store": [lookAt(succeeded(store.protected), open)],
-    // A project with no git folder has its runs there.
-    "home-store": [lookAt(succeeded(store.home), store.protected.path.startsWith(`${store.home.path}/`) ? open : [])],
+    "protected-store": [lookAt(succeeded(store.protected), [...openAmong(runs), ...unread])],
+    "home-store": [lookAt(succeeded(store.home), await openOnMachine(store))],
   } as const satisfies Readonly<Record<keyof ToTakeOff["folders"], readonly Looked[]>>;
   const only = (all: readonly Looked[]): readonly FolderFound[] => all.flatMap(({ is }) => (is === null ? [] : [is]));
   const folders = {
@@ -71,6 +71,30 @@ async function found(environment: Environment, { store, caller }: Caller): Promi
     ...all, places, gitFolder, bionics: folderOf(store.state.path), offers: removalOffers.decide(all),
     owners: new Map(Object.values(looked).flat().flatMap(({ is, owner }) => (is === null || owner === null ? [] : [[is.path, owner] as const]))),
   });
+}
+
+/**
+ * The open runs of every project that keeps them in the machine's store, as one with no git folder does, and those that could not be read,
+ * each with its project. Where a store cannot be looked into its place is given instead, since a run may be open in it.
+ */
+async function openOnMachine(store: Store): Promise<readonly string[]> {
+  const unlisted = (fault: NotOwned | Unread): readonly string[] => [`${fault.path}: ${why(fault)}`];
+  const names = await namesKept({ owner: store.home, names: [PROJECTS] });
+  if (!names.ok) return unlisted(names.error);
+  const all = await Promise.all(names.value.map(async (name): Promise<readonly string[]> => {
+    const project = parseId("project", name);
+    // bionic makes no folder under any other name there.
+    if (!project.ok) return [];
+    const owner = protectedStoreInHome(folderOf(store.home.path), project.value);
+    return owner.ok ? openWithProject({ ...store, protected: owner.value }, name) : unlisted(owner.error);
+  }));
+  return all.flat();
+}
+/** A project goes by its folder, as each of its runs holds it, and by the name of its store where the run could not be read. */
+async function openWithProject(store: Store, name: string): Promise<readonly string[]> {
+  const { runs, unread } = await runsOf(store);
+  const open = await Promise.all(openAmong(runs).map(async (run) => `${run} (${(await valueAt(runBegun, { run }, store, () => {}))?.project ?? name})`));
+  return [...open, ...unread.map((one) => `${one} (${name})`)];
 }
 
 /** One place of a folder of bionic's, looked at: what stands there, null for nothing, and its owner where that was proved. */

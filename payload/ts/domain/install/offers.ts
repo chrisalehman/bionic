@@ -5,7 +5,7 @@ import {
   DEPENDENCIES, type DependencyName, dependencyNames, drawsOurStatusLine, type InstalledPlugin, isPlugin, type OnDisk, otherCopies, pluginNamed, pluginsTwice, type Program,
   switchOn, type There, toInstall,
 } from "./dependencies.ts";
-import { changedFunction, CLAUDE_FUNCTION, clearText, type FileAt, functionState, noText, readOnly } from "./text-files.ts";
+import { changedFunction, CLAUDE_FUNCTION, clearText, type FileAt, functionState, notClear, readOnly } from "./text-files.ts";
 import type { ChangedFile, Hindrance, SetupChange, SetupOffer } from "./types.ts";
 
 // ---- Claude Code's own settings
@@ -137,17 +137,16 @@ function environmentState({ environment }: ClaudeSettings): State {
 
 function functionOffer(at: FileAt): State {
   const text = clearText(at.file);
-  if (text === null) return notClear(at);
+  if (text === null) return stopped(notClear(at));
   if (functionState(text) === "current") return DONE;
   return changedFunction({ ...at, to: "write" }) === null ? written("shell-start", CLAUDE_FUNCTION, at) : stopped("changed-function-stays");
 }
 /** What stands between the marks of this file is bionic's alone, as the text itself says, so a changed one is put right. */
 function principlesOffer(at: FileAt, principles: string): State {
   const text = clearText(at.file);
-  if (text === null) return notClear(at);
+  if (text === null) return stopped(notClear(at));
   return text.found === "one" && text.ours === principles ? DONE : written("instructions", principles, at);
 }
-const notClear = (at: FileAt): State => stopped(noText(at) === null ? "marks-pair-up" : "changed-file-is-text");
 const written = (file: ChangedFile, to: string, at: FileAt): State => (readOnly(at) === null ? toDo({ changes: "marked-text", file, to }) : stopped("read-only-file-stays"));
 
 /** That a message went out does not show that the principal reads the topic: only the word it carried, typed back, does. */

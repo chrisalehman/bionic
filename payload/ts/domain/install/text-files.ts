@@ -68,6 +68,8 @@ const isAllOurs = (ours: string): boolean => ours === "" || ours === CLAUDE_FUNC
 export type Lines = { readonly path: string; readonly from: number; readonly to: number };
 
 export const noText = ({ path, file }: FileAt): { readonly path: string; readonly why: NoText } | null => (file.is === "no-text" ? { path, why: file.why } : null);
+/** By which rule a file in which bionic's own lines cannot be told is left as it is. */
+export const notClear = (at: FileAt): "marks-pair-up" | "changed-file-is-text" => (noText(at) === null ? "marks-pair-up" : "changed-file-is-text");
 export const unpairedMark = ({ path, file }: FileAt): { readonly path: string; readonly line: number } | null =>
   file.is === "text" && file.text.found === "not-clear" ? { path, line: file.text.line } : null;
 export const readOnly = ({ path, file }: FileAt): { readonly path: string } | null => (file.is === "text" && !file.writable ? { path } : null);

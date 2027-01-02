@@ -1,10 +1,10 @@
 // What is taken off a machine with bionic, and why each thing stands as it does: all from what was found there.
 import { folderOf } from "../../core/text/paths.ts";
 import { readCommand } from "../shell-command/command-text.ts";
-import { BIONIC, type DependencyName, dependencyNames, drawsOurStatusLine, isPlugin, pluginNamed, removalOf } from "./dependencies.ts";
+import { BIONIC_NAME, type DependencyName, dependencyNames, drawsOurStatusLine, isPlugin, pluginNamed, removalOf } from "./dependencies.ts";
 import { type ClearText, linesOf } from "./marked-text.ts";
 import { type Machine, settingsToTakeOut } from "./offers.ts";
-import { changedFunction, clearText, type FileAt, type Lines, noText, readOnly } from "./text-files.ts";
+import { changedFunction, clearText, type FileAt, type Lines, notClear, readOnly } from "./text-files.ts";
 import type { ChangedFile, OwnFolder, RemovalHindrance, RemovalOffer, SetupChange, TextWithOurs } from "./types.ts";
 
 // ---- the export of an earlier version
@@ -100,7 +100,7 @@ export function removalOn({ machine, earlierExport, folders }: ToTakeOff): reado
   const inMember = (first: string): readonly SetupChange[] => ofBionic.filter((one) => one.changes === "claude-setting" && one.member[0] === first);
   // Setup wrote the command only together with the layout, so with another layout it is the principal's.
   const isOurStatusLine = drawsOurStatusLine(settings?.statusLine ?? null) && disk.layout.is === "ours";
-  const bionic = pluginNamed(nameOfBionic, plugins ?? []);
+  const bionic = pluginNamed(BIONIC_NAME, plugins ?? []);
   return [
     { item: "environment", ...inSettings(inMember("env")) },
     { item: "earlier-environment", ...inShell(earlierExport, (at) => exportOffer(at)) },
@@ -113,14 +113,13 @@ export function removalOn({ machine, earlierExport, folders }: ToTakeOff): reado
     { item: "plugin", ...(plugins === null ? { state: "not-known" } as const : toDo(bionic === undefined ? [] : [{ changes: "program", words: ["claude", "plugin", "uninstall", bionic.id, "--yes"] }])) },
   ];
 }
-const nameOfBionic = BIONIC.slice(0, BIONIC.indexOf("@"));
 
 const inShell = (at: FileAt | null, state: (at: FileAt) => State): State => (at === null ? stopped("shell-start-file-is-known") : state(at));
 
 /** What stands between two marks. `differs` is what the principal is to see of it. */
 function takenOut(at: FileAt, file: ChangedFile, hindered: (text: ClearText) => RemovalHindrance | null, differs: (text: TextWithOurs) => string | undefined = () => undefined): State {
   const text = clearText(at.file);
-  if (text === null) return stopped(noText(at) === null ? "marks-pair-up" : "changed-file-is-text");
+  if (text === null) return stopped(notClear(at));
   if (text.found === "none") return NOT_THERE;
   const by = readOnly(at) === null ? hindered(text) : "read-only-file-stays";
   const takes = differs(text);

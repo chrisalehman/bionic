@@ -14,7 +14,7 @@ import { worded } from "../../payload/ts/tool-calls/answering.ts";
 import {
   asSessionIn, calledIn, type HomeToSetUp, homeToSetUp, INSTALLED, jsonAt, put, putEveryProgram, putJson, putPlugins, type SetUp, sessionIn, setUp, startedOf, textAt, type Yes,
 } from "../support/home-to-set-up.ts";
-import { directedBy, keepRun } from "../support/recorded-run.ts";
+import { directedBy, type KeptRun, keepRun } from "../support/recorded-run.ts";
 import { at } from "../support/rule-cases.ts";
 import { answer, call, done, message, not, ruled } from "../support/tool-answers.ts";
 
@@ -105,7 +105,7 @@ describe("a folder of bionic's", () => {
     const before = everythingIn(one);
     const { shown, answer: [words, failed] } = await takeOff(one, ALL);
     expect(failed).toBe(false);
-    expect(shown).toContain("These runs are open or could not be read, and cannot be gone on with afterwards: payments.");
+    expect(shown).toContain("These runs are open, or could not be read or listed and count as open. None can be gone on with afterwards: payments.");
     expect(words).toEndWith(message("removal-ends", { bionics: dirname(state), emptied: [scratch] }));
     expect(everythingIn(one)).toEqual(but(before, join(scratch, "session-a"), join(scratch, "session-b"), worktrees, state, store, machine));
   });
@@ -160,6 +160,65 @@ describe("a folder of bionic's", () => {
     expect(words).toContain(message("removal-folder-left", { item: "project-state", path: join(state, "clone"), why: "git-folder", places: [] }));
     expect(words).toContain(message("removal-store-waits", { item: "machine-store" }));
     expect([existsSync(join(state, "clone/.git/HEAD")), textAt(join(machine, "projects/other/a"))]).toEqual([true, "a\n"]);
+  });
+});
+
+// ---- the work of other projects that goes with the machine's store
+
+/** A project with no git folder keeps its runs in the machine's store, in a folder by its name. Gives that folder. */
+function projectInHome(one: HomeToSetUp, name: string, runs: Readonly<Record<string, KeptRun["entries"]>>): string {
+  const [git, store] = [join(one.temp, name), join(foldersOf(one).machine, "projects", name)];
+  for (const [run, entries = []] of Object.entries(runs)) keepRun({ ...one, git, project: `/work/${name}` }, run, { at: at(0), entries });
+  mkdirSync(dirname(store), { recursive: true });
+  renameSync(join(git, "bionic-3"), store);
+  return store;
+}
+const CLOSED = [directedBy("s-1"), { kind: "run-closed", how: "finished", reason: null }] as const satisfies KeptRun["entries"];
+const shownFor = async (one: HomeToSetUp, wanted: WantedRemoval): Promise<string> => asSessionIn(one, async () => {
+  const first = await calledIn(one, null);
+  return wordingOfQuestions((await beforeRemoval(wanted, first.environment, first)).shows);
+});
+
+describe("the machine's store holds the runs of every project without a git folder", () => {
+  test("and those that are open, or that nobody can read or list, are named before anyone says yes, each with its project", async () => {
+    const one = await homeWithFolders();
+    const { machine } = foldersOf(one);
+    projectInHome(one, "shop-11111111", { checkout: [directedBy("s-1")], refunds: [directedBy("s-2")], done: CLOSED });
+    projectInHome(one, "quiet-22222222", { settled: CLOSED });
+    put(join(projectInHome(one, "torn-33333333", { half: [], sound: CLOSED }), "runs/half/begun.json"), "{");
+    const locked = join(projectInHome(one, "locked-44444444", { any: [] }), "runs");
+    symlinkSync(one.home, join(machine, "projects/linked-55555555"));
+    put(join(machine, "projects/.DS_Store"), "");
+    chmodSync(locked, 0o000);
+    for (const wanted of [item("machine-store"), ALL]) {
+      const shown = await shownFor(one, wanted);
+      const line = shown.split("\n").find((each) => each.includes(`The folder ${machine} is removed`)) ?? "";
+      const [, named = ""] = line.split("None can be gone on with afterwards: ");
+      for (const part of [
+        "checkout (/work/shop-11111111), refunds (/work/shop-11111111)", "runs/half/begun.json was not read", "(torn-33333333)",
+        "could not be listed: EACCES (locked-44444444)", `${join(machine, "projects/linked-55555555")}: link`,
+      ]) expect(named).toContain(part);
+      for (const part of ["done", "settled", "sound", "quiet", "DS_Store", "payments"]) expect(named).not.toContain(part);
+    }
+    chmodSync(locked, 0o700);
+  });
+
+  test("and where the folder of those projects cannot be listed, that is said in place of the runs", async () => {
+    const one = await homeWithFolders();
+    const projects = join(foldersOf(one).machine, "projects");
+    chmodSync(projects, 0o000);
+    expect(await shownFor(one, item("machine-store"))).toContain(`count as open. None can be gone on with afterwards: ${projects}: EACCES.`);
+    chmodSync(projects, 0o700);
+  });
+
+  test("and a run that is begun in another project after the question is not taken by the yes", async () => {
+    const one = await homeWithFolders();
+    const { machine } = foldersOf(one);
+    const { shown, answer: [words, failed] } = await takeOff(one, item("machine-store"), { meanwhile: () => projectInHome(one, "shop-11111111", { checkout: [directedBy("s-1")] }) });
+    expect([shown.includes("checkout"), failed, words]).toEqual([false, true, ruled("file-is-as-it-was-shown", { path: machine })]);
+    expect(existsSync(join(machine, "projects/shop-11111111/runs/checkout/begun.json"))).toBe(true);
+    expect((await takeOff(one, item("machine-store"))).answer).toEqual(done(message("removal-item-gone", { item: "machine-store", places: [machine] })));
+    expect(existsSync(machine)).toBe(false);
   });
 });
 

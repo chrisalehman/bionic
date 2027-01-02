@@ -34,7 +34,7 @@ const ONE: { readonly [Kind in ShownChanges["kinds"][number]]: (place: string, n
   "notification": (place, name, value) => `One test notification is sent to the topic that ${name} names in ${place}, under a title that begins with “${value}”. The topic stays in that file: it is read each time something is sent, and is copied nowhere.`,
   "folder-goes": (place) => `The folder ${place} is removed with all that is in it.`,
   "own-folder-goes": (place, name, value) =>
-    `The folder ${place} is removed with all that is in it. It holds ${ownFolder(name)}.${value === "" ? "" : ` These runs are open or could not be read, and cannot be gone on with afterwards: ${value}.`}`,
+    `The folder ${place} is removed with all that is in it. It holds ${ownFolder(name)}.${value === "" ? "" : ` These runs are open, or could not be read or listed and count as open. None can be gone on with afterwards: ${value}.`}`,
 };
 
 const FOLDER_FAULTS: ReadonlyMap<string, string> = new Map([

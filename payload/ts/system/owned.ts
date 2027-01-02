@@ -32,7 +32,7 @@ export interface NotOwned {
 // ---- the kinds
 
 const STORE = fixedName("bionic-3");
-const PROJECTS = fixedName("projects");
+export const PROJECTS = fixedName("projects");
 const BIONIC = fixedName(".bionic");
 const STATE = fixedName("state");
 const WORKTREES = fixedName(".worktrees");
