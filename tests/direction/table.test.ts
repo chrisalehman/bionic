@@ -66,6 +66,8 @@ const ALLOWED: Readonly<Partial<Record<ToolName, (given: Arguments) => Arguments
   standing_withdraw: () => ({ number: 1 }),
   "criterion_set-test": (given) => ({ ...given, criterion: "AC-1", test: `${SUITE} § LAKE` }),
   criterion_waive: (given) => ({ ...given, criterion: "AC-1" }),
+  setup_run: (given) => (given["item"] === undefined ? given : { ...given, item: "environment" }),
+  setup_dependency: (given) => ({ ...given, name: "gh" }),
 };
 const callsOf = (name: ToolName): readonly Made[] =>
   lineOf(name).forms.flatMap((form) => (["needed", "every"] as const).map((which) => {

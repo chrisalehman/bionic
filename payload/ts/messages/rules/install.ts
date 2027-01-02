@@ -1,6 +1,7 @@
 // What the rules of `domain/install/` say.
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/install/rules.ts";
+import { changeLines } from "../machine-changes.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
@@ -73,6 +74,7 @@ const lines = ({ path, from, to }: { readonly path: string; readonly from: numbe
 export const wordings: Wordings<Facts> = {
   "setup-item-is-known": ({ job, item, items }) =>
     `bionic: ${JOB[job]} has no item “${item}” on this machine, so nothing was done. ${items.length === 0 ? "It has none at all." : `It has: ${items.join(", ")}.`}`,
+  "machine-change-is-asked": ({ item, ...changes }) => `bionic: ${item}\n${changeLines(changes).join("\n")}`,
   "plugin-list-can-be-read": ({ item }) => `bionic: ${item} was left as it is, because Claude Code's list of plugins could not be read. Run “claude plugin list --json”, mend what it says, and try again.`,
   "missing-plugin-comes-back-with-bionic": ({ plugin, bionic }) =>
     `bionic: the plugin ${plugin} is not installed, and bionic needs it. Type “claude plugin install ${bionic}”: Claude Code then installs it again with bionic. Installed by itself it would count as yours, and would stay when bionic goes.`,

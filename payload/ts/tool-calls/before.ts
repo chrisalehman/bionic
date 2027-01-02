@@ -4,7 +4,10 @@ import type { BeforeAsking, CallToCome, ToolToCome } from "../operations/caller.
 import { beforeRaise, beforeRecord } from "../operations/tools/approval.ts";
 import { refusalsOfCorrection, refusalsOfWaiver } from "../operations/tools/criterion.ts";
 import { beforeOverride } from "../operations/tools/override.ts";
+import { beforeDependency, beforeSetup } from "../operations/tools/setup.ts";
 import { refusalsOfPermit, refusalsOfRuling, refusalsOfWithdrawal } from "../operations/tools/standing.ts";
+import { readEnvironment } from "../system/environment.ts";
+import { wantedOf } from "./setup.ts";
 import { type GivenTo, isToolName, readCall, type ToolName } from "./table.ts";
 
 type Before<Given> = (given: Given, call: CallToCome) => Promise<BeforeAsking>;
@@ -17,6 +20,8 @@ export const BEFORE: { readonly [Name in ToolName]?: Before<GivenTo[Name]> } = {
   standing_withdraw: async (given, call) => ({ refusals: await refusalsOfWithdrawal(given, call), shows: [] }),
   "criterion_set-test": async ({ criterion, test, why }, call) => ({ refusals: await refusalsOfCorrection(criterion, test, why, call), shows: [] }),
   criterion_waive: async ({ criterion, why }, call) => ({ refusals: await refusalsOfWaiver(criterion, why, call), shows: [] }),
+  setup_run: (given, call) => beforeSetup(wantedOf(given), readEnvironment(), call),
+  setup_dependency: ({ name }, call) => beforeDependency(name, readEnvironment(), call),
 };
 const NOTHING: BeforeAsking = { refusals: [], shows: [] };
 

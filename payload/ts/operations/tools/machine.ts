@@ -14,7 +14,8 @@ import { failsOnUnread, tried, valueAt } from "../kept.ts";
 
 // ---- the settings of the machine
 
-const settingsKept = (store: Store): Promise<MachineSettings | null> => valueAt(machineSettings, {}, store, failsOnUnread);
+/** Null where none are kept. It throws where they cannot be read. */
+export const settingsKept = (store: Store): Promise<MachineSettings | null> => valueAt(machineSettings, {}, store, failsOnUnread);
 
 /**
  * The one writer of the machine's settings. What it is not given stays as it is, and where nothing was kept yet as it is by itself. So

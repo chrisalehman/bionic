@@ -5,12 +5,13 @@ import { type InstalledPlugin, missingPlugin, otherCopies, removalOf } from "./d
 import { healthRules } from "./health-rules.ts";
 import { linesOf } from "./marked-text.ts";
 import { digestOfTopicAndWord, offersOn, settingsToTakeOut } from "./offers.ts";
+import { machineChangeIsAsked } from "./shown.ts";
 import { changedFunction, type Lines, noText, readOnly, unpairedMark } from "./text-files.ts";
 import type { TextWithOurs } from "./types.ts";
 
 // ---- what setup offers
 
-const setupOffers = chooses({
+export const setupOffers = chooses({
   name: "setup-offers",
   decides: "What setup offers on a machine: what is missing there or is not known to be there, and nothing that is done or that the principal must settle first.",
   appliesTo: "tool",
@@ -23,7 +24,7 @@ interface NamedItem {
   readonly item: string;
   readonly items: readonly string[];
 }
-const setupItemIsKnown = refuses({
+export const setupItemIsKnown = refuses({
   name: "setup-item-is-known",
   decides: "Setup and the removal do an item only where it is one of this machine's: a name that is none would read as a machine with nothing left to do.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -33,21 +34,21 @@ const setupItemIsKnown = refuses({
 
 // ---- the plugins
 
-const pluginListCanBeRead = refuses({
+export const pluginListCanBeRead = refuses({
   name: "plugin-list-can-be-read",
   decides: "No plugin is switched on, uninstalled or taken off while Claude Code's list of plugins cannot be read.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ item, plugins }: { readonly item: string; readonly plugins: readonly InstalledPlugin[] | null }): { readonly item: string } | null => (plugins === null ? { item } : null),
 });
 
-const missingPluginComesBackWithBionic = refuses({
+export const missingPluginComesBackWithBionic = refuses({
   name: "missing-plugin-comes-back-with-bionic",
   decides: "A plugin bionic declares and that is not there comes back by installing bionic again, and not by itself, which would make it the principal's own.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: missingPlugin,
 });
 
-const copiesOfOthersAreNotChosenBetween = refuses({
+export const copiesOfOthersAreNotChosenBetween = refuses({
   name: "copies-of-others-are-not-chosen-between",
   decides: "Of the copies of one plugin setup uninstalls those of other catalogs where bionic's own is there. Where none is bionic's, the choice is the principal's.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -57,28 +58,28 @@ const copiesOfOthersAreNotChosenBetween = refuses({
 
 // ---- the principal's text files
 
-const changedFileIsText = refuses({
+export const changedFileIsText = refuses({
   name: "changed-file-is-text",
   decides: "bionic reads and writes only a file of text, or a link to one: anything else at the path is left, and nothing is put in its place.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: noText,
 });
 
-const marksPairUp = refuses({
+export const marksPairUp = refuses({
   name: "marks-pair-up",
   decides: "Nothing is written to a file or taken out of it where bionic's two marks do not stand there once each and in their order: which lines are bionic's cannot be told.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: unpairedMark,
 });
 
-const readOnlyFileStays = refuses({
+export const readOnlyFileStays = refuses({
   name: "read-only-file-stays",
   decides: "A file the principal made read-only is not written, though the folder it is in would allow it.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: readOnly,
 });
 
-const changedFunctionStays = refuses({
+export const changedFunctionStays = refuses({
   name: "changed-function-stays",
   decides: "The function in the shell's start file is written over only where it is one bionic wrote, and taken out only where no line between the marks is the principal's.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -103,7 +104,7 @@ const earlierExportGoesAlone = refuses({
   },
 });
 
-const fileIsAsItWasShown = refuses({
+export const fileIsAsItWasShown = refuses({
   name: "file-is-as-it-was-shown",
   decides: "A yes is to the text that was shown: where the file has changed since, nothing is written.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -112,13 +113,13 @@ const fileIsAsItWasShown = refuses({
 
 const START_FILES: ReadonlyMap<string, string> = new Map([["zsh", ".zshrc"], ["bash", ".bashrc"]]);
 const startFileOf = (shell: string | null): string | null => START_FILES.get(/\/([^/]+)$/.exec(shell ?? "")?.[1] ?? "") ?? null;
-const shellStartFile = chooses({
+export const shellStartFile = chooses({
   name: "shell-start-file",
   decides: "Which file of the principal's home their shell reads as it starts, for zsh and for bash.",
   appliesTo: "tool",
   decide: startFileOf,
 });
-const shellStartFileIsKnown = refuses({
+export const shellStartFileIsKnown = refuses({
   name: "shell-start-file-is-known",
   decides: "The function is written for zsh and bash alone: where another shell keeps its own is not guessed at.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -127,7 +128,7 @@ const shellStartFileIsKnown = refuses({
 
 // ---- Claude Code's settings
 
-const claudeSettingsCanBeRead = refuses({
+export const claudeSettingsCanBeRead = refuses({
   name: "claude-settings-can-be-read",
   decides: "Claude Code's settings are written only where the file that is there can be read, so that nothing of the principal's in it is lost.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -143,7 +144,7 @@ const settingsTakenOut = chooses({
 
 // ---- the notifications
 
-const notificationsHaveATopic = refuses({
+export const notificationsHaveATopic = refuses({
   name: "notifications-have-a-topic",
   decides: "Notifications are set up only where the topic they go to stands in a file of the principal's: bionic makes up none and keeps none.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -151,7 +152,7 @@ const notificationsHaveATopic = refuses({
     topic === null ? { topicFile, topicName } : null,
 });
 
-const typedWordIsTheOneSent = refuses({
+export const typedWordIsTheOneSent = refuses({
   name: "typed-word-is-the-one-sent",
   decides: "Notifications count as read by a person only when the word of the last test message is typed back.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
@@ -176,6 +177,7 @@ export const setupRules = [
   shellStartFile, shellStartFileIsKnown, claudeSettingsCanBeRead, settingsTakenOut,
   notificationsHaveATopic, typedWordIsTheOneSent,
   toolTakenOff,
+  machineChangeIsAsked,
 ] as const;
 
 export const rules = [...setupRules, ...healthRules] as const;

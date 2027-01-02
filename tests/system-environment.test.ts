@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OLDEST_BUN } from "../payload/ts/core/version.ts";
+import { ENVIRONMENT } from "../payload/ts/domain/install/offers.ts";
 import { checkBun } from "../payload/ts/system/bun.ts";
 import { EARLIER_PLACES, earlierLogIn, earlierRunsIn, MARKS } from "../payload/ts/system/earlier-version.ts";
 import { childEnvironment, type Environment, type EnvironmentName, readEnvironment } from "../payload/ts/system/environment.ts";
@@ -18,6 +19,7 @@ const TMP = realpathSync(mkdtempSync(join(tmpdir(), "system-")));
 const LISTED = {
   HOME: "/home", PATH: "/bin:/usr/bin", TMPDIR: "/temp", LANG: "en_US.UTF-8", LC_ALL: "C", CLAUDE_CONFIG_DIR: "/claude",
   CLAUDE_PROJECT_DIR: "/project", CLAUDE_PLUGIN_ROOT: "/plugin", SSH_AUTH_SOCK: "/agent.sock", GH_TOKEN: "gh-token", GITHUB_TOKEN: "github-token",
+  SHELL: "/bin/zsh", CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "yes",
   BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1",
 };
 /** Names a shell, Claude Code, Bun or 2.x sets, and no name of the list. */
@@ -28,10 +30,15 @@ const UNLISTED = {
 const there = (value: string) => ({ ok: true, value }) as const;
 
 describe("NAMES", () => {
+  test("those setup has set for every session are the ones setup writes", () => {
+    expect(Object.keys(readEnvironment(LISTED).setForSessions).toSorted()).toEqual(Object.keys(ENVIRONMENT).toSorted());
+  });
+
   test("each value is the one its name holds", () => {
     expect(readEnvironment({ ...UNLISTED, ...LISTED })).toEqual({
       home: there("/home"), claudeHome: there("/claude"), project: there("/project"), plugin: there("/plugin"), temp: there("/temp"),
-      startedAs: "cli", attended: "1", longestShellCall: 1_800_000,
+      startedAs: "cli", attended: "1", longestShellCall: 1_800_000, shell: "/bin/zsh",
+      setForSessions: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "0", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "yes" },
     });
   });
 
@@ -90,7 +97,7 @@ describe("VALUES", () => {
       const absent = (name: EnvironmentName) => ({ ok: false, error: { name, why: "absent" } }) as const;
       expect(readEnvironment(source)).toEqual({
         home: absent("HOME"), claudeHome: absent("HOME"), project: absent("CLAUDE_PROJECT_DIR"), plugin: absent("CLAUDE_PLUGIN_ROOT"), temp: there("/tmp"),
-        startedAs: null, attended: null, longestShellCall: null,
+        startedAs: null, attended: null, longestShellCall: null, shell: null, setForSessions: {},
       });
     }
   });

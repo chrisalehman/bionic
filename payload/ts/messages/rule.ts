@@ -26,5 +26,7 @@ const table: Table<FactsByRule> = {
 export const wordingOfRule = <Name extends RuleName>({ rule, facts }: { readonly rule: Name; readonly facts: FactsByRule[Name] }): Wording => wording(table[rule](facts));
 /** The words of what a pass over the run found, which has the name and the facts of the rule that found it. */
 export const wordingOfFound = <Name extends RuleName>({ message, facts }: Message<Name, FactsByRule[Name]>): Wording => wordingOfRule({ rule: message, facts });
+/** Whether the words the principal was asked in hold this question as it stands now: a yes is to what was shown. */
+export const isAskedIn = (asked: string, question: Question): boolean => asked.includes(wordingOfRule(question));
 /** The words of what the principal is asked at once. */
 export const wordingOfQuestions = (questions: readonly Question[]): Wording => wording(paragraphs(questions.map((one) => wordingOfRule(one))));
