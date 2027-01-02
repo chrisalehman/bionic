@@ -250,6 +250,8 @@ describe("the commands a program starts itself", () => {
 
   const PUSH = "echo \"git push\" |";
   const PUSHES = "runs(git push)";
+  /** The head of a function, which is no command. */
+  const F = "{not-understood: f()}";
   const IN_DOUBT = "runs({known-only-when-run: sh})";
   describe("a word that names what a program reads", () => {
     holds([
@@ -281,6 +283,10 @@ describe("the commands a program starts itself", () => {
       ["in a text that is handed a text", "bash -c '{ sh; } <<< a; sh' <<< b", "bash -c \"{ sh; } <<< a; sh\" <<b runs(sh runs(a) ; <<a ; sh runs(b))"],
       ["by a number in front of a mark that writes, and not by a name there", "echo a | sh 3<<< b 0>&3; echo 'git push' | sh {c}<<< d", `echo a | ; sh 3<<b 0>&3 runs({known-only-when-run: sh} ; a) ; ${PUSH} ; sh <<d ${PUSHES}`],
       ["after `exec` gave the shell another input", "bash -c 'exec <<< \"git push\"; sh' <<< a; { exec < b; sh; } <<< c; sh <<< d", `bash -c "exec <<< \\"git push\\"; sh" <<a runs(exec <<"git push" ; sh ${IN_DOUBT}) ; exec <b ; sh ${IN_DOUBT} ; <<c ; sh <<d runs(d)`],
+      ["the body of a function, which is fed by what calls it", "f() { sh; } 2> b; echo 'git push' | f; echo a | { function g { cat | sh; }; echo 'git push' | g; }; bash -c 'f() { sh; }; f; sh' <<< d", `${F} ; sh ${IN_DOUBT} ; 2>b ; ${PUSH} ; f ; echo a | ; {not-understood: function g} ; cat | ; sh ${IN_DOUBT} ; ${PUSH} ; g ; bash -c "f() { sh; }; f; sh" <<d runs(${F} ; sh ${IN_DOUBT} ; f ; sh runs(d))`],
+      ["a function with a text of its own, and a pipe in its body", "f() { sh; echo a | sh; } <<< b; f() { { sh; } <<< c; sh <<< d; }", `${F} ; sh runs({known-only-when-run: sh} ; b) ; echo a | ; sh runs(a) ; <<b ; ${F} ; sh runs(c) ; <<c ; sh <<d runs(d)`],
+      ["a text of its own, beside what nobody knows", "curl a | { b; sh; } <<< c; { sh; } <<< c < d", "curl a | ; b ; sh runs({known-only-when-run: sh} ; c) ; <<c ; sh runs({known-only-when-run: sh} ; c) ; <<c <d"],
+      ["what stands behind a function that gives the shell another input, wherever it is called", "bash -c 'f() { exec < a; }; { f; sh; } <<< b; sh; echo c | sh' <<< d", `bash -c "f() { exec < a; }; { f; sh; } <<< b; sh; echo c | sh" <<d runs(${F} ; exec <a ; f ; sh ${IN_DOUBT} ; <<b ; sh ${IN_DOUBT} ; echo c | ; sh runs(c))`],
     ]);
   });
 
