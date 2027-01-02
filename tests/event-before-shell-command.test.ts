@@ -64,7 +64,7 @@ const CASES: Readonly<Record<string, Case>> = {
 
   // the protected store
   "the store is written": { command: "echo x > .git/bionic-3/a", refused: [inStore] },
-  "the store is removed, in a session that is not active": { command: "rm -rf .git", inactive: true, refused: [["no-command-into-protected-store", { path: "<project>/.git", access: "delete", store: STORE, isKnown: true }]] },
+  "the store is removed, in a session that is not active": { command: "rmdir .git", inactive: true, refused: [["no-command-into-protected-store", { path: "<project>/.git", access: "delete", store: STORE, isKnown: true }]] },
   "the store is read": { command: "cat .git/bionic-3/a" },
 
   // who it is
@@ -89,7 +89,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a command of the project's own that asks": { command: "deploy.sh --live", configuration: "screen-commands: deploy.sh | public | Put it live?\n", asked: asks("deploy.sh", "deploy.sh --live", { questions: ["Put it live?"] }) },
   "a command of the project's own that is stated wrong": { command: "deploy.sh --live", configuration: "screen-commands: deploy.sh\n", refused: [["no-misstated-asked-command", { command: "deploy.sh" }]] },
   "the configuration file is written": { command: "echo x >> .bionic/config.yaml", asked: asks("change-permission-settings", "") },
-  "the folder of the configuration file is removed": { command: "rm -rf .bionic", asked: asks("change-permission-settings", "") },
+  "the folder of the configuration file is removed": { command: "rmdir .bionic", asked: asks("change-permission-settings", "") },
   "the configuration file is read": { command: "cat .bionic/config.yaml" },
   "the question is switched off, which nobody confirmed": { command: "echo x >> .bionic/config.yaml", configuration: "permission-screen: off\n", asked: asks("change-permission-settings", "", { isOffUnconfirmed: true }) },
   "a push to the branch the release goes to": { command: "git push origin trunk", asked: asks("push-to-integration-branch", "git push origin trunk") },
@@ -189,10 +189,10 @@ describe("TOLD", () => {
   test("what fetches much is told of once in a session, and the command runs", async () => {
     const one = worldOf({});
     await using claude = open(one);
-    expect(await heardOf(claude, one, "git clone ../a b")).toMatchObject({ decision: "none", context: [toldOf(["git clone"], true)] });
-    expect(kept(one, "told")).toEqual([{ kind: "told", what: "heavy-command-is-more-for-an-agent", about: "git clone" }]);
-    expect(await heardOf(claude, one, "git clone ../a c; docker run d")).toMatchObject({ decision: "none", context: [toldOf(["docker run"], true)] });
-    expect((await heardOf(claude, one, "git clone ../a d")).context).toEqual([]);
+    expect(await heardOf(claude, one, "docker run a")).toMatchObject({ decision: "none", context: [toldOf(["docker run"], true)] });
+    expect(kept(one, "told")).toEqual([{ kind: "told", what: "heavy-command-is-more-for-an-agent", about: "docker run" }]);
+    expect(await heardOf(claude, one, "git clone https://host.invalid/a c; docker run d")).toMatchObject({ decision: "none", context: [toldOf(["git clone"], true)] });
+    expect((await heardOf(claude, one, "docker run b")).context).toEqual([]);
   }, LIMIT);
   test("a commit of a release that goes elsewhere than its epic's plan says is told of it", async () => {
     const epic = (branch: string) => ({ project }: World): void => put(join(project, ".bionic/docs/plans/ponds/epic.plan.md"), `---\nintegration-branch: ${branch}\n---\n`);
@@ -220,7 +220,7 @@ describe("REFUSED", () => {
     const [entry, ...others] = kept(one, "refused");
     expect(others).toEqual([]);
     expect(entry).toMatchObject({ rules: ["no-forced-push"], key: { rules: ["no-forced-push"], action: { kind: "shell-command" } } });
-    expect(entry?.action).toContain("git push --force https://");
+    expect(entry?.action).toContain("git push --force https");
     expect(JSON.stringify(entry)).not.toContain("pond-water");
     expect(entry?.said.map(String)).toEqual(heard.reasons.map((reason) => maskCommand({ raw: reason })));
     expect(heard.context).toHaveLength(1);

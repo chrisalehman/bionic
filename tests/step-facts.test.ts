@@ -16,7 +16,7 @@ import { runOf } from "../payload/ts/operations/runs.ts";
 import { type AskedFacts, stepFacts } from "../payload/ts/operations/step-facts.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
-import { git } from "./support/host.ts";
+import { codeHost, git } from "./support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { approvalOfPlan, beginRun, committed, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
@@ -190,7 +190,7 @@ describe("BRANCH", () => {
     committed(one.project, { "a.ts": "1" });
     expect((await factsOf(one)).merge).toBe("not-seen");
     // With an `origin` the branch counts as it was last fetched, and this one never was.
-    git(one.project, "remote", "add", "origin", "/nowhere");
+    git(one.project, "remote", "add", "origin", codeHost().bare);
     git(one.project, "branch", "-f", "line");
     expect((await factsOf(one)).merge).toBe("not-known");
     git(one.project, "update-ref", "refs/remotes/origin/line", head(one));
