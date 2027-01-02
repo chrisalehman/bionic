@@ -1,15 +1,17 @@
 // The rules on what the machine has room for, what work is promised of it, and heavy commands: which are an agent's to run, how they are
 // run, and how long one is held for room. Each refusal is a rule of its own, so that what stands in the way is said by name.
 import { chooses, refuses, tells } from "../../core/rule.ts";
-import { later, type Timestamp } from "../../core/time.ts";
+import { later, parseTimestamp, type Timestamp } from "../../core/time.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
+import type { SessionEntry } from "../../formats/records/session-record.ts";
 import type { Role } from "../agents/types.ts";
+import { entriesOfKind } from "../run/entries.ts";
 import { kindsIn, RUNNER, THESE_ALONE, weightOf } from "../shell-command/kinds.ts";
 import type { CommandKind } from "../shell-command/types.ts";
 import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritingAgentsAsked, writingAgentsWithRoom, type WritingAgentsFit } from "./capacity.ts";
-import { fetchesIn, heavyCommandsIn, isInTheBackground, isWhole, testScriptsIn, type TypedCommand } from "./heavy-commands.ts";
+import { fetchesIn, heavyCommandsIn, isInTheBackground, isWhole, type SentBy, sentToTheBackgroundBy, testScriptsIn, type TypedCommand } from "./heavy-commands.ts";
 import { type CommandToPromise, coresOfCommand, coresOfWritingAgent } from "./promised-cores.ts";
-import type { HeavyCommandAnswer, SlotRequest } from "./types.ts";
+import type { HeavyCommandAnswer } from "./types.ts";
 
 // ---- what is chosen
 
@@ -78,10 +80,14 @@ export const HOLD_SECONDS = 20;
 /** How long after a refusal the next try is worth its wait. By then a measuring has seen what was let in meanwhile. */
 export const TRY_AGAIN_SECONDS = 60;
 
+/** What becomes of one in the background, for which no answer can wait: whoever types it is to go on. One the tool sends there asks once and needs its room, and one its own text sends there runs as it was typed. */
+const IN_THE_BACKGROUND = { "its-text": "goes-on", "the-tool": "asks-once" } as const satisfies Readonly<Record<SentBy, string>>;
+
 interface HeldCommand {
-  /** Its request, once admission control has let it in. */
-  readonly admitted: SlotRequest["request"] | null;
-  /** The time the last refusal of this session for want of room named. Null where there was none, and after a hold that ended in room. */
+  readonly sentBy: SentBy | null;
+  /** Whether admission control lets it in. Null before it was asked. */
+  readonly letIn: boolean | null;
+  /** As `roomRefusedUntil` gives it. */
   readonly refusedUntil: Timestamp | null;
   readonly heldSeconds: number;
   /** The setting of how long it may be held. */
@@ -89,18 +95,31 @@ interface HeldCommand {
   readonly now: Timestamp;
 }
 /** Before the time a refusal named, the next command is not held again: the waits of one message would add up. */
-function answerOf({ admitted, refusedUntil, heldSeconds, holdSeconds, now }: HeldCommand): HeavyCommandAnswer {
+function answerOf({ sentBy, letIn, refusedUntil, heldSeconds, holdSeconds, now }: HeldCommand): HeavyCommandAnswer {
+  const how = sentBy === null ? "waits" : IN_THE_BACKGROUND[sentBy];
+  if (how === "goes-on") return { answer: "goes-on" };
   if (refusedUntil !== null && now < refusedUntil) return { answer: "no-room", tryAgainAt: refusedUntil };
-  if (admitted !== null) return { answer: "admitted", request: admitted };
-  if (heldSeconds < holdSeconds) return { answer: "wait" };
+  if (letIn === true) return { answer: "goes-on" };
+  if (letIn === null || (how === "waits" && heldSeconds < holdSeconds)) return { answer: "wait" };
   return { answer: "no-room", tryAgainAt: later(now, TRY_AGAIN_SECONDS) };
 }
 export const heavyCommandIsHeld = chooses({
   name: "heavy-command-is-held",
-  decides: "A heavy command waits for room as long as the setting lets it, 20 seconds, and goes on as it was typed once it is let in.",
+  decides: "A heavy command waits for room as long as the setting lets it, 20 seconds, and goes on as it was typed once it is let in; one in the background is not waited for.",
   appliesTo: "shell-command",
   decide: answerOf,
 });
+/**
+ * Until when the last refusal of a session for want of room holds, from what the session was told. Null where there was none, and where a
+ * hold that ended in room came after it: the session's wait was used, and its next command is held anew.
+ */
+export function roomRefusedUntil(ofSession: readonly SessionEntry[]): Timestamp | null {
+  const last = entriesOfKind(ofSession, "told").findLast(({ what }) => what === noHeavyCommandWithoutRoom.name || what === heavyCommandIsHeld.name);
+  if (last === undefined || last.what === heavyCommandIsHeld.name) return null;
+  const until = parseTimestamp(last.about);
+  if (!until.ok) throw new Error(`the last refusal for want of room names no time: ${last.about}`);
+  return until.value;
+}
 type TryAgain = { readonly tryAgainAt: string };
 export const noHeavyCommandWithoutRoom = refuses({
   name: "no-heavy-command-without-room",
@@ -137,7 +156,7 @@ function forAnAgent({ typed, byAgent, settings, namedByATool }: OnTheMainThread)
   if (byAgent || namedByATool || settings["farm-out-mode"] === "off" || kinds.length === 0) return null;
   const shortMs = settings["farm-out-short-ms"] ?? SHORT_MS;
   // The harness ends the shell at the call's limit, and not what the shell sent to the background.
-  const inTheBackground = isInTheBackground({ ...typed, background: false });
+  const inTheBackground = sentToTheBackgroundBy(typed) === "its-text";
   const isShort = typed.timeLimitMs !== null && typed.timeLimitMs > 0 && typed.timeLimitMs <= shortMs;
   return isShort && !inTheBackground ? null : { kinds, role: roleFor(kinds), shortMs, inTheBackground };
 }

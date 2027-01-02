@@ -130,10 +130,10 @@ export const slotsOfClosedAgentsGivenBack = chooses({
 export const RESERVATION_SECONDS = FIGURE_SECONDS + 2 + 3;
 export const reservationsLapse = chooses({
   name: "reservations-lapse",
-  decides: "A reservation that no agent joined within its life has lapsed, and so has one of a heavy command after the same time: from then on the cores in use tell of it.",
+  decides: "A reservation that no agent joined within its life has lapsed, and so has one of a heavy command after the same time from when it last saw the room: from then on the cores in use tell of it.",
   appliesTo: "tool",
   decide: ({ entries, now }: OfRecord & { readonly now: Timestamp }): readonly SlotEnd[] =>
-    ended("reservation-lapsed", slotsOf(entries).filter(({ is, request }) => is === "reserved" && secondsBetween(request.at, now) > RESERVATION_SECONDS)),
+    ended("reservation-lapsed", slotsOf(entries).filter((slot) => slot.is === "reserved" && secondsBetween(slot.seenAt, now) > RESERVATION_SECONDS)),
 });
 
 // ---- the processes that hold slots
