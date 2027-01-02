@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { PLAN, RELEASE } from "../../../payload/ts/domain/plan/steps.ts";
-import { actionsByHand, actionsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold } from "../../../payload/ts/domain/report/landings.ts";
+import { actionsByHand, actionsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold, spanOfTheActionsByHand } from "../../../payload/ts/domain/report/landings.ts";
 import { figuresAreNotRecorded } from "../../../payload/ts/domain/report/not-recorded.ts";
 import { approvedAt, type ReadRun, type RecordedRun, reportIsOfOneRun, runOfAReport, upToItsEnd } from "../../../payload/ts/domain/report/run-of-a-report.ts";
 import { rules } from "../../../payload/ts/domain/report/rules.ts";
@@ -281,6 +281,18 @@ const ACTIONS: readonly Line[] = [
 const HELPED = agentOf(2, { then: [[6, MORE_TIME], [7, TAKEN_OVER]] });
 const handed = (since: number | null, until: number | null) => actionsByHand.decide({ run: recordedBeside(ACTIONS, { agents: [HELPED] }), since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
 const ALL_ACTIONS = { landings: 2, overrides: 1, waivers: 1, halts: 1, moreTime: 1, takenOver: 1, others: ["a tag was pushed: no tool does it", "the port was freed: no tool does it"] };
+test("span-of-the-actions-by-hand: counts from the approval of the plan only where neither end was named, and leaves the other end open where one was", () => {
+  tried.add("span-of-the-actions-by-hand");
+  const spanOf = (lines: readonly Line[], since: number | null, until: number | null) =>
+    spanOfTheActionsByHand.decide({ run: recorded(...lines), since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
+  const LATER: Line = [10, approved(PLAN)];
+  expect(spanOf([LATER], null, null)).toEqual({ since: minute(10), until: null, from: "approval" });
+  expect(spanOf([], null, null)).toEqual({ since: null, until: null, from: "beginning" });
+  expect(spanOf([[10, approved(RELEASE)]], null, null)).toEqual({ since: null, until: null, from: "beginning" });
+  expect(spanOf([LATER], null, 30)).toEqual({ since: null, until: minute(30), from: "beginning" });
+  expect(spanOf([LATER], 20, null)).toEqual({ since: minute(20), until: null, from: "named" });
+  expect(spanOf([LATER], 5, 30)).toEqual({ since: minute(5), until: minute(30), from: "named" });
+});
 describe("actions-by-hand", () => {
   tried.add("actions-by-hand");
   test("counts each kind over the whole run", () => expect(handed(null, null)).toEqual(ALL_ACTIONS));
@@ -511,7 +523,7 @@ rule(figuresAreNotRecorded, wordings["figures-are-not-recorded"],
 // ---- all of them
 
 /** The rules of the other part of the module have their own test. */
-const OWN = [runOfAReport, reportIsOfOneRun, figuresAreNotRecorded].length + 8 + 13 + 2;
+const OWN = [runOfAReport, reportIsOfOneRun, figuresAreNotRecorded].length + 9 + 13 + 2;
 test("every rule of this part has its cases", () => {
   expect(tried.size).toBe(OWN);
   const names = new Set(rules.map(({ name }) => String(name)));

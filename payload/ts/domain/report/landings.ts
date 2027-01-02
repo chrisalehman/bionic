@@ -6,7 +6,8 @@ import { chooses, tells } from "../../core/rule.ts";
 import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { type MadeTestRun, testRunEvidence } from "../evidence/test-runs.ts";
-import type { RecordedRun } from "./run-of-a-report.ts";
+import { PLAN } from "../plan/steps.ts";
+import { approvedAt, type RecordedRun } from "./run-of-a-report.ts";
 import type { ActionsByHand, LandingChecks, LandingParts, LandingReport, ReturnedLanding, TaskLanding } from "./types.ts";
 
 // ---- one task's way to its landing
@@ -198,6 +199,20 @@ interface HandedTime {
   /** What was done at that moment is. Null for all there is. */
   readonly until: Timestamp | null;
 }
+/** The two moments what was done by hand is counted between, and what the first of them is. */
+export interface SpanByHand extends Pick<HandedTime, "since" | "until"> {
+  readonly from: "named" | "approval" | "beginning";
+}
+export const spanOfTheActionsByHand = chooses({
+  name: "span-of-the-actions-by-hand",
+  decides: "What was done by hand is counted between the two moments that were named, and where one of them was not it is open. With neither it is counted from the approval of the plan, and where that does not stand from the beginning.",
+  appliesTo: "tool",
+  decide: ({ run, since, until }: Pick<HandedTime, "since" | "until"> & { readonly run: Pick<RecordedRun, "entries"> }): SpanByHand => {
+    const from = since === null && until === null ? approvedAt(run, PLAN) : since;
+    return { since: from, until, from: since !== null ? "named" : from === null ? "beginning" : "approval" };
+  },
+});
+
 export const actionsByHand = chooses({
   name: "actions-by-hand",
   decides: "By hand is what went round bionic's own way: a landing without the queue, a refusal let through, a waiver, a halt, more time for an agent, an agent taken over, and what was recorded as done by hand.",
@@ -230,4 +245,4 @@ export const actionsByHandAreTold = tells({
   },
 });
 
-export const landingRules = [landingReport, landingsAreTold, landingTimesAreTold, landingChecksAreTold, landingIsTold, landingByHandIsTold, actionsByHand, actionsByHandAreTold] as const;
+export const landingRules = [landingReport, landingsAreTold, landingTimesAreTold, landingChecksAreTold, landingIsTold, landingByHandIsTold, spanOfTheActionsByHand, actionsByHand, actionsByHandAreTold] as const;

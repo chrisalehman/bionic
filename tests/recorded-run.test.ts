@@ -126,7 +126,8 @@ test("the account of a run's time holds the landed tasks against the minutes of 
   const one = repositoryWorld();
   const COMMAND = "regression-command: make test\n";
   const commit = committed(one.project, { "a.ts": "1" });
-  keepRun(one, "payments", { at: at(0), session: TESTER, entries: [directedBy(TESTER), { kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }, [at(600), { kind: "landed", task: idOf("task", "T1"), commit: idOf("commit", commit), how: "queue" }]] });
+  const began = (): void => keepRun(one, "payments", { at: at(0), session: TESTER, entries: [directedBy(TESTER)] });
+  const landed = (): void => keepRun(one, "payments", { at: at(0), session: TESTER, entries: [directedBy(TESTER), { kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }, [at(600), { kind: "landed", task: idOf("task", "T1"), commit: idOf("commit", commit), how: "queue" }]] });
   keepLines(one, [lineOf(at(1), { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_f"), exitLine: "Exit code 1" }, TESTER)], TESTER);
   const store = await storeOf(one);
   const account = async (head: readonly string[] | null) => {
@@ -135,14 +136,16 @@ test("the account of a run's time holds the landed tasks against the minutes of 
     return [fullTestRuns.passed, fullTestRuns.seconds, tasks.planned, waitingForRoom];
   };
   // With no test run there is nothing to ask git of, so a plan that names no commit is no fault either.
-  expect(await account(null)).toEqual([0, 0, 0, null]);
+  began();
+  expect(await account(["working-branch: gone"])).toEqual([0, 0, 0, null]);
+  landed();
   keepTestRun(one, "w1", { session: TESTER, from: 400, to: 460, commit, configuration: COMMAND });
   expect(await account(["working-branch: main"])).toEqual([0, 0, 30, null]);
   put(join(one.project, ".bionic/config.yaml"), COMMAND);
   // The branch is there; it is gone and the newest landing says it; and there is no plan at all.
   for (const [head, planned] of [[["working-branch: main"], 30], [["working-branch: gone"], 30], [null, 0]] as const) expect(await account(head)).toEqual([1, 60, planned, null]);
 
-  keepRun(one, "payments", { at: at(0), session: TESTER, entries: [directedBy(TESTER)] });
-  expect(await account([`base-sha: ${commit}`])).toEqual([1, 60, 0, null]);
+  began();
+  for (const head of ["working-branch: main", `base-sha: ${commit}`]) expect(await account([head])).toEqual([1, 60, 0, null]);
   await expect(account(["working-branch: gone"])).rejects.toThrow("is not known");
 });
