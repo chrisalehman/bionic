@@ -144,7 +144,7 @@ async function movedFor({ task, prepared }: QueuedTask, branch: string, { under,
 /** The tasks whose work somebody brought to the working branch with git alone. */
 async function mergedByHand({ branch, head }: { readonly branch: string; readonly head: Commit }, { under: { run, begun: { project }, store }, read: { plan: { header } } }: AtWork): Promise<readonly Landed[]> {
   const states = [...run.tasks];
-  const landings = states.flatMap(([, state]) => (state.is === "landed" ? [state.landed] : [])).toSorted((one, other) => Date.parse(one.at) - Date.parse(other.at));
+  const landings = states.flatMap(([, state]) => (state.is === "landed" ? [state.landed] : [])).toSorted((one, other) => secondsBetween(other.at, one.at));
   const [isLanding, from] = [landings.some(({ commit }) => commit === head), landings.at(-1)?.commit ?? header.base];
   const since = isLanding || from === null ? null : await ask(COMMANDS.commitAt(project, { name: from }));
   if (since === null) return [];
@@ -328,7 +328,7 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   const brought = branch === null || commit === null ? null : await broughtBy(project, { branch, commit, head: head.value });
   if (brought?.ok === false) return byGit(brought.error);
   const refused = await firstRefusal(
-    async (): Promise<Says> => consult(WHERE, { branch: workingBranch, checkouts: await checkoutsOf(project, workingBranch), isProtected: takesInProtected(workingBranch) }, openedIn(WHERE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WHERE, { branch: workingBranch, checkouts: await checkoutsOf(project, { workingBranch }), isProtected: takesInProtected(workingBranch) }, openedIn(WHERE, called), "at-first-refusal"),
     async (): Promise<Says> => consult(WORK, { worktree: work.path, branch, changed }, openedIn(WORK, called), "at-first-refusal"),
     async (): Promise<Says> => consult(CHANGE, { branch: branch ?? "", onto: workingBranch, commits, brought: brought?.value ?? [] }, openedIn(CHANGE, called), "at-first-refusal"),
   );
@@ -391,7 +391,7 @@ async function goOn(landing: ReadyToLand, called: Called): Promise<ToolAnswer> {
   if (!joins.ok) return byGit(joins.error);
   const state = stateOfALanding.decide({ queue, task, head: head.value, joins: joins.value });
   if (state.is === "prepared" && place.value.isThere && prepared?.how === how) {
-    const checkouts = await checkoutsOf(project, onto);
+    const checkouts = await checkoutsOf(project, { workingBranch: onto });
     const move = moveOfTheWorkingBranch.decide({ state, branch: onto, checkouts: checkouts ?? [] });
     return move === null ? not(...consult(WHERE, { branch: onto, checkouts, isProtected: takesInProtected(onto) }, openedIn(WHERE, called), "at-first-refusal")) : checkAndMove(landing, { place: place.value, own, move }, called);
   }
@@ -472,7 +472,7 @@ const MADE_AGAIN = [generatedFileIsMadeAgain] as const;
 async function finish({ at: { under: { begun: { project } } }, task: { id: task } }: ReadyToLand, left: MergeStatus, { place: { folder }, head, ready }: ToMerge, called: Called): Promise<{ readonly commit: Commit } | { readonly answer: ToolAnswer }> {
   const conflicts = left.underWay ? left.conflicts : [];
   const refused = await firstRefusal(
-    async (): Promise<Says> => consult(THOSE_ALONE, { task, folder, conflicts, changed: await changedSince(folder) }, openedIn(THOSE_ALONE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(THOSE_ALONE, { task, folder, conflicts, changed: await changedSince({ folder }) }, openedIn(THOSE_ALONE, called), "at-first-refusal"),
     async (): Promise<Says> => consult(MADE_AGAIN, { task, folder, files: await Promise.all(conflicts.map(async ({ path, madeBy }) => ({ path, madeBy: madeBy ?? "", text: await textAt(pathIn(folder, path)) }))) }, openedIn(MADE_AGAIN, called), "at-first-refusal"),
   );
   const [first, ...others] = conflicts.map(({ path }) => path);

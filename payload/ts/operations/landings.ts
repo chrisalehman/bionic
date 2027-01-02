@@ -103,7 +103,7 @@ export async function standsAt({ folder, isThere }: LandingPlace, { project, hea
   return succeeded(commit !== null && joined.value === ready ? { is: "merged", commit } : { is: "something-else" });
 }
 /** Every file that differs from what a merge left where it stopped, a new one too. Null where git could not compare them. */
-export async function changedSince(folder: string): Promise<readonly string[] | null> {
+export async function changedSince({ folder }: Pick<LandingPlace, "folder">): Promise<readonly string[] | null> {
   const [changed, status] = await Promise.all([ask(COMMANDS.changedSinceTheMerge(folder)), ask(COMMANDS.status(folder))]);
   return changed === null || status === null ? null : [...new Set([...changed, ...status.flatMap(({ path, state }) => (state === "untracked" ? [path] : []))])];
 }
@@ -164,8 +164,8 @@ export async function joinedBy(project: string, { commit, base }: Pick<Joined, "
 /** Where a branch stands. Null where it has no commit. It fails where git does not say. */
 export const headOfBranch = async (project: string, branch: string | null): Promise<Result<Commit | null, NotAnswered>> =>
   (branch === null ? succeeded(null) : askInTime(COMMANDS.commitAt(project, { name: `refs/heads/${branch}` })));
-/** The folders that have a branch checked out. Null where git does not say. */
-export const checkoutsOf = async (project: string, branch: string): Promise<readonly string[] | null> => (await ask(COMMANDS.worktrees(project)))?.filter((one) => one.branch === branch).map(({ path }) => path) ?? null;
+/** The folders that have the working branch checked out. Null where git does not say. */
+export const checkoutsOf = async (project: string, { workingBranch }: Pick<PlanHeader, "workingBranch">): Promise<readonly string[] | null> => (await ask(COMMANDS.worktrees(project)))?.filter((one) => one.branch !== null && one.branch === workingBranch).map(({ path }) => path) ?? null;
 
 /**
  * The branch here and at the code host, as git saw that one last: every push and every fetch has git note where it stands, so nobody is
