@@ -26,6 +26,7 @@ import type { ActiveSession, AgentEntry, Brief, SessionState } from "../../domai
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
 import type { Plan, Task } from "../../domain/plan/types.ts";
+import { approvalsNamedBy } from "../../domain/plan/waits.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
@@ -251,7 +252,7 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
     approved: plan === null ? null : { agentType: start.agentType ?? "", writes, isPrototype: brief.isPrototype, plan: approvalIn(approvals, PLAN) },
     unbound: run === null && writes ? await unboundIn(session, store) : null,
     // No entry holds an approval the principal was asked for and did not give.
-    waits: task === null ? null : { task: task.id, waitsFor: task.needs.flatMap((need) => (need.on === "approval" ? [need.name] : [])), approvals, declined: [] },
+    waits: task === null ? null : { task: task.id, waitsFor: approvalsNamedBy(task), approvals, declined: [] },
     place: where.worktree === null ? null : { worktree: where.worktree, checkout: main },
     room: takesOne && run !== null && read !== null && followed !== null ? await roomFor({ ...asked, run, plan: read.plan }, { set: writersSetIn(read.document), followed, askedAt }, working) : null,
     artifact: { brief, leadsTo: artifact, project: main, isInProject: artifact !== null && artifact !== main && holds(main, artifact) },
