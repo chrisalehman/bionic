@@ -8,5 +8,5 @@ export const session = {
   session_pending: pendingIn,
   session_notice: lastNoticeIn,
   session_acknowledge: ({ given: { action, subjects, why }, ...called }) => acknowledge({ action, subjects: subjects ?? [], why }, called),
-  session_list: ({ caller, store }) => sessionsOfRun(caller.run, store),
+  session_list: sessionsOfRun,
 } as const satisfies HandlersIn<"session">;

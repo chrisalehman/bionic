@@ -4,7 +4,6 @@ import { paragraphs } from "../../core/text/paragraphs.ts";
 import type { Wordings } from "../wording.ts";
 
 export type Facts = {
-  readonly "run-not-named": { readonly open: readonly string[] };
   readonly "run-without-sessions": { readonly run: string };
   readonly "session-of-run": { readonly run: string; readonly session: string; readonly since: string; readonly directs: boolean };
 
@@ -44,8 +43,6 @@ function cleanedUp({ isDryRun, removed, living, unknown, bound }: Facts["session
 }
 
 export const wordings: Wordings<Facts> = {
-  "run-not-named": ({ open }) =>
-    (open.length === 0 ? "bionic: no run of this project is open, and none was named. Name the run that is meant." : `bionic: which run is meant is not known, and none is chosen. Open here: ${open.join(", ")}. Name one of them, or one that is closed.`),
   "run-without-sessions": ({ run }) => `bionic: no session has taken up the run ${run}.`,
   "session-of-run": ({ run, session, since, directs }) => `${session} took up the run ${run} at ${since}${directs ? " and directs it" : ""}.`,
 

@@ -22,7 +22,7 @@ import { faultOf, folderOf, type Means } from "../apply.ts";
 import type { Called, ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectOf } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, tried } from "../kept.ts";
-import { addToRun, runNamed, runsOf } from "../runs.ts";
+import { addToRun, runAskedAbout, runsOf } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession, livenessOfSessions, sessionOf } from "../sessions.ts";
 
@@ -33,23 +33,16 @@ const didNot = (...says: Says): ToolAnswer => ({ did: false, says });
 // ---- the sessions of a run
 
 /** Each session that took the run up, in the order of their first times. */
-export async function sessionsOfRun(asked: RunName | null, store: Store): Promise<ToolAnswer> {
-  if (asked === null) {
-    const { runs, unread } = await runsOf(store);
-    const open = runs.filter(({ closed }) => closed === null).map(({ run }) => run);
-    return didNot({ message: "run-not-named", facts: { open } }, ...toldUnread(unread));
-  }
-  const found = await runNamed(asked, store);
-  if (found.is === "none") throw new Error(`the run ${asked} was taken away while it was read`);
-  if (found.is === "not-read") return didNot(...consult([runCanBeRead] as const, found.reading, [], "never"));
-  const { run, orchestrator } = found.run;
-  const taken = entriesOfKind(await recordAt(runRecord, { run }, store, failsOnUnread), "orchestrator-named");
+export async function sessionsOfRun(called: Called): Promise<ToolAnswer> {
+  const found = await runAskedAbout(called);
+  if (!found.ok) return found.error;
+  const { run, orchestrator } = found.value.run;
+  const taken = entriesOfKind(await recordAt(runRecord, { run }, called.store, failsOnUnread), "orchestrator-named");
   const first = new Map(taken.toReversed().map(({ session, at }) => [session, at]));
   const sessions = [...new Set(taken.map(({ session }) => session))];
   if (sessions.length === 0) return did({ message: "run-without-sessions", facts: { run } });
   return did(...sessions.map((session) => ({ message: "session-of-run", facts: { run, session, since: first.get(session) ?? "", directs: session === orchestrator } }) as const));
 }
-const toldUnread = (unread: readonly string[]): Says => (unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } }]);
 
 // ---- what waits to be done
 
@@ -60,7 +53,11 @@ interface Standing extends NewsAndActions {
 /** What stands in the run the session directs, or what is answered where nothing can be said of it. */
 async function standingIn(session: SessionId, means: Means): Promise<Standing | ToolAnswer> {
   const { of } = await whatIsSeen({ session, running: null }, means);
-  if (of.is === "none") return did({ message: "session-without-run", facts: {} }, ...toldUnread((await runsOf(means.store)).unread));
+  if (of.is === "none") {
+    // One that cannot be read may be this session's.
+    const { unread } = await runsOf(means.store);
+    return did({ message: "session-without-run", facts: {} }, ...(unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const]));
+  }
   if (of.is === "several") return didNot(...consult([callHasAnOpenRun] as const, { of: { found: "several", runs: of.runs }, runs: [] }, [], "never"));
   const cannot = consult([runCanBeRead] as const, readingOf(of), [], "never");
   if (cannot.length > 0 || of.seen === null) return didNot(...cannot);

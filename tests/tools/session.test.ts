@@ -45,7 +45,7 @@ async function answer(claude: ClaudeCode, tool: string, given: Arguments = {}): 
 }
 /** The same call in two cores, one started after the other was ended. */
 async function twice(where: World, of: string, tool: string, given: Arguments = {}): Promise<readonly [Answer, Answer]> {
-  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return answer(claude, tool, given); };
+  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return await answer(claude, tool, given); };
   return [await once(), await once()];
 }
 
@@ -218,13 +218,21 @@ describe("session notice", () => {
 
   test("it gives what the last held turn was told of, in full as it stands now, and of what stands no more only that", async () => {
     const one = underWay(LATE);
-    keep(one, 40 * MINUTE, { kind: "turn-started", turn: 1 });
-    keepInRun(one, ago(39 * MINUTE), [told("gone-agent-is-recorded", "w1")]);
+    keepInRun(one, ago(4.5 * MINUTE), [told("gone-agent-is-recorded", "w1")]);
+    keep(one, 4 * MINUTE, { kind: "turn-started", turn: 4 });
     keepInRun(one, ago(3 * MINUTE), [told(LATE_NAME, LATE_FACTS.event), told("gone-agent-is-recorded", "w2")]);
     const all = done(message("turn-was-held", { at: ago(3 * MINUTE), actions: 2 }), ...LATE_WAITS, message("action-stands-no-more", { action: "gone-agent-is-recorded", about: "w2" }));
     const [first, second] = await twice(one, SESSION, "session_notice");
     const dated = ([words, failed]: Answer): Answer => [words.replace(/\d{4}-\S+Z/, all[0].match(/\d{4}-\S+Z/)?.[0] ?? ""), failed];
     expect([dated(first), dated(second)]).toEqual([all, all]);
+  }, LIMIT);
+  test("it gives what the turn was in fact held with, word for word while nothing has changed", async () => {
+    const one = underWay(LATE);
+    await using claude = inWorld(one);
+    const held = await claude.happened("Stop", null, { stop_hook_active: false, last_assistant_message: "Done.", background_tasks: [] });
+    expect([held.decision, held.context]).toEqual(["refused", [LATE_WAITS[1]]]);
+    const [words, failed] = await answer(claude, "session_notice");
+    expect([failed, words.split("\n\n").slice(1)]).toEqual([false, [...LATE_WAITS]]);
   }, LIMIT);
   test("where no turn was held it says so, and where the run cannot be read it says that", async () => {
     const one = underWay(LATE);
