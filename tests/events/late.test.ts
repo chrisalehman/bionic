@@ -6,6 +6,7 @@ import type { Answer } from "../../payload/ts/claude-code/protocol.ts";
 import type { FullAnswer } from "../../payload/ts/events/handler.ts";
 import { HANDLERS } from "../../payload/ts/events/handlers.ts";
 import { deadlineOf, EVENT_NAMES, type EventName, TABLE } from "../../payload/ts/events/table.ts";
+import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { clock as machine, type Clock } from "../../payload/ts/system/clock.ts";
 import type { Store } from "../../payload/ts/system/store.ts";
 import { storeOf, world } from "../start/planted.ts";
@@ -213,6 +214,9 @@ describe("LATE", () => {
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
     // Of a closed event whose handler is written, the sample breaks no rule.
     const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
+    // A session hears the one line on decisions as it opens, also in a project with no run.
+    const opens: readonly EventName[] = ["prompt-submitted", "session-start-again"];
+    const opening = wordingOfMessage({ message: "decisions-go-through-the-skill", facts: {} });
     const said: string[] = [];
     const folders = ["CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR"] as const;
     const before = folders.map((name) => [name, process.env[name]] as const);
@@ -224,7 +228,7 @@ describe("LATE", () => {
         Object.assign(process.env, { CLAUDE_PROJECT_DIR: own.project, CLAUDE_CONFIG_DIR: own.claudeHome });
         const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store: await storeOf(own) }, new AbortController().signal);
         const text = answer?.text ?? "";
-        said.push(text === "{}" ? "nothing" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
+        said.push(text === "{}" ? "nothing" : text.includes(`"additionalContext":"${opening}"`) ? "opening" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
       }
     } finally {
       for (const [name, value] of before) {
@@ -232,6 +236,6 @@ describe("LATE", () => {
         else process.env[name] = value;
       }
     }
-    expect(said).toEqual(EVENT_NAMES.map((name) => (TABLE[name].closed && !written.includes(name) ? "refused" : "nothing")));
+    expect(said).toEqual(EVENT_NAMES.map((name) => (opens.includes(name) ? "opening" : TABLE[name].closed && !written.includes(name) ? "refused" : "nothing")));
   });
 });
