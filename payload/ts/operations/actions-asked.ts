@@ -2,6 +2,7 @@
 // the permission given beforehand that covers it. The guardrails on a command and on a file write go by it, and so does the answer to a
 // permission request, so that none of them lets through what another would ask about.
 import type { FileWriteCall, ShellCommandCall } from "../core/calls.ts";
+import { once } from "../core/command-words.ts";
 import type { AgentId } from "../core/ids.ts";
 import { type Digest, digestOfValue } from "../core/text/digest.ts";
 import { pathIn, unfolded } from "../core/text/paths.ts";
@@ -15,14 +16,12 @@ import type { CommandsRun, FilesTouched } from "../domain/shell-command/types.ts
 import { readAnyText } from "../system/files.ts";
 import { holds, resolved } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { askedBy, type Place, placeOfAPush } from "./asked.ts";
+import { askedBy, type InputOf, type Place, placeOfAPush } from "./asked.ts";
 import { type Checkout, known } from "./checkout.ts";
 import { tried } from "./kept.ts";
 import { CONFIGURATION, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { openRunOfCall } from "./runs.ts";
 import { planUnderWay } from "./step-facts.ts";
-
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 // ---- the run a call is made in
 
@@ -31,11 +30,6 @@ export const runOfTheCall = (session: Pick<SessionState, "session" | "plan">, en
   const open = await openRunOfCall(session, entry, store);
   return open === null ? null : runUnderWay(open, session.session, store);
 });
-/** What is read at the first time it is asked for, and not again. */
-function once<T>(reading: () => Promise<T>): () => Promise<T> {
-  let found: Promise<T> | undefined;
-  return () => (found ??= reading());
-}
 interface InARun {
   /** The open run the call is made in. It is read where something turns on it, and throws where it is not known. */
   readonly run: () => Promise<RunUnderWay | null>;
