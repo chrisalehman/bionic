@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSy
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { RULINGS_LISTED } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
@@ -82,14 +83,15 @@ describe("a page of a run", () => {
     expect(under(text, "Goal")).toEqual(["- none."]);
 
     const head = git(one.project, "rev-parse", "HEAD").slice(0, 12);
-    expect(under(text, "State")).toEqual([
+    const [monitor, ...stands] = under(text, "State").toReversed();
+    expect(monitor).toMatch(/^- Monitor: /);
+    expect(stands.toReversed()).toEqual([
       "- Questions open to the principal (1):", "  - How deep is the pond to be?",
       "- Branch: main", `- Head: ${head}`, "- Uncommitted (1):", "  - loose.txt · untracked",
       "- Agents (1), open on this session's list:",
       `  - reeds · bionic:implementor · at work · brief: .bionic/state/runs/wave-1/b2/document.md · progress: .bionic/docs/record/T2.progress.md`,
       "- Running: none", "- Plan: .bionic/docs/plans/a.plan.md", "- Step: 4", `- Working branch: main at ${head}`, "- Integration branch: trunk, which is not there",
       "- Open tasks (2):", "  - T2 · at work · agent: reeds · worktree: .worktrees/w2", "  - T3 · not begun · agent: none · worktree: none",
-      expect.stringMatching(/^- Monitor: /),
     ]);
 
     expect(runEntriesOf(one).at(-1)).toEqual({ kind: "handoff-written", page: path });
@@ -108,8 +110,7 @@ describe("the forms a page has", () => {
     expect(made.result).toEqual({ text: `Read ${path} whole, then do Next 1.`, failed: false });
     expect(path).toMatch(/\/\d{4}-\d\d-\d\d-look-at-the-frogs\.md$/);
     expect(under(text, "Summary")).not.toContain("- Step: 4");
-    expect(under(text, "State")).toEqual(expect.arrayContaining(["- Branch: main", "- Agents: none"]));
-    expect(under(text, "State").filter((line) => /Plan|Step|task/.test(line))).toEqual([]);
+    expect(under(text, "State").filter((line) => /^- (?:Branch|Agents|Plan|Step|Open tasks)/.test(line))).toEqual(["- Branch: main", "- Agents: none"]);
     expect(await handedPage(path, await storeOf(one))).toMatchObject({ page: { page: { run: null } }, run: null });
   }, LIMIT);
 
@@ -122,16 +123,15 @@ describe("the forms a page has", () => {
     expect((await handedOn(claude)).result.failed).toBe(false);
     const head = git(one.project, "rev-parse", "HEAD").slice(0, 12);
     const { path, text } = pageOf(one);
-    expect(under(text, "State")).toEqual(expect.arrayContaining([
-      expect.stringMatching(new RegExp(`^- Nothing to go on with: the run was delivered .*, and trunk at ${head} is where it went\\.$`)), "- Working branch: main, merged into trunk", "- On its end: .bionic/docs/record/continuation.md",
-    ]));
-    expect(under(text, "State").filter((line) => line.startsWith("- Step"))).toEqual([]);
+    const [ended, ...more] = under(text, "State").filter((line) => /^- (?:Nothing|Working|On its end|Step)/.test(line));
+    expect(ended).toMatch(new RegExp(`^- Nothing to go on with: the run was delivered .*, and trunk at ${head} is where it went\\.$`));
+    expect(more).toEqual(["- Working branch: main, merged into trunk", "- On its end: .bionic/docs/record/continuation.md"]);
     expect(under(text, "Summary").filter((line) => line.startsWith("- Step"))).toEqual([]);
     expect(await handedPage(path, await storeOf(one))).toMatchObject({ page: { page: { run: RUN, closed: "finished" } } });
 
     put(planAt(one), `${readFileSync(planAt(one), "utf8")}\n## Wake Note\n\nThe ice is not gone.\n`);
     await handedOn(claude);
-    expect(under(pageOf(one).text, "State")).toEqual(expect.arrayContaining([expect.stringMatching(/^- Put off: .*, on main at .*“## Wake Note”/)]));
+    expect(under(pageOf(one).text, "State").find((line) => line.startsWith("- Put off"))).toMatch(/^- Put off: .*, on main at .*“## Wake Note”/);
   }, LIMIT);
 
   test("a run that was given up is handed to nobody, so the page is of no run", async () => {
@@ -149,7 +149,7 @@ describe("the forms a page has", () => {
     expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round"]);
     keepInRun(one, at(3), [DECISION, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "round", direction: null }]);
     await handedOn(claude, { sections: [{ heading: "decisions", text: "the pond is round" }] });
-    expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round", expect.stringContaining("Every ruling of this run")]);
+    expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round", RULINGS_LISTED]);
   }, LIMIT);
 
   test("git takes up no page, and no secret a session wrote stands on one", async () => {
@@ -223,7 +223,9 @@ describe("a call that is refused", () => {
     expect(before.decision).toBe("refused");
     expect(before.reasons.join("\n")).toContain("handoff_write did nothing, because only");
     await using alone = claudeIn(one, "7b8e2f1a-1111-4222-8333-444455556666");
-    expect((await handedOn(alone, { purpose: "alone" })).result).toEqual({ text: expect.stringMatching(/^Read .*-alone\.md whole/), failed: false });
+    const { text, failed } = (await handedOn(alone, { purpose: "alone" })).result;
+    expect(failed).toBe(false);
+    expect(text).toMatch(/^Read .*-alone\.md whole/);
   }, LIMIT);
 });
 
