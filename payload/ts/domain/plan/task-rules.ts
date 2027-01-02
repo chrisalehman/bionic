@@ -139,7 +139,7 @@ export const filePatternHasNoBracket = refuses({
 });
 
 /** The whole cell where the criterion is shown by the close of the run and by no task. */
-const AT_THE_CLOSE = "9";
+export const AT_THE_CLOSE = "9";
 export const criterionNamesATaskOfThePlan = refuses({
   name: "criterion-names-a-task-of-the-plan",
   decides: "A task a criterion is shown by is one of the plan's, or the close of the run alone.",

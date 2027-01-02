@@ -50,7 +50,7 @@ import { failsOnUnread, recordAt } from "./kept.ts";
 import { listsOnPlan, planOfRun, pointedFrom, progressOf } from "./plan-written.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
-import { approvalsOf, followedBranchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, followedBranchOf, mustBeRead, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun, factsOf, openRunOf } from "./runs.ts";
 import { otherSessionsOf } from "./sessions.ts";
 import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts } from "./step-facts.ts";
@@ -59,7 +59,11 @@ import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts
 export interface RunToRelease extends Awaited<ReturnType<typeof planUnderWay>> {
   readonly under: RunUnderWay;
 }
-export const toRelease = async (under: RunUnderWay): Promise<RunToRelease> => ({ under, ...await planUnderWay(under) });
+/** It throws where nobody can read the project's configuration, for what that asks of a release is then not known. */
+export async function toRelease(under: RunUnderWay): Promise<RunToRelease> {
+  mustBeRead(under.configuration);
+  return { under, ...await planUnderWay(under) };
+}
 
 /** The version as it stands on the working branch. */
 export interface StandingVersion {

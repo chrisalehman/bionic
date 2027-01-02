@@ -30,7 +30,7 @@ const LIMIT = 60_000;
 type Said<Spoken extends { readonly rule: string }> = { readonly [Name in Spoken["rule"] & keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[Spoken["rule"] & keyof FactsByRule];
 interface Case extends Setting {
   readonly command: Command;
-  readonly typed?: Typed;
+  readonly typed?: Typed | ((one: World) => Typed);
   /** All of them, in the order they are told. */
   readonly refused?: readonly Said<Refusal>[];
   readonly asked?: readonly Said<Question>[];
@@ -56,7 +56,8 @@ const MERGE = `gh pr merge 7 --merge --match-head-commit ${"a".repeat(40)}`;
 
 const forAnAgent = (more: Partial<FactsByRule["heavy-command-goes-to-an-agent"]> = {}): Said<Refusal> => ["heavy-command-goes-to-an-agent", { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false, ...more }];
 const withRunner = (text: string) => ({ project }: World): void => put(join(project, "tests/run.sh"), text);
-const TAKES_FILES = withRunner("case $1 in --only) shift ;; esac\n");
+const FILES_TAKEN = "case $1 in --only) shift ;; esac\n";
+const TAKES_FILES = withRunner(FILES_TAKEN);
 
 const CASES: Readonly<Record<string, Case>> = {
   "a command that only reads": { command: "ls -la" },
@@ -71,6 +72,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "an agent's start was reported without its id": { command: "echo one > a.txt", entries: [{ kind: "agent-started-without-id" }], refused: [["no-command-with-agents-not-told-apart", { since: at(2) }]] },
   "an agent of a read-only role commits": { command: "git commit -m x", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
   "an agent of a read-only role merges": { command: "git merge trunk", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
+  "an agent of a read-only role picks a commit": { command: "git cherry-pick trunk", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
   "an agent of a read-only role commits in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x`, by: { type: "bionic:critic" }, then: anotherRepository },
   "an agent of a read-only role looks": { command: "git log -1", by: { type: "bionic:critic" } },
   "a writer whose start is not recorded commits": { command: "git commit -m x", by: { type: WRITER }, refused: [["no-command-without-recorded-start", { agent: "a1" }]] },
@@ -113,6 +115,8 @@ const CASES: Readonly<Record<string, Case>> = {
   "a commit under a plan nobody approved": { command: "git commit -m x", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "a commit where no run is begun": { command: "git commit -m x", noRun: true },
   "a commit whose folder nobody can tell": { command: "cd \"$D\" && git commit -m x", refused: [["commit-lands-where-it-can-be-told", { why: "move-not-followed" }]] },
+  // The step and the instructions are asked of `git commit` alone. Who the caller is counts for each of them.
+  "what else of git's makes a commit, under a plan nobody approved": { command: "git merge trunk; git cherry-pick trunk; git revert --no-edit HEAD; git rebase trunk; git am a.patch", unapproved: true },
   "a commit typed in the project, whose option names another repository": { command: ({ claudeHome }) => `git --git-dir=${claudeHome}/.git commit -m x`, unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "a commit in another repository, which an option names as well": { command: ({ claudeHome }) => `git -C ${claudeHome} --git-dir=.git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
   "a commit in the home folder, which the command names by its variable": { command: "git -C $HOME commit -m x", unapproved: true, env: { HOME: "/usr" } },
@@ -145,6 +149,13 @@ const CASES: Readonly<Record<string, Case>> = {
   "every test, by an agent": { command: "tests/run.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
   "a file of tests, by an agent": { command: "cd .worktrees/w1/../.. && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
   "a file of tests, by an agent, typed in the folder it stands in": { command: "cd tests && bash a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
+  "every test, by an agent, by the whole path of the runner": { command: ({ project }) => `bash ${project}/tests/run.sh`, by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
+  "a file of tests, by an agent, by its whole path, typed in a worktree": {
+    command: ({ project }) => `bash ${project}/tests/a.test.sh`, typed: ({ project }) => ({ folder: join(project, ".worktrees/w1") }), by: ownsW1, worktrees: OF_T1,
+    then: ({ project }) => put(join(project, ".worktrees/w1/tests/run.sh"), FILES_TAKEN),
+    refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]],
+  },
+  "a file of tests of another project, by an agent": { command: ({ claudeHome }) => `bash ${claudeHome}/tests/a.test.sh`, by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
   "a file of tests, by an agent, where the runner takes none": { command: "bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: withRunner("make all\n") },
   "a file of tests, by an agent, in a worktree with no runner": { command: "cd .worktrees/w1 && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
   "a commit and then tests": { command: "git commit -m x; npm test", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }], forAnAgent()] },
@@ -159,6 +170,7 @@ const CASES: Readonly<Record<string, Case>> = {
   // an instruction
   "an agent commits under an instruction it was not shown": { command: "git -C .worktrees/w1 commit -m x", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER], refused: [["no-commit-under-unread-instructions", { instructions: ["1: dig deeper"] }]] },
   "an agent commits under one it was shown": { command: "git -C .worktrees/w1 commit -m x", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER, { kind: "instruction-shown", instruction: idOf("instruction", "1"), agent: idOf("agent", "a1") }] },
+  "an agent picks a commit under one it was not shown": { command: "git -C .worktrees/w1 cherry-pick trunk", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER] },
   "an agent runs another command under one it was not shown": { command: "ls", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER] },
 
   // of several that speak each is told, in their order

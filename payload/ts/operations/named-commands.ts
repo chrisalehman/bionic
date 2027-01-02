@@ -4,8 +4,9 @@ import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
 import { nameIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
-import { commandOfALandingCheck } from "../domain/landing/check.ts";
+import { commandOfALandingCheck, OF_A_LANDING } from "../domain/landing/check.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
+import { TIMED } from "../domain/landing/timed-tests.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
@@ -35,9 +36,7 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
   return id.value;
 }
 
-const TIMED = `${RUNNER} --timed`;
 /** What the named commands begin with that are made of more than one of the project's own. */
-const OF_A_LANDING = "BIONIC_LANDING_BASE=";
 /** A release check goes first into the folder it is read from. */
 const OF_A_RELEASE = "(cd ";
 const COMPOSED = ["sh -c ", OF_A_LANDING, OF_A_RELEASE];
@@ -53,7 +52,7 @@ interface Typed {
 }
 /**
  * Where the tests run that a typed command was named for. Null for every other command, and for a named one that is typed elsewhere than at
- * the top of a checkout. git is asked only about a text that could be one, since this is asked before each shell call.
+ * the top of a checkout. Where git does not say, it is none: it runs, how it ended is kept nowhere, and no condition is met by it. git is asked only about a text that could be one, since this is asked before each shell call.
  */
 export async function namedTestRun({ command: { raw }, folder, checkout, settings, run }: Typed): Promise<PlaceOfARun | null> {
   if (raw !== RUNNER && raw !== TIMED && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start))) return null;

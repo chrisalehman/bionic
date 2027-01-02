@@ -114,7 +114,7 @@ function codeHostChange(words: readonly string[]): HostChange | null {
 
 // ---- the package registries
 
-/** What writes nothing to a registry, for the three programs with a closed set of commands. Of these each other word asks, one cut short too. */
+/** What writes nothing to a registry, for the three programs with a closed set of commands. Of these each other word asks. */
 const PASSES: Readonly<Record<string, ReadonlySet<string>>> = {
   npm: new Set([
     ...["install", "i", "in", "it", "add", "ci", "ic", "cit", "clean-install", "install-ci-test", "clean-install-test", "install-test", "install-scripts", "approve-scripts", "deny-scripts"],
@@ -131,6 +131,8 @@ const PASSES: Readonly<Record<string, ReadonlySet<string>>> = {
   ]),
   twine: new Set(["check"]),
 };
+/** These two take a command that is cut short, as `pub` is. */
+const CUT_SHORT: ReadonlySet<string> = new Set(["npm", "gem"]);
 /** How npm takes a package out of the project, which no registry learns of. */
 const TAKES_OUT = /^(?:uninstall|unlink|un|remove|rm|r)$/;
 const WRITES_OF_NPM = [
@@ -176,8 +178,7 @@ export function registryCommand(program: string, typed: readonly string[]): Regi
   const words = typed.map((word) => word.toLowerCase());
   const [writes = [], passes] = [WRITES.get(program), PASSES[program]];
   const bare = (word: string): string => word.replaceAll("-", "");
-  /** A program with a closed set takes a word without its dash, and cut short. */
-  const isWrite = (word: string): boolean => writes.includes(word) || (passes !== undefined && word !== "" && writes.some((one) => bare(one).startsWith(bare(word))));
+  const isWrite = (word: string): boolean => writes.includes(word) || (CUT_SHORT.has(program) && word !== "" && writes.some((one) => bare(one).startsWith(bare(word))));
   const passing = (word: string): boolean => passes?.has(word) === true || (program === "npm" && TAKES_OUT.test(word));
   let [command, told, mayBeTaken] = ["", "", false];
   for (let at = 0; at < words.length; at++) {

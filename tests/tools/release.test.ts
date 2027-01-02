@@ -3,7 +3,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { short } from "../../payload/ts/core/text/commit.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
@@ -899,4 +899,15 @@ describe("SHOW", () => {
   }, LIMIT);
 });
 
+test("where nobody can read the project's configuration none of them goes on, since what it asks is not known, and nothing is changed", async () => {
+  const one = readyWorld({ configuration: CHECK });
+  const before = [headOf(one.project), runEntriesOf(one)];
+  chmodSync(join(one.project, ".bionic/config.yaml"), 0);
+  await using claude = open(one);
+  const calls: readonly (readonly [Parameters<typeof answer>[1], Record<string, unknown>])[] = [
+    ["release_propose", {}], ["release_publish", { version: VERSION }], ["release_correct", {}], ["release_check", {}], ["release_write-part", { task: "T7", part: "reviews" }], ["release_show", { part: "release-check" }], ["release_show", { part: "pull-request-facts" }],
+  ];
+  for (const [tool, given] of calls) expect([tool, await answer(claude, tool, given)]).toEqual([tool, ["bionic: this could not be answered, because a part of bionic failed.", true]]);
+  expect([headOf(one.project), runEntriesOf(one)]).toEqual(before);
+}, LIMIT);
 test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_publish", { version: VERSION }); }, LIMIT);
