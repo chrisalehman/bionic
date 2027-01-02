@@ -117,7 +117,11 @@ describe("REQUEST", () => {
     expect(requests(one)[0]?.cores ?? 0).toBeGreaterThan(requests(other)[0]?.cores ?? 0);
   }, LIMIT);
   test("one of a cost nobody measured asks at each look for what it finds then, and not for what there was at first", async () => {
-    const { one } = await put({ command: "next build" });
+    const one = worldOf({});
+    await full(one);
+    // A look takes two seconds, and more on a busy machine.
+    await using claude = openWith(heldFor(10), one);
+    await answered(claude, one, "next build", MINUTE);
     const looks = admissionOf(one).entries.flatMap((entry) => (entry.kind === "room-seen" ? [entry.cores] : []));
     expect(looks.length).toBeGreaterThan(0);
     expect(looks.map((cores) => typeof cores)).toEqual(looks.map(() => "number"));
