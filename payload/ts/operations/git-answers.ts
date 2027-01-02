@@ -1,5 +1,7 @@
 // What git answers whoever gathers what a rule is asked about, and how long it is waited for.
-import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { maskCommand } from "../core/mask.ts";
+import { faultInWords, type FaultOfGit } from "../messages/fault-of-git.ts";
+import { askGit, type Commit, COMMANDS, type GitCommand, type NotAnswered } from "../system/git.ts";
 import { deadlineIn } from "../system/signals.ts";
 
 /** The longest one command of git's is waited for. */
@@ -14,7 +16,21 @@ export async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | nu
   return answer.ok ? answer.value : null;
 }
 
-/** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
+/** Why it did not, as a message says it. What git prints may hold a secret, such as the password in an address. */
+export function faultOfGit(error: NotAnswered): FaultOfGit {
+  const { why } = error;
+  if ("settings" in error) return { why, said: error.settings.map(({ name, file }) => `${name} in ${file}`).join(", ") };
+  return { why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
+}
+
+/** For whoever has no use for a refusal: git refused and git could not be asked both end the work here, and it throws with which it was, as a message says it. */
+export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
+  const answer = await askInTime(command);
+  if (!answer.ok) throw new Error(faultInWords(faultOfGit(answer.error)));
+  return answer.value;
+}
+
+/** For whoever asks whether a thing is there: null is git's refusal, which is its answer that it is not. Where git could not be asked nothing is known, so it throws. */
 export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
   const answer = await askInTime(command);
   if (answer.ok) return answer.value;
