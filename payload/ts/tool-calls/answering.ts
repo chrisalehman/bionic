@@ -1,10 +1,9 @@
 // How the call of a tool is answered: the caller is taken up, the arguments are read by the tool's line, and then its handler is asked.
 import type { ToolCallId } from "../core/ids.ts";
-import { wordingOfMessage } from "../messages/message.ts";
-import { wordingOfFound, wordingOfRule } from "../messages/rule.ts";
+import { wordingOfSaid } from "../messages/said.ts";
 import type { Wording } from "../messages/wording.ts";
 import type { Means, Working } from "../operations/apply.ts";
-import { type Called, type Said, takeCaller, type ToolAnswer } from "../operations/caller.ts";
+import { type Called, takeCaller, type ToolAnswer } from "../operations/caller.ts";
 import { formText } from "./arguments.ts";
 import { NOT_BUILT, type ToolCourse, type ToolHandler } from "./handler.ts";
 import { HANDLERS } from "./handlers.ts";
@@ -32,11 +31,10 @@ async function answerOf<Name extends ToolName>(tool: Name, given: ToolCall["argu
   return handled<GivenTo[Name]>(tool, HANDLERS[tool], { ...called, given: read.value });
 }
 
-const wordingOf = (one: Said): Wording => ("found" in one ? wordingOfFound(one.found) : "rule" in one ? wordingOfRule(one) : wordingOfMessage(one));
 /** An answer without a word would leave its reader to guess, so a tool that gives one is at fault, and it throws. */
 export function worded({ did, says }: ToolAnswer): Answered {
   if (says.length === 0) throw new Error("a tool answered nothing");
-  return { says: says.map(wordingOf), failed: !did };
+  return { says: says.map(wordingOfSaid), failed: !did };
 }
 
 /**
