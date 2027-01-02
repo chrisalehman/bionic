@@ -47,7 +47,7 @@ const ownsW1: Agent = { type: WRITER, joined: { worktree: "w1", task: "T1" } };
 const ownsW2 = { by: { type: WRITER, joined: { worktree: "w2" } }, worktrees: { w1: { agent: "other" }, w2: { agent: "digger" } } } as const;
 const OF_T1 = { w1: { agent: "digger", task: "T1" } } as const;
 const AT_WORK: readonly Entry[] = [{ kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }];
-const DEEPER: Entry = { kind: "instruction-given", instruction: idOf("instruction", "1"), words: "dig deeper", task: null, direction: PROMPT };
+const DEEPER: Entry = { kind: "instruction-given", instruction: idOf("instruction", "1"), words: "dig deeper", task: null, agent: null, own: null, direction: PROMPT };
 const anotherRepository = ({ claudeHome }: World): void => { git(claudeHome, "init", "-q"); };
 const LOADED = "agents/one.md";
 /** The project is bionic's own source, and a file that every session is given became six letters longer. */
