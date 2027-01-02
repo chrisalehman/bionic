@@ -322,8 +322,8 @@ test("actions-by-hand-are-told names no kind there was none of", () => {
 
 const PLANNED = [{ id: T1, minutes: 20 }, { id: T2, minutes: 10 }, { id: T3, minutes: null }, { id: T5, minutes: 60 }] as const;
 const NAMED = { command: COMMAND, configuration: APPROVED };
-const accounted = (lines: readonly Line[], { planned = PLANNED, waitsForRoom = null, ...beside }: Beside & Partial<Pick<AccountedRun, "planned" | "waitsForRoom">> = {}): TimeAccount =>
-  accountOfTheTime.decide({ run: recordedBeside(lines, beside), planned, fullTestRun: NAMED, waitsForRoom });
+const accounted = (lines: readonly Line[], { planned = PLANNED, fullTestRun = NAMED, waitsForRoom = null, ...beside }: Beside & Partial<Pick<AccountedRun, "planned" | "fullTestRun" | "waitsForRoom">> = {}): TimeAccount =>
+  accountOfTheTime.decide({ run: recordedBeside(lines, beside), planned, fullTestRun, waitsForRoom });
 const PLAIN = accounted([]);
 const APPROVAL: Line = [1, approved(PLAN)];
 
@@ -367,7 +367,7 @@ rule(reviewToLastFixIsTold, wordings["review-to-last-fix-is-told"],
 const wholeRuns = (...testRuns: readonly (readonly TestRunEntry[])[]) => accounted([], { testRuns });
 rule(fullTestRunsAreTold, wordings["full-test-runs-are-told"],
   [["the runs of the whole test command and how long they took", wholeRuns(testRun(1, 11, A, "failed"), testRun(20, 35, B, "passed"), testRun(40, 50, B, "passed"), testRun(60, 99, B, null), testRun(60, 99, B, "passed", LANDING_CHECK)), { passed: 2, failed: 1, seconds: 2100 }, ["2 passed", "1 failed", "35 min"]]],
-  [["a run without one that showed anything", wholeRuns(testRun(60, 99, B, null))]]);
+  [["a run without one that showed anything", wholeRuns(testRun(60, 99, B, null))], ["a project that has no command for all its tests", accounted([], { testRuns: [testRun(20, 35, B, "passed")], fullTestRun: null })]]);
 rule(timeOfTheAgentsIsTold, wordings["time-of-the-agents-is-told"],
   [["the time of each agent, added up, where one that works counts to now", accounted([], { agents: [agentOf(2, { then: [[32, END]] }), agentOf(61)] }), { agents: 2, seconds: 5400 }, ["2 agents", "1.5 h"]],
     ["one that works on past the end of its run", accounted([[62, over()]], { agents: [agentOf(2, { then: [[90, END]] })] }), { agents: 1, seconds: 3600 }, ["1 agent ", "1.0 h"]]],

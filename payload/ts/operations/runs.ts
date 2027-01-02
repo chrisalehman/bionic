@@ -8,7 +8,7 @@ import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { callHasAnOpenRun, namedRunIsOfTheProject, type ReadingOfRun, runCanBeRead } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
-import { stateOf } from "../domain/run/state.ts";
+import { type RunFacts, stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { replyUse } from "../formats/claims/reply-use.ts";
@@ -32,10 +32,14 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
   return begun === null ? null : readBegun(run, begun, store);
 }
 async function readBegun(run: RunName, begun: RunBegun, store: Store): Promise<ReadRun> {
+  const facts = await factsOf(run, begun, store);
+  return { state: stateOf(facts), lastEntryAt: facts.entries.at(-1)?.at ?? begun.at };
+}
+/** All that is kept of a run that was begun. Its state is worked out from this and nothing else. */
+export async function factsOf(run: RunName, begun: RunBegun, store: Store): Promise<RunFacts> {
   const entries = await recordAt(runRecord, { run }, store, failsOnUnread);
   const replies = entriesOfKind(entries, "reply-awaited").map(({ reply }) => reply);
-  const replyUses = await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, store, failsOnUnread));
-  return { state: stateOf({ run, begun, entries, replyUses }), lastEntryAt: entries.at(-1)?.at ?? begun.at };
+  return { run, begun, entries, replyUses: await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, store, failsOnUnread)) };
 }
 
 /**
