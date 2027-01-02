@@ -7,7 +7,7 @@ import type { FactsOfAStep } from "../domain/steps/conditions.ts";
 import { COMMANDS, type GitCommand, type SizedFile } from "../system/git.ts";
 import { resolved, standing } from "../system/paths.ts";
 import { known } from "./checkout.ts";
-import { ask, askInTime } from "./git-answers.ts";
+import { askOrThrow } from "./git-answers.ts";
 
 /** The text a session or an agent is given, from the top of bionic's source. A `*` stands for a part of one name. */
 export const LOADED_TEXT = [
@@ -26,12 +26,12 @@ const isBionics = (manifest: string): boolean => /"name"\s*:\s*"([^"]*)"/.exec(m
  */
 export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }: { readonly ofTask: boolean }): Promise<FactsOfAStep["grown"]> {
   const folder = git.where.meant;
-  const top = folder === null ? null : await ask(COMMANDS.top(folder));
-  const head = top === null ? null : await ask(COMMANDS.commitAt(top, { name: "HEAD" }));
-  const manifest = top === null || head === null ? null : await ask(COMMANDS.fileAt(top, { commit: head, path: MANIFEST }));
+  const top = folder === null ? null : await askOrThrow(COMMANDS.top(folder));
+  const head = top === null ? null : await askOrThrow(COMMANDS.commitAt(top, { name: "HEAD" }));
+  const manifest = top === null || head === null ? null : await askOrThrow(COMMANDS.fileAt(top, { commit: head, path: MANIFEST }));
   if (top === null || head === null || manifest === null || !isBionics(manifest.raw)) return NOTHING;
 
-  const merged = ofTask ? await ask(COMMANDS.commitAt(top, { name: "MERGE_HEAD" })) : null;
+  const merged = ofTask ? await askOrThrow(COMMANDS.commitAt(top, { name: "MERGE_HEAD" })) : null;
   const before = sizesOf(await answered(COMMANDS.sizesAt(top, { commit: merged ?? head })));
   const index = sizesOf(await answered(COMMANDS.sizesInIndex(top)));
   const unstaged = stages.length === 0 ? [] : (await answered(COMMANDS.status(top))).map(({ path }) => path);
@@ -44,11 +44,11 @@ export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }
 }
 const NOTHING: FactsOfAStep["grown"] = { bytes: 0, files: [] };
 
-/** Without the answer nobody knows whether the text grows. */
+/** In a repository that holds bionic's source git refuses none of these, so without the answer nobody knows whether the text grows. */
 async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives> {
-  const answer = await askInTime(command);
-  if (!answer.ok) throw new Error(`git did not say how long the text is that every session is given: ${answer.error.why}`);
-  return answer.value;
+  const answer = await askOrThrow(command);
+  if (answer === null) throw new Error("git refused to say how long the text is that every session is given");
+  return answer;
 }
 const sizesOf = (files: readonly SizedFile[]): ReadonlyMap<string, number> => new Map(files.filter(({ path }) => IS_LOADED.test(path)).map(({ path, bytes }) => [path, bytes]));
 
