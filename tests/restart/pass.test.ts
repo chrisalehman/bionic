@@ -108,10 +108,12 @@ describe("PASS", () => {
     clock.move(300);
     await until(() => phone.count() === 1);
     clock.move(300);
+    // A second pass would come to the same question, and has far longer for it here than the first took.
+    await new Promise((resolve) => { setTimeout(resolve, 2000); });
+    expect(phone.count()).toBe(1);
     phone.letGo();
     // The pass began at 300 and is at its end at 600, and none began then.
     await passOf(one, 600);
-    expect(phone.count()).toBe(1);
     clock.move(299);
     expect((await lastPassOf(one))?.at).toBe(at(600));
     clock.move(1);
