@@ -92,12 +92,19 @@ export const permittedThingIsOne = refuses({
   },
 });
 
+export const standingWordsAreOnOneLine = refuses({
+  name: "standing-words-are-on-one-line",
+  decides: "What the principal gives in advance is kept in words on one line: a list shows it beside the others, and a further line would be taken for another of them.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ words }: { readonly words: string }): { readonly words: string } | null => (/[\r\n\t]/.test(words) ? { words } : null),
+});
+
 type NotThere = { readonly number: number; readonly given: readonly string[] };
 export const standingWordIsThereToWithdraw = refuses({
   name: "standing-word-is-there-to-withdraw",
-  decides: "A ruling or a permission of the principal's is withdrawn only where one with that number stands.",
+  decides: "What the principal gave in advance, a ruling, a permission or an early approval, is withdrawn only where one with that number stands.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ number, given }: { readonly number: number; readonly given: readonly number[] }): NotThere | null => (given.includes(number) ? null : { number, given: given.map(String) }),
 });
 
-export const standingRules = [standingPermissionCovers, permittedActionIsRecordedFirst, permittedActionIsListed, permittedThingIsOne, standingWordIsThereToWithdraw] as const;
+export const standingRules = [standingPermissionCovers, permittedActionIsRecordedFirst, permittedActionIsListed, permittedThingIsOne, standingWordsAreOnOneLine, standingWordIsThereToWithdraw] as const;
