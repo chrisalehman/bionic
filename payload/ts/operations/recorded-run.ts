@@ -15,6 +15,7 @@ import { accountOfTheTime } from "../domain/report/time.ts";
 import type { TimeAccount } from "../domain/report/types.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { runOfAReading } from "../domain/run/rules.ts";
+import { openAmong } from "../domain/run/session.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
@@ -24,7 +25,7 @@ import { type Called, not, type ToolAnswer } from "./caller.ts";
 import { ask } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { commandOf, configurationOf, withChoices } from "./run-read.ts";
-import { factsOf, runAskedAbout, runsOf } from "./runs.ts";
+import { factsOf, runAskedAbout, runsOf, toldOfUnread } from "./runs.ts";
 import { keptOf } from "./sessions.ts";
 
 /** A run to report on, with all that was recorded of it. */
@@ -49,9 +50,9 @@ export async function runReportedOn({ caller, clock, store }: Pick<Called, "call
 
 async function runLookedBackOn(store: Store): Promise<Result<RunName, ToolAnswer>> {
   const { runs, unread } = await runsOf(store);
-  const open = runs.filter(({ closed }) => closed === null).map(({ run }) => run);
+  const open = openAmong(runs);
   const of = runOfAReport.decide({ of: runOfAReading.decide({ named: null, own: { found: "none" }, open }), runs });
-  const notRead = unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const];
+  const notRead = toldOfUnread(unread);
   if (of.found !== "one") return failed(not(...consult([reportIsOfOneRun] as const, of, [], "never"), ...notRead));
   // One that cannot be read may be open, or be the one that was closed last, so none is chosen in its place.
   return notRead.length === 0 ? succeeded(of.run) : failed(not({ message: "run-not-named", facts: { open } }, ...notRead));
