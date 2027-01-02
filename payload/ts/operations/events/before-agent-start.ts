@@ -47,7 +47,7 @@ import { admissionEntries, costsMeasured, endSlots, machineNow, requestForAgent,
 import { apply, type Working } from "../apply.ts";
 import { type InputOf, namedPath, ownerOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
-import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
+import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askOrThrow } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried } from "../kept.ts";
 import { pointedFrom } from "../plan-written.ts";
@@ -175,9 +175,8 @@ interface Where {
 }
 function whereOf({ folder }: StartAsked): Where {
   const environment = readEnvironment();
-  const project = projectOf(environment);
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  const checkout = checkoutOf(project.value);
+  const project = projectHere(environment);
+  const checkout = checkoutOf(project);
   return { home: environment.home, checkout, worktree: worktreeOf(known(resolved(folder)), checkout) };
 }
 /** Where a path of the brief leads, from the project's folder. */
