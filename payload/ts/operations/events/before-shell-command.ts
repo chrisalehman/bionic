@@ -238,13 +238,13 @@ async function integrationBranchOf(run: RunUnderWay | null): Promise<string | nu
 
 // ---- what of it is heavy for the machine
 
-async function heavyIn({ session, agent, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
+async function heavyIn({ session, agent, project, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
   const declared = { "test-command": settings["test-command"] ?? null, "heavy-commands": settings["heavy-commands"] ?? null };
   const byAgent = agent !== null;
   const one = {
     typed: { run: commands, declared, background, timeLimitMs }, byAgent, namedByATool, toldBefore: [],
     settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
-    hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
+    project: project.folder, hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
   };
   // What the session was told is read only where it can change what is told.
   return heavyCommandIsMoreForAnAgent.decide(one)?.once === true

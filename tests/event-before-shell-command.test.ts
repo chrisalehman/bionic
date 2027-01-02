@@ -30,7 +30,7 @@ const LIMIT = 60_000;
 type Said<Spoken extends { readonly rule: string }> = { readonly [Name in Spoken["rule"] & keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[Spoken["rule"] & keyof FactsByRule];
 interface Case extends Setting {
   readonly command: Command;
-  readonly typed?: Typed;
+  readonly typed?: Typed | ((one: World) => Typed);
   /** All of them, in the order they are told. */
   readonly refused?: readonly Said<Refusal>[];
   readonly asked?: readonly Said<Question>[];
@@ -56,7 +56,8 @@ const MERGE = `gh pr merge 7 --merge --match-head-commit ${"a".repeat(40)}`;
 
 const forAnAgent = (more: Partial<FactsByRule["heavy-command-goes-to-an-agent"]> = {}): Said<Refusal> => ["heavy-command-goes-to-an-agent", { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false, ...more }];
 const withRunner = (text: string) => ({ project }: World): void => put(join(project, "tests/run.sh"), text);
-const TAKES_FILES = withRunner("case $1 in --only) shift ;; esac\n");
+const FILES_TAKEN = "case $1 in --only) shift ;; esac\n";
+const TAKES_FILES = withRunner(FILES_TAKEN);
 
 const CASES: Readonly<Record<string, Case>> = {
   "a command that only reads": { command: "ls -la" },
@@ -145,6 +146,13 @@ const CASES: Readonly<Record<string, Case>> = {
   "every test, by an agent": { command: "tests/run.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
   "a file of tests, by an agent": { command: "cd .worktrees/w1/../.. && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
   "a file of tests, by an agent, typed in the folder it stands in": { command: "cd tests && bash a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
+  "every test, by an agent, by the whole path of the runner": { command: ({ project }) => `bash ${project}/tests/run.sh`, by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
+  "a file of tests, by an agent, by its whole path, typed in a worktree": {
+    command: ({ project }) => `bash ${project}/tests/a.test.sh`, typed: ({ project }) => ({ folder: join(project, ".worktrees/w1") }), by: ownsW1, worktrees: OF_T1,
+    then: ({ project }) => put(join(project, ".worktrees/w1/tests/run.sh"), FILES_TAKEN),
+    refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]],
+  },
+  "a file of tests of another project, by an agent": { command: ({ claudeHome }) => `bash ${claudeHome}/tests/a.test.sh`, by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
   "a file of tests, by an agent, where the runner takes none": { command: "bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: withRunner("make all\n") },
   "a file of tests, by an agent, in a worktree with no runner": { command: "cd .worktrees/w1 && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
   "a commit and then tests": { command: "git commit -m x; npm test", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }], forAnAgent()] },
