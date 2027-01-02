@@ -93,6 +93,8 @@ const roster = (...rows: readonly string[]): Files => ({ [`${STATE}/roster-${SES
 const AGENT = `status=identified|name=T1|agent_id=a1|launched_at=${AT}|subagent_type=bionic:implementor|files=a.ts,b/|tool_use_id=toolu_a|plan=${PLAN}`;
 const PAGE = ".bionic/docs/record/review.md";
 const questionOf = (key: string, round: number): string => digestOf(`${key}\n${String(round)}`);
+/** The entry of what a step line says was done. */
+const shown = (step: number, name: string, value: string): unknown => ({ kind: "evidence-recorded", step, name, value, failed: [], commit: null, file: null });
 const byPrompt = { how: "permission-prompt", call: "toolu_9" };
 
 describe("CONVERT", () => {
@@ -127,7 +129,16 @@ describe("CONVERT", () => {
   test("each line of a log is the entry that says the same, or the entries", () => {
     const cases: readonly (readonly [string, readonly unknown[], Files?])[] = [
       ["ev=step|n=4", [{ kind: "step-taken", step: 4 }]],
-      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: "https" }]],
+      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, shown(9, "delivered", "https"), { kind: "run-closed", how: "finished", reason: "https" }]],
+      // A last step is the run's end unless it says that nothing was delivered.
+      ["ev=step|n=9", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: null }]],
+      ["ev=step|n=9|delivered=no|archived=pending", [{ kind: "step-taken", step: 9 }, shown(9, "archived", "pending")]],
+      ["ev=step|n=8|cleanup=done|tmp-wiped=no orphans|tasks-completed=2 of 2", [{ kind: "step-taken", step: 8 }, shown(8, "cleanup", "done"), shown(8, "temporary-files-removed", "no orphans"), shown(8, "tasks-done", "2 of 2")]],
+      ["ev=step|n=9|delivered=v1|deployed=host|verified=seen|monitored=an hour", [
+        { kind: "step-taken", step: 9 }, shown(9, "delivered", "v1"), shown(9, "deployed", "host"), shown(9, "verified", "seen"), shown(9, "monitored", "an hour"), { kind: "run-closed", how: "finished", reason: "v1" },
+      ]],
+      // What is another step's to say, or what nothing stands behind, says nothing.
+      ["ev=step|n=8|cleanup=|delivered=v1", [{ kind: "step-taken", step: 8 }]],
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
       [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
@@ -256,6 +267,17 @@ describe("CONVERT", () => {
     expect(stored(found.changes).get("agent-join toolu_a")).toEqual([{ at: AT, core: { pid: 0, startedAt: AT }, session: SESSION, agent: "a1" }]);
     expect(says(found, RUN)).toEqual([{ kind: "task-started", task: "T7", worktree: "t7" }]);
     expect(stored(found.changes).get("worktree-owner t7")).toMatchObject([{ run: NAME, task: "T7", agentName: "T1", path: `${PROJECT}/.worktrees/t7`, branch: "wt/t7", base: COMMIT }]);
+  });
+
+  test("an agent has the task its start was written down for, and that task's worktree where no line says whose the worktree is", () => {
+    const startedFor = (...lines: readonly string[]): readonly unknown[] => says(carried({ files: { ...log(...lines), ...roster(AGENT) } }), OWN).slice(0, 1);
+    const started = (task: string | null, worktree: string | null): unknown => ({ kind: "agent-started", agentCall: "toolu_a", name: "T1", role: "bionic:implementor", run: NAME, task, worktree, brief: null });
+    const tree = `ev=tree|row=T7|path=.worktrees/t7|branch=wt/t7|base=${COMMIT}`;
+    expect(startedFor("ev=dispatch|row=T7|name=T1")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7|name=T1", tree)).toEqual([started("T7", "t7")]);
+    expect(startedFor(tree, "ev=dispatch|row=T7|name=T1")).toEqual([started("T7", "t7")]);
+    expect(startedFor("ev=dispatch|row=T6|name=T1", "ev=dispatch|row=T7|name=T1", "ev=dispatch|row=T8|name=T2")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7", tree)).toEqual([started(null, null)]);
   });
 
   test("an agent's entry is closed by a later line alone, opened again by a later start, and taken over from the session that started it", () => {
