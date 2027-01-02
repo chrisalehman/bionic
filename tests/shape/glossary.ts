@@ -164,7 +164,6 @@ export const notInNames = (name: string): readonly string[] => replacedIn(name).
 const WRITTEN_OUTSIDE: readonly (readonly [place: string, name: string, why: string])[] = [
   ["domain/landing/task-record.ts", "verdict", "the line a task's record gives its result on, which a person may begin with this word"],
   ["formats/documents/review-page.ts", "verdict", "the heading of a column in the table a reviewer writes"],
-  ["formats/documents/walk-page.ts", "verdict", "the line a walk's record gives the result of the whole walk on"],
   ["domain/permissions/host-changes.ts", "attestation", "a command of the code host's own program"],
   ["domain/plan/header.ts", "spec", "the key of a plan's heading that names its design"],
   ["domain/plan/files.ts", "specs", "the folder a project's designs are kept in"],

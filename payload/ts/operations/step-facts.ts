@@ -4,10 +4,10 @@
 import type { TaskId } from "../core/ids.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
-import { criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, testInForce } from "../domain/evidence/criterion.ts";
+import { type CriterionResult, criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, type TestInForce, testInForce } from "../domain/evidence/criterion.ts";
 import { confirmsTheTest, questionState, type Reading, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
-import type { Evidence, FullTestRun } from "../domain/evidence/types.ts";
+import type { Criterion, CriterionState, Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
 import { readPlan } from "../domain/plan/reader.ts";
@@ -56,24 +56,12 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const { run, begun, step, before, configuration, commit } = asked;
   const main = begun.project;
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
-  const { text, written, document, reading, plan } = await planUnderWay(asked);
+  const { text, written, document, reading, plan, approvals, branch, head, said, questions, criteria } = await criteriaOfRun(asked);
   const { header } = plan;
   const values = document.head.values;
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
 
-  const [approvals, design, branch] = await Promise.all([
-    approvalsOf(asked, header), designOf(document, begun.plan, pointsTo), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
-  ]);
-  const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
-  if (head === null) throw new Error("git did not say at which commit the project stands");
-  const command = await commandOf(main, head, configuration.values);
-  const { said } = await fullTestRunsIn(asked, command, branch.since);
-
-  const criteria = criteriaOf({ plan: document, design });
-  const isOfTheDesign = approvalIn(approvals, APPROVED_AT[2]).is === "standing";
-  const named = criteria.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
-  const questions = await questionsReviewed({ run, plan, main, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: named });
-  const judged = await judgedCriteria({ asked, plan, criteria, questions, said, command, head, branch, isOfTheDesign, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
+  const judged = judgedCriteria({ asked, plan, criteria, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
   const states = judged.map(({ criterion, state }) => ({ criterion, state }));
 
   const tasks = [...plan.tasks.values()];
@@ -86,7 +74,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   return {
     step, before, header, approvals,
     faults: reading.valid ? faults : Math.max(faults, 1),
-    shownBy: criteria.flatMap(({ id, cell }) => tasksNamed(cell("task"), plan).map((task) => ({ criterion: id, task }))),
+    shownBy: criteria.flatMap(({ criterion, cell }) => tasksNamed(cell("task"), plan).map((task) => ({ criterion: criterion.id, task }))),
     grown: commit?.grown ?? { bytes: 0, files: [] }, task: commit === null ? null : committingTask(commit.task, plan, run),
     scale: header.scale, rigor: header.rigor, isMultiAgent: values.multi_agent === true,
     requirements: header.requirements === null ? null : { file: header.requirements, isThere: isThere(pointsTo(header.requirements)) },
@@ -189,10 +177,45 @@ async function mergeOf({ main, head, integration }: { readonly main: string; rea
 
 // ---- the criteria
 
+/** A criterion of a run: what its documents say of it, and where it stands by everything that was said of it since. */
+export interface CriterionOfRun extends Pick<PlannedCriterion, "cell"> {
+  /** As the design gives it now. */
+  readonly criterion: Criterion;
+  /** Whether the test the design names was ever corrected. */
+  readonly corrected: boolean;
+  readonly test: TestInForce;
+  readonly state: CriterionState;
+  /** What the evidence review says of it. Null where none has said anything that still stands. */
+  readonly word: CriterionResult | null;
+}
+/**
+ * The criteria of a run, with the plan they are judged by, its approvals, its working branch, the full test runs made of it and its reviews.
+ * It throws where git does not say at which commit the project stands, since nothing is then known of any.
+ */
+export async function criteriaOfRun(under: RunUnderWay) {
+  const { run, begun, configuration } = under;
+  const main = begun.project;
+  const planned = await planUnderWay(under);
+  const { document, plan } = planned;
+  const { header } = plan;
+  const [approvals, design, branch] = await Promise.all([
+    approvalsOf(under, header), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
+  ]);
+  const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
+  if (head === null) throw new Error("git did not say at which commit the project stands");
+  const command = await commandOf(main, head, configuration.values);
+  const { said } = await fullTestRunsIn(under, command, branch.since);
+
+  const all = criteriaOf({ plan: document, design });
+  const named = all.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
+  const questions = await questionsReviewed({ run, plan, main, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: named });
+  const criteria = await standingCriteria({ under, all, questions, said, command, head, branch, isOfTheDesign: approvalIn(approvals, APPROVED_AT[2]).is === "standing" });
+  return { ...planned, approvals, branch, head, command, said, questions, criteria };
+}
+
 interface AskedCriteria {
-  readonly asked: AskedFacts;
-  readonly plan: Plan;
-  readonly criteria: readonly PlannedCriterion[];
+  readonly under: RunUnderWay;
+  readonly all: readonly PlannedCriterion[];
   readonly questions: readonly ReviewedQuestion[];
   readonly said: readonly SaidOfHead[];
   /** That of the full test run. */
@@ -201,35 +224,46 @@ interface AskedCriteria {
   readonly branch: SeenBranch;
   /** Whether the design, as it stands, is the one that was approved. */
   readonly isOfTheDesign: boolean;
-  /** Whether the principal said that they saw it. */
-  readonly isSeen: (criterion: string) => boolean;
 }
-type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
-async function judgedCriteria({ asked: { run, begun, step }, plan, criteria, questions, said, command, head, branch, isOfTheDesign, isSeen }: AskedCriteria): Promise<readonly JudgedFacts[]> {
+async function standingCriteria({ under: { run, begun }, all, questions, said, command, head, branch, isOfTheDesign }: AskedCriteria): Promise<readonly CriterionOfRun[]> {
   const readings = questions.flatMap(({ links }) => links.flatMap((link): readonly Reading[] => (link.is === "reading" ? [link.reading] : []))).toSorted((one, other) => byBytes(one.at, other.at));
   const line = questions[0]?.branch ?? [];
   const refuted = standingRefutations(readings, line);
   const tested = testedLike(head, branch.sinceTheBase, branch.base);
-  const shown = criteria.map((criterion) => ({ ...criterion, tier: testTypeIn(criterion.cell("test-type")) ?? "live", test: testOf(criterion, run, readings, isOfTheDesign) }));
-  const isHeld = await heldAt(head, begun.project, shown.flatMap(({ test }) => test ?? []));
+  const shown = all.map(({ id, cell }) => {
+    const criterion: Criterion = { id, tier: testTypeIn(cell("test-type")) ?? "live", shows: cell("test"), test: testNamedIn(cell("test")) };
+    return { cell, criterion, ...testOf(criterion, run, readings, isOfTheDesign) };
+  });
+  const isHeld = await heldAt(head, begun.project, shown.flatMap(({ test }) => (test.from === "nowhere" ? [] : test.test ?? [])));
   const inTheRecord: readonly SaidOfCriterion[] = [
     ...run.evidence.flatMap((one) => { const by = evidenceIn(one); return by === null ? [] : [{ kind: "evidence", by } as const]; }),
     ...run.walks.map((by) => ({ kind: "walk", by }) as const),
     ...(command === null ? [] : said.flatMap((one): readonly SaidOfCriterion[] => (one.kind === "full-test-run" ? [{ kind: "test-run", by: evidenceOf(one.run, run.step), command, passed: one.run.passed }] : []))),
     ...run.waivers.map((by) => ({ kind: "waiver", by }) as const),
   ];
-  return shown.map(({ id, cell, tier, test }) => {
-    const all = [...inTheRecord, ...refuted.filter(({ criterion }) => criterion === id).map(({ by }) => ({ kind: "refutation", by }) as const)];
-    const state = criterionState({ criterion: id, tested, command: test !== null && isHeld(test) ? command : null, said: all.toSorted((one, other) => byBytes(one.by.at, other.by.at)) });
-    const word = wordOfTheEvidenceReview(id, readings, line, refuted);
-    return {
-      criterion: id, tier, state: state.is, isSeen: isSeen(id),
-      isDue: isDue({ step, state: state.is, task: owingTask(cell("task"), plan, run), isDelivered: run.evidence.some(({ name }) => name === "delivered") }),
-      isFileThere: "by" in state && "file" in state.by && state.by.file !== null ? isThere(state.by.file) : null,
-      owes: wordOwed({ step, rigor: plan.header.rigor ?? "double", tier, state: state.is, word, seenByThePrincipal: isSeen(id) }),
-    };
+  return shown.map((one) => {
+    const { criterion: { id }, test } = one;
+    const ofThis = [...inTheRecord, ...refuted.filter(({ criterion }) => criterion === id).map(({ by }) => ({ kind: "refutation", by }) as const)];
+    const isRun = test.from !== "nowhere" && test.test !== null && isHeld(test.test);
+    const state = criterionState({ criterion: id, tested, command: isRun ? command : null, said: ofThis.toSorted((first, other) => byBytes(first.by.at, other.by.at)) });
+    return { ...one, state, word: wordOfTheEvidenceReview(id, readings, line, refuted) };
   });
 }
+
+interface JudgedCriteria {
+  readonly asked: AskedFacts;
+  readonly plan: Plan;
+  readonly criteria: readonly CriterionOfRun[];
+  /** Whether the principal said that they saw it. */
+  readonly isSeen: (criterion: string) => boolean;
+}
+type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
+const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, cell, state, word }) => ({
+  criterion: id, tier, state: state.is, isSeen: isSeen(id),
+  isDue: isDue({ step, state: state.is, task: owingTask(cell("task"), plan, run), isDelivered: run.evidence.some(({ name }) => name === "delivered") }),
+  isFileThere: "by" in state && "file" in state.by && state.by.file !== null ? isThere(state.by.file) : null,
+  owes: wordOwed({ step, rigor: plan.header.rigor ?? "double", tier, state: state.is, word, seenByThePrincipal: isSeen(id) }),
+}));
 
 /** What a full test run says of a criterion, as the entry it would be. */
 const evidenceOf = ({ at, commit, passed }: FullTestRun, step: Step): Evidence => ({ at, step, name: "full-test-run", value: passed ? "passed" : "failed", failed: [], commit, file: null });
@@ -241,15 +275,17 @@ function testedLike(head: Commit, since: CommitsSince, base: Commit | null): Rea
   return new Set([head, ...(code < 0 ? [base] : []), ...since.slice(Math.max(code, 0)).map(({ commit }) => commit)]);
 }
 
-/** The test that shows a criterion. Null where none does, or where the one it was given in its place waits to be confirmed. */
-function testOf({ id, cell }: PlannedCriterion, { criterionTests }: RunState, readings: readonly Reading[], approved: boolean): NamedTest | null {
-  const latest = criterionTests.findLast(({ criterion }) => criterion === id);
+/** The test that shows a criterion, the design's or the one it was given in its place. */
+function testOf(criterion: Criterion, { criterionTests }: RunState, readings: readonly Reading[], approved: boolean): Pick<CriterionOfRun, "test" | "corrected"> {
+  const latest = criterionTests.findLast((one) => one.criterion === criterion.id);
   const [from, to] = [testNamedIn(latest?.from ?? ""), testNamedIn(latest?.to ?? "")];
-  const inForce = testInForce({
-    criterion: { id, tier: "live", shows: "", test: testNamedIn(cell("test")) }, approved, correction: from === null || to === null ? null : { from, to },
-    confirmed: to !== null && confirmsTheTest({ criterion: id, test: to, readings }),
-  });
-  return inForce.from === "nowhere" ? null : inForce.test;
+  return {
+    corrected: latest !== undefined,
+    test: testInForce({
+      criterion, approved, correction: from === null || to === null ? null : { from, to },
+      confirmed: to !== null && confirmsTheTest({ criterion: criterion.id, test: to, readings }),
+    }),
+  };
 }
 
 /** Which of these tests a commit holds: the file is there, and the title stands in it. */
