@@ -21,7 +21,7 @@ export const SAMPLES = {
   "before-agent-start": { ...CALL, hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { description: "Build it", prompt: "Build the row.", subagent_type: "bionic:implementor", name: "T1", model: "opus", run_in_background: true } },
   "before-task-stop": { ...CALL, hook_event_name: "PreToolUse", tool_name: "TaskStop", tool_input: { task_id: "b7x2k9" } },
   "before-skill": { ...CALL, hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "bionic:canonical-sdlc", args: "the plan" } },
-  "before-bionic-tool": { ...CALL, hook_event_name: "PreToolUse", tool_name: "mcp__plugin_bionic_core__run_status", tool_input: { run: "wave-1" } },
+  "before-bionic-tool": { ...CALL, hook_event_name: "PreToolUse", tool_name: "mcp__plugin_bionic_core__setup_doctor", tool_input: { updates: true } },
   "after-tool-call": {
     ...CALL, hook_event_name: "PostToolUse", ...SHELL, duration_ms: 50,
     tool_response: { stdout: "post-ok", stderr: "", interrupted: false, isImage: false, noOutputExpected: false },
@@ -37,7 +37,7 @@ export const SAMPLES = {
   "agent-turn-end": { ...COMMON, ...AGENT, permission_mode: "default", hook_event_name: "SubagentStop", stop_hook_active: false, last_assistant_message: "Done." },
   "prompt-submitted": { ...COMMON, permission_mode: "default", hook_event_name: "UserPromptSubmit", prompt: "approve plan" },
   "command-page-expanded": { ...COMMON, permission_mode: "default", hook_event_name: "UserPromptExpansion", command_name: "bionic:setup", command_args: "here" },
-  "permission-request": { ...COMMON, permission_mode: "default", hook_event_name: "PermissionRequest", tool_name: "mcp__plugin_bionic_core__run_status", tool_input: { run: "wave-1" } },
+  "permission-request": { ...COMMON, permission_mode: "default", hook_event_name: "PermissionRequest", tool_name: "mcp__plugin_bionic_core__report_status", tool_input: { run: "wave-1" } },
   "session-start-again": { ...COMMON, hook_event_name: "SessionStart", source: "compact" },
 } as const satisfies { readonly [Name in EventName]: Sent };
 

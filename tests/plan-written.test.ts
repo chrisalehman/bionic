@@ -54,8 +54,8 @@ test("how far a run has come is what its record says of its tasks, the landed on
     ...RUN_OF_IT.entries, started(T1), started(T2), started(T3), [at(5), { kind: "landed", how: "queue", task: T2, commit }], [at(6), { kind: "landed", how: "queue", task: T1, commit }], [at(7), { kind: "task-dropped", task: T4, reason: "no need", direction: null }],
     started(T5), { kind: "task-ready", task: T5, commit }, { kind: "landing-returned", task: T5, reason: "a test failed" },
   ] });
-  const run = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
-  expect(progressOf(run)).toEqual({ begun: [T3, T5], landed: [T2, T1], dropped: [T4] });
+  const found = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
+  expect(found.is === "read" ? progressOf(found.run) : found).toEqual({ begun: [T3, T5], landed: [T2, T1], dropped: [T4] });
   expect(progressOf(null)).toEqual({ begun: [], landed: [], dropped: [] });
 });
 test("the design is the page the plan names, and where that is not there the one of its own name beside the plans", async () => {

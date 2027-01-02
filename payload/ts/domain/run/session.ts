@@ -18,8 +18,8 @@ export const openRunsOf = (session: SessionId, runs: readonly DirectedRun[]): re
   runs.filter(({ orchestrator, closed }) => orchestrator === session && closed === null).map(({ run }) => run);
 
 /**
- * An agent's call is never given its session's run: the session may have taken up another since the agent began. A session whose run is
- * closed keeps it until it takes up another, so that it is not handed a run somebody else directs.
+ * The call of an agent that has an entry is never given its session's run: the session may have taken up another since the agent began. A
+ * session whose run is closed keeps it until it takes up another, so that it is not handed a run somebody else directs.
  */
 export function runOfCall(call: CallBy): RunOfCall {
   if (call.by === "agent") return oneOf(call.entryRun === null ? [] : [call.entryRun]);

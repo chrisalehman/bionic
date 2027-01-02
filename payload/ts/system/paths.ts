@@ -34,6 +34,12 @@ export function standing(path: string): Result<Stats | null, Unread> {
   }
 }
 
+/** Whether a file stands at the path itself, as far as it can be told. */
+export function isFile(path: string): boolean {
+  const there = standing(path);
+  return there.ok && there.value?.isFile() === true;
+}
+
 function absentOr(path: string, error: unknown): Result<null, Unread> {
   const code = codeOf(error);
   return code === "ENOENT" ? succeeded(null) : failed({ path, code });

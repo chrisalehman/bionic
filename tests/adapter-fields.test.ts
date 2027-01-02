@@ -45,7 +45,7 @@ describe("FIELDS", () => {
       },
       "before-task-stop": { ...core, toolCall: TOOL_CALL, transcript: "/home/p/.claude/projects/-work/5f6c.jsonl", taskStop: { kind: "task-stop", target: "b7x2k9" } },
       "before-skill": { ...core, toolCall: TOOL_CALL, skillStart: { kind: "skill-start", skill: "bionic:canonical-sdlc", arguments: { raw: "the plan" } } },
-      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "run_status", arguments: { run: "wave-1" } } },
+      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [] } },
       "after-tool-call": { ...core, toolCall: TOOL_CALL, ended: { of: "shell-command", call: { kind: "shell-command", command: { raw: "echo post-ok" }, background: false, timeLimitMs: null }, report: "completed" } },
       "after-failed-shell-command": { ...core, toolCall: TOOL_CALL, failure: { interrupted: false, exitCode: 1 } },
       "agent-start": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
@@ -55,7 +55,7 @@ describe("FIELDS", () => {
       "agent-turn-end": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor", heldBefore: false },
       "prompt-submitted": { session: SESSION, folder: "/work", prompt: { raw: "approve plan" } },
       "command-page-expanded": { session: SESSION, folder: "/work", commandPage: { name: "bionic:setup", arguments: { raw: "here" } } },
-      "permission-request": { ...core, permission: "asked", scratch: null, requested: { of: "bionic-tool", call: { tool: "run_status", arguments: { run: "wave-1" } } } },
+      "permission-request": { ...core, permission: "asked", scratch: null, requested: { of: "bionic-tool", call: { tool: "report_status", arguments: { run: "wave-1" } } } },
       "session-start-again": { session: SESSION, folder: "/work", startedAgainAfter: "compaction" },
     };
     for (const name of EVENT_NAMES) expect<unknown>([name, read(name)]).toEqual([name, inputs[name]]);
@@ -121,7 +121,7 @@ describe("FIELDS", () => {
     expect([{ type: "create" }, { type: "update" }, { type: "other" }, undefined].map((report) => ended("Write", write, report))).toEqual([true, false, null, null]);
     const agent = { prompt: "Build." };
     expect([{ agentId: "a1" }, { agent_id: "a2" }, { agentId: "no id of ours" }, undefined].map((report) => ended("Agent", agent, report))).toEqual(["a1", "a2", null, null]);
-    expect([ended("Read", { file_path: "/work/a" }, {}), ended("Skill", { skill: "x" }, {}), ended("mcp__plugin_bionic_core__run_status", {}, {})]).toEqual(["other", "other", "other"]);
+    expect([ended("Read", { file_path: "/work/a" }, {}), ended("Skill", { skill: "x" }, {}), ended("mcp__plugin_bionic_core__report_status", {}, {})]).toEqual(["other", "other", "other"]);
   });
 
   test("each tool that writes a file yields its path and its change", () => {
@@ -157,8 +157,9 @@ describe("FIELDS", () => {
     expect(asked("ExitPlanMode", { plan: "x" })).toEqual({ of: "question" });
     expect(asked("WebFetch", { url: "x" })).toEqual({ of: "other", tool: "WebFetch" });
     // The same call, before it was asked about, yields the same value, so the two are matched by it.
-    const same = call("mcp__plugin_bionic_core__run_status", { run: "wave-2" });
-    expect(field("permission-request", "requested", same)).toEqual({ of: "bionic-tool", call: field("before-bionic-tool", "bionicTool", same) });
+    const same = call("mcp__plugin_bionic_core__report_status", { run: "wave-2" });
+    const { tool, arguments: given } = field("before-bionic-tool", "bionicTool", same);
+    expect(field("permission-request", "requested", same)).toEqual({ of: "bionic-tool", call: { tool, arguments: given } });
     expect(field("permission-request", "scratch", { scratchpad_dir: "/tmp/s" })).toBe("/tmp/s");
   });
 
@@ -268,7 +269,7 @@ describe("EDGE", () => {
 
   test("a tool an event is not listed for is refused there, and a name of every object is no tool and no word", () => {
     for (const tool_name of ["Write", "toString", "constructor", "__proto__", "bash"]) expect(read("before-shell-command", { tool_name })).toBe("shellCommand");
-    for (const tool_name of ["Bash", "mcp__plugin_bionic_core__", "mcp__plugin_other_core__run_status"]) expect(read("before-bionic-tool", { tool_name })).toBe("bionicTool");
+    for (const tool_name of ["Bash", "mcp__plugin_bionic_core__", "mcp__plugin_other_core__report_status", "mcp__plugin_bionic_core__no_such-tool", "mcp__plugin_bionic_core__toString"]) expect(read("before-bionic-tool", { tool_name })).toBe("bionicTool");
     expect(read("session-start-again", { source: "constructor" })).toBe("startedAgainAfter");
     expect(read("turn-end", { stop_hook_active: "TRUE" })).toBe("heldBefore");
     expect(read("after-failed-shell-command", { is_interrupt: "perhaps" })).toBe("failure");
@@ -305,7 +306,7 @@ describe("ANSWERS", () => {
 
   test("a question, a yes, added context and a notice each have their own place", () => {
     expect(write("before-bionic-tool", { decision: "asked", reasons: words("May it?", "And this?"), context: words("Know this.") }))
-      .toEqual(own("PreToolUse", { permissionDecision: "ask", permissionDecisionReason: "May it? And this?", additionalContext: "Know this." }));
+      .toEqual(own("PreToolUse", { permissionDecision: "ask", permissionDecisionReason: "May it?\n\nAnd this?", additionalContext: "Know this." }));
     expect(write("permission-request", { decision: "allowed" })).toEqual(own("PermissionRequest", { decision: { behavior: "allow" } }));
     const events = { "after-tool-call": "PostToolUse", "after-failed-shell-command": "PostToolUseFailure", "agent-start": "SubagentStart", "prompt-submitted": "UserPromptSubmit", "session-start-again": "SessionStart", "turn-end": "Stop" } as const;
     for (const name of EVENT_NAMES) if (name in events) expect(write(name, { context: words("One.", "Two.") })).toMatchObject({ hookSpecificOutput: { hookEventName: Object.entries(events).find(([one]) => one === name)?.[1], additionalContext: "One.\n\nTwo." } });

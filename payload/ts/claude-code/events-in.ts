@@ -13,6 +13,7 @@ import { type EventInput, type EventName, isEventName, TABLE } from "../events/t
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
 import type { Means } from "../operations/apply.ts";
+import { calledTool } from "../tool-calls/called.ts";
 import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, readJson } from "./protocol.ts";
 
@@ -193,7 +194,11 @@ const FIELDS: { readonly [Name in keyof Fields]: Reading<Fields[Name]> } = {
   agentStart: ofCall("agent-start"),
   taskStop: ofCall("task-stop"),
   skillStart: ofCall("skill-start"),
-  bionicTool: from(["tool_name", "tool_input"], ({ tool_name: tool, tool_input: input }) => bionicCall(tool, input)),
+  bionicTool: from(["tool_name", "tool_input"], ({ tool_name: tool, tool_input: input }) => {
+    const call = bionicCall(tool, input);
+    const called = call.ok ? calledTool(call.value) : null;
+    return called === null ? DAMAGED : succeeded(called);
+  }),
   ended: from(["tool_name", "tool_input", "tool_response"], ({ tool_name: tool, tool_input: input, tool_response: response }) => endedCall(tool, input, response)),
   failure: from(["error", "is_interrupt"], ({ error, is_interrupt: mark }) => {
     const interrupted = meaning({ "": false, false: false, true: true }, mark);

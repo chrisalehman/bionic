@@ -13,7 +13,7 @@ import { standingRules } from "./standing.ts";
 interface ToldOf {
   readonly tool: string;
   /** What stands under the call's id, and null where nothing does or the call has no id. */
-  readonly file: Pick<ToolCallFile, "tool" | "answer"> | "unread" | null;
+  readonly file: (Pick<ToolCallFile, "tool"> & { readonly answer: Pick<ToolCallFile["answer"], "is"> }) | "unread" | null;
   /** What came of the making of that file, or of its taking up. Null where neither was tried yet. */
   readonly change: ChangeResult | null;
 }

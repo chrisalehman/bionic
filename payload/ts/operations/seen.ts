@@ -134,7 +134,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
   const entries = await recordAt(sessionRecord, { session: id }, store, failsOnUnread);
   const { runs } = await runsOf(store);
   const last = session.plan?.run ?? null;
-  const found = runOfCall({ by: "main-thread", session: id, last, runs });
+  const found = runOfCall({ by: "session", session: id, last, runs });
   const none = { session, held, settings: {} };
   if (found.found === "several") return { ...none, of: { is: "several", runs: found.runs } };
   if (found.found === "none") {

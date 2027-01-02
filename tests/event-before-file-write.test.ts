@@ -30,6 +30,7 @@ import { session, SHIPPED, storeOf, type World, world } from "./start/planted.ts
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { git } from "./support/host.ts";
 import { handedOver, SAMPLES } from "./support/listed-event.ts";
+import { keepRun } from "./support/recorded-run.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { valueOf } from "./support/value-of.ts";
 
@@ -568,20 +569,19 @@ describe("where the project's files stand", () => {
 });
 
 describe("the run of a plan", () => {
-  const RUN = "ponds";
+  const [RUN, OTHER] = ["ponds", "a-hedge"];
   type Ran = RunEntry["entry"];
   const file = join(".bionic", "docs", "plans", "ponds.plan.md");
   const chosen = (value: string): Ran => ({ kind: "setting-chosen", setting: "rigor", value, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_choice") } });
   /** A world with one run, begun for the plan, whose record holds these entries. */
   function running(entries: readonly Ran[], begunAs = file): { readonly where: World; readonly made: (change: string) => Made } {
     const where = repository();
-    const head = { at: ago(900), core: CORE, session: idOf("session", "another-session") };
     const at = join(where.project, file);
-    put(keptAt(where, runBegun.place, { run: RUN }), write(runBegun, { ...head, bionic: "3.0.0", plan: join(where.project, begunAs), project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", RUN), beginsAgain: false }));
-    put(keptAt(where, runRecord.place, { run: RUN }), entries.map((entry) => `\n${write(runRecord, { ...head, call: null, override: null, entry })}`).join(""));
+    const begun = { at: ago(900), session: "another-session" };
+    keepRun(where, RUN, { ...begun, plan: begunAs, entries });
     put(at, plan());
     // Another run of the project, which comes first by its name.
-    put(keptAt(where, runBegun.place, { run: "a-hedge" }), write(runBegun, { ...head, bionic: "3.0.0", plan: join(where.project, "hedge.plan.md"), project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", "a-hedge"), beginsAgain: false }));
+    keepRun(where, OTHER, begun);
     const made = (change: string): Made => more("910", { path: at, change });
     layOut(where, made(""));
     return { where, made };
@@ -601,6 +601,35 @@ describe("the run of a plan", () => {
     expect(came(await answers([], plan(line)))).toEqual(REFUSED);
     // The run was begun for the same file under another name.
     expect(told(await answers([chosen("double")], plan(line), file.replace("plans", "Plans")))).toEqual(PASSED);
+  });
+  test("a run whose beginning is damaged stops no write to the plan of another", async () => {
+    const { where, made } = running([chosen("double")]);
+    put(keptAt(where, runBegun.place, { run: OTHER }), "torn");
+    await using open = session(SHIPPED, {}, where);
+    const ruledBy = (rigor: string): Made => made(plan({ rigor, "rigor-override": `by the principal on ${ON}` }));
+    expect(told(await wrote(ruledBy("double"), open, where))).toEqual(PASSED);
+    // The run of this plan was read: what its record does not hold is refused as ever.
+    expect(came(await wrote(ruledBy("single"), open, where))).toEqual(REFUSED);
+  });
+  test("while the run of this plan cannot be read its order is not judged, and no line stands that only its record could bear out", async () => {
+    const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
+    const circle = planOf({ deps: "T2" }, { id: "T2", deps: "T1", files: "src/b.ts" });
+    const byThePrincipal = plan({ "rigor-override": `by the principal on ${ON}` });
+    const { where, made } = running([chosen("double")]);
+    await using open = session(SHIPPED, {}, where);
+    const decided = async (change: string): Promise<string> => (await wrote(made(change), open, where)).decision;
+    const each = async (): Promise<readonly string[]> => [await decided(plan()), await decided(late), await decided(byThePrincipal), await decided(circle)];
+    expect(await each()).toEqual(["none", "refused", "none", "refused"]);
+    put(keptAt(where, runRecord.place, { run: RUN }), "\n{ torn\n");
+    expect(await each()).toEqual(["none", "none", "refused", "refused"]);
+  });
+  test("a plan that no run is found for is judged as one of which nothing is begun, also beside a beginning that cannot be read", async () => {
+    const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
+    const { where, made } = running([], join(".bionic", "docs", "plans", "another.plan.md"));
+    put(keptAt(where, runBegun.place, { run: OTHER }), "torn");
+    await using open = session(SHIPPED, {}, where);
+    expect(told(await wrote(made(plan()), open, where))).toEqual(PASSED);
+    expect((await wrote(made(late), open, where)).decision).toBe("refused");
   });
   test("a test after the review may stand once both are landed, and one after a review that is open may not", async () => {
     const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
