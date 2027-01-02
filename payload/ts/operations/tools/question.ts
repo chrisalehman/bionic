@@ -6,12 +6,9 @@ import type { Held, HeldQuestion } from "../../domain/report/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { decisionIsRuledAndNotClosed, onlyAnOpenQuestionIsClosed } from "../../domain/steps/question-rules.ts";
 import { addAndRead } from "../added.ts";
-import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { questionsNow } from "../questions.ts";
 import { openRunOf, runAskedAbout } from "../runs.ts";
-
-const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
-const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
 
 // ---- those of a run
 

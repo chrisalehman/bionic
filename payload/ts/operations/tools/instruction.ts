@@ -6,12 +6,9 @@ import { secondsBetween } from "../../core/time.ts";
 import { directionHasWords, type EndingInstruction, instructionStands } from "../../domain/run/rules.ts";
 import type { Instruction, InstructionTakenBack, RunState } from "../../domain/run/types.ts";
 import { addAndRead } from "../added.ts";
-import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { giveInstruction } from "../numbered.ts";
 import { openRunOf, runAskedAbout } from "../runs.ts";
-
-const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
-const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
 
 // ---- one is given
 
