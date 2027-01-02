@@ -87,7 +87,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
     }[why]}. Have bionic make the task's brief and put the line it answers with first.`,
   "no-start-with-changed-brief": ({ named }) => `bionic: the brief ${named} was changed after bionic made it, so the agent would not be told what the plan says. Have bionic make it again and start the agent with that one.`,
   "no-start-with-brief-of-another": ({ named, madeFor, ofTask, name, task }) =>
-    `bionic: the brief ${named} was made for the agent ${madeFor} and task ${ofTask}, and this start is of ${name === "" ? "an agent with no name" : `the agent ${name}`}${task === "" ? "" : ` for task ${task}`}. Start it with its own brief, or under the name the brief was made for.`,
+    `bionic: the brief ${named} was made for the agent ${madeFor} and ${ofTask === "" ? "no task" : `task ${ofTask}`}, and this start is of ${name === "" ? "an agent with no name" : `the agent ${name}`}${task === "" ? "" : ` for task ${task}`}. Start it with its own brief, or under the name the brief was made for.`,
   "no-start-without-search-for-reuse": ({ task, stated }) =>
     `bionic: task ${task} builds something, and its brief ${stated === "" ? "does not say whether it stands already" : `says only "${stated}" of what stands already`}. Search first, and write in the task's section of the plan: Reuse: searched '<words>' in <paths> · reused <what>, or none fits: <why>. Then have the brief made again.`,
 
