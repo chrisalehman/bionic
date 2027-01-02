@@ -9,7 +9,7 @@ import type { Table, Wordings } from "../wording.ts";
 type PartsOfABrief = {
   /** The labels are the ones a brief is read by. What is empty, or no minutes, gets no line. Each path of `pinned` is read by the tests of the same place. */
   readonly "brief-labels": {
-    readonly task: string; readonly minutes: number; readonly artifact: string; readonly progress: string; readonly files: readonly string[]; readonly pinned: readonly string[]; readonly pinnedBy: readonly string[];
+    readonly task: string; readonly minutes: number; readonly artifact: string; readonly progress: string; readonly reportMinutes: number; readonly files: readonly string[]; readonly pinned: readonly string[]; readonly pinnedBy: readonly string[];
     readonly questions: readonly string[];
   };
   /** The branch is empty where the plan names none, and the head where the branch has none. */
@@ -101,8 +101,8 @@ const label = (name: string, says: string): readonly string[] => (says === "" ? 
 const at = (list: readonly string[], place: number): string => list[place] ?? "";
 
 const ofABrief: Wordings<PartsOfABrief> = {
-  "brief-labels": ({ task, minutes, artifact, progress, files, pinned, pinnedBy, questions }) => [
-    ...label("Expected duration", minutes === 0 ? "" : `${minutes} minutes`), ...label("Expected artifact", artifact), ...label("Progress artifact", progress), ...label("Cadence", progress === "" ? "" : "15 min"),
+  "brief-labels": ({ task, minutes, artifact, progress, reportMinutes, files, pinned, pinnedBy, questions }) => [
+    ...label("Expected duration", minutes === 0 ? "" : `${minutes} minutes`), ...label("Expected artifact", artifact), ...label("Progress artifact", progress), ...label("Cadence", progress === "" ? "" : `${reportMinutes} min`),
     `Files: ${files.length === 0 ? "none" : files.join(", ")}`, ...pinned.map((path, place) => `${path}  # (pinned by ${at(pinnedBy, place)})`),
     ...label("Questions", questions.join(", ")), `Row: ${task}`, "Lands-by: call the tool landing submit once the work is committed in your worktree and its tests pass",
   ].join("\n"),

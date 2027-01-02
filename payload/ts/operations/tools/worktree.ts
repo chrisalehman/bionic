@@ -19,7 +19,7 @@ import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { type Commit, COMMANDS, type GitCommand } from "../../system/git.ts";
+import { type Commit, COMMANDS } from "../../system/git.ts";
 import { freeDiskAt, roomTakenBy } from "../../system/load.ts";
 import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
@@ -28,7 +28,7 @@ import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
 import { namedPath } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
-import { askInTime, faultOfGit } from "../git-answers.ts";
+import { askInTime, faultOfGit, toldByGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
 import { runUnderWay } from "../run-read.ts";
 import { openRunOf } from "../runs.ts";
@@ -36,15 +36,7 @@ import { planUnderWay } from "../step-facts.ts";
 
 type Said = ToolAnswer["says"];
 
-// ---- where a call is made
-
-/** What git answered. Nothing is decided on what it did not say. */
-async function saidByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
-  const answer = await askInTime(command);
-  if (answer.ok) return answer.value;
-  const { why: code, said } = faultOfGit(answer.error);
-  throw new Error(`no answer of git's: ${code}${said === "" ? "" : `, ${said}`}`);
-}
+// ---- what its agent was told
 
 /** The text of the brief bionic made under an agent's name in a run. Null where it made none. */
 export async function briefUnder(name: string, run: RunName, store: Store): Promise<string | null> {
@@ -98,7 +90,7 @@ export async function worktreeMade(asked: ToMake, called: Called): Promise<Made>
   // Where git is kept back from this question it is kept back from every one.
   if (!from.ok) return { refused: [{ message: "worktree-not-created", facts: { path: "", branch, ...faultOfGit(from.error) } }] };
   const commit = from.value;
-  const isTaken = await saidByGit(COMMANDS.takesForABranch(main, { name: branch }));
+  const isTaken = await toldByGit(COMMANDS.takesForABranch(main, { name: branch }));
   const place = isTaken ? placeFor(asked, checkout) : null;
   if (place?.ok === false) return { refused: [{ message: "worktree-has-no-place", facts: { parent: asked.parent ?? main, why: place.error.why, path: place.error.path } }] };
 
@@ -154,7 +146,7 @@ async function takenBy({ id, path }: PlaceOfOne, store: Store): Promise<Input<ty
   return { path: taken ?? path, isTaken: taken !== undefined };
 }
 async function branchStanding(branch: string, main: string): Promise<Input<typeof noWorktreeOnExistingBranch>["standing"]> {
-  const head = await saidByGit(COMMANDS.headOf(main, { branch }));
+  const head = await toldByGit(COMMANDS.headOf(main, { branch }));
   return head === null ? null : { head: head.commit, subject: maskCommand(head.subject) };
 }
 
@@ -162,7 +154,7 @@ async function branchStanding(branch: string, main: string): Promise<Input<typeo
 const MEASURING_MS = 10_000;
 /** The room there is, and what the largest worktree beside the main checkout takes. */
 async function roomFor(main: string): Promise<Input<typeof noWorktreeWithoutRoom>> {
-  const [freeKb, all] = await Promise.all([freeDiskAt(main), saidByGit(COMMANDS.worktrees(main))]);
+  const [freeKb, all] = await Promise.all([freeDiskAt(main), toldByGit(COMMANDS.worktrees(main))]);
   const deadline = deadlineIn(MEASURING_MS);
   const taken = freeKb === null ? [] : await Promise.all(all.filter(({ path }) => path !== main).map(({ path }) => roomTakenBy(path, deadline)));
   const sizes = taken.flatMap((one) => one?.kilobytes ?? []);
@@ -184,7 +176,7 @@ const keptOwner = async (worktree: WorktreeId, owner: Omit<NewOwner, "id">, call
 async function hidden(folder: string, main: string, gitFolder: string): Promise<Said> {
   if (!isUnder(main, folder)) return [];
   const own = folder.slice(main.length + 1);
-  const shown = await tried(saidByGit(COMMANDS.status(main)));
+  const shown = await tried(toldByGit(COMMANDS.status(main)));
   const isShown = !shown.ok || shown.value.some(({ path, state }) => state === "untracked" && (isWithin(own, withoutEnd(path)) || isWithin(withoutEnd(path), own)));
   const told = isShown ? await passOverWorktrees(gitFolder, own) : null;
   return told?.ok === false ? [{ message: "worktrees-not-passed-over", facts: { folder: own, list: told.error.path, why: told.error.code } }] : [];
@@ -240,7 +232,7 @@ export async function removeWorktree({ given: { path: named }, ...called }: Call
 
   const changes = await askInTime(COMMANDS.status(path));
   if (!changes.ok) return not({ message: "worktree-not-removed", facts: { path, ...faultOfGit(changes.error) } });
-  const branch = await saidByGit(COMMANDS.branchAt(path));
+  const branch = await toldByGit(COMMANDS.branchAt(path));
   const unsaved = consult(SAVED, { worktree: path, changed: changes.value.map(({ path: file }) => file) }, openedIn(SAVED, called), "never");
   if (unsaved.length > 0) return not(...unsaved);
   const removed = await askInTime(COMMANDS.removeWorktree(main, { at: { owner: holder.value, names: [id] } }));

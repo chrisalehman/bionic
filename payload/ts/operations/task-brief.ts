@@ -189,8 +189,8 @@ interface OfThisBrief {
 }
 /** The pages that were recorded for each question. */
 export const pagesRead = ({ reviews }: Pick<RunState, "reviews">): PagesRead => new Map(REVIEW_QUESTIONS.map((one) => [one, reviews.filter(({ question }) => question === one).map(({ file }) => file)]));
-/** An agent on a task of this many minutes writes down how far it is, every so often. */
-const LONG = 15;
+/** An agent on a task of this many minutes or more writes down how far it is, each time as many have gone by. */
+const REPORT_MINUTES = 15;
 async function partsOf(task: Task, { work, name, section, approvedAt }: OfThisBrief): Promise<Pick<MadeBrief, "lacks"> & { readonly parts: readonly PartOfABrief[] }> {
   const { under: { run, begun: { project, plan, recordFolder }, configuration }, plan: { header }, agents } = work;
   const branch = await branchOf(project, header.workingBranch, header.base, proseOf(project, configuration.values));
@@ -208,7 +208,7 @@ async function partsOf(task: Task, { work, name, section, approvedAt }: OfThisBr
     parts: [
       {
         message: "brief-labels", facts: {
-          task: task.id, minutes: task.minutes ?? 0, artifact: paths.artifact === null ? "" : placed(paths.artifact), progress: (task.minutes ?? 0) >= LONG ? placed(paths.progress) : "", files: files.map(placed),
+          task: task.id, minutes: task.minutes ?? 0, artifact: paths.artifact === null ? "" : placed(paths.artifact), progress: (task.minutes ?? 0) >= REPORT_MINUTES ? placed(paths.progress) : "", reportMinutes: REPORT_MINUTES, files: files.map(placed),
           pinned: pinned.map(({ path }) => path), pinnedBy: pinned.map(({ by }) => by.join(", ")), questions: task.kind === "review" ? questionsOf(task) : [],
         },
       },

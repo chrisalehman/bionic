@@ -80,4 +80,4 @@ export const branchForTheTask = ({ id }: Pick<Task, "id">, { run, epic }: { read
 // ---- the tools its text names
 
 /** Each tool of bionic's that a text names as Claude calls it. */
-export const toolsNamedIn = ({ raw }: RawText): readonly string[] => [...raw.matchAll(/bionic[A-Za-z0-9_-]*?__([a-z]+_[A-Za-z0-9_]+)/g)].flatMap(([, tool]) => tool ?? []);
+export const toolsNamedIn = ({ raw }: RawText): readonly string[] => [...raw.matchAll(/bionic[A-Za-z0-9_-]*?__([a-z]+_[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)/g)].flatMap(([, tool]) => tool ?? []);
