@@ -68,8 +68,8 @@ export interface AccountedRun {
   readonly run: RecordedRun;
   /** The tasks of its plan. */
   readonly planned: readonly Pick<Task, "id" | "minutes">[];
-  /** The whole test command as it is approved. */
-  readonly fullTestRun: NamedTestRun;
+  /** The whole test command as it is approved. Null where the project has none. */
+  readonly fullTestRun: NamedTestRun | null;
   /** How long each task waited for room on the machine. Null where that is not known. */
   readonly waitsForRoom: readonly { readonly task: TaskId; readonly seconds: number }[] | null;
 }
@@ -102,7 +102,7 @@ export const accountOfTheTime = chooses({
     const { madeReady, returns } = landingReportOf({ run, among: null });
     const landed = planned.filter(({ id, minutes }) => minutes !== null && stateOfTask(state, id).is === "landed");
     // One at a time, since the length of a run is known only beside its own result.
-    const full = run.testRuns.flatMap((one) => fullTestRunsOf(fullTestRun, [one]).map(({ passed, at }) => ({ passed, seconds: secondsBetween(one.run.intended.at, at) })));
+    const full = fullTestRun === null ? [] : run.testRuns.flatMap((one) => fullTestRunsOf(fullTestRun, [one]).map(({ passed, at }) => ({ passed, seconds: secondsBetween(one.run.intended.at, at) })));
     const endsOfTurns = run.ofSessions.map(({ entry }) => entry);
     return {
       began: state.begunAt, approved, until, ended: state.closed?.how ?? null,
