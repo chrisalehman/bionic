@@ -24,7 +24,7 @@ import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
 import type { Commit } from "../system/git.ts";
 import type { Working } from "./apply.ts";
 import { type DocumentName, type DocumentToPut, documentToPut, faultsOf, isDocumentName, keepDocument, readWithADesign } from "./approved-documents.ts";
-import { byThisCore, openedIn } from "./caller.ts";
+import { byThisCore, type Called, openedIn } from "./caller.ts";
 import { changeOfPlan } from "./plan-change.ts";
 import { digestOfCommit } from "./put-to-principal.ts";
 import { approvalsOf, branchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
@@ -47,6 +47,12 @@ export interface AnswerBy extends Working {
 export type Direction = Way<"permission-prompt" | "waiting-reply">;
 /** How the principal said it: at the prompt of a call, or by a reply that waits, which counts once. */
 export type Answered = { readonly typed: null; readonly direction: Direction } | { readonly typed: Extract<TypedReply, { readonly fits: "waiting-reply" }> };
+
+/** The event before the call asked the principal, or the call would not be here. */
+export function directionOf({ direction }: Pick<Called, "direction">): NonNullable<Called["direction"]> {
+  if (direction === null) throw new Error("a call in the principal's name came without their yes");
+  return direction;
+}
 
 // ---- what was put
 

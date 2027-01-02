@@ -102,13 +102,11 @@ const offered = async (refusals: readonly Refusal[], key: Key | null, of: Refuse
 
 /** What a tool says before the principal is asked about a call of it, with the override counted that stands for what it refuses. The call itself uses that up. */
 export async function saidBefore(tool: ToolToCome, call: CallToCome): Promise<BeforeAsking & { readonly context: readonly AddedContext[] }> {
-  const { beforeQuestion } = tool;
-  if (beforeQuestion === null) return { refusals: [], shows: [], context: [] };
-  const first = await beforeQuestion(call);
+  const first = await tool.beforeQuestion(tool, call);
   if (first.refusals.length === 0) return { ...first, context: [] };
   const of = await callToPass(tool, call);
   const { key, override } = await overrideFor(first.refusals, REFUSING, of, call.store);
-  const said = override === null ? first : await beforeQuestion({ ...call, opened: first.refusals });
+  const said = override === null ? first : await tool.beforeQuestion(tool, { ...call, opened: first.refusals });
   if (said.refusals.length === 0) return { ...said, context: [] };
   return { ...said, shows: [], context: await offered(said.refusals, override === null ? key : keyOf(said.refusals, REFUSING, of.action), of, call) };
 }

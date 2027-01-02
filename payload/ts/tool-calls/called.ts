@@ -2,7 +2,7 @@
 // it, whether it directs something under the principal's name, and what they type to say the same themselves.
 import type { BionicToolCall } from "../core/calls.ts";
 import type { ToolToCome } from "../operations/caller.ts";
-import { BEFORE } from "./before.ts";
+import { saysBefore } from "./before.ts";
 import { isDirecting, type Line } from "./line.ts";
 import { isToolName, readCall, TABLE, type ToolName } from "./table.ts";
 
@@ -15,11 +15,7 @@ export function calledTool({ tool, arguments: given }: BionicToolCall): ToolToCo
   const line: Line = TABLE[tool];
   const read = readCall(tool, given);
   const directs = read.ok && isDirecting(line, { ...read.value });
-  return { tool, arguments: given, does: line.says, shown: shownArguments(given), mayCall: line.mayCall, onlyReads: line.onlyReads, directs, typed: directs ? repliesAs(tool, given) : [], beforeQuestion: beforeQuestionOf(tool, given) };
-}
-function beforeQuestionOf<Name extends ToolName>(tool: Name, given: BionicToolCall["arguments"]): ToolToCome["beforeQuestion"] {
-  const [before, read] = [BEFORE[tool], readCall(tool, given)];
-  return before === undefined || !read.ok ? null : (call) => before(read.value, call);
+  return { tool, arguments: given, does: line.says, shown: shownArguments(given), mayCall: line.mayCall, onlyReads: line.onlyReads, directs, typed: directs ? repliesAs(tool, given) : [], beforeQuestion: saysBefore };
 }
 
 /** The exact replies that say what the call would record, each in its long form. None where no reply can: only an approval and a ruling are read from what is typed. */

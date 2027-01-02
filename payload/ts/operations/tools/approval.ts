@@ -19,7 +19,7 @@ import { factsOf } from "../document-facts.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { changeOfPlan } from "../plan-change.ts";
 import { documentOf } from "../plan-written.ts";
-import { closeQuestions, type Direction, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../principals-answers.ts";
+import { closeQuestions, type Direction, directionOf, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../principals-answers.ts";
 import { putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
 import { approvalsOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
@@ -155,11 +155,6 @@ export async function record(of: string, undo: boolean, called: Called): Promise
   const added = await addAndRead(run, { kind: "approval-withdrawn", of, early: false, direction }, called);
   if (!added.ok) return not({ message: "approval-not-recorded", facts: { of, what: "taken-back", fault: added.error } });
   return added.value.counts ? did({ message: "approval-was-taken-back", facts: { of } }) : not(...notStanding(of, added.value.run));
-}
-/** The event before the call asked the principal, or the call would not be here. */
-export function directionOf({ direction }: Pick<Called, "direction">): NonNullable<Called["direction"]> {
-  if (direction === null) throw new Error("a call in the principal's name came without their yes");
-  return direction;
 }
 export function answerTo(of: string, what: "given" | "raised", came: WhatCame): ToolAnswer {
   switch (came.is) {
