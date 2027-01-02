@@ -25,12 +25,13 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { EARLIER_PLACES } from "../../payload/ts/system/earlier-version.ts";
+import { isToolName, readCall } from "../../payload/ts/tool-calls/table.ts";
 import { JOB_LIST } from "../../tools/ts/job-list.ts";
 import { rowsOf } from "../../tools/ts/record.ts";
 import { FINAL_BUILD, fileAt } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { EVENTS, isEventKind, matches } from "../stub/events.ts";
-import { isList, isObject, type Members, parsed } from "../stub/json.ts";
+import { isList, isObject, isText, type Members, parsed } from "../stub/json.ts";
 import { handedOver } from "../support/listed-event.ts";
 
 /** A line of a recording's `calls/`, as far as it is read here. */
@@ -97,16 +98,26 @@ const NO_ID = "line with a name that is no id";
 
 // ---- the folder before the call
 
-interface Entry {
+export interface Entry {
   readonly kind: string;
+  readonly mode: number;
   /** When it was last written, in whole seconds. */
   readonly at: number;
+  /** The same with its fraction, which keeps only the order of what was written in one second. */
+  readonly time: number;
   readonly id: string;
   readonly name: string;
 }
 /** The world's folder under which the recorder put everything, as each recorded path begins. */
 const WORLD = /^(?:\/private)?\/var\/folders\/00\/0+\/T\/bionic-fence\.0+\/r\d+\//;
 const inWorld = (path: string): string => path.replace(WORLD, "");
+
+/** The entries of a listed folder. A line of another form ends the reading, for what it names would be missed by nobody. */
+export const entriesIn = (listing: Uint8Array): readonly Entry[] => Buffer.from(listing).toString().split("\n").filter((line) => line !== "").map((line) => {
+  const [, kind = "", mode = "", time = "", id = "", name = ""] = /^([dflux]) ([0-7]+) (\d+(?:\.\d+)?) (\S+) (.+)$/.exec(line) ?? [];
+  if (kind === "") throw new Error("a line of a recorded folder is not in its form");
+  return { kind, mode: Number.parseInt(mode, 8), at: Math.floor(Number(time)), time: Number(time), id, name };
+});
 
 interface Folder {
   readonly find: (path: string) => Entry | null;
@@ -119,16 +130,13 @@ interface Folder {
 function folders(read: ReadContent): (root: string) => Folder {
   const known = new Map<string, readonly Entry[]>();
   const entriesOf = (id: string): readonly Entry[] => {
-    const found = known.get(id) ?? Buffer.from(read(id)).toString().split("\n").flatMap((line): readonly Entry[] => {
-      const [, kind = "", time = "", of = "", name = ""] = /^(\S+) \S+ (\S+) (\S+) (.*)$/.exec(line) ?? [];
-      return kind === "" ? [] : [{ kind, at: Math.floor(Number(time)), id: of, name }];
-    });
+    const found = known.get(id) ?? entriesIn(read(id));
     known.set(id, found);
     return found;
   };
   return (root) => {
     const find = (path: string): Entry | null =>
-      inWorld(path).split("/").filter((name) => name !== "").reduce<Entry | null>((within, name) => (within?.kind === "d" ? entriesOf(within.id).find((one) => one.name === name) ?? null : null), { kind: "d", at: 0, id: root, name: "" });
+      inWorld(path).split("/").filter((name) => name !== "").reduce<Entry | null>((within, name) => (within?.kind === "d" ? entriesOf(within.id).find((one) => one.name === name) ?? null : null), { kind: "d", mode: 0o755, at: 0, time: 0, id: root, name: "" });
     const list = (path: string): readonly Entry[] => {
       const found = find(path);
       return found?.kind === "d" ? entriesOf(found.id) : [];
@@ -192,6 +200,8 @@ function programOf({ program, arguments: given }: ShellCommand): string {
 interface Piece {
   readonly said: string;
   readonly takes: RegExp;
+  /** Whether several words may stand in its place. */
+  readonly repeats: boolean;
   /** How much of it stands for itself. Of two forms that take a command line, the one with more of this is meant. */
   readonly fixed: number;
 }
@@ -218,8 +228,8 @@ const taking = (said: string): string => said.replace(/\[,.*$/, "").split(/(<(?:
 /** The words of a form. What is optional and what is one of several is no longer told apart: a recorded command line has the one it has. */
 function piecesOf(form: string): readonly Piece[] {
   const words = form.replace(/ < .*$/, "").replace(/(^| )\[+/g, "$1").match(/(?:'[^']*'|<(?:[^<>]|<[^<>]*>)*>|[^\s<'])+/g) ?? [];
-  return words.flatMap((word) => word.replaceAll("'", "").replace(/\]*…?$/, "").split(/\|(?![^<]*>)/)).map((one) => one.replace(/…$/, "")).filter((said) => said !== "").map((said) => ({
-    said, takes: new RegExp(`^${taking(said)}$`), fixed: said.replace(/<[^|]*>/g, "").length,
+  return words.flatMap((word) => word.replaceAll("'", "").replace(/\]*(…?)$/, "$1").split(/\|(?![^<]*>)/)).map((one) => ({ said: one.replace(/…$/, ""), repeats: one.endsWith("…") && !one.includes("[,") })).filter(({ said }) => said !== "").map(({ said, repeats }) => ({
+    said, repeats, takes: new RegExp(`^${taking(said)}$`), fixed: said.replace(/<[^|]*>/g, "").length,
   }));
 }
 /** The job list, as far as a command line can be rewritten through it: the forms that a tool has taken the place of. */
@@ -238,14 +248,14 @@ function hitsOf(pieces: readonly Piece[], words: readonly string[]): Hits | null
   const begins = first === -1 ? pieces : pieces.slice(0, first);
   if (begins.some(({ said }, at) => words[at] !== said)) return null;
   const values = new Set(pieces.filter((piece, at) => !isOption(piece) && at > 0 && isOption(pieces[at - 1] ?? piece)));
-  const places = pieces.filter((piece) => !isOption(piece) && !values.has(piece)).slice(begins.length);
+  const places = pieces.filter((piece) => !isOption(piece) && (piece.repeats || !values.has(piece))).slice(begins.length);
   const best = (at: number, place: number): Hits | null => {
     const word = words[at];
     if (word === undefined) return [];
     const option = pieces.findIndex((piece) => isOption(piece) && piece.said === word);
     const value = pieces[option + 1];
     const found = option === -1
-      ? places.slice(place).flatMap((piece, more) => (piece.takes.test(word) && !word.startsWith("--") ? [[[{ piece, word }], best(at + 1, place + more + 1)] as const] : []))
+      ? places.slice(place).flatMap((piece, more) => (piece.takes.test(word) && !word.startsWith("--") ? [[[{ piece, word }], best(at + 1, place + more + (piece.repeats ? 0 : 1))] as const] : []))
       : value !== undefined && values.has(value)
         ? (value.takes.test(words[at + 1] ?? "") && at + 1 < words.length ? [[[{ piece: pieces[option] ?? value, word }, { piece: value, word: words[at + 1] ?? "" }], best(at + 2, place)] as const] : [])
         : [[pieces.filter((_, one) => one === option).map((piece) => ({ piece, word })), best(at + 1, place)] as const];
@@ -280,7 +290,21 @@ function toolCall({ forms }: Jobs, script: string, words: readonly string[]): { 
       }
     }
   }
-  return { tool: best.form.tool, given };
+  const allowance = given["allowance"];
+  const called = { ...given, ...(typeof allowance === "string" ? { allowance: allowanceNamed(allowance) } : {}), ...(isList(given["each"]) ? { each: given["each"].map(rulingIn) } : {}) };
+  return { tool: best.form.tool, given: withNumbers(best.form.tool, called) };
+}
+/** One of several rulings that 2.x took in one word, such as `D2.3=1`. */
+function rulingIn(word: unknown): unknown {
+  const [, decision, round, answer = ""] = /^(D\d+)\.(\d+)=(\w+)$/.exec(String(word)) ?? [];
+  return decision === undefined ? word : { decision, round: Number(round), answer: /^\d+$/.test(answer) ? Number(answer) : answer };
+}
+/** A command line holds text alone. What its tool does not take as a text and takes as a number is the number. */
+function withNumbers(tool: string, given: Members): Members {
+  const read = isToolName(tool) ? readCall(tool, given) : null;
+  if (read === null || read.ok) return given;
+  const number = (value: unknown): unknown => (isList(value) ? value.map(number) : isText(value) && /^\d+$/.test(value) ? Number(value) : value);
+  return { ...given, ...Object.fromEntries(read.error.arguments.map((name) => [name, number(given[name])])) };
 }
 /** The words a script is started with, where the whole command line starts this script and does nothing else. */
 function onlyScript({ commands }: ParsedCommand): { readonly script: string; readonly words: readonly string[] } | null {
@@ -381,6 +405,7 @@ const UNSAID = "2.x kept no words for this";
 const NOT_KEPT = "not-kept-by-2x";
 /** The allowances that have another name in 2.x. Those of the growth limits are theirs with `overrun-` in front. */
 const LIMITS: Readonly<Record<string, string>> = { passes: "review-passes", "size-room": "landing-size" };
+const allowanceNamed = (allowance: string): string => LIMITS[allowance] ?? allowance.replace(/^overrun-/, "");
 /** The words by which 2.x closes a question whose cause is gone, and not because somebody answered. */
 const CAUSE_GONE = /^(?:withdrawn|drawn again|passing reading|witness|no longer failing|control|asks close|close-out refused|put |finding-move fixed)/;
 const STAGES: Readonly<Record<string, string>> = { regression: "full-test-run", check: "release-check", inherited: "earlier-failure", timed: "timed-test-run", task: "task" };
@@ -550,7 +575,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   },
   raise: (line, run) => {
     const allowance = line.need("allowance");
-    const named = LIMITS[allowance] ?? allowance.replace(/^overrun-/, "");
+    const named = allowanceNamed(allowance);
     if (!ALLOWANCES.some((one) => one === named)) return run.note("line raise of a limit that is gone");
     run.say({ kind: "allowance-raised", allowance: named, to: numberIn(line, "to"), direction: saidBy(line, run) });
   },
@@ -634,7 +659,8 @@ export function converter(read: ReadContent): (call: RecordedCall) => Conversion
     if (places.length === 0) return refuse("call that asks the script itself");
     const given = call.stdin.id === undefined ? undefined : parsed(Buffer.from(read(call.stdin.id)).toString());
     if (!isObject(given)) return refuse("call with an input that is no event");
-    const reported = completed(given, call, places, note);
+    const folder = foldersOf(call.before);
+    const reported = completed(given, { call, places, folder, note });
     const parsedCommand = readCommand({ raw: String(isObject(reported["tool_input"]) ? reported["tool_input"]["command"] ?? "" : "") });
     const commands = everyCommand(parsedCommand);
     const starts = commands.some((one) => jobs.scripts.has(programOf(one)));
@@ -649,11 +675,11 @@ export function converter(read: ReadContent): (call: RecordedCall) => Conversion
     if (!session.ok) return refuse("call with no session");
     if (events.some((name) => !readEvent(name, handedOver(name, sent)).ok)) return refuse("call with a field that is damaged");
     const input = isObject(sent["tool_input"]) ? sent["tool_input"] : {};
+    if ((call.env["BIONIC_DEADLINE_S"] ?? "") !== "") note("call with a time limit of its own");
     if (commands.some(({ assignments }) => assignments.some(({ name }) => name === "BIONIC_RULING"))) note("call that cites a permission by its number");
     if (/^<!-- brief: rendered/.test(String(input["prompt"] ?? ""))) note("call that starts an agent with a page of 2.x");
 
     // The state.
-    const folder = foldersOf(call.before);
     const claudeHome = call.env["BIONIC_CLAUDE_HOME"] ?? call.env["CLAUDE_CONFIG_DIR"] ?? join(call.env["HOME"] ?? "/", ".claude");
     const place = placeOf(folder, String(sent["cwd"]));
     const changes = [
@@ -677,12 +703,15 @@ function asTool(reported: Members, started: ReturnType<typeof onlyScript>, jobs:
 }
 
 /** The event as Claude Code sends it, where the shell's test left out a field that the script does without. */
-function completed(given: Members, call: RecordedCall, places: readonly Registered[], note: (what: string) => void): Members {
+function completed(given: Members, { call, places, folder, note }: { readonly call: RecordedCall; readonly places: readonly Registered[]; readonly folder: Folder; readonly note: (what: string) => void }): Members {
   const stand = (field: string, value: unknown, what: string): Members => {
     if (given[field] !== undefined) return {};
     note(what);
     return { [field]: value };
   };
+  // The shell took the project of a written file from its path, whatever folder it was started in.
+  const input = given["tool_input"];
+  const written = isObject(input) && isText(input["file_path"]) ? placeOf(folder, dirname(input["file_path"]))?.project : undefined;
   const [first] = places;
   const event = given["hook_event_name"] ?? first?.event;
   const matcher = places.find((one) => one.event === event)?.matcher ?? null;
@@ -691,7 +720,7 @@ function completed(given: Members, call: RecordedCall, places: readonly Register
     ...given,
     ...stand("hook_event_name", first?.event, "member event name"),
     ...(ofTool && matcher !== null && /^\w+$/.test(matcher) ? stand("tool_name", matcher, "member tool name") : {}),
-    ...stand("cwd", call.cwd, "member working folder"),
+    ...stand("cwd", written ?? call.cwd, "member working folder"),
     ...(ofTool && event !== "PermissionRequest" ? stand("tool_use_id", `recorded-${call.test.replace(/[^\w-]/g, "-")}-${String(call.n)}`, "member tool call") : {}),
     ...(typeof event === "string" && isEventKind(event) && EVENTS[event].tellsMode ? stand("permission_mode", "default", "member permission mode") : {}),
     ...(event === "Stop" || event === "SubagentStop" ? stand("stop_hook_active", false, "member turn held before") : {}),
@@ -799,7 +828,7 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
 
   // The git directory: the logs, the sessions' plans, and the texts as they were approved.
   const approved = new Map<string, Digest>();
-  const bindings = new Map<string, string>();
+  const bindings = new Map<SessionId, { readonly plan: string; readonly at: Timestamp }>();
   if (place.git !== null) {
     const seal = join(place.git, EARLIER_PLACES.gitFolder[0]);
     kept(project, seal, EARLIER_PLACES.gitFolder[0], [
@@ -820,7 +849,7 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
         const session = /^session=(.*)$/m.exec(text)?.[1];
         const plan = /^plan=(.*)$/m.exec(text)?.[1];
         if (session === undefined || plan === undefined) return lost("file state in another form");
-        bindings.set(session, plan);
+        bindings.set(idOf(parseId("session", session), NO_ID), { plan, at: secondOf(entry.at) });
       }],
       [/\.screen$/, (entry) => {
         const at = secondOf(entry.at);
@@ -858,7 +887,7 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
     [/^engaged-([\w-]+)\.state$/, ofSession((session, entry, lines) => {
       const text = lines.join("\n");
       const began = parseTimestamp(/^engaged_at=(.*)$/m.exec(text)?.[1] ?? "");
-      const plan = (bindings.get(session) ?? /^plan=(.*)$/m.exec(text)?.[1] ?? "").trim();
+      const plan = (bindings.get(session)?.plan ?? /^plan=(.*)$/m.exec(text)?.[1] ?? "").trim();
       bound.push({ session, at: began.ok ? began.value : secondOf(entry.at), plan: plan.startsWith("/") ? plan : null });
     })],
     [/^roster-([\w-]+)\.state$/, ofSession((session, _entry, lines) => {
@@ -900,6 +929,8 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
       sayIn(session, timeOf(line), callIn(line), letThrough(line));
     })],
   ]);
+  // A session 2.x held to a run stayed judged by it with no file that says it is active.
+  for (const [session, { plan, at }] of bindings) if (plan.startsWith("/") && !bound.some((one) => one.session === session)) bound.push({ session, at, plan });
   const listedAgents = agentsOf(rows, note);
 
   // The runs, each from its log, and then the sessions that direct them. The caller's comes last, so that it directs the run it is bound to.
