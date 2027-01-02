@@ -44,7 +44,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "cause-linked": ["links"], "cause-sentence-given": ["sentences"], "diagnosis-recorded": ["diagnoses"],
   "opinion-asked": ["opinions"], "opinion-given": ["opinions"],
   "manual-action": ["told"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
-  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"],
+  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"], "handoff-written": ["handoffs"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],
 };
 function subjectsOf({ entry }: RunEntry): readonly string[] {
@@ -91,7 +91,7 @@ function madeEntry(pick: Draws["pick"], below: Draws["below"]): Entry {
     { kind: "decision-put", decision, question: pick(["a?", "b?"]), options: [], recommended: null }, { kind: "decision-ruled", decision, ruling: pick(["a", "b"]), direction: pick([null, direction]) },
     { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
     { kind: "halt-given", words: pick(["stop", "stop all"]), direction }, { kind: "halt-ended", direction }, { kind: "step-taken", step: below(12) },
-    { kind: "instruction-given", instruction, words: "do it", task: null, direction: pick([null, yes]) }, { kind: "instruction-shown", instruction, agent: idOf("agent", "a1") }, { kind: "instruction-ended", instruction, how: pick(["withdrawn", "settled"]) },
+    { kind: "instruction-given", instruction, words: "do it", task: null, agent: null, own: null, direction: pick([null, yes]) }, { kind: "instruction-shown", instruction, agent: idOf("agent", "a1") }, { kind: "instruction-ended", instruction, how: pick(["withdrawn", "settled"]), home: null, direction: pick([null, yes]) },
     { kind: "run-closed", how: "abandoned", reason: null }, { kind: "run-opened-again" },
   ]);
 }

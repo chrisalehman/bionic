@@ -11,6 +11,33 @@ const opinion = id("opinion");
 const question = id("open-question");
 const ruling = id("ruling");
 /**
+ * The orchestrator's call behind a ruling of its own: the cause, where its mend belongs, and the minutes that adds. `kept` says why it
+ * stands over an objection of the second opinion, and is null where there was none.
+ */
+const ownRuling = members({ cause: text, belongs: text, adds: wholeNumber, kept: orNull(text) });
+/** Where what an instruction asks lives on after the run: a task that builds it in, a requirement, a file, or the principal's own file of instructions. */
+const home = variants("is", { task: { task }, requirement: { requirement: wordedText }, carried: { path: wordedText }, file: {} });
+/**
+ * What a question is about. What the record says of that thing tells whether the question still waits for the principal, and what it
+ * holds. An approval says which document it changes, and null where it is for no change.
+ */
+const about = variants("is", {
+  approval: { approval: wordedText, changes: orNull(oneOf("requirements", "design", "plan")) },
+  decision: { decision },
+  /** More than a limit leaves the task. */
+  limit: { task },
+  /** A word of the principal's on the task. */
+  task: { task },
+  "review-passes": {},
+  cause: { review: digest, cause: wholeNumber },
+  waiver: { of: wordedText },
+  criterion: { criterion: wordedText },
+  "held-merge": {},
+  /** What the run hands on, and what it delivered. */
+  "carried-forward": {},
+  delivery: {},
+});
+/**
  * Whether a landing goes through the landing queue or is made by hand. It is settled when the landing is prepared: the program may end
  * before it adds the entry, and the reader that adds it then knows of the landing only what was prepared.
  */
@@ -48,11 +75,15 @@ const shape = members({
     "waiver-given": { of: text, commit, reason: text, direction },
     "halt-given": { words: text, direction },
     "halt-ended": { direction },
-    /** The task is null where it binds every agent, and the direction where the orchestrator gave it itself. */
-    "instruction-given": { instruction, words: text, task: orNull(task), direction: orNull(direction) },
+    /**
+     * It binds the agents of its task, or its one agent, and every agent where both are null. The direction is null where the
+     * orchestrator gave it itself. `own` is then what it ruled on, where it ruled.
+     */
+    "instruction-given": { instruction, words: text, task: orNull(task), agent: addedOrNull(agent), direction: orNull(direction), own: addedOrNull(ownRuling) },
     /** To one agent, which has it from here on. Added a second time it changes nothing. */
     "instruction-shown": { instruction, agent },
-    "instruction-ended": { instruction, how: oneOf("withdrawn", "settled") },
+    /** The home is null for one withdrawn, and the direction where the orchestrator ended it itself. */
+    "instruction-ended": { instruction, how: oneOf("withdrawn", "settled"), home: addedOrNull(home), direction: addedOrNull(direction) },
     /** Its use is named by the call the principal was asked about, which the direction holds. */
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
     "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
@@ -60,8 +91,10 @@ const shape = members({
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
     "criterion-test-changed": { criterion: text, from: text, to: text, direction },
-    "open-question-asked": { question, words: text },
-    "open-question-closed": { question, how: oneOf("answered", "cause-gone") },
+    /** One about nothing the record knows more of is null there, and waits for the principal. */
+    "open-question-asked": { question, words: text, about: addedOrNull(about) },
+    /** The reason is null where the answer says it, and the direction where the orchestrator closed it itself. */
+    "open-question-closed": { question, how: oneOf("answered", "cause-gone"), reason: addedOrNull(wordedText), direction: addedOrNull(direction) },
 
     // ---- tasks and landings
 
@@ -110,6 +143,8 @@ const shape = members({
     /** The failure is null where it was sent. */
     "notification-sent": { about: text, failure: orNull(text) },
     "document-rendered": { document: id("document"), digest },
+    /** The page another session goes on from. A later one of the same day stands at the same path. */
+    "handoff-written": { page: absolutePath },
     "close-out-part-done": { part: text },
     /** Every ending of a call of the close-out adds it, so that the next call may begin. */
     "close-out-call-ended": { closeOut: id("close-out") },

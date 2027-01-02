@@ -4,6 +4,7 @@
 import type { TaskId } from "../core/ids.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
+import type { TaskWorktree } from "../domain/agents/types.ts";
 import { isPutOff } from "../domain/close-out/put-off.ts";
 import { criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, testInForce } from "../domain/evidence/criterion.ts";
 import { confirmsTheTest, questionState, type Reading, readingsIn, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
@@ -16,6 +17,7 @@ import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
 import { AT_THE_CLOSE } from "../domain/plan/task-rules.ts";
 import type { Plan, Step, Task } from "../domain/plan/types.ts";
+import { approvalsNamedBy } from "../domain/plan/waits.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
@@ -28,9 +30,10 @@ import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { known } from "./checkout.ts";
 import { ask, tipOfIntegration } from "./git-answers.ts";
-import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
+import { idsKept } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
 import { approvalsOf, branchOf, commandOf, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
@@ -131,7 +134,7 @@ function owingTask(cell: string, plan: Plan, run: RunState): { readonly step: St
 
 function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAStep["task"] {
   const task = id === null ? undefined : plan.tasks.get(id);
-  return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: task.needs.some((need) => need.on === "approval" && need.name === GROWTH) };
+  return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: approvalsNamedBy(task).includes(GROWTH) };
 }
 
 /** A plan that tests the whole before it is reviewed has a task that does, and writes the release's documents after the reviews. */
@@ -158,15 +161,14 @@ function releaseCheckAt(head: Commit, command: string | null, run: RunState): Fa
   return here ? "passed" : "failed";
 }
 
-/** The worktrees of the run whose folders are still there. One whose task the plan does not have is no correction's, and is left behind as much as any. */
-async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> {
-  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (worktree) => ({ worktree, last: (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1) })));
-  return all.flatMap(({ worktree, last }) => {
-    // One that cannot be looked at is none that was taken away.
-    if (last?.run !== run.run || known(standing(last.path)) === null) return [];
-    return [{ worktree, kind: (last.task === null ? undefined : tasks.get(last.task))?.kind ?? "build" }];
-  });
+/** The worktrees of the run whose folders are still there, each as its record says last. It throws on one that cannot be looked at, which is none that was taken away. */
+export async function worktreesOfRun({ run, store }: Pick<RunUnderWay, "run" | "store">): Promise<readonly Pick<TaskWorktree, "id" | "path" | "task">[]> {
+  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (id) => ({ id, last: await lastOfWorktree(id, store) })));
+  return all.flatMap(({ id, last }) => (last?.run !== run.run || known(standing(last.path)) === null ? [] : [{ id, path: last.path, task: last.task }]));
 }
+/** One whose task the plan does not have is no correction's, and is left behind as much as any. */
+const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> =>
+  (await worktreesOfRun(under)).map(({ id, task }) => ({ worktree: id, kind: (task === null ? undefined : tasks.get(task))?.kind ?? "build" }));
 
 // ---- the branch the release goes to
 
