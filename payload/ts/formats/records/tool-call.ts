@@ -2,8 +2,8 @@
 // writes this file under the call's id, and the tool takes its session, its caller and its run from here and from nowhere else.
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type OneUseFormat } from "../format.ts";
-import { agent, claimHead, run } from "../parts.ts";
-import { listOf, members, orNull, text, type ValueOf, variants, wordedText } from "../shape.ts";
+import { agent, claimHead, run, session } from "../parts.ts";
+import { absolutePath, listOf, members, orNull, text, type ValueOf, variants, wordedText } from "../shape.ts";
 
 const shape = members({
   ...claimHead,
@@ -12,8 +12,18 @@ const shape = members({
   /** Null for a call that belongs to no run. */
   run: orNull(run),
   tool: text,
+  /** The folder the call is made in, from which it names a file. */
+  folder: absolutePath,
   /** Where the principal was asked, the tool's taking up of this file is their yes to that question, so the question is always there. */
-  answer: variants("is", { "no-objection": {}, "question": { question: wordedText }, "refusal": { rules: listOf(text) } }),
+  answer: variants("is", {
+    "no-objection": {},
+    "question": {
+      question: wordedText,
+      /** The run the question said would be moved, and the session that directed it then. Null where it spoke of no such move. */
+      moves: orNull(members({ run, from: session })),
+    },
+    "refusal": { rules: listOf(text) },
+  }),
 });
 export interface ToolCallFile extends ValueOf<typeof shape> {}
 
