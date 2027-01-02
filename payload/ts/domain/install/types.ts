@@ -5,7 +5,7 @@ export type ChangedFile = "shell-start" | "instructions";
 
 /** One change of the machine, whole: it is shown to the principal before they say yes, and carried out as it was shown. */
 export type SetupChange =
-  /** Starts a program, by its words. */
+  /** A program that is to be started, by its words. bionic starts none of these: it gives the command, which is judged as it is typed. */
   | { readonly changes: "program"; readonly words: readonly string[] }
   /** One member of Claude Code's own settings, by its path. Null takes it out. */
   | { readonly changes: "claude-setting"; readonly member: readonly string[]; readonly to: string | boolean | null }

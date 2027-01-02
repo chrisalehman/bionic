@@ -73,9 +73,9 @@ describe("NEEDS", () => {
 
 describe("DECLARATION", () => {
   const declaration = JSON.parse(readFileSync(join(SHIPPED, ".claude-plugin/plugin.json"), "utf8")) as { readonly mcpServers: Readonly<Record<string, unknown>> };
-  test("the plugin starts one core, Bun on the entry's source, with the flags that keep it from the project's files and from fetching", () => {
+  test("the plugin starts one core, Bun on the entry's source, with what keeps it from the project's files, from fetching and from a kept copy of the source", () => {
     expect(declaration.mcpServers).toEqual({
-      [SERVER]: { command: "bun", args: ["--no-env-file", "--config=/dev/null", "--no-install", "${CLAUDE_PLUGIN_ROOT}/ts/main.ts"] },
+      [SERVER]: { command: "bun", args: ["--no-env-file", "--config=/dev/null", "--no-install", "${CLAUDE_PLUGIN_ROOT}/ts/main.ts"], env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } },
     });
   });
 });
