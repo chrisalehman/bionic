@@ -9,6 +9,7 @@ import { consult } from "../../payload/ts/core/consult.ts";
 import { type Id, parseId } from "../../payload/ts/core/ids.ts";
 import { haltStandsToBeEnded } from "../../payload/ts/domain/run/rules.ts";
 import { lastStepIsTheCloseOuts } from "../../payload/ts/domain/steps/condition-rules.ts";
+import { directionFoundIn } from "../../payload/ts/domain/steps/direction.ts";
 import { toolCallClaim } from "../../payload/ts/formats/claims/tool-call-claim.ts";
 import { claimName } from "../../payload/ts/formats/change.ts";
 import { type OneUseFormat, pathOf, read, write } from "../../payload/ts/formats/format.ts";
@@ -16,7 +17,7 @@ import { toolCall, type ToolCallFile } from "../../payload/ts/formats/records/to
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
-import { did, not, openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
+import { did, directed, not, openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
@@ -183,6 +184,12 @@ describe("CALLER", () => {
     const says = [wordingOfMessage(said)];
     expect([worded(did(said)), worded(not(said))]).toEqual([{ says, failed: false }, { says, failed: true }]);
     for (const answer of [did(), not()]) expect(() => worded(answer)).toThrow("a tool answered nothing");
+  });
+
+  test("what stands under the principal's name has their yes to this very call, and a call with none stops before it is recorded", () => {
+    const direction = directionFoundIn({ how: "permission-prompt", call: callId("toolu_asked"), answer: { is: "question", question: "May it?", moves: null } });
+    expect(directed({ direction })).toMatchObject({ how: "permission-prompt", call: "toolu_asked" });
+    expect(() => directed({ direction: null })).toThrow("under the principal's name and they were not asked");
   });
 
   test("an id whose caller was kept already is refused at the event, and the first caller stands", async () => {
