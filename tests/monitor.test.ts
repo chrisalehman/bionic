@@ -479,7 +479,7 @@ describe("PASS", () => {
     keepInRun(one, at(5), [landed("T1", committed(one.project, { "a.ts": "1" })), taskStarted("T2")]);
     keepLines(one, [lineOf(at(6), started("c1", "T2"))]);
     const { news, actions } = newsAndActions(await readAt(one, 200));
-    expect([news.map(({ message, about }) => `${message.message} ${about}`), actions]).toEqual([["landed-task-is-told T1"], []]);
+    expect([news.map(({ message, about }) => [message.message, about]), actions]).toEqual([[["landed-task-is-told", "T1"]], []]);
     await passAt(one, 200);
     expect([await requestedIn(one), (await lastPassOf(one))?.pendingActions]).toEqual([null, []]);
   });
