@@ -21,7 +21,7 @@ import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskRea
 import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
-import { fullTestRunIsDue, fullTestRunIsTold } from "../../domain/landing/full-test-runs.ts";
+import { fullTestRunIsTold } from "../../domain/landing/full-test-runs.ts";
 import { generatedFileIsMadeAgain, generatedFilesAreToBeMadeAgain, mergeChangesOnlyGeneratedFiles, unfinishedMergeOfALanding } from "../../domain/landing/generated-files.ts";
 import { endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, lostLandingIsDecidedAgain, moveOfTheWorkingBranch, noMoveUnderATestRun } from "../../domain/landing/merge.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, tasksBefore } from "../../domain/landing/queue.ts";
@@ -597,13 +597,12 @@ async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, c
   const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch } } } } = at;
   const branch = workingBranch ?? "";
   const left = await clearedFor(task, at, null);
-  const { followed } = await standingOf(at);
-  const copy = followed.head === null ? null : await copyAtTheCodeHost(project, { branch, here: followed.head, readAt: called.clock.now() });
+  const { followed: { head }, runs } = await standingOf(at);
+  const copy = head === null ? null : await copyAtTheCodeHost(project, { branch, here: head, readAt: called.clock.now() });
   return did(
     { message: "landing-landed", facts: { task, branch, commit, how, queue: landingQueueOf(run).map((one) => one.task), ...left } },
     ...consult(PUSH, { copy: copy === "not-read" ? null : copy, remote: REMOTE }, openedIn(PUSH, called), "never"),
-    // What is owed of the timed tests nobody reads yet, so none is told of.
-    ...consult(TESTS, { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, openedIn(TESTS, called), "never"),
+    ...consult(TESTS, runs, openedIn(TESTS, called), "never"),
   );
 }
 
