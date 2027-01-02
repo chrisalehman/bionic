@@ -21,6 +21,7 @@ import { causeName, linksInOrder, nextForAReview, type QuestionAsRead, questionS
 import { type ReleasedQuestion, releaseHoldsNothingUnread, REVIEWERS } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
 import { isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
+import { timedTestResult, type ToBeReleased } from "../domain/landing/timed-tests.ts";
 import { takesInProtected } from "../domain/permissions/pushes.ts";
 import { matching } from "../domain/plan/files.ts";
 import { recordsStated } from "../domain/plan/header.ts";
@@ -52,7 +53,7 @@ import { failsOnUnread, recordAt } from "./kept.ts";
 import { listsOnPlan, planOfRun, pointedFrom, progressOf } from "./plan-written.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
-import { approvalsOf, CONFIGURATION, followedBranchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, type BranchFollowed, CONFIGURATION, followedBranchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun, factsOf, openRunOf } from "./runs.ts";
 import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts } from "./step-facts.ts";
 
@@ -102,6 +103,7 @@ export function filesOfTheCheck({ under: { begun: { project }, configuration: { 
 
 // ---- what the run shows of it
 
+const isOfProse = (since: CommitsSince): boolean => typeof since !== "string" && since.every(({ changes }) => changes === "prose");
 /** What the reviews and the tests of a run say of its release, beside its criteria. */
 export interface ShownRelease extends Awaited<ReturnType<typeof criteriaOfRun>> {
   readonly under: RunUnderWay;
@@ -120,7 +122,6 @@ export async function shownRelease(under: RunUnderWay): Promise<ShownRelease> {
   const judged = judgedCriteria({ asked: { run: under.run, step: STEP_OF_THE_RELEASE }, plan, criteria, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
   const released = questions.map((one): ReleasedQuestion => ({ question: one.question, state: questionState(one), causes: standingCauses(one), head }));
   const state = headState(said);
-  const isOfProse = (since: CommitsSince): boolean => typeof since !== "string" && since.every(({ changes }) => changes === "prose");
   const testRuns = under.run.waivers.filter(({ of, commit }) => (of === "full-test-run" ? state.is === "released-over" && state.commit === commit : of === "timed-test-run" && isOfProse(branch.since(commit))));
   return {
     ...shown, under, released, judged: judged.map((one, i) => ({ ...one, testWaits: criteria[i]?.test.from === "nowhere" })), causes: released.flatMap(({ causes }) => causes).toSorted((one, other) => byBytes(one.reading.at, other.reading.at)),
@@ -149,20 +150,33 @@ export async function factsToTell({ under: { run, begun, store }, plan, document
 
 /** The steps before the close that what stands now has to satisfy. */
 const BEFORE_THE_CLOSE = [6, 7, 8] as const satisfies readonly Step[];
-/** What may still hold the release back from being put to the principal, with the faults of its plan, and the sessions of whose agents not every one is known. */
-export async function heldBack(shown: ShownRelease): Promise<{ readonly held: ReleaseToBePut; readonly faults: readonly Refusal[] } & Pick<AgentsOfRun, "notRead">> {
-  const { under, plan, questions, released } = shown;
-  const { run, begun: { project: main }, session, store } = under;
+/** Who is at work for the run, what its tasks wait for, and where the timed tests of the version stand. */
+export interface UnderTheRelease extends AgentsOfRun {
+  readonly order: BranchFollowed["order"];
+  readonly timedTests: ToBeReleased;
+}
+export async function underTheRelease({ under, plan, branch }: ShownRelease): Promise<UnderTheRelease> {
+  const { run, session, store } = under;
   // A reviewer another session started reads for this run as much as one of this session.
   const { agents, notRead } = await agentsOfRun(run.run, session.session, store);
-  const [{ order }, { told }, ...steps] = await Promise.all([
-    followedBranchOf(under, plan, agents), faultsOfThePlan(shown), ...BEFORE_THE_CLOSE.map((step) => stepFacts({ ...under, step, before: "next-step", commit: null })),
+  const { order, runs: { timed } } = await followedBranchOf(under, plan, agents);
+  const newest = timed.is === "failed" ? timedTestResult(run, timed.commit) : null;
+  // The direction goes over the result the principal was shown, and over none that came after it.
+  const isReleasedOver = newest !== null && run.waivers.some(({ of, commit, at }) => of === "timed-test-run" && at > newest.at && isOfProse(branch.since(commit)));
+  return { agents, notRead, order, timedTests: { timed, isReleasedOver } };
+}
+/** What may still hold the release back from being put to the principal, with the faults of its plan. */
+export async function heldBack(shown: ShownRelease, { agents, order }: UnderTheRelease): Promise<{ readonly held: ReleaseToBePut; readonly faults: readonly Refusal[] }> {
+  const { under, plan, questions, released } = shown;
+  const { run, begun: { project: main } } = under;
+  const [{ told }, ...steps] = await Promise.all([
+    faultsOfThePlan(shown), ...BEFORE_THE_CLOSE.map((step) => stepFacts({ ...under, step, before: "next-step", commit: null })),
   ]);
   const recorded = new Set<string>(run.reviews.map(({ file }) => file));
   const isRecorded = ({ files }: Task): boolean => files.length > 0 && files.every(({ path }) => recorded.has(pointedFrom(path, { main })));
   const canStillPass = (one: QuestionAsRead): boolean => nextForAReview(waitingReviewOf(one, { run, plan, order })).next !== "ask-the-principal";
   return {
-    faults: told, notRead,
+    faults: told,
     held: {
       reviewers: agents.filter((entry) => isOpen(entry) && REVIEWERS.has(roleOf(entry.role))).map(agentName),
       unrecorded: reviewsOfLaterWork(plan, progressOf(run)).filter((task) => !isRecorded(task)).map(({ id }) => id),

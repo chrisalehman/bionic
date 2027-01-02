@@ -105,6 +105,9 @@ export const NO_RESULT = "no-result";
 export const readWithoutResult = ({ evidence }: Pick<RunState, "evidence">, at: Commit): readonly { readonly file: string | null; readonly at: Timestamp }[] =>
   evidence.filter(({ name, value, commit }) => name === "timed-test-run" && value === NO_RESULT && commit === at);
 const isResult = (words: string): words is TimedResult => Object.hasOwn(RESULTS, words);
+/** The newest reading at a commit that is a result. */
+export const timedTestResult = ({ evidence }: Pick<RunState, "evidence">, at: Commit): RunState["evidence"][number] | null =>
+  evidence.findLast(({ name, value, commit }) => name === "timed-test-run" && commit === at && isResult(value)) ?? null;
 /** The runs whose output was read, from the run's record. */
 export const timedTestRunsOf = ({ evidence }: Pick<RunState, "evidence">): readonly TimedTestRun[] =>
   evidence.flatMap(({ name, value, commit, failed }) => (name !== "timed-test-run" || commit === null || !isResult(value) ? [] : [{ commit, ...RESULTS[value], missed: value === "other-failure" ? null : failed }]));
@@ -152,7 +155,7 @@ type Waiting = {
 };
 const waitingFor = (timed: Exclude<TimedTests, { readonly is: "none" | "passed" }>): Waiting =>
   ({ commit: timed.commit, is: timed.is, missed: "missed" in timed ? timed.missed : [], release: timed.is === "again" ? timed.release : "", why: timed.is === "failed" ? timed.why : "" });
-interface ToBeReleased {
+export interface ToBeReleased {
   readonly timed: TimedTests;
   /** Whether the principal releases this version over the newest result of its timed tests. */
   readonly isReleasedOver: boolean;

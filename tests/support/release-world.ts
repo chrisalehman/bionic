@@ -80,15 +80,15 @@ export const keepApproval = (one: World, seconds = 20, commit = headOf(one.proje
 /** What a failure of an earlier command left in the session: a run that passes after it counts. */
 export const FAILURE = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_0"), exitLine: "Exit code 1" } as const;
 /** A full test run of the commit the working branch is at, typed in the main checkout. The session has to have shown that it reports a failure. */
-export function keepFullTestRun(one: World, as: "passed" | "failed" = "passed", seconds = 5): void {
+export function keepFullTestRun(one: World, as: "passed" | "failed" = "passed", seconds = 5, command = TESTS): void {
   const path = keptAt(one, testRuns.place, { worktree: "main-checkout" });
   const state = { commit: headOf(one.project), clean: true };
   const call = idOf("tool-call", `toolu_all_${seconds}`);
   const line = (after: number, entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(seconds + after), core: CORE, session: idOf("session", SESSION), call, override: null, entry });
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   appendFileSync(path, [
-    line(0, { kind: "test-run-intended", command: maskCommand({ raw: TESTS }), typed: digestOf(TESTS), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
-    line(1, { kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state }),
+    line(0, { kind: "test-run-intended", command: maskCommand({ raw: command }), typed: digestOf(command), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
+    line(1, { kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: command }), state }),
   ].map((text) => `\n${text}`).join(""));
 }
 
@@ -111,11 +111,23 @@ export const PAGE = "# A pond to swim in\n\n## Summary\n\nIt holds water.\n\n## 
 export const page = (one: World, text = PAGE): void => { put(join(one.project, ".bionic/docs/record/pr-summary.md"), text); };
 /** The questions a plan with two reviewers has answered before its release. */
 export const QUESTIONS = ["evidence", "adversarial", "structure"] as const satisfies readonly ReviewQuestion[];
+export interface Ready extends Setting {
+  /** What is done before any test or review of it. */
+  readonly first?: (one: World) => void;
+  /** The command of its full test run. */
+  readonly command?: string;
+}
+/** A project whose own runner has a timed test, for a release that owes those tests as well. */
+export const TIMED = {
+  configuration: "watch-interval: 600\n", command: "tests/run.sh",
+  first: ({ project }) => { committed(project, { "tests/run.sh": "#!/bin/sh\n", "tests/speed.test.sh": "#!/bin/sh\n# timed\n" }); },
+} as const satisfies Ready;
 /** A release at which nothing is missing but what is named: its tests passed, each question was read without a cause and the principal approved it. */
-export const readyWorld = ({ then, entries = [], ...setting }: Setting = {}, without?: "tests" | "approval" | (typeof QUESTIONS)[number]): World => releaseWorld({
+export const readyWorld = ({ then, first, command, entries = [], ...setting }: Ready = {}, without?: "tests" | "approval" | (typeof QUESTIONS)[number]): World => releaseWorld({
   ...setting, entries: [FAILURE, ...entries],
   then: (one) => {
-    if (without !== "tests") keepFullTestRun(one);
+    first?.(one);
+    if (without !== "tests") keepFullTestRun(one, "passed", 5, command);
     QUESTIONS.forEach((question, i) => { if (question !== without) keepReading(one, question, { seconds: 10 + i }); });
     if (without !== "approval") keepApproval(one);
     hosted(one);

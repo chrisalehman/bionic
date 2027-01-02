@@ -18,14 +18,14 @@ import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
 import { session as sessionWith, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
-import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
+import { type Entry, headOf, heardOf, open, PROMPT, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
 import { besideOthers } from "../support/few-at-once.ts";
 import { type Answer as GhAnswer, type Asked, ghStandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, NONE_OPEN, PAGE, page, pageOf, PULL, QUESTIONS, readyWorld, RELEASE_TASKS, releaseWorld, VERSION, withGh } from "../support/release-world.ts";
+import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, NONE_OPEN, PAGE, page, pageOf, PULL, QUESTIONS, type Ready, readyWorld, RELEASE_TASKS, releaseWorld, TIMED, VERSION, withGh } from "../support/release-world.ts";
 import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, keepAgent, OF_PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
 
@@ -490,6 +490,9 @@ describe("PUBLISH", () => {
     "a version whose newest full test run failed": {
       world: () => readyWorld({ then: (one) => { page(one); keepFullTestRun(one, "failed", 15); } }), says: (one) => ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" }),
     },
+    "a version whose timed tests were not run": {
+      world: () => readyWorld({ ...TIMED, then: page }), says: (one) => ruled("release-waits-for-the-timed-tests", { commit: headOf(one.project), is: "first", missed: [], release: "", why: "" }),
+    },
     "a question nobody read": { world: () => readyWorld({ then: page }, "structure"), says: unreadAt("structure") },
     "a release opened by hand with a question nobody read": { world: () => readyWorld({}, "structure"), given: { version: VERSION, pullRequest: PULL }, says: unreadAt("structure") },
     "a version the principal did not approve": { world: () => readyWorld({ then: page }, "approval"), says: (one) => approvalOf(one, "absent") },
@@ -552,7 +555,7 @@ describe("PROPOSE", () => {
   /** At which nothing but the principal's word is missing. */
   const NOTHING_DECIDED = ["adrs: none, nothing had to be decided"];
   type Without = Parameters<typeof readyWorld>[1];
-  const proposable = ({ head = NOTHING_DECIDED, ...setting }: Setting = {}, without: Without = "approval"): World => readyWorld({ ...setting, head }, without);
+  const proposable = ({ head = NOTHING_DECIDED, ...setting }: Ready = {}, without: Without = "approval"): World => readyWorld({ ...setting, head }, without);
   const stands = (one: World) => ({ version: VERSION, commit: headOf(one.project), branch: "work", into: "trunk" });
   const pageSaid = (one: World, is: "asked" | "approved" | "not-asked", isShownAlone = false): string => message("release-page", { ...stands(one), is, isShownAlone });
   const section = (heading: string, ...lines: readonly string[]): string => message("release-section", { heading, lines });
@@ -565,6 +568,7 @@ describe("PROPOSE", () => {
     const sentence = `Do you approve the release of ${VERSION}: work at ${short(headOf(one.project))}, to be merged into trunk?${isAgain ? " You approved it at an earlier commit, and what was committed since ended that." : ""}`;
     return [message("question-to-show", {}), sentence, "Reply **approve release**, or say what to change."];
   };
+  const timed = (): World => proposable(TIMED);
   const proposed = (one: World): readonly Entry[] => entriesOf(one, "release-proposed");
   const questions = (one: World): readonly Entry[] => entriesOf(one, "open-question-asked", "reply-awaited", "open-question-closed").filter((entry) => entry.kind !== "reply-awaited" || entry.replies.includes("approve release"));
   const ofTheRelease = { kind: "release-proposed", version: VERSION, against: [] } as const;
@@ -677,6 +681,30 @@ describe("PROPOSE", () => {
     const [text, failed] = await answer(claude, TOOL);
     expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" })), failed]).toEqual([true, true, false]);
     expect([proposed(one), questions(one)]).toEqual([[], []]);
+  }, LIMIT);
+  besideOthers("a version that owes its timed tests is asked for once they passed, or once the principal released over their failure", async () => {
+    const waits = (one: World, is: "first" | "failed"): string => ruled("release-waits-for-the-timed-tests", { commit: headOf(one.project), is, missed: [], release: "", why: is === "failed" ? "not-a-limit" : "" });
+    const read = (one: World, seconds: number, value: string): void => { keepInRun(one, at(seconds), [{ kind: "evidence-recorded", step: 6, name: "timed-test-run", value, failed: [], commit: headOf(one.project), file: null }]); };
+    const releasedOver = (one: World, seconds: number): void => { keepInRun(one, at(seconds), [{ kind: "waiver-given", of: "timed-test-run", commit: headOf(one.project), reason: "the machine was slow", direction: PROMPT }]); };
+    const expectHeld = async (one: World, is: "first" | "failed"): Promise<void> => {
+      await using claude = open(one);
+      const [text] = await answer(claude, TOOL);
+      expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(waits(one, is)), proposed(one)]).toEqual([true, true, []]);
+    };
+    const one = timed();
+    await expectHeld(one, "first");
+    read(one, 30, "other-failure");
+    await expectHeld(one, "failed");
+    releasedOver(one, 31);
+    read(one, 32, "other-failure");
+    await expectHeld(one, "failed");
+    releasedOver(one, 33);
+    const passed = timed();
+    read(passed, 30, "passed");
+    for (const free of [one, passed]) {
+      await using claude = open(free);
+      expect((await answer(claude, TOOL))[0].startsWith(pageSaid(free, "asked"))).toBe(true);
+    }
   }, LIMIT);
   besideOthers("a review that no work can pass is asked about by a decision, and the release waits for that", async () => {
     const gives = { result: "fail", causes: [{ title: "The bank gives way", becomes: "fix" }] } as const;
