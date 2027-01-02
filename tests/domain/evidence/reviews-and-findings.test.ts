@@ -95,7 +95,7 @@ const NO_NAMES: readonly string[] = [];
 const PAGE: ReviewAsRead = {
   file: "T9.md", ranges: [{ from: written(A), to: written(B) }],
   head: [{ name: "question", says: "evidence" }, { name: "result", says: "flag" }, { name: "scope", says: "piece" }],
-  answers: [], verdicts: [{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
+  answers: [], criteria: [{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
   causes: [{ cause: "1", severity: "S2", reach: "on", title: "the total is not rounded" }],
   places: [{ cause: "1", place: "src/bill.ts:14", seen: "the sum is returned as it is" }],
   parts: [
@@ -207,7 +207,7 @@ cases(ruleOf("review-result-follows-from-what-it-found"), wordings["review-resul
   ["with no scale, a flag beside a flagged check", structure(ANSWERED, "flag", {}, NO_SCALE)],
 ]);
 
-const REFUTED: Partial<ReviewAsRead> = { verdicts: [{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
+const REFUTED: Partial<ReviewAsRead> = { criteria: [{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
 cases(ruleOf("refuted-criterion-has-its-cause"), wordings["refuted-criterion-has-its-cause"], [
   ["a refuted criterion no cause shows", page(REFUTED), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
   ["one beside a cause that shows another", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }]) }), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],

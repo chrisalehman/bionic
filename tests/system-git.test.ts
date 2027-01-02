@@ -87,6 +87,8 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     commitAt: [[COMMANDS.commitAt(clone, { name: "HEAD" }), main], [COMMANDS.commitAt(clone, { name: "refs/heads/task" }), task], [COMMANDS.commitAt(clone, { name: "none" }), null], [COMMANDS.commitAt(clone, { name: "--help" }), null]],
     commitsSince: [[COMMANDS.commitsSince(clone, { branch: "main", since: first }), [main]], [COMMANDS.commitsSince(clone, { branch: "main", since: main }), []]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
+    lineage: [[COMMANDS.lineage(clone, { from: main, since: first }), [{ commit: main, tree: git(clone, "rev-parse", `${main}^{tree}`), parents: [first] }]], [COMMANDS.lineage(clone, { from: main, since: main }), []]],
+    mergedTree: [[COMMANDS.mergedTree(clone, { into: first, commit: task }), git(clone, "rev-parse", `${task}^{tree}`)], [COMMANDS.mergedTree(clone, { into: task, commit: clash }), git(clone, "merge-tree", "--write-tree", task, clash)], [COMMANDS.mergedTree(clone, { into: main, commit: clash }), null]],
     worktrees: [[COMMANDS.worktrees(clone), [{ path: clone, commit: main, branch: "main" }, { path: folder("behind"), commit: first, branch: "behind" }, { path: folder("gone"), commit: first, branch: "gone" }]]],
     addWorktree: [[COMMANDS.addWorktree(clone, { at: place("landing"), branch: null, commit: main }), null]],
     merge: [[COMMANDS.merge(landing, { commit: task, message: maskCommand({ raw: "a landing" }) }), null], [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED]],
@@ -638,6 +640,11 @@ describe("EDGE", () => {
     },
     commitAt: { usual: `${ID}\n`, odd: [[`${ID.slice(1)}\n`, ID.slice(1)], [`${ID.toUpperCase()}\n`, ID.toUpperCase()], [`${ID}`, ID], ["HEAD\n", "HEAD"], ["", ""]] },
     commitsSince: { usual: `${ID}\n${ID}\n`, odd: [[`${ID}\nmerge ${ID}\n`, `merge ${ID}`], [`${ID}\n${ID.slice(0, 7)}`, ID.slice(0, 7)], [`${ID}\n\n`, ""]] },
+    lineage: {
+      usual: `${ID} ${ID} ${ID} ${ID}\n${ID} ${ID} \n`,
+      odd: [[`${ID} ${ID}\n`, `${ID} ${ID}`], [`${ID} ${ID} ${ID} \n`, `${ID} ${ID} ${ID} `], [`${ID} tree ${ID}\n`, `${ID} tree ${ID}`], [`${ID} ${ID} ${ID} HEAD\n`, `${ID} ${ID} ${ID} HEAD`], [`${ID} ${ID} ${ID}`, `${ID} ${ID} ${ID}`]],
+    },
+    mergedTree: { usual: `${ID}\n`, odd: [[`${ID}\nCONFLICT\n`, "CONFLICT"], [`${ID.slice(1)}\n`, ID.slice(1)], [ID, ID], ["", ""]] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     worktrees: {
       usual: `worktree /a\0HEAD ${ID}\0branch refs/heads/b/c\0\0worktree /d\0HEAD ${ID}\0detached\0locked for a reason\0prunable\0\0worktree /e\0bare\0\0`,
@@ -655,6 +662,7 @@ describe("EDGE", () => {
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
     expect(read.map(([name]) => name).sort()).toEqual(Object.keys(made).sort());

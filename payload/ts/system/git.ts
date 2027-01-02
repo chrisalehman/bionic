@@ -20,6 +20,14 @@ export interface Change {
   readonly path: string;
   readonly state: "changed" | "untracked" | "conflict";
 }
+/** What a commit was made of. */
+export interface MadeCommit {
+  readonly commit: Commit;
+  /** The id of the files it holds. Two commits with one tree hold the same. */
+  readonly tree: string;
+  /** In their order. A merge has more than one. */
+  readonly parents: readonly Commit[];
+}
 export interface Worktree {
   readonly path: string;
   /** Null before the first commit, and in a repository without files of its own. */
@@ -133,6 +141,14 @@ export const COMMANDS = {
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
 
+  /** The commits that an older one does not hold, by first parents from one of them, newest first: what each was made from, and the files it holds as one tree. */
+  lineage: (folder: string, { from, since }: { readonly from: Commit; readonly since: Commit }) =>
+    command(folder, ["log", "--first-parent", "--no-show-signature", "--format=%H %T %P", "--end-of-options", from, `^${since}`], (out) => each(out, "\n", madeOf)),
+
+  /** The files git's own merge of two commits would hold, as a tree, or null where they conflict. Nothing that is checked out changes. */
+  mergedTree: (folder: string, { into, commit }: { readonly into: Commit; readonly commit: Commit }) =>
+    command<string | null>(folder, ["merge-tree", "--write-tree", "--end-of-options", into, commit], (out) => only(out, treeOf), { codes: new Map([[1, null]]) }),
+
   worktrees: (folder: string) => command(folder, ["worktree", "list", "--porcelain", "-z"], worktreesIn),
 
   /** With a new branch, or on the commit alone. */
@@ -188,6 +204,14 @@ const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD
 function commitOf(text: string): Commit | undefined {
   const id = parseId("commit", text);
   return id.ok ? id.value : undefined;
+}
+
+const treeOf = (text: string): string | undefined => (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(text) ? text : undefined);
+function madeOf(line: string): MadeCommit | undefined {
+  const [commit = "", tree = "", ...parents] = line.split(" ");
+  // The first commit of all was made from none, and its line ends on a blank.
+  const [id, files, all] = [commitOf(commit), treeOf(tree), (parents.length === 1 && parents[0] === "" ? [] : parents).map(commitOf)];
+  return id === undefined || files === undefined || parents.length === 0 || all.includes(undefined) ? undefined : { commit: id, tree: files, parents: all.flatMap((one) => one ?? []) };
 }
 
 const STATES: ReadonlyMap<string | undefined, Change["state"]> = new Map([["1", "changed"], ["u", "conflict"], ["?", "untracked"]]);
