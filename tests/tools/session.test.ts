@@ -163,7 +163,7 @@ describe("session acknowledge", () => {
     const one = underWay(LATE);
     await using claude = inWorld(one);
     expect(await answer(claude, "session_acknowledge", given([LATE_FACTS.event]))).toEqual(done(message("action-acknowledged", { action: LATE_NAME, about: LATE_FACTS.event, why })));
-    expect(kept(one)).toEqual([[{ kind: "pending-action-acknowledged", action: LATE_NAME, about: LATE_FACTS.event, facts: factsOf({ message: { message: LATE_NAME, facts: LATE_FACTS } }), reason: why }, SESSION, true]]);
+    expect(kept(one)).toEqual([[{ kind: "pending-action-acknowledged", action: LATE_NAME, about: LATE_FACTS.event, facts: factsOf({ message: { message: LATE_NAME, facts: LATE_FACTS }, since: ago(0) }), reason: why }, SESSION, true]]);
     expect(await answer(claude, "session_pending")).toEqual(done(message("nothing-pending", { run: RUN })));
     keep(one, 2 * MINUTE, LATE);
     expect(await answer(claude, "session_pending")).toEqual(done(...waiting(LATE_NAME, LATE_FACTS.event, "to-do", ruled(LATE_NAME, { ...LATE_FACTS, times: 2 }))));

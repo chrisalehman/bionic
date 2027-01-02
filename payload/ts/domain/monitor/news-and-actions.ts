@@ -217,8 +217,13 @@ const whatIsNews = chooses({
   },
 });
 
-/** What an acknowledgement of it holds to: the facts it was found by, as they are now. */
-export const factsOf = ({ message }: Pick<Standing<AnyMessage>, "message">): Digest => digestOfValue(message.facts);
+/** What comes about again with the same facts: a task's return, the end of an agent that was set to work again, and the rest of a run that moved on. */
+const COMES_AGAIN: ReadonlySet<string> = new Set([returnedTaskIsMended.name, endedAgentOwesItsWork.name, restingRunGoesOn.name]);
+/**
+ * What an acknowledgement of it holds to: the facts it was found by, as they are now. Where the same facts can come about again, the moment
+ * they did is one of them, for only the time that was seen is acknowledged, and not every later one like it.
+ */
+export const factsOf = ({ message: { message, facts }, since }: Pick<Standing<AnyMessage>, "message" | "since">): Digest => digestOfValue(COMES_AGAIN.has(message) ? { ...facts, since } : facts);
 const isAcknowledged = (one: Standing<AnyMessage>, { pendingActionsAcknowledged }: Pick<RunState, "pendingActionsAcknowledged">): boolean =>
   pendingActionsAcknowledged.some(({ action, about, facts }) => action === one.message.message && about === one.about && facts === factsOf(one));
 
@@ -230,7 +235,7 @@ export interface NewsAndActions {
   readonly standing: readonly Standing<FoundMessage>[];
 }
 /**
- * What is acknowledged stays down until one of its facts changes. It is taken out before anything is worked out from what stands, or a
+ * What is acknowledged stays down until one of its facts changes, or it comes about again. It is taken out before anything is worked out from what stands, or a
  * run would wait for ever for what nobody is going to do.
  */
 export function newsAndActions(seen: Seen): NewsAndActions {

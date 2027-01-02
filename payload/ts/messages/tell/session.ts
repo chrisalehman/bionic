@@ -54,7 +54,7 @@ export const wordings: Wordings<Facts> = {
   "session-not-read": ({ fault }) => `bionic: whether anything waits in this session is not known, because not all of it could be read: ${fault}.`,
   "nothing-pending": ({ run }) => `bionic: nothing waits to be done in the run ${run}.`,
   "pending-action": ({ action, about, stands }) => `${STANDS[stands]}: ${named(action, about)}.`,
-  "action-acknowledged": ({ action, about, why }) => `bionic: recorded that nothing is done for ${named(action, about)}: ${why}. It is told no more until what it says changes.`,
+  "action-acknowledged": ({ action, about, why }) => `bionic: recorded that nothing is done for ${named(action, about)}: ${why}. It is told no more until what it says changes or it comes about again.`,
   "action-not-acknowledged": ({ action, about, fault }) => `bionic: ${named(action, about)} was not recorded as seen, and it is pending still: ${fault}.`,
 
   "no-turn-was-held": ({ run }) => `bionic: no turn of this session was held for the run ${run}.`,

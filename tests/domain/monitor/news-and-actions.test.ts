@@ -72,7 +72,8 @@ const DELIVERED = { is: "delivered", artifact: "record/T1.md" } as const;
 
 const started = (second = 1800, worktree: typeof TREE | null = TREE) => ({ at: ago(second), task: T1, worktree });
 const WORKING: TaskState = { is: "working", started: started() };
-const RETURNED: TaskState = { is: "returned", started: started(), returned: { at: ago(400), task: T1, reason: "the check is red", direction: null } };
+const returnedOnce = (second: number): TaskState => ({ is: "returned", started: started(), returned: { at: ago(second), task: T1, reason: "the check is red", direction: null } });
+const RETURNED = returnedOnce(400);
 const LANDED: TaskState = { is: "landed", landed: { at: ago(500), task: T1, commit: A, how: "queue" } };
 const READY: TaskState = { is: "ready", started: started(), ready: { at: ago(450), task: T1, commit: A }, place: 1, prepared: null };
 const tree = (more: Partial<SeenWorktree> = {}): SeenWorktree => ({ head: A, isClean: true, ahead: 2, ...more });
@@ -510,6 +511,16 @@ describe("an acknowledgement", () => {
     expect(told(seen({ stated: [interval] })).actions).toEqual(["interval-can-be-taken watch-interval", "resting-run-goes-on 4"]);
   });
   test("of a run that was told to go on keeps that down too", () => expect(told(allAcknowledged(seen())).actions).toEqual([]));
+  const returnedAt = (second: number): Partial<RunState> => ({ tasks: new Map([[T1, returnedOnce(second)]]) });
+  test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], again: Parameters<typeof seen>[0]]>([
+    ["a task that comes back a second time for the same reason", "returned-task-is-mended T1", { agents: QUIET, run: returnedAt(400), work: work({ tasks: [taskSeen()] }) }, { agents: QUIET, run: returnedAt(40), work: work({ tasks: [taskSeen()] }) }],
+    ["an agent that was set to work again and ends again with the same work owed", "ended-agent-owes-its-work T1", { agents: [agent({ state: ENDED, delivery: OWED })] }, { agents: [agent({ state: { is: "ended", at: ago(30) }, delivery: OWED })] }],
+    ["a run that moved since and rests at the same step", "resting-run-goes-on 4", {}, { run: { planChanges: [{ at: ago(8), digest: digestOf("p"), reason: "more" }] } }],
+  ])("holds for the one time it was given for, and not for %s", (_, action, first, again) => {
+    const { run: { pendingActionsAcknowledged } } = allAcknowledged(seen(first));
+    const beside = (read: typeof first): Seen => seen({ ...read, run: { ...read?.run, pendingActionsAcknowledged } });
+    expect([told(seen(first)), told(beside(first)), told(beside(again))].map(({ actions }) => actions.includes(action))).toEqual([true, false, true]);
+  });
   test("is taken of news that was told already, for that still stands", () => {
     const done = seen({ agents: [agent({ delivery: DELIVERED, hasLanded: true })], told: [{ at: ago(1), what: "finished-agent-is-stopped", about: "T1" }] });
     const { news, standing } = newsAndActions(done);
@@ -517,7 +528,7 @@ describe("an acknowledgement", () => {
   });
   test("keeps what is news down as well", () => {
     const landed = seen({ agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } });
-    const [news] = newsAndActions(landed).news;
+    const [news] = newsAndActions(landed).standing;
     if (news === undefined) throw new Error("nothing is news");
     const pendingActionsAcknowledged = [{ at: ago(1), action: "landed-task-is-told", about: "T1", facts: factsOf(news), reason: "seen" }];
     expect(told({ ...landed, run: { ...landed.run, pendingActionsAcknowledged } }).news).toEqual([]);
