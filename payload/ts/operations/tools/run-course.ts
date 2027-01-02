@@ -6,6 +6,7 @@ import type { RunName, SessionId, ToolCallId } from "../../core/ids.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { BIONIC_VERSION } from "../../core/version.ts";
 import { noWorkInInactiveSession } from "../../domain/agents/rules.ts";
+import { MAIN_SKILL, MAIN_SKILL_TYPED } from "../../domain/agents/session-state.ts";
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { passingTestRunNeedsAShownFailure } from "../../domain/evidence/rules.ts";
 import { choiceOf, linesOfChoice } from "../../domain/plan/document-rules.ts";
@@ -15,6 +16,7 @@ import {
   abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, isPlanOfARun, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
   severalStepsAreOnlyTried, yesCoversTheMove,
 } from "../../domain/run/rules.ts";
+import { openAmong } from "../../domain/run/session.ts";
 import type { RunState, SettingChoice } from "../../domain/run/types.ts";
 import { settingChoiceStandsToBeTakenBack } from "../../domain/steps/approval-rules.ts";
 import { conditionRules, lastStepIsTheCloseOuts, runStandsAtTheStep } from "../../domain/steps/condition-rules.ts";
@@ -32,7 +34,7 @@ import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type
 import { failsOnUnread, valueAt } from "../kept.ts";
 import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
 import { runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOf, runNamed, runsOf } from "../runs.ts";
+import { addToRun, openRunOf, runNamed, runsOf, toldOfUnread } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { stepFacts } from "../step-facts.ts";
 import { mainCheckout, movingOf, type NamedToTakeUp, placeNamed, planNamed, takenUpBy } from "../taking-up.ts";
@@ -100,7 +102,7 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
   if (now.is !== "read") throw new Error(`the run ${run.run} could not be read once it was taken up`);
   const taken = await mayTakeUp(now.run, { ...by, put: null });
   if (taken.mayNot.length > 0) return not(...taken.mayNot);
-  return did(takenUp(now.run, plan, page), ...(taken.unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: taken.unread } } as const]));
+  return did(takenUp(now.run, plan, page), ...toldOfUnread(taken.unread));
 }
 /** What stands on the run and waits in it, as the record has it. Where it stands in full is for the report to say. */
 function takenUp({ run, step, closed, halt, instructions, questions, decisions }: RunState, plan: string, page: string): Says[number] {
@@ -129,8 +131,7 @@ async function begin(plan: string, beginsAgain: boolean, by: TakingUp): Promise<
   const holder = run === null ? null : await runNamed(run, store);
   const taken = run === null || holder?.is !== "read" ? null : (await valueAt(runBegun, { run }, store, failsOnUnread))?.plan ?? null;
   const { runs } = await runsOf(store);
-  const open = runs.filter(({ closed }) => closed === null).map((one) => one.run);
-  const mayNot = consult(NEW, { named: plan, isOfProject: isPlanOf(main, plan), open, plan, run, taken }, [], "at-first-refusal");
+  const mayNot = consult(NEW, { named: plan, isOfProject: isPlanOf(main, plan), open: openAmong(runs), plan, run, taken }, [], "at-first-refusal");
   if (run === null || mayNot.length > 0) return not(...mayNot);
   const another = consult(ONE_ALONE, { session, asked: run, runs }, [], "never");
   if (another.length > 0) return not(...another);
@@ -174,9 +175,8 @@ async function ofPage(handoff: string, by: TakingUp): Promise<ToolAnswer> {
   if (run === null) throw new Error("a handoff page led to no run, and no rule said so");
   return takeUp(run, by, placeNamed(by, handoff));
 }
-const MAIN_SKILL = "canonical-sdlc";
-/** What a person types to begin or to resume a run: bionic's main skill by either of its names, and the plan or the page after it. */
-export const PAGES_THAT_TAKE_A_RUN_UP: readonly string[] = [`/bionic:${MAIN_SKILL}`, `/${MAIN_SKILL}`];
+/** What a person types to begin or to resume a run, with the plan or the page after it. */
+export const PAGES_THAT_TAKE_A_RUN_UP = MAIN_SKILL_TYPED;
 
 export interface TypedCommand extends Pick<NamedToTakeUp, "folder"> {
   readonly session: SessionId;

@@ -17,6 +17,7 @@ import { noWriteIntoMemoryStore, noWriteIntoProtectedStore } from "../../domain/
 import {
   decisionRecordsAreThere, designIsStated, documentOpensOnItsGoal, documentStandsInItsFolder, planIsWrittenInTheMainCheckout, requirementsStandUnderThemes,
 } from "../../domain/plan/document-rules.ts";
+import { PLAN_ENDING } from "../../domain/plan/documents.ts";
 import { isPlanOfARun } from "../../domain/run/rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
@@ -168,8 +169,8 @@ async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, 
 const saidBy = ({ asks, commands, faults }: ReturnType<typeof askedBy>): Digest => digestOfValue({ asks, commands: commands.map((one) => ({ ...one })), faults: faults.map((one) => ({ ...one })) });
 // ---- the documents of a run
 
-const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
-const isPlan = (name: string): boolean => name.endsWith(".plan.md");
+const isRuns = (name: string): boolean => [PLAN_ENDING, ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
+const isPlan = (name: string): boolean => name.endsWith(PLAN_ENDING);
 const isRecord = (name: string): boolean => name.startsWith("adr-");
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
