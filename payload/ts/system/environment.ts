@@ -18,7 +18,7 @@ export type EnvironmentName =
   | (typeof HANDED)[keyof typeof HANDED][number]
   | "CLAUDE_CONFIG_DIR" | "CLAUDE_PROJECT_DIR" | "CLAUDE_PLUGIN_ROOT"
   | (typeof SET_FOR_SESSIONS)[number]
-  | "SHELL" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_SESSION_ATTENDED";
+  | "SHELL" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_SESSION_ATTENDED" | "CLAUDE_PID";
 
 type Source = Readonly<Record<string, string | undefined>>;
 
@@ -39,6 +39,11 @@ export interface Environment {
   /** How Claude Code says its process was started, and whether a person attends it, each as it was written. */
   readonly startedAs: string | null;
   readonly attended: string | null;
+  /**
+   * Whether Claude Code was started from a shell of another session. Claude Code hands its own process id to what its shell starts and
+   * sets none for its own servers, so a server that has one got it from a session further up. Whose id it is, is not read.
+   */
+  readonly isInsideAnother: boolean;
   /** The longest time limit the harness gives a shell call, in milliseconds. */
   readonly longestShellCall: number | null;
   /** The shell the principal's terminal starts, by its path. */
@@ -58,6 +63,7 @@ export function readEnvironment(source: Source = process.env): Environment {
     temp: held(source, "TMPDIR") === null ? succeeded("/tmp") : folder(source, "TMPDIR"),
     startedAs: held(source, "CLAUDE_CODE_ENTRYPOINT"),
     attended: held(source, "CLAUDE_CODE_SESSION_ATTENDED"),
+    isInsideAnother: held(source, "CLAUDE_PID") !== null,
     longestShellCall: milliseconds(held(source, "BASH_MAX_TIMEOUT_MS")),
     shell: held(source, "SHELL"),
     setForSessions: heldOf(source, SET_FOR_SESSIONS),

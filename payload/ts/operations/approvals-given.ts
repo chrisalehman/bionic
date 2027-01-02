@@ -12,6 +12,7 @@ import {
 } from "../domain/steps/approval-rules.ts";
 import { approvalIn, approvalsByName, APPROVED_AT, PLAN, RELEASE } from "../domain/steps/approvals.ts";
 import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
+import { replyThatApproves } from "../domain/steps/principal-directions.ts";
 import { objectionIsAnsweredBeforeACall } from "../domain/steps/question-rules.ts";
 import type { TypedReply } from "../domain/steps/types.ts";
 import { claimName, notKept } from "../formats/change.ts";
@@ -61,7 +62,8 @@ interface PutApproval {
 /** Null where no question for it waits. */
 export function putFor(of: string, { questions, replies }: Pick<RunState, "questions" | "replies">): PutApproval | null {
   const about = questions.map((one) => one.about).findLast((one) => one?.is === "approval" && one.approval === of);
-  const reply = [...replies.values()].findLast((one) => one.replies.includes(`approve ${of}`));
+  const yes = replyThatApproves({ of });
+  const reply = [...replies.values()].findLast((one) => one.replies.includes(yes));
   return about?.is !== "approval" || reply === undefined ? null : { reply, amends: about.changes !== null };
 }
 

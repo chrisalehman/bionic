@@ -1,6 +1,7 @@
 // What the tools on what the principal gives in advance say, beside what a rule says.
 import { together } from "../../core/text/lists.ts";
 import type { Wordings } from "../wording.ts";
+import { replyLineOf } from "./approval.ts";
 
 type Given = {
   /** The first is 1, and 0 says that the record kept none. */
@@ -43,7 +44,7 @@ export const earlyApprovalInWords = ({ waiting, reply }: { readonly waiting: rea
     ...waiting.map(({ of, id, does }) => `- **${of}**, which ${id} waits for: ${does}`),
     "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it.",
   ].join("\n"),
-  replyLine: `Reply **${reply}**, or say what to change.`,
+  replyLine: replyLineOf({ reply }),
 });
 
 export const wordings: Wordings<Facts> = {
