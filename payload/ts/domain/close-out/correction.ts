@@ -41,20 +41,12 @@ export const correctionChangesDocumentsAlone = refuses({
   },
 });
 
-/** Lines that one side of a change has and the other has not, by their numbers on that side. */
-export interface ChangedLines {
-  readonly side: "approved" | "corrected";
-  readonly from: number;
-  readonly count: number;
-}
 interface CorrectedEntry {
   readonly version: string;
   readonly approved: Commit;
   /** The list of changes at each of the two commits. Null where there is none. */
   readonly before: string | null;
   readonly after: string | null;
-  /** In the order of the lines. */
-  readonly changed: readonly ChangedLines[];
 }
 export const correctionChangesTheEntry = refuses({
   name: "correction-changes-the-entry",
@@ -63,25 +55,26 @@ export const correctionChangesTheEntry = refuses({
   decide: ({ version, approved, before, after }: CorrectedEntry): { readonly version: string; readonly approved: string } | null => (before === after ? { version, approved } : null),
 });
 
-/** The lines of the version's entry, from its heading to the last before the next. */
-function entryLines(changelog: string | null, version: string): readonly [first: number, last: number] | null {
-  const lines = (changelog ?? "").replace(/\n$/, "").split("\n");
+/** The lines of a list of changes that are not of the version's entry, which goes from its heading to the last line before the next. Each has its number in the list. */
+function besideTheEntry(changelog: string | null, version: string): readonly { readonly line: number; readonly text: string }[] {
+  const lines = changelog === null ? [] : changelog.replace(/\n$/, "").split("\n");
   const first = lines.findIndex((line) => `${line} `.startsWith(`## ${version} `));
-  if (first === -1) return null;
   const next = lines.findIndex((line, at) => at > first && line.startsWith("## "));
-  return [first + 1, next === -1 ? lines.length : next];
+  return lines.map((text, at) => ({ line: at + 1, text })).filter((_, at) => first === -1 || at < first || (next !== -1 && at >= next));
 }
 export const correctionStaysInItsEntry = refuses({
   name: "correction-stays-in-its-entry",
   decides: "Each line that a correction changes lies in the entry of the version it is for, as it was approved and as it is now. A line of another entry is no correction.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ version, approved, before, after, changed }: CorrectedEntry): { readonly version: string; readonly approved: string; readonly line: number; readonly side: ChangedLines["side"] } | null => {
-    const entry = { approved: entryLines(before, version), corrected: entryLines(after, version) };
-    const outside = changed.find(({ side, from, count }) => {
-      const own = entry[side];
-      return count > 0 && (own === null || from < own[0] || from + count - 1 > own[1]);
-    });
-    return outside === undefined ? null : { version, approved, line: outside.from, side: outside.side };
+  decide: ({ version, approved, before, after }: CorrectedEntry): { readonly version: string; readonly approved: string; readonly line: number; readonly side: "approved" | "corrected" } | null => {
+    const [was, is] = [besideTheEntry(before, version), besideTheEntry(after, version)];
+    const at = [...was.keys(), was.length].find((one) => was[one]?.text !== is[one]?.text);
+    if (at === undefined) return null;
+    const [old, now] = [was[at], is[at]];
+    // Of a line that was taken away the one in its place now says nothing.
+    const isGone = was.length > is.length;
+    const shown = now === undefined || (isGone && old !== undefined) ? old : now;
+    return shown === undefined ? null : { version, approved, line: shown.line, side: shown === old ? "approved" : "corrected" };
   },
 });
 

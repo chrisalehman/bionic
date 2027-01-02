@@ -18,7 +18,7 @@ import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { baseOf, changes, keepApproval, keepReading, pageOf, releaseWorld, VERSION } from "../support/release-world.ts";
-import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
+import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
@@ -283,6 +283,59 @@ describe("WRITE-PART", () => {
   }
 });
 
+// ---- a correction of it
+
+describe("CORRECT", () => {
+  const TOOL = "release_correct";
+  /** An approved release whose entry was reworded since. */
+  const reworded = (text = changes().replace("It holds water.", "It holds all the water.")): Setting => ({ then: (it) => { keepApproval(it); committed(it.project, { "CHANGELOG.md": text, "docs/guide.md": "How to swim\n" }); } });
+  const approvedAt = (one: World) => idOf("commit", git(one.project, "rev-parse", "HEAD~1"));
+
+  test("the principal is asked, and on their yes the approval is kept over the change of the entry, once", async () => {
+    const one = releaseWorld(reworded());
+    await using claude = open(one);
+    const made = await call(claude, TOOL);
+    expect(made.before.decision).toBe("asked");
+    const stands = done(message("release-correction-stands", { version: VERSION, approved: approvedAt(one), corrected: headOf(one.project) }));
+    expect(answerOf(made)).toEqual(stands);
+    expect(entriesOf(one, "release-corrected")).toEqual([{
+      kind: "release-corrected", approved: approvedAt(one), corrected: headOf(one.project), files: ["CHANGELOG.md", "docs/guide.md"], direction: { how: "permission-prompt", call: idOf("tool-call", made.id) },
+    }]);
+    await claude.endCore();
+    expect(await answer(claude, TOOL)).toEqual(stands);
+    expect(entriesOf(one, "release-corrected")).toHaveLength(1);
+  }, LIMIT);
+  test("on their no nothing is recorded", async () => {
+    const one = releaseWorld(reworded());
+    await using claude = open(one);
+    await call(claude, TOOL, {}, "person-no");
+    expect(entriesOf(one, "release-corrected")).toEqual([]);
+  }, LIMIT);
+
+  const REFUSED: Readonly<Record<string, { readonly setting: Setting; readonly says: (one: World) => string }>> = {
+    "a release nobody approved": { setting: {}, says: (one) => ruled("correction-follows-an-approved-release", { version: VERSION, approved: "", head: headOf(one.project) }) },
+    "a working branch that stands where the release was approved": {
+      setting: { then: (one) => { keepApproval(one); } }, says: (one) => ruled("correction-follows-an-approved-release", { version: VERSION, approved: headOf(one.project), head: headOf(one.project) }),
+    },
+    "code that changed since": {
+      setting: { then: (one) => { keepApproval(one); committed(one.project, { "a.ts": "2\n", "CHANGELOG.md": changes("More.\n\n") }); } },
+      says: (one) => ruled("correction-changes-documents-alone", { approved: approvedAt(one), files: ["a.ts"] }),
+    },
+    "other prose alone": {
+      setting: { then: (one) => { keepApproval(one); committed(one.project, { "docs/guide.md": "How to swim\n" }); } }, says: (one) => ruled("correction-changes-the-entry", { version: VERSION, approved: approvedAt(one) }),
+    },
+    "a line of another entry": { setting: reworded(changes().replace("It drains.", "It dries.")), says: (one) => ruled("correction-stays-in-its-entry", { version: VERSION, approved: approvedAt(one), line: 9, side: "corrected" }) },
+  };
+  for (const [what, { setting, says }] of Object.entries(REFUSED)) {
+    test(`refused, with nothing recorded: ${what}`, async () => {
+      const one = releaseWorld(setting);
+      await using claude = open(one);
+      expect(await answer(claude, TOOL)).toEqual(not(says(one)));
+      expect(entriesOf(one, "release-corrected")).toEqual([]);
+    }, LIMIT);
+  }
+});
+
 // ---- what is said of it
 
 describe("SHOW", () => {
@@ -352,4 +405,4 @@ describe("SHOW", () => {
   }, LIMIT);
 });
 
-test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); }, LIMIT);
+test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); }, LIMIT);

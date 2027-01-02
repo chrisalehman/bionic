@@ -9,6 +9,7 @@ import { pathIn } from "../../core/text/paths.ts";
 import {
   branchCanTakeAPart, branchOfAPart, CHANGELOG, type EntryPart, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, reviewsPartFollowsTheApproval,
 } from "../../domain/close-out/list-of-changes.ts";
+import { correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry } from "../../domain/close-out/correction.ts";
 import { knownLimitsOfARelease, releaseSaysWhatGoesWrong } from "../../domain/close-out/release.ts";
 import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits } from "../../domain/close-out/release-check.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
@@ -21,12 +22,12 @@ import { OPENINGS, reviewItems, sectionsOfThePullRequest } from "../../messages/
 import { replaceFile } from "../../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
 import { locate, worktreesFolder } from "../../system/owned.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { testRunsMadeIn } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { copyOfChecks, placeOfTheChecks } from "../release-checks.ts";
-import { checkOfTheVersion, factsToTell, filesOfTheCheck, hasReleaseCheck, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
+import { changeSinceTheApproval, checkOfTheVersion, factsToTell, filesOfTheCheck, hasReleaseCheck, listOfChangesAt, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { testsBeforeItsReviews } from "../step-facts.ts";
@@ -138,6 +139,40 @@ async function shownCheck(at: RunToRelease, called: Called): Promise<ToolAnswer>
   return did(...notPassed, ...weaker, ...(copy.value.isThere ? [] : [{ message: "release-check-needs-its-folder", facts: { copy: copy.value.folder } } as const]));
 }
 
+// ---- a correction of it
+
+const FOLLOWS = [correctionFollowsAnApprovedRelease] as const;
+const DOCUMENTS = [correctionChangesDocumentsAlone] as const;
+const CHANGED = [correctionChangesTheEntry] as const;
+const STAYS = [correctionStaysInItsEntry] as const;
+type CorrectedTo = Omit<Extract<RunEntry["entry"], { readonly kind: "release-corrected" }>, "kind" | "direction"> & { readonly version: string };
+/** What the principal's yes would be recorded of, or why there is nothing to correct. */
+async function correctionOf(at: RunToRelease, called: Pick<Called, "opened">): Promise<CorrectedTo | { readonly answer: ToolAnswer }> {
+  const since = await changeSinceTheApproval(at);
+  if (!since.ok) return { answer: byGit(since.error) };
+  const { version, approved, head, files, before, after } = since.value;
+  const refused = consult(FOLLOWS, since.value, openedIn(FOLLOWS, called), "never");
+  if (refused.length > 0 || version === null || approved === null || head === null) return { answer: not(...refused) };
+  const more = consult(DOCUMENTS, { approved, files }, openedIn(DOCUMENTS, called), "never");
+  if (more.length > 0) return { answer: not(...more) };
+  const entry = { version, approved, before, after };
+  // Of a list that is as it was no line can be outside the entry.
+  const wrong = [...consult(CHANGED, entry, openedIn(CHANGED, called), "never"), ...consult(STAYS, entry, openedIn(STAYS, called), "never")];
+  return wrong.length > 0 ? { answer: not(...wrong) } : { version, approved, corrected: head, files: files.map(({ path }) => path) };
+}
+export async function correct(called: Called): Promise<ToolAnswer> {
+  const own = await runOfTheCall(called);
+  if ("answer" in own) return own.answer;
+  const { under: { run } } = own.at;
+  const to = await correctionOf(own.at, called);
+  if ("answer" in to) return to.answer;
+  const { version, ...correction } = to;
+  const last = run.corrections.at(-1);
+  const isThere = last?.approved === correction.approved && last.corrected === correction.corrected;
+  const fault = isThere ? null : await added(run, { kind: "release-corrected", ...correction, direction: directed(called) }, called);
+  return fault === null ? did({ message: "release-correction-stands", facts: { version, approved: correction.approved, corrected: correction.corrected } }) : not(fault);
+}
+
 // ---- a part of its entry
 
 const FOR_ITS_TASK = [partIsWrittenForItsTask] as const;
@@ -190,11 +225,11 @@ async function putIntoTheEntry({ at, shown: { causes, told, questions }, part, t
   const noPlace = consult(TAKES_IT, { place, checkouts, isChanged: waiting.value.some(({ path }) => path === CHANGELOG) }, openedIn(TAKES_IT, called), "never");
   if (noPlace.length > 0 || place === null || place.commit === null) return not(...noPlace);
 
-  const before = await askInTime(COMMANDS.fileAt(project, { commit: place.commit, path: CHANGELOG }));
-  if (!before.ok && before.error.why !== "refused") return byGit(before.error);
+  const before = await listOfChangesAt(project, place.commit);
+  if (!before.ok) return byGit(before.error);
   // The entry goes to the host with the branch, where others read it.
   const items = (part === "reviews" ? reviewItems(told) : knownLimitsOfARelease.decide(causes)).map(maskPage);
-  const asked = { changelog: before.ok ? before.value.raw : null, version, part, opening: OPENINGS[part], items };
+  const asked = { changelog: before.value, version, part, opening: OPENINGS[part], items };
   const noEntry = consult(HAS_ITS_ENTRY, asked, openedIn(HAS_ITS_ENTRY, called), "never");
   if (noEntry.length > 0) return not(...noEntry);
   const written = partOfAnEntry.decide(asked);

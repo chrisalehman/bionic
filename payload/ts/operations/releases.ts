@@ -4,26 +4,28 @@ import { type Result, succeeded } from "../core/result.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { isUnder, nameIn } from "../core/text/paths.ts";
 import { byBytes } from "../core/text/order.ts";
-import { type PlacedBranch, reviewsToldWithARelease, type ToldReview } from "../domain/close-out/list-of-changes.ts";
+import type { ChangedFile } from "../domain/close-out/correction.ts";
+import { CHANGELOG, type PlacedBranch, reviewsToldWithARelease, type ToldReview } from "../domain/close-out/list-of-changes.ts";
 import { factsOfThePullRequest, type PullRequestFacts } from "../domain/close-out/pull-request.ts";
 import type { ReleasedCriterion } from "../domain/close-out/release.ts";
 import { questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
+import { isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
 import { takesInProtected } from "../domain/permissions/pushes.ts";
 import { matching } from "../domain/plan/files.ts";
 import { recordsStated } from "../domain/plan/header.ts";
 import { STEP_OF_THE_RELEASE } from "../domain/plan/steps.ts";
 import { stateOfTask, workAdded } from "../domain/report/work.ts";
 import type { TaskState } from "../domain/run/types.ts";
-import { approvalIn } from "../domain/steps/approvals.ts";
+import { approvalIn, RELEASE } from "../domain/steps/approvals.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { type Commit, COMMANDS, type NotAnswered, type Worktree } from "../system/git.ts";
 import { ask, askInTime } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
-import type { RunUnderWay } from "./run-read.ts";
+import { approvalsOf, proseOf, type RunUnderWay } from "./run-read.ts";
 import { factsOf } from "./runs.ts";
 import { criteriaOfRun, judgedCriteria, planUnderWay } from "./step-facts.ts";
 
@@ -91,8 +93,8 @@ export async function shownRelease(under: RunUnderWay): Promise<ShownRelease> {
   const judged = judgedCriteria({ asked: { run: under.run, step: STEP_OF_THE_RELEASE }, plan, criteria, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
   const released = questions.map((one): ReleasedQuestion => ({ question: one.question, state: questionState(one), causes: standingCauses(one), head }));
   const state = headState(said);
-  const isProse = (since: CommitsSince): boolean => typeof since !== "string" && since.every(({ changes }) => changes === "prose");
-  const testRuns = under.run.waivers.filter(({ of, commit }) => (of === "full-test-run" ? state.is === "released-over" && state.commit === commit : of === "timed-test-run" && isProse(branch.since(commit))));
+  const isOfProse = (since: CommitsSince): boolean => typeof since !== "string" && since.every(({ changes }) => changes === "prose");
+  const testRuns = under.run.waivers.filter(({ of, commit }) => (of === "full-test-run" ? state.is === "released-over" && state.commit === commit : of === "timed-test-run" && isOfProse(branch.since(commit))));
   return {
     ...shown, under, released, judged: judged.map((one, i) => ({ ...one, testWaits: criteria[i]?.test.from === "nowhere" })), causes: released.flatMap(({ causes }) => causes).toSorted((one, other) => byBytes(one.reading.at, other.reading.at)),
     told: reviewsToldWithARelease.decide({ links: inOneLine(questions.map(({ links }) => withEarlierDecisions(links))), testRuns }),
@@ -115,6 +117,48 @@ export async function factsToTell({ under: { run, begun, store }, plan, document
     ownTasks: addedFor?.filter(({ because }) => because === "own-call").map(({ task }) => task) ?? null,
     decisionRecords: records.is === "named" ? records.records.map(nameIn) : [],
   });
+}
+
+// ---- a correction of it
+
+/** What changed since the release was approved, as the rules on a correction ask it. */
+export interface ChangeSinceTheApproval {
+  readonly version: string | null;
+  /** Null where it was not approved. */
+  readonly approved: Commit | null;
+  readonly head: Commit | null;
+  /** Whether the head holds the approved commit. */
+  readonly isPast: boolean;
+  /** Each that a commit since changed, one that was changed back among them. Empty where the head does not hold that commit. */
+  readonly files: readonly ChangedFile[];
+  /** The list of changes at each of the two. */
+  readonly before: string | null;
+  readonly after: string | null;
+}
+export async function changeSinceTheApproval({ under, plan: { header } }: RunToRelease): Promise<Result<ChangeSinceTheApproval, NotAnswered>> {
+  const { begun: { project }, configuration: { values } } = under;
+  const { release: version, workingBranch: branch } = header;
+  const release = approvalIn(await approvalsOf(under, header), RELEASE);
+  const approved = release.is === "absent" ? null : release.given.commit;
+  const at = branch === null ? succeeded(null) : await askInTime(COMMANDS.commitAt(project, { name: `refs/heads/${branch}` }));
+  if (!at.ok) return at;
+  const head = at.value;
+  const nothing = { version, approved, head, isPast: false, files: [], before: null, after: null };
+  if (branch === null || approved === null || head === null) return succeeded(nothing);
+  const isPast = await askInTime(COMMANDS.isHeldBy(project, { commit: approved, by: head }));
+  if (!isPast.ok || !isPast.value) return isPast.ok ? succeeded(nothing) : isPast;
+  const [changes, before, after] = await Promise.all([askInTime(COMMANDS.changesSince(project, { branch, since: approved })), listOfChangesAt(project, approved), listOfChangesAt(project, head)]);
+  if (!changes.ok) return changes;
+  if (!before.ok) return before;
+  if (!after.ok) return after;
+  const prose = proseOf(project, values);
+  const files = [...new Set(changes.value.flatMap(({ paths }) => paths))].map((path) => ({ path, isProse: isProse(path, prose), isOfTheRelease: isOfTheRelease(path) }));
+  return succeeded({ version, approved, head, isPast: true, files, before: before.value, after: after.value });
+}
+/** Null where the commit has none. */
+export async function listOfChangesAt(project: string, commit: Commit): Promise<Result<string | null, NotAnswered>> {
+  const read = await askInTime(COMMANDS.fileAt(project, { commit, path: CHANGELOG }));
+  return read.ok ? succeeded(read.value.raw) : read.error.why === "refused" ? succeeded(null) : read;
 }
 
 // ---- where a part of its entry is committed

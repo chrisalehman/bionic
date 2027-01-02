@@ -7,10 +7,11 @@ import { PART } from "../rules/close-out.ts";
 import type { Wordings } from "../wording.ts";
 
 /** The kinds of entry these tools add. */
-type RecordedByARelease = "evidence-recorded" | "release-part-written";
+type RecordedByARelease = "evidence-recorded" | "release-part-written" | "release-corrected";
 const RECORDED: { readonly [Kind in RecordedByARelease]: string } = {
   "evidence-recorded": "what the release check came to",
   "release-part-written": "the part of the release's entry",
+  "release-corrected": "the correction",
 };
 export type Facts = {
   readonly "release-git-not-answered": FaultOfGit;
@@ -26,6 +27,7 @@ export type Facts = {
   readonly "release-facts": { readonly run: string };
   /** One section of them. */
   readonly "release-section": { readonly heading: string; readonly lines: readonly string[] };
+  readonly "release-correction-stands": { readonly version: string; readonly approved: string; readonly corrected: string };
   /** `items`: how many lines its list has. With none the part left the entry. */
   readonly "release-part-in-entry": { readonly part: EntryPart; readonly version: string; readonly branch: string; readonly commit: string; readonly items: number };
   /** The questions of the reviews whose newest page is not there, or is not the one that was recorded. */
@@ -52,6 +54,8 @@ export const wordings: Wordings<Facts> = {
   "release-check-needs-its-folder": ({ copy }) => `bionic: the folder it is read from, ${copy}, is not there. Call \`release check\` first, which makes it.`,
   "release-facts": ({ run }) => `bionic: this is what ${run} shows, as the pull request of its release tells it.`,
   "release-section": ({ heading, lines }) => [`## ${heading}`, "", ...lines.map((line) => `- ${line}`)].join("\n"),
+  "release-correction-stands": ({ version, approved, corrected }) =>
+    `bionic: the entry for ${version} was corrected up to ${short(corrected)}, and the approval given at ${short(approved)} stands over that. \`release publish\` takes it out with no new approval. Any later change of the entry needs the release approved again.`,
   "release-part-in-entry": ({ part, version, branch, commit, items }) =>
     `bionic: ${items === 0 ? `the entry for ${version} says nothing of ${PART[part]} any more, for there are none` : `the entry for ${version} holds ${PART[part]}, ${counted(items, "line", "lines")}`}. That is ${short(commit)} on ${branch}.`,
   "release-reviews-unread": ({ questions }) =>

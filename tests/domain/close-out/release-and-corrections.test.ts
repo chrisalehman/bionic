@@ -664,21 +664,24 @@ rule(correctionChangesDocumentsAlone, wordings["correction-changes-documents-alo
   [["code, and a document that carries the version", { approved: A, files: [ENTRY, CODE, GUIDE, VERSION_FILE] }, { approved: A, files: ["src/bill.ts", "plugin.json"] }, ["src/bill.ts, plugin.json", "Put the release to the principal again"]]],
   [["the entry and other prose", { approved: A, files: [ENTRY, GUIDE] }]]);
 
-const entryChanged = { version: "3.0.0", approved: A, before: CHANGELOG, after: CHANGELOG.replace("Bills.", "Bills!"), changed: [{ side: "approved", from: 5, count: 1 }, { side: "corrected", from: 5, count: 1 }] } as const;
+const entryChanged = { version: "3.0.0", approved: A, before: CHANGELOG, after: CHANGELOG.replace("Bills.", "Bills!") } as const;
 rule(correctionChangesTheEntry, wordings["correction-changes-the-entry"],
-  [["a list of changes as it was approved", { ...entryChanged, after: CHANGELOG, changed: [] }, { version: "3.0.0", approved: A }, ["nothing to correct", "3.0.0"]]],
+  [["a list of changes as it was approved", { ...entryChanged, after: CHANGELOG }, { version: "3.0.0", approved: A }, ["nothing to correct", "3.0.0"]]],
   [["a list of changes with another word", entryChanged]]);
-const line = (side: "approved" | "corrected", from: number, count = 1) => ({ ...entryChanged, changed: [{ side, from, count }] });
+const line = (from: string, to: string) => ({ ...entryChanged, after: entryChanged.after.replace(from, to) });
 rule(correctionStaysInItsEntry, wordings["correction-stays-in-its-entry"],
   [
-    ["a line of an older entry", line("corrected", 13), { version: "3.0.0", approved: A, line: 13, side: "corrected" }, ["Line 13", "is now"]],
-    ["the heading of the next entry", line("approved", 11), { version: "3.0.0", approved: A, line: 11, side: "approved" }, ["Line 11", A.slice(0, 12)]],
-    ["the heading of the next entry as it was, where the entry is longer now", { ...line("approved", 11), after: CHANGELOG.replace("Bills.", "Bills.\n\nMore.") }, { version: "3.0.0", approved: A, line: 11, side: "approved" }, ["Line 11"]],
-    ["a line above the entry", line("approved", 1), { version: "3.0.0", approved: A, line: 1, side: "approved" }, ["Line 1"]],
-    ["lines that begin in the entry and end after it", line("corrected", 9, 3), { version: "3.0.0", approved: A, line: 9, side: "corrected" }, ["Line 9"]],
-    ["an entry that was not there when the release was approved", { ...entryChanged, before: "# Changes\n", changed: [{ side: "approved", from: 1, count: 1 }] }, { version: "3.0.0", approved: A, line: 1, side: "approved" }, ["Line 1"]],
+    ["a line of an older entry", line("Old.", "Older."), { version: "3.0.0", approved: A, line: 13, side: "corrected" }, ["Line 13", "is now"]],
+    ["the heading of the next entry", line("## 2", "## 1"), { version: "3.0.0", approved: A, line: 11, side: "corrected" }, ["Line 11", "is now"]],
+    ["a line of an older entry where the entry is longer now", { ...entryChanged, after: entryChanged.after.replace("Old.", "Older.").replace("Bills!", "Bills!\n\nMore.") }, { version: "3.0.0", approved: A, line: 15, side: "corrected" }, ["Line 15"]],
+    ["a line above the entry", line("# Changes", "# All changes"), { version: "3.0.0", approved: A, line: 1, side: "corrected" }, ["Line 1"]],
+    ["a line that an older entry has no more", line("Old.\n", ""), { version: "3.0.0", approved: A, line: 13, side: "approved" }, ["Line 13", A.slice(0, 12)]],
+    ["a line more at the end of the list", { ...entryChanged, after: `${CHANGELOG}\nOldest.\n` }, { version: "3.0.0", approved: A, line: 14, side: "corrected" }, ["Line 14"]],
+    ["a list that was not there when the release was approved", { ...entryChanged, before: null }, { version: "3.0.0", approved: A, line: 1, side: "corrected" }, ["Line 1"]],
+    ["a list that is gone", { ...entryChanged, after: null }, { version: "3.0.0", approved: A, line: 1, side: "approved" }, ["Line 1"]],
   ],
-  [["a line of the entry on each side", entryChanged], ["its heading and its last line", { ...entryChanged, changed: [{ side: "approved", from: 3, count: 1 }, { side: "corrected", from: 10, count: 1 }] }], ["lines that one side has not", line("approved", 1, 0)]]);
+  [["a line of the entry", entryChanged], ["its heading, and a line more at its end", { ...entryChanged, after: CHANGELOG.replace("## 3.0.0 — bills", "## 3.0.0 — all bills").replace("\n## 2", "\nMore.\n\n## 2") }],
+    ["the entry of a version whose name another begins with", { ...entryChanged, version: "2", before: "## 2.1\n\na\n\n## 2\n\nb\n", after: "## 2.1\n\na\n\n## 2\n\nc\n" }]]);
 
 describe("changes-since-an-approval", () => {
   tried.add("changes-since-an-approval");
