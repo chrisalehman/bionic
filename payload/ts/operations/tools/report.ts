@@ -13,7 +13,6 @@ import { rules as evidenceRules } from "../../domain/evidence/rules.ts";
 import { fullTestRunsOf, type MadeTestRun, type NamedTestRun, timedFullTestRuns } from "../../domain/evidence/test-runs.ts";
 import { criteriaOf } from "../../domain/plan/criteria.ts";
 import { entriesUnder, sectionTitled } from "../../domain/plan/documents.ts";
-import { readPlan, soundOf } from "../../domain/plan/reader.ts";
 import { LAST_STEP, PLAN } from "../../domain/plan/steps.ts";
 import type { Plan, Step } from "../../domain/plan/types.ts";
 import { recordNamedBy, tasksOfOneFile } from "../../domain/report/goals.ts";
@@ -23,26 +22,22 @@ import { askedQuestions } from "../../domain/report/open-questions.ts";
 import { runSheet, type SheetFacts } from "../../domain/report/sheet.ts";
 import { statusReport } from "../../domain/report/status.ts";
 import type { RunSheet, StatusReport } from "../../domain/report/types.ts";
-import { entriesOfKind } from "../../domain/run/entries.ts";
 import { stateOf } from "../../domain/run/state.ts";
 import { conditionRules } from "../../domain/steps/condition-rules.ts";
 import { conditionsOf } from "../../domain/steps/conditions.ts";
 import { taskRecordIn } from "../../domain/landing/task-record.ts";
-import { documentCopy } from "../../formats/claims/document-copy.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import { STEPS } from "../../formats/documents/head.ts";
-import { readWrittenDocument, type Section, type WrittenDocument } from "../../formats/documents/written-document.ts";
-import { pathOf, read } from "../../formats/format.ts";
-import type { RunEntry } from "../../formats/records/run-record.ts";
+import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
 import { type Lack, lackSaid, type ReportWords, sheetSaid, standsSaid, statusLine } from "../../messages/tell/report.ts";
 import { localTime } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
-import { readKept, type Store } from "../../system/store.ts";
+import type { Store } from "../../system/store.ts";
 import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { designOf, documentAt, listsOnPlan, planOfRun, pointedFrom } from "../plan-written.ts";
-import { runReportedOn, timeOf } from "../recorded-run.ts";
+import { plansApproved, runReportedOn, timeOf } from "../recorded-run.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { factsOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
@@ -173,19 +168,6 @@ async function figuresOf({ under, recorded, plan, document, branch, reportEvery,
       testFiles: new Map(),
     },
   };
-}
-
-/** Each text of the plan that the principal approved, from the copies the store keeps by their digest. With one that is not there none says what was added since. */
-async function plansApproved(entries: readonly RunEntry[], store: Store): Promise<SheetFacts["approvedPlans"]> {
-  const given = entriesOfKind(entries, "approval-given").filter(({ of, early }) => of === PLAN && !early);
-  const plans = await Promise.all(given.map(async ({ documents: [digest] }): Promise<Plan | null> => {
-    if (digest === undefined) return null;
-    const copy = read(documentCopy, await readKept(pathOf(store.protected, documentCopy.place, { digest })), digest);
-    const text = copy.ok && copy.value.found ? readWrittenDocument({ ok: true, value: copy.value.value }) : null;
-    return text?.ok === true && text.value.found ? soundOf(readPlan(text.value.value)) : null;
-  }));
-  const found = plans.flatMap((plan) => plan ?? []);
-  return found.length === plans.length ? found : "not-read";
 }
 
 /** The minutes between the reports of each agent at work that was told some, and each whose brief cannot be read. */
