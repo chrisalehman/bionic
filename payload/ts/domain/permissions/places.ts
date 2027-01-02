@@ -69,7 +69,8 @@ interface Pushes {
 }
 /** What a program nobody knows is told may be no push at all. It asks the principal and is not refused. */
 const ownPushes = ({ pushes }: Pushes): Pushes["pushes"] => pushes.filter(({ isHandedOn }) => !isHandedOn);
-const NOWHERE: PushPlace = { branch: null, branches: new Set(), tags: new Set(), settings: [] };
+/** What stands for the place of a push that runs in no repository. */
+export const NOWHERE: PushPlace = { branch: null, branches: new Set(), tags: new Set(), settings: [] };
 
 type ToProtected = { readonly branch: string };
 export const noPushToProtectedBranch = refuses({

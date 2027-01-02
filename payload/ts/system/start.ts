@@ -17,8 +17,8 @@ export interface GhProgram {
   /** The tokens of the environment, or this one and no other, or none. */
   readonly tokens: "environment" | { readonly only: string | null };
 }
-/** The closed list. `ps` is the system's list of processes. */
-export type Program = "git" | "ps" | GhProgram;
+/** The closed list. `ps` is the system's list of processes, and `memory_pressure` says how much memory a Mac has to give. */
+export type Program = "git" | "ps" | "memory_pressure" | GhProgram;
 
 /** A program that runs. */
 export interface Child {
@@ -110,9 +110,13 @@ const textOf = (bytes: readonly Buffer[]): RawText => ({ raw: Buffer.concat(byte
  */
 const NO_FETCH = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } as const;
 
+/** A program of the system's own speaks as it always does, whatever language and time zone the principal set. */
+const ofTheSystem = (): Readonly<Record<string, string>> => ({ ...childEnvironment("system"), LC_ALL: "C", TZ: "UTC0" });
+
 /** Where the program is, and the whole environment it gets. */
 function prepared(program: Program): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
-  if (program === "ps") return { at: "/bin/ps", env: { ...childEnvironment("system"), LC_ALL: "C", TZ: "UTC0" } };
+  if (program === "ps") return { at: "/bin/ps", env: ofTheSystem() };
+  if (program === "memory_pressure") return { at: "/usr/bin/memory_pressure", env: ofTheSystem() };
   if (program === "git") return { at: "git", env: { ...childEnvironment("git"), ...NO_FETCH } };
   const { GH_TOKEN, GITHUB_TOKEN, ...others } = childEnvironment("gh");
   const given = { ...(GH_TOKEN === undefined ? {} : { GH_TOKEN }), ...(GITHUB_TOKEN === undefined ? {} : { GITHUB_TOKEN }) };

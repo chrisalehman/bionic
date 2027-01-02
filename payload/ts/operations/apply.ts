@@ -36,12 +36,9 @@ export async function apply(change: Change, { store, over }: Working): Promise<C
       if (!put.ok) return { gave: "failed", why: faultOf(put.error) };
       return { gave: put.value === "claimed" ? "done" : "name-taken" };
     }
-    // Two that put a value at once leave one of them whole, the one that came last. Nobody meets a part of either.
-    case "replace-value": {
-      const { format, ids, value } = change;
-      const put = await putWhole(pathOf(folderOf(store, format), format.place, ids), write(format, value));
-      return put.ok ? { gave: "done" } : { gave: "failed", why: faultOf(put.error) };
-    }
+    // Two that put a file at once leave one of them whole, the one that came last. Nobody meets a part of either.
+    case "replace-value": return inPlace(store, change, write(change.format, change.value));
+    case "write-document": return inPlace(store, change, write(change.format, change.document));
     // What another one took away first is gone all the same. A value that was put there meanwhile is a new one, and it stays.
     case "clear-value": {
       const { format, ids } = change;
@@ -56,6 +53,11 @@ export async function apply(change: Change, { store, over }: Working): Promise<C
     }
     default: throw new Error(`nothing carries out a change of the kind ${change.change}`);
   }
+}
+
+async function inPlace(store: Store, { format, ids }: Extract<Change, { readonly change: "replace-value" | "write-document" }>, text: string): Promise<ChangeResult> {
+  const put = await putWhole(pathOf(folderOf(store, format), format.place, ids), text);
+  return put.ok ? { gave: "done" } : { gave: "failed", why: faultOf(put.error) };
 }
 
 /** The folder of the store in which the files of a format lie. */
