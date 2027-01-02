@@ -2,6 +2,7 @@
 // once it was ruled. The same words make the frame the principal reads, so what would break that frame is a fault of the decision.
 import { type DecisionId, parseId, type TaskId } from "../../core/ids.ts";
 import { isNone } from "../../core/text/lists.ts";
+import { RAISED_AT_THE_PROMPT } from "../../formats/documents/head.ts";
 import type { AllowanceName } from "../plan/types.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 
@@ -120,7 +121,7 @@ export const isSameQuestion = (...titles: readonly [string, string]): boolean =>
 
 /** What the principal says yes to only where the prompt of the call itself showed it: no reply they type can hold all of it. */
 const SHOWN_AT_THE_PROMPT: ReadonlySet<Granted["what"]> = new Set<Granted["what"]>(["release-over", "cause"]);
-export const needsThePrompt = (grant: Granted): boolean => SHOWN_AT_THE_PROMPT.has(grant.what) || (grant.what === "allowance" && grant.allowance === "live-spend");
+export const needsThePrompt = (grant: Granted): boolean => SHOWN_AT_THE_PROMPT.has(grant.what) || (grant.what === "allowance" && grant.allowance === RAISED_AT_THE_PROMPT);
 /** A decision waits for a typed reply only where every answer to it may be given by one. */
 export const mayBeTyped = ({ grants }: { readonly grants: readonly Grant[] }): boolean => !grants.some(needsThePrompt);
 

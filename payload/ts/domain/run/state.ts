@@ -3,7 +3,7 @@
 import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
 import type { ReplyUse } from "../../formats/claims/reply-use.ts";
 import type { RunBegun } from "../../formats/claims/run-begun.ts";
-import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
+import { ALLOWANCES, RAISED_AT_THE_PROMPT, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
@@ -217,6 +217,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "allowance-raised": {
         const { allowance } = entry;
         if (!isAllowance(allowance)) return "not-known";
+        if (allowance === RAISED_AT_THE_PROMPT && entry.direction.how !== "permission-prompt") return "not-at-the-prompt";
         allowances.set(allowance, { ...said(at, entry), allowance });
         return null;
       }

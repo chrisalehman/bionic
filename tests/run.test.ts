@@ -92,6 +92,7 @@ function madeEntry(pick: Draws["pick"], below: Draws["below"]): Entry {
     { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, number: pick([null, idOf("early-approval", "standing-1")]), direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
     { kind: "standing-ruling-given", ruling: idOf("ruling", "standing-1"), words: pick(["a", "b"]), direction }, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "standing-1"), direction },
     { kind: "halt-given", words: pick(["stop", "stop all"]), direction }, { kind: "halt-ended", direction }, { kind: "step-taken", step: below(12) },
+    { kind: "allowance-raised", allowance: pick(["code", "live-spend"]), to: below(9), adds: null, direction },
     { kind: "instruction-given", instruction, words: "do it", task: null, agent: null, own: null, direction: pick([null, yes]) }, { kind: "instruction-shown", instruction, agent: idOf("agent", "a1") }, { kind: "instruction-ended", instruction, how: pick(["withdrawn", "settled"]), home: null, direction: pick([null, yes]) },
     { kind: "run-closed", how: "abandoned", reason: null }, { kind: "run-opened-again" },
   ]);
@@ -115,7 +116,7 @@ describe("STATE", () => {
   test("the records the cases below rest on hold every kind, entries that count and entries that do not", () => {
     expect(new Set(sample.entries.map(({ entry }) => entry.kind)).size).toBe(Object.keys(SUBJECT).length);
     const why = new Set(RECORDS.flatMap((entries) => stateFrom(entries).notCounted.map((one) => one.why)));
-    expect([...why].sort()).toEqual(["names-nothing", "not-known", "reply-not-shown", "stands-already"]);
+    expect([...why].sort()).toEqual(["names-nothing", "not-at-the-prompt", "not-known", "reply-not-shown", "stands-already"]);
     const states = new Set(RECORDS.flatMap((entries) => [...stateFrom(entries).tasks.values()].map(({ is }) => is)));
     expect([...states].sort()).toEqual(["dropped", "landed", "ready", "returned", "working"]);
   });

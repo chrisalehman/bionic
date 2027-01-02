@@ -85,7 +85,7 @@ const early = (number: string | null, of = "deploy-db"): Entry => ({ kind: "appr
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
-const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction: yes });
+const raise = (allowance: string, to: number, direction: Directed = yes): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction });
 const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
 const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
@@ -234,6 +234,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "allowance-raised": [
     { does: "the last raise of each limit stands", entries: [raise("code", 10), raise("landing-size", 400), raise("code", 20)], gives: (_, size, last) => ({ allowances: [last, size] }) },
     { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
+    { does: "a reply raises a limit of the code", entries: [waits, shown, raise("code", 10, byReply)], gives: (one, _, raised) => ({ ...replies(one, true), allowances: [raised] }) },
+    { does: "a reply raises nothing of what the live runs may spend", entries: [waits, shown, raise("live-spend", 10), raise("live-spend", 900, byReply)], gives: (one, _, raised) => ({ ...replies(one, true), allowances: [raised] }), not: { 3: "not-at-the-prompt" } },
   ],
   "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
   "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", why: null, direction: yes }], gives: (...all) => ({ criterionTests: all }) }],

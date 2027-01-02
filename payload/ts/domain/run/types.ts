@@ -94,10 +94,11 @@ export interface NotCounted {
   /**
    * `names-nothing`: it ends, answers or goes on with something the record does not hold. `not-known`: no step or no limit has that
    * name. `reply-not-shown`: its direction is a reply that the record does not hold to have waited in front of the principal.
+   * `not-at-the-prompt`: a reply raises what the live runs may spend, which only a yes at the permission prompt does.
    * `stands-already`: the decision is ruled, the task has landed, another session has taken the run up, or the instruction has its home,
    * or its number is another's.
    */
-  readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "stands-already";
+  readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "not-at-the-prompt" | "stands-already";
 }
 
 /**

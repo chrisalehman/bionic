@@ -88,6 +88,8 @@ const isLimit = (word: string): word is LimitOf<keyof typeof headSettings> => Ob
 export const GROWTH_LIMITS = Object.keys(headSettings).map((setting) => setting.replace(/^overrun-/, "")).filter(isLimit);
 /** What only the principal's direction raises. */
 export const ALLOWANCES = [...GROWTH_LIMITS, "landing-size", "review-passes", "live-spend"] as const;
+/** The one they raise only at the permission prompt, which shows the figure: it is their money, and a program that submits text into the session could type a reply. */
+export const RAISED_AT_THE_PROMPT: (typeof ALLOWANCES)[number] = "live-spend";
 
 export interface Head {
   /** Every setting in the order of its lines, those bionic does not read and those stated again among them. */
