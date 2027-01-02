@@ -297,7 +297,15 @@ describe("the commands a program starts itself", () => {
 
   describe("a program in front, read as it reads its own words", () => {
     holds([
-      ["an option nobody knows where nothing stands behind it", "npm exec --call='git push'; npx --version", "{not-understood: --call='git push'} ; npm exec \"--call=git push\" ; npx --version"],
+      ["an option nobody knows where nothing stands behind it", "npm exec --frob='git push'; npx --version", "{not-understood: --frob='git push'} ; npm exec \"--frob=git push\" ; npx --version"],
+      ["a runner of packages, with a version behind the program's name", "uvx twine==6 a; pipx run /b/twine~=6.0 a; npx npm@10 a; uv run 'twine[x]>=5' a; npx @s/a@1 b", "[uvx] twine==6 a ; [pipx run] /b/twine~=6.0 a ; [npx] npm@10 a ; [uv run] twine[x]>=5 a ; [npx] @s/a@1 b"],
+      ["such a name beside an assignment", "A=1 uvx B==2 C=3; env A=1 B=2 c", "A=1 [uvx] B==2 C=3 ; A=1 B=2 [env] c"],
+      ["a module of Python's, wherever `-m` stands among the options", "python3 -W error -m a b; python3 -W error -Ima b; python3 -Im a b; python3 -Xdev -Wd -ma==2 b; pypy3 -ma; python3 -m -a", "[python3 -W error -m] a b ; [python3 -W error] a b ; [python3 -Im] a b ; [python3 -Xdev -Wd] a==2 b ; [pypy3] a ; [python3 -m] -a"],
+      ["Python with a text, or a script of its own", "python3 -W error a.py -m b; python3 -c a -m b", "python3 -W error a.py -m b ; python3 -c a -m b"],
+      ["a program Ruby looks for, its option behind another in one word", "ruby -wS gem a; ruby -w a.rb -S b", "[ruby -wS] gem a ; ruby -w a.rb -S b"],
+      ["a text npm runs in the place of a program", "npx -c 'git push'; npx -p a --call='git push'; npm exec -c='git push'; npm x --yes --call 'git push' b; npx -c a b", "npx -c \"git push\" ; npx -p a \"--call=git push\" ; npm exec \"-c=git push\" ; npm x --yes --call \"git push\" b ; [npx -c] a b"],
+      ["a text where a runner of packages wants a name", "pnpm exec -c 'git push'; pnpm --shell-mode dlx 'git push' b; pnpx -c 'git push'; yarn exec 'git push'; python3 -m 'git push'; uvx \"a $B\"", "pnpm exec -c \"git push\" ; pnpm --shell-mode dlx \"git push\" b ; pnpx -c \"git push\" ; yarn exec \"git push\" ; python3 -m \"git push\" ; uvx ?\"a $B\""],
+      ["a script of the project's that has the name of another runner's word", "yarn x publish; bun x publish", "yarn x publish ; [bun x] publish"],
       ["a time in parts of a second, and one that is no number", "timeout .5 git push; timeout inf git push", "[timeout .5] git push ; [timeout inf] git push"],
       ["a lock whose name only the shell knows, which may be an option or no word", "flock $A b c", "{known-only-when-run: $A} ; [flock ?$A] b c"],
       ["a text of env's that opens on an option of its own", "env -S '-i git push'", "env -S \"-i git push\" runs({known-only-when-run: -S} ; -i git push)"],

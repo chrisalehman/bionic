@@ -36,7 +36,11 @@ const shape = members({
 
     /** The name is the one that call gave, and null where it gave none. */
     "agent-started": { agentCall: call, name: orNull(text), role: orNull(text), run: orNull(run), task: orNull(task), worktree: orNull(worktree), brief: orNull(id("document")) },
-    "agent-entry-closed": { agentCall: call, how: oneOf("ended", "closed", "confirmed-stopped") },
+    /**
+     * `not-started`: the start was refused after its entry was made, because another start stands before it in this record, and no
+     * agent came of it.
+     */
+    "agent-entry-closed": { agentCall: call, how: oneOf("ended", "closed", "confirmed-stopped", "not-started") },
     /** A message set the agent to work again. */
     "agent-entry-opened-again": { agentCall: call },
     /** An agent of another session works for this one from here on. Its entry stands in the record of that session alone. */

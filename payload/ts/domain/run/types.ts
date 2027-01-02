@@ -142,6 +142,8 @@ export interface RunState {
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
   readonly pendingActionsAcknowledged: readonly EntryOf<RunEntry, "pending-action-acknowledged">[];
   readonly notifications: readonly EntryOf<RunEntry, "notification-sent">[];
+  /** In the order of the record. The run is gone on with from the last. */
+  readonly handoffs: readonly EntryOf<RunEntry, "handoff-written">[];
 
   readonly closeOutParts: readonly EntryOf<RunEntry, "close-out-part-done">[];
   readonly closeOutCallsEnded: readonly EntryOf<RunEntry, "close-out-call-ended">[];

@@ -49,6 +49,8 @@ export interface TimedVersion {
 /** The name of a limit is read from what a test printed and goes into a command, so it is one plain word there and no option. */
 const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+/** The command of the timed tests, the first time they are run at a version. */
+export const TIMED = `${RUNNER} --timed`;
 export const stateOfTheTimedTests = chooses({
   name: "state-of-the-timed-tests",
   decides: "A version that passed its full test run, or that the principal releases over the failure of that run, owes its timed tests, run at the commit that passed or was released. Where they only missed time limits, those are measured once more beside the last release, and that decides.",
@@ -60,7 +62,7 @@ export const stateOfTheTimedTests = chooses({
     if (commit === null || !hasTimedTests) return { is: "none" };
     const newest = runs.findLast((one) => one.commit === commit);
     if (newest?.passed === true || runs.findLast((one) => one.commit === head)?.passed === true) return { is: "passed" };
-    if (newest === undefined) return { is: "first", commit, command: `${RUNNER} --timed`, now };
+    if (newest === undefined) return { is: "first", commit, command: TIMED, now };
     const { missed, isAgain } = newest;
     if (isAgain) return { is: "failed", commit, why: "measured-again" };
     if (missed === null || missed.length === 0 || !missed.every((name) => PLAIN.test(name))) return { is: "failed", commit, why: "not-a-limit" };

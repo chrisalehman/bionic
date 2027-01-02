@@ -6,7 +6,7 @@ import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { maskCommand } from "../../core/mask.ts";
 import { digestOf, digestOfValue } from "../../core/text/digest.ts";
-import { pathIn, unfolded } from "../../core/text/paths.ts";
+import { pathIn } from "../../core/text/paths.ts";
 import { heavyCommandGoesToAnAgent, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFileRunsThroughTheRunner } from "../../domain/admission/load-rules.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
@@ -16,20 +16,17 @@ import type { ActiveSession } from "../../domain/agents/types.ts";
 import { noCommandInAnothersWorktree } from "../../domain/agents/worktrees.ts";
 import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { FAILING_COMMAND } from "../../domain/evidence/test-runs.ts";
+import { USUAL_LONGEST_CALL } from "../../domain/monitor/turn-and-notice.ts";
 import { actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand } from "../../domain/permissions/action-rules.ts";
-import { actionsNamed, actionsOf, projectActions } from "../../domain/permissions/actions.ts";
 import { noDestructiveDatabaseStatement } from "../../domain/permissions/database.ts";
 import { keyOf, openedRefusalStillAsks, overrideIsOffered, overrideStands, overrideWaitsForItsUseToBeKept } from "../../domain/permissions/override.ts";
 import { noCommandIntoMemoryStore, noCommandIntoProtectedStore, noForcedPush, noPushToProtectedBranch, noStashOfAgents, pushIsWrittenOut, pushRunsOnItsOwnBranch } from "../../domain/permissions/places.ts";
-import { permittedActionIsRecordedFirst, standingPermissionCovers } from "../../domain/permissions/standing.ts";
-import type { Override, OverrideKey, StandingPermission } from "../../domain/permissions/types.ts";
+import { permittedActionIsRecordedFirst } from "../../domain/permissions/standing.ts";
+import type { Override, OverrideKey } from "../../domain/permissions/types.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
-import { readCommand } from "../../domain/shell-command/command-text.ts";
-import { filesTouched } from "../../domain/shell-command/files-touched.ts";
-import { commitsIn, gitCommandsIn } from "../../domain/shell-command/git-commands.ts";
+import { commitsIn, gitCommandsIn, makesACommit } from "../../domain/shell-command/git-commands.ts";
 import { kindsIn, RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
-import { commandsRun } from "../../domain/shell-command/where.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
 import { unreadInstructions } from "../../domain/steps/instructions.ts";
 import { addEntry, type ChangeResult, claimName, notKept } from "../../formats/change.ts";
@@ -41,19 +38,20 @@ import { wordingToKeep } from "../../messages/tell/before-shell-command.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { COMMANDS } from "../../system/git.ts";
-import { holds, repositoryOver, resolved } from "../../system/paths.ts";
+import { repositoryOver, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
+import { type ActionsFound, actionsIn, changing, permissionFor, readTyped, runIfKnown, runOfTheCall } from "../actions-asked.ts";
 import type { Working } from "../apply.ts";
-import { askedBy, memoryWritten, ownerOf, type Place, placeOf, placeOfAPush } from "../asked.ts";
+import { type InputOf, memoryWritten, ownerOf, type Place, placeOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { ask } from "../git-answers.ts";
-import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
+import { failsOnUnread, recordAt, valueAt, valuesOf } from "../kept.ts";
 import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
-import { configurationOf, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOfCall } from "../runs.ts";
+import { configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay } from "../run-read.ts";
+import { addToRun } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
 
@@ -92,8 +90,6 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
 
 // ---- the rules, in their order
 
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
-
 const STORE = [noCommandIntoProtectedStore] as const;
 const WHO = [noCommandWithAgentsNotToldApart, noCommandWithoutRecordedStart] as const;
 const ACTIONS = [commandIsReadWholeToBeAsked, agentLeavesItToTheOrchestrator, mergeNamesItsCommit, noMisstatedAskedCommand] as const;
@@ -108,10 +104,8 @@ const INSTRUCTIONS = [noCommitUnderUnreadInstructions] as const;
 /** What an override is known by rests on each of them. */
 const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMIT_RULES, ...ON_THE_MAIN_THREAD, ...OF_AN_AGENT, ...HEAVY, ...MEMORY, ...STASH, ...INSTRUCTIONS];
 
-interface Found extends Typed {
+interface Found extends Typed, ActionsFound {
   readonly who: InputOf<typeof noCommandWithAgentsNotToldApart> & InputOf<typeof noCommandWithoutRecordedStart> & InputOf<typeof noCommitByReadOnlyAgent> & InputOf<typeof noCommandInAnothersWorktree>;
-  readonly actions: InputOf<typeof actionsAsked> & InputOf<typeof commandIsReadWholeToBeAsked> & InputOf<typeof mergeNamesItsCommit> & InputOf<typeof noMisstatedAskedCommand>;
-  readonly pushes: InputOf<typeof noForcedPush>;
   readonly judged: JudgedCommits;
   readonly heavy: InputOf<typeof heavyCommandGoesToAnAgent> & InputOf<typeof noFullTestRunByAnAgent>;
   readonly configuration: ReadConfiguration;
@@ -141,38 +135,28 @@ interface Typed extends Omit<ReportedCommand, "shellCommand">, Pick<ShellCommand
   readonly commands: CommandsRun;
   readonly files: FilesTouched;
 }
-/** The harness's own, in milliseconds, where its environment gives no other. */
-const LONGEST_LIMIT = 600_000;
 function typedCommand({ shellCommand, ...call }: ReportedCommand): Typed {
   const environment = readEnvironment();
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
   const { home, longestShellCall } = environment;
-  const commands = commandsRun(readCommand(shellCommand.command), { folder: call.folder, variables: home.ok ? { HOME: home.value } : {} });
-  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? LONGEST_LIMIT, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
+  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? USUAL_LONGEST_CALL, project: project.value, checkout: checkoutOf(project.value), ...readTyped(shellCommand.command, { folder: call.folder, home }) };
 }
-
-type Changing = { readonly access: "write" | "delete"; readonly path: string; readonly whole: boolean };
-const changing = ({ accesses }: FilesTouched): readonly Changing[] => accesses.flatMap(({ access, ...one }) => (access === "read" ? [] : [{ ...one, access }]));
 
 const storeTouched = ({ files, project }: Typed, store: Store): InputOf<typeof noCommandIntoProtectedStore> =>
   ({ touched: changing(files).map(({ access, path }) => ({ access, path, lies: whereLies({ access, path }, project).lies })), store: store.protected.path });
 
-type Changed = Changing & { readonly at: Place };
 async function gathered(typed: Typed, session: ActiveSession, store: Store): Promise<Found> {
   const { agent, checkout, command, commands, files, folder, project } = typed;
   const entry = agent === null ? null : entryOfAgent(agent, session.agents.entries.values());
-  const run = once(async () => {
-    const open = await openRunOfCall(session, entry, store);
-    return open === null ? null : runUnderWay(open, session.session, store);
-  });
+  const run = runOfTheCall(session, entry, store);
   const changed = changing(files).map((one) => ({ ...one, at: placeOf(one.path, checkout) }));
   const commits = commitsIn(commands);
 
   const who = await whoRuns(typed, changed.map(({ at }) => at), { entry, agents: session.agents }, store);
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
-  const configuration = await configurationOf(checkout.main);
+  const configuration = mustBeRead(await configurationOf(checkout.main));
   const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
   return {
     ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
@@ -180,19 +164,11 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
   };
 }
-/** What is read at the first time it is asked for, and not again. */
-function once<T>(reading: () => Promise<T>): () => Promise<T> {
-  let found: Promise<T> | undefined;
-  return () => (found ??= reading());
-}
 
 // ---- who runs it
 
-/** What of git's commands makes a commit, or sets a branch to one. */
-const COMMITTING: ReadonlySet<string> = new Set(["commit", "merge", "revert", "cherry-pick", "am", "rebase", "commit-tree", "update-ref"]);
-
 async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed: readonly Place[], { entry, agents }: Pick<Found["who"], "entry" | "agents">, store: Store): Promise<Found["who"]> {
-  const made = gitCommandsIn(commands).filter(({ name }) => name !== null && COMMITTING.has(name));
+  const made = gitCommandsIn(commands).filter(makesACommit);
   // One whose folder or repository the text does not say may be a commit in the project.
   const placed = made.map(({ where, repositoryNamed }) => (repositoryNamed || where.folders === null ? null : where.folders.flatMap((folder) => checkoutAt(folder, checkout) ?? [])));
   const commits = placed.some((one) => one === null || one.length > 0);
@@ -204,47 +180,15 @@ async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed:
   return { ...by, worktree: owned.find((worktree) => noCommandInAnothersWorktree.decide({ ...by, worktree }) !== null) ?? null };
 }
 
-// ---- what of it is not free
-
-async function actionsIn({ agent, command, commands, files, checkout }: Typed, changed: readonly Changed[], run: Found["run"]): Promise<Pick<Found, "actions" | "pushes">> {
-  const settings = pathIn(checkout.main, ".bionic/config.yaml");
-  const { asks, commands: listed, faults } = askedBy(known(await readAnyText(settings)) ?? "");
-  const named = actionsNamed({ text: command, run: commands, files }, projectActions(listed, faults));
-  const pushes = await Promise.all(named.pushes.map(async (push) => ({ ...push, place: await placeOfAPush(push.git.where.meant) })));
-  const file = known(resolved(settings));
-  const actions = actionsOf(named, {
-    // Where the command names a repository, what stands in its folder says nothing of it.
-    places: pushes.map(({ git, place }) => (git.repositoryNamed ? null : place)),
-    integrationBranch: pushes.length === 0 ? null : await integrationBranchOf(await run()),
-    changesSettings: changed.some(({ access, whole, at }) => at.spots.some((spot) => holds(file, spot) || ((whole || access === "delete") && holds(spot, file)))),
-  });
-  return {
-    pushes: { pushes },
-    actions: {
-      // No entry holds the pull request of a run, so none is known to be this one's, nor what its close-out would do after it.
-      actions, isAgent: agent !== null, unread: named.unread, misstated: named.misstated, published: null, thenReleases: null,
-      // Nothing says yet whether the principal confirmed that the question is off, so it stands.
-      prompt: asks ? "on" : "off-unconfirmed",
-    },
-  };
-}
-/** Without its plan nobody knows which branch the release of a run goes to. */
-async function integrationBranchOf(run: RunUnderWay | null): Promise<string | null> {
-  if (run === null) return null;
-  const { text, plan } = await planUnderWay(run);
-  if (text === null) throw new Error("the plan of the run is not there, so it is not known which branch its release goes to");
-  return plan.header.integrationBranch;
-}
-
 // ---- what of it is heavy for the machine
 
-async function heavyIn({ session, agent, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
+async function heavyIn({ session, agent, project, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
   const declared = { "test-command": settings["test-command"] ?? null, "heavy-commands": settings["heavy-commands"] ?? null };
   const byAgent = agent !== null;
   const one = {
     typed: { run: commands, declared, background, timeLimitMs }, byAgent, namedByATool, toldBefore: [],
     settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
-    hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
+    project: project.folder, hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
   };
   // What the session was told is read only where it can change what is told.
   return heavyCommandIsMoreForAnAgent.decide(one)?.once === true
@@ -265,12 +209,6 @@ async function toldOfHeavyWork({ session, heavy }: Found, working: Working): Pro
 }
 
 // ---- a command that is refused
-
-/** The run, for what only adds to an answer that stands without it. */
-async function runIfKnown({ run }: Found): Promise<RunUnderWay | null> {
-  const read = await tried(run());
-  return read.ok ? read.value : null;
-}
 
 interface Overridden {
   readonly key: OverrideKey<Refusal["rule"]> | null;
@@ -353,13 +291,6 @@ function must(change: ChangeResult): void {
   if (fault !== null) throw new Error(`what the command is to do was not recorded: ${fault}`);
 }
 
-/** The permission given beforehand that covers the command. The folder is compared as the call names it, since a project may be reached by more than one name. */
-async function permissionFor(found: Found): Promise<(StandingPermission & { readonly run: RunUnderWay["run"]["run"] }) | null> {
-  const { actions: { actions, unread, misstated }, commands, folder, checkout: { main } } = found;
-  const run = await runIfKnown(found);
-  const one = run === null ? null : standingPermissionCovers.decide({ permissions: run.run.permissions, actions, unread, misstated, run: commands, root: known(resolved(folder)) === main ? unfolded(folder) : main });
-  return run === null || one === null ? null : { ...one, run: run.run.run };
-}
 const permitted = ({ run, action, object, direction }: NonNullable<Awaited<ReturnType<typeof permissionFor>>>, { session, toolCall, command }: Found, working: Working): Promise<ChangeResult> =>
   byThisCore(working, (by) => addEntry(runRecord, { run }, { ...by, session, call: toolCall, override: null, entry: { kind: "action-permitted", action, object, question: "", decision: null, command: maskCommand(command), direction } }));
 
