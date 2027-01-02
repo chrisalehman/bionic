@@ -7,6 +7,7 @@ import type { Refusal } from "../../domain/declared.ts";
 import { type FoundMessage, newsAndActions, turnEndsWithNothingDue } from "../../domain/monitor/news-and-actions.ts";
 import { entryOfAction } from "../../domain/monitor/turn-and-notice.ts";
 import { runCanBeRead } from "../../domain/run/rules.ts";
+import { notKept } from "../../formats/change.ts";
 import type { Working } from "../apply.ts";
 import { tried } from "../kept.ts";
 import { addToRun } from "../runs.ts";
@@ -37,8 +38,8 @@ export async function atTurnEnd({ session, heldBefore, stillRunning }: EndOfTurn
   const held = await tried(heldFor({ session, heldBefore, stillRunning }, working));
   if (held.ok && held.value.refusals.length > 0) return held.value;
   if (own.turn !== null) {
-    const kept = await addToSession(session, { kind: "turn-ended", turn: own.turn }, working);
-    if (kept.gave !== "done") throw new Error(`the end of the turn was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
+    const fault = notKept(await addToSession(session, { kind: "turn-ended", turn: own.turn }, working));
+    if (fault !== null) throw new Error(`the end of the turn was not recorded: ${fault}`);
   }
   if (!held.ok) throw new Error(held.error);
   return NOTHING_DUE;
