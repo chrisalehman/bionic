@@ -8,6 +8,8 @@ import type { Wordings } from "../wording.ts";
 /** Lists of one length say of one thing what stands at the same place in each. */
 type List = readonly string[];
 export type Facts = {
+  /** The configuration of the project is there and nobody can read it. */
+  readonly "configuration-not-read": { readonly file: string };
   // The two texts of a question stand in the answer to the letter, each by itself, for they are looked for so in what the principal is shown.
   readonly "question-to-show": {};
   readonly "question-sentence": { readonly sentence: string };
@@ -80,6 +82,7 @@ const STATE: { readonly [Is in Facts["approval-state"]["is"]]: (facts: Facts["ap
 };
 
 export const wordings: Wordings<Facts> = {
+  "configuration-not-read": ({ file }) => `bionic: nothing was done and nothing was recorded. ${file} is there and cannot be read, so what the project asks is not known. Make the file readable and make this call again.`,
   "question-to-show": () =>
     "bionic: this is now asked, and nothing is settled by it yet. End your turn with a message that tells the principal what they need to know to answer, in plain words, and then holds the two texts below to the letter, each whole and on lines of its own, the reply line last. A reply counts only where both were shown so.",
   "question-sentence": ({ sentence }) => sentence,

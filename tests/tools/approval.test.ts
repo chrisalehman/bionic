@@ -3,6 +3,7 @@
 // as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { chmodSync } from "node:fs";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
@@ -13,7 +14,7 @@ import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { CONFIGURATION, configurationAt, DESIGN, designAt, digestAt, fileAt, headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION, TASKS } from "../support/run-to-approve.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { type Answer, answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
+import { type Answer, answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
@@ -39,9 +40,6 @@ async function approve(claude: ClaudeCode, name: string): Promise<void> {
   expect((await ask(claude, name))[1]).toBe(false);
   expect(answerOf(await record(claude, name))[1]).toBe(false);
 }
-/** The offer to have a refusal let through once, which comes after its words. */
-const OFFER = /\n\nTo have it let through once, ask the user with bionic's tool override_request, key ([a-z-]+)\.[0-9a-f]{12}\.$/;
-const offered = ([words, failed]: Answer): { readonly answer: Answer; readonly rule: string } => ({ answer: [words.replace(OFFER, ""), failed], rule: OFFER.exec(words)?.[1] ?? "" });
 /** A call the event before it refuses, so that the principal is asked nothing. */
 async function expectRefusedBefore(claude: ClaudeCode, tool: ToolName, given: Arguments, ...reasons: readonly string[]): Promise<void> {
   const came = await call(claude, tool, given);
@@ -276,6 +274,17 @@ describe("approval record", () => {
     await using claude = session(where);
     await approve(claude, "step0");
     expect(inRun(where, "approval-given")[0]?.documents).toEqual([digestOf(CONFIGURATION)]);
+  }, LIMIT);
+  test("where the configuration cannot be read nothing is put, shown or recorded, and it is said why", async () => {
+    const where = runToApprove();
+    await using claude = session(where);
+    await ask(claude, "step1");
+    chmodSync(configurationAt(where), 0o000);
+    const said = not(message("configuration-not-read", { file: ".bionic/config.yaml" }));
+    expect(await ask(claude, "step1")).toEqual(said);
+    expect(await answer(claude, "approval_show", { name: "step0" })).toEqual(said);
+    expect((await record(claude, "step1")).ran).toBe(false);
+    expect([inRun(where, "reply-awaited").length, inRun(where, "approval-given")]).toEqual([1, []]);
   }, LIMIT);
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "approval_record", { name: "step1" }), LIMIT);
 });

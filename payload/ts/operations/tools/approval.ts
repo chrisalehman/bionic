@@ -16,7 +16,7 @@ import { type BeforeAsking, type Called, type CallToCome, did, directed, not, op
 import { factsOf } from "../document-facts.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { changeOfPlan } from "../plan-change.ts";
-import { closeQuestions, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../approvals-given.ts";
+import { closeQuestions, faultsAgainst, giveApproval, judgedApproval, putFor, unlessRead, type WhatCame } from "../approvals-given.ts";
 import { putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
 import { againstRaising, type Raise, recordRaise } from "../raises.ts";
 import { approvalsOf, runUnderWay } from "../run-read.ts";
@@ -43,7 +43,10 @@ export async function request(of: DocumentName, { whole, keep, amend }: HowAsked
   const own = await openRunOf(called);
   if (!own.ok) return own.error;
   const { run } = own.value;
-  const doc = await documentToPut(of, await runUnderWay(run, called.caller.session, called.store));
+  const under = await runUnderWay(run, called.caller.session, called.store);
+  const unread = unlessRead(under);
+  if (unread !== null) return unread;
+  const doc = await documentToPut(of, under);
   if (doc.stands === null || doc.digest === null) return not({ message: "page-not-there", facts: { of, files: doc.files } });
   if (amend !== null) return asAChange(doc, amend, called);
 
@@ -146,6 +149,8 @@ export async function record(of: string, undo: boolean, called: Called): Promise
   if (!own.ok) return own.error;
   const { run } = own.value;
   const direction = directed(called);
+  const unread = undo ? null : unlessRead(await runUnderWay(run, called.caller.session, called.store));
+  if (unread !== null) return unread;
   if (!undo) return answerTo(of, "given", await giveApproval(of, run, { typed: null, direction }, { ...called, session: called.caller.session }));
 
   const refused = notStanding(of, run);
@@ -186,6 +191,8 @@ export async function show(of: string, called: Called): Promise<ToolAnswer> {
   if (!found.ok) return found.error;
   const { run } = found.value;
   const under = await runUnderWay(run, called.caller.session, called.store);
+  const unread = unlessRead(under);
+  if (unread !== null) return unread;
   const doc = isDocumentName(of) ? await documentToPut(of, under) : null;
   const approval = doc?.approval ?? approvalIn(await approvalsOf(under, (await planUnderWay(under)).plan.header), of);
   const [at, commit] = approval.is === "absent" ? ["", ""] : [approval.given.at, approval.given.commit ?? ""];

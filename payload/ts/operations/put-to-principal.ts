@@ -19,7 +19,7 @@ export interface ToPut {
   readonly words: string;
   /** Of every document and value the question names. */
   readonly digest: Digest;
-  /** What the principal may type, each in its long form. */
+  /** What the principal may type, each in its long form. Empty where only the prompt of a call takes their answer: no reply then waits. */
   readonly replies: readonly string[];
   /** All that is asked, each line whole. */
   readonly sentence: string;
@@ -44,14 +44,16 @@ export function named<const Kind extends string>(kind: Kind, text: string): Id<K
 
 /**
  * Keeps the question as open and the reply as waited for, and gives what the tool then prints: what the agent is to do with the two
- * texts, and each text by itself. Gives why where either could not be kept, and then nothing is to be shown. A call puts one question.
+ * texts, and each text by itself. Where no typed reply is taken its caller says what to do with them. Gives why where either could not be kept, and then nothing is to be shown. A call puts one question.
  */
 export async function putToPrincipal({ question, about, words, digest, replies, sentence, replyLine }: ToPut, run: RunName, called: Pick<Called, "store" | "clock" | "over" | "call" | "caller">): Promise<Result<readonly Said[], string>> {
   const { call, caller: { session }, store } = called;
   const add = async (entry: RunEntry["entry"]): Promise<string | null> => notKept(await addToRun(run, session, entry, called, call));
   // Between two turns no message can have shown it, so then no short reply is taken: none counts for a turn that did not end last.
   const turn = (await sessionOf(session, store)).turn ?? 0;
-  const fault = await add({ kind: "open-question-asked", question, words, about }) ?? await add({ kind: "reply-awaited", reply: named("reply", call), turn, digest, replies, sentence, replyLine });
+  const isTyped = replies.length > 0;
+  const fault = await add({ kind: "open-question-asked", question, words, about })
+    ?? (isTyped ? await add({ kind: "reply-awaited", reply: named("reply", call), turn, digest, replies, sentence, replyLine }) : null);
   if (fault !== null) return failed(fault);
-  return succeeded([{ message: "question-to-show", facts: {} }, { message: "question-sentence", facts: { sentence } }, { message: "question-reply-line", facts: { replyLine } }]);
+  return succeeded([...(isTyped ? [{ message: "question-to-show", facts: {} } as const] : []), { message: "question-sentence", facts: { sentence } }, { message: "question-reply-line", facts: { replyLine } }]);
 }

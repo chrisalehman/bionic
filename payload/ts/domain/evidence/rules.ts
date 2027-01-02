@@ -877,7 +877,7 @@ const questionIsReadInFullTwice = refuses({
 
 // ---- a cause and what is decided of it
 
-const causeIsOfARecordedReview = refuses({
+export const causeIsOfARecordedReview = refuses({
   name: "cause-is-of-a-recorded-review",
   decides: "What is decided of a cause names one that a recorded review holds. A criterion stands in its place only where a review refuted it and named no cause.",
   appliesTo: "tool",

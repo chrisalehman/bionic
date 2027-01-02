@@ -24,10 +24,10 @@ import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
 import type { Commit } from "../system/git.ts";
 import type { Working } from "./apply.ts";
 import { type DocumentName, type DocumentToPut, documentToPut, faultsOf, isDocumentName, keepDocument, readWithADesign } from "./approved-documents.ts";
-import { byThisCore, openedIn } from "./caller.ts";
+import { byThisCore, not, openedIn, type ToolAnswer } from "./caller.ts";
 import { changeOfPlan } from "./plan-change.ts";
 import { digestOfCommit } from "./put-to-principal.ts";
-import { approvalsOf, branchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, branchOf, CONFIGURATION, mustBeRead, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -47,6 +47,10 @@ export interface AnswerBy extends Working {
 export type Direction = Way<"permission-prompt" | "waiting-reply">;
 /** How the principal said it: at the prompt of a call, or by a reply that waits, which counts once. */
 export type Answered = { readonly typed: null; readonly direction: Direction } | { readonly typed: Extract<TypedReply, { readonly fits: "waiting-reply" }> };
+
+/** What a tool answers where the configuration of the project cannot be read: what it would go by is then not known, so it does nothing. Null where it was read. */
+export const unlessRead = ({ configuration }: Pick<RunUnderWay, "configuration">): ToolAnswer | null =>
+  (configuration.isRead ? null : not({ message: "configuration-not-read", facts: { file: CONFIGURATION } }));
 
 // ---- what was put
 
@@ -80,9 +84,10 @@ export interface ToGive extends Pick<Extract<RunEntry["entry"], { readonly kind:
 export type Judged = { readonly is: "give"; readonly give: ToGive } | { readonly is: "stands"; readonly says: readonly AddedContext[] } | { readonly is: "refused"; readonly refusals: readonly Refusal[] };
 const unlessRefused = (refusals: readonly Refusal[], give: ToGive): Judged => (refusals.length > 0 ? { is: "refused", refusals } : { is: "give", give });
 
-/** What stands against a yes to this approval as everything is now. */
+/** What stands against a yes to this approval as everything is now. It throws where the configuration cannot be read. */
 export async function judgedApproval(of: string, run: RunState, by: Pick<AnswerBy, "session" | "store" | "opened">): Promise<Judged> {
   const under = await runUnderWay(run, by.session, by.store);
+  mustBeRead(under.configuration);
   return isDocumentName(of) ? ofADocument(of, under, by) : ofAName(of, under, by);
 }
 

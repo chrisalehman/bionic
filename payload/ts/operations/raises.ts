@@ -5,8 +5,9 @@ import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import type { AllowanceName, PlanHeader } from "../domain/plan/types.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { limitHasAValueToRaise, raiseGoesAboveTheLimit } from "../domain/steps/approval-rules.ts";
-import { PLAN } from "../domain/steps/approvals.ts";
+import { limitNow, PLAN } from "../domain/steps/approvals.ts";
 import { notKept } from "../formats/change.ts";
+import { ALLOWANCES } from "../formats/documents/head.ts";
 import { approvedText, documentToPut } from "./approved-documents.ts";
 import { type AnswerBy, closeQuestions, type Direction, type WhatCame } from "./approvals-given.ts";
 import { openedIn } from "./caller.ts";
@@ -26,6 +27,14 @@ export interface Raise {
 export async function againstRaising({ allowance, to }: Omit<Raise, "adds">, run: RunState, by: Pick<AnswerBy, "session" | "store" | "opened">): Promise<readonly Refusal[]> {
   const { allowances: approved } = await approvedHeader(await runUnderWay(run, by.session, by.store));
   return consult(TO_RAISE, { allowance, to, approved, raised: run.allowances }, openedIn(TO_RAISE, by), "never");
+}
+/** What each limit of the run stands at. One that stands at nothing known is not in it. */
+export async function limitsNow(under: RunUnderWay): Promise<ReadonlyMap<AllowanceName, number>> {
+  const { allowances: approved } = await approvedHeader(under);
+  return new Map(ALLOWANCES.flatMap((allowance) => {
+    const now = limitNow({ allowance, approved, raised: under.run.allowances });
+    return now === null ? [] : [[allowance, now] as const];
+  }));
 }
 /** The head of the plan as they approved it: a line somebody wrote since gives no limit. Where no copy was kept it is the plan as it stands. */
 async function approvedHeader(under: RunUnderWay): Promise<PlanHeader> {
