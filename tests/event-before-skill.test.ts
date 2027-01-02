@@ -268,14 +268,20 @@ describe("the open runs of the project", () => {
       expect((await heardIn(where, way)).first).toEqual(refused(way, MAIN, "sessions/newly/record.jsonl is damaged at line 2"));
     });
   }
-  test("one that a living session directs is told of as held, and one whose session's core is gone is not", async () => {
-    const where = world();
-    await keepLiving(where, "lives");
-    keepLines(where, [lineOf(ago(900), activated(MAIN), "gone")], "gone");
-    keepRun(where, "of-the-living", { by: "lives", last: 30 });
-    keepRun(where, "of-the-gone", { by: "gone", last: 20 });
-    keepRun(where, "of-the-unknown", { by: "left-no-record", last: 10 });
-    expect((await heardIn(where)).context).toEqual([openRuns(["of-the-unknown", "of-the-gone", "of-the-living"], ["of-the-living"])]);
+  test("one that a living session directs is told of as held, also where that cannot be told, and one whose session's core is gone is not", async () => {
+    async function held(...damaged: readonly string[]): Promise<readonly string[]> {
+      const where = world();
+      await keepLiving(where, "lives");
+      keepLines(where, [lineOf(ago(900), activated(MAIN), "gone")], "gone");
+      keepRun(where, "of-the-living", { by: "lives", last: 30 });
+      keepRun(where, "of-the-gone", { by: "gone", last: 20 });
+      keepRun(where, "of-the-unknown", { by: "left-no-record", last: 10 });
+      for (const session of damaged) keepLines(where, ["{}"], session);
+      return (await heardIn(where)).context;
+    }
+    const all = ["of-the-unknown", "of-the-gone", "of-the-living"];
+    expect(await held()).toEqual([openRuns(all, ["of-the-living"])]);
+    expect(await held("gone")).toEqual([openRuns(all, ["of-the-gone", "of-the-living"])]);
   });
   test("those of the last seven days are named, latest first by the last entry, the others counted, and a closed one is not told of", async () => {
     const where = world();

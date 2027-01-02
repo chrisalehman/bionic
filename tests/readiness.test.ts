@@ -15,7 +15,7 @@ import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf } from "./start/planted.ts";
 import { headOf, worldOf } from "./support/guarded-command.ts";
-import { keepLines } from "./support/recorded-session.ts";
+import { keepLines, lineOf } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { put } from "./support/run-on-disk.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
@@ -104,6 +104,11 @@ describe("PROBE", () => {
     expect(await count()).toBe(0);
     living("another");
     expect(await count()).toBe(1);
+    // One of which it cannot be told counts too.
+    keepLines(one, [lineOf(at(3), { kind: "turn-started", turn: 1 }, "gone")], "gone");
+    expect(await count()).toBe(1);
+    keepLines(one, ["{}"], "gone");
+    expect(await count()).toBe(2);
   });
   test("the last one of the session's own record counts", async () => {
     const one = worldOf({});
