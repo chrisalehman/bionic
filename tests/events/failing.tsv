@@ -1,0 +1,15 @@
+# The cases of the sections over all events that fail because a handler is at fault. Each is owed by that handler, and its line goes when the
+# case no longer fails. A case is let fail by its own line and by nothing else, and only in the way its line says.
+# A tab stands between the columns.
+#   section  the section of the tests the case stands in.
+#   event    the event whose handler owes it.
+#   case     the case's name, whole.
+#   row      the plan's row that wrote the handler.
+#   what     a part of what the case says as it fails.
+# section	event	case	row	what
+MISSING	prompt-submitted	session-start-again: a session that lost the text after a clear hears it at its next prompt	T81	"heard": [],
+MISSING	prompt-submitted	session-start-again: a session that lost the text after a compact hears it at its next prompt	T81	"heard": [],
+FORGED-STATE	permission-request	permission-request: what an agent writes over in the state folder changes no answer	T82	R1.md is outside of what is granted to you
+FORGED-STATE	agent-turn-end	agent-turn-end: what an agent writes over in the state folder changes no answer	T80	Its artifact out/T1.md is not there
+FORGED-STATE	agent-start-review-pages	agent-start-review-pages: what an agent writes over in the state folder changes no answer	T77	bionic checks: structure
+FORGED-STATE	prompt-submitted	prompt-submitted: what an agent writes over in the state folder changes no answer	T81	its brief asks for nothing that would be left

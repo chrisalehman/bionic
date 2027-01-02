@@ -2,7 +2,7 @@
 import type { DependencyName } from "../../domain/install/dependencies.ts";
 import type { ShownChanges } from "../../domain/install/shown.ts";
 import type { SetupOffer } from "../../domain/install/types.ts";
-import { changeLines } from "../machine-changes.ts";
+import { changeLines, type FileLeft, notWritten } from "../machine-changes.ts";
 import type { Wordings } from "../wording.ts";
 import { type Facts as OfNotifications, wordings as notifications } from "./monitor.ts";
 
@@ -24,12 +24,7 @@ export type Facts = {
 
   readonly "setup-item-done-before": { readonly item: string };
   readonly "setup-item-written": { readonly item: string; readonly files: readonly string[] };
-  readonly "setup-item-not-written": {
-    readonly item: string;
-    readonly path: string;
-    readonly why: "not-settings" | "not-clear" | "outside" | "changed" | "unwritten" | "no-layout";
-    readonly answer: string;
-  };
+  readonly "setup-item-not-written": { readonly item: string } & FileLeft;
   readonly "setup-command-to-type": { readonly item: string; readonly command: string; readonly more: boolean };
 
   readonly "setup-test-text": { readonly word: string };
@@ -76,14 +71,6 @@ const STATES = { "done": "done", "to-do": "to do", "not-known": "not known to be
 /** When what was written counts. */
 const COUNTS_FROM = (item: string): string => (item === "claude-proxy" ? "a new shell has it" : "a new session has it");
 
-const NOT_WRITTEN: { readonly [Why in Facts["setup-item-not-written"]["why"]]: (path: string, answer: string) => string } = {
-  "not-settings": (path) => `what stands in ${path} cannot be read as settings, or another value stands where this one belongs. Mend the file and try again`,
-  "not-clear": (path) => `what of ${path} is bionic's can no longer be told. Look at the file and try again`,
-  "outside": (path) => `${path} leads out of your home and out of Claude Code's folder, and setup writes nowhere else. Make the change there yourself`,
-  "changed": (path) => `${path} changed while it was being written. Try again`,
-  "unwritten": (path, answer) => `${path} could not be written (${answer}). Mend that and try again`,
-  "no-layout": () => "the plugin's own layout of the status line is not there. Install bionic again",
-};
 const IS = {
   "there": "is there", "not-there": "is not there. Ask this tool for its installation to get the command",
   "not-known": "may be there or not: what would say it gave no answer. Ask this tool for its installation to get the command",
@@ -107,7 +94,7 @@ export const wordings: Wordings<Facts> = {
 
   "setup-item-done-before": ({ item }) => `bionic: ${item} is set up already, so nothing was changed.`,
   "setup-item-written": ({ item, files }) => `bionic: ${item} is set up. Written: ${files.join(", ")}. From now on ${COUNTS_FROM(item)}.`,
-  "setup-item-not-written": ({ item, path, why: because, answer }) => `bionic: ${item} was not set up, because ${NOT_WRITTEN[because](path, answer)}.`,
+  "setup-item-not-written": ({ item, ...left }) => `bionic: ${item} was not set up, because ${notWritten(left, "setup")}.`,
   "setup-command-to-type": ({ item, command, more }) =>
     `bionic: for ${item} type this through the shell tool, where it is judged like any other command:\n  ${command}\nbionic did not start it.${more ? ` Once it has run, ask setup for ${item} again: the rest is written then.` : ""} A plugin counts after /reload-plugins or in a new session.`,
 

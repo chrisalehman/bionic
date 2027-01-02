@@ -57,7 +57,7 @@ function wrong(plan: Plan): readonly unknown[] {
     case "variants": return variantPlans(plan).flatMap(wrong);
   }
 }
-const call = async (name: string, given: Arguments): Promise<{ readonly text: string; readonly failed: boolean }> => (await claude.call(`${OWN_TOOL}${name}`, given, { answers: "person-yes" })).result;
+const call = async (name: string, given: Arguments, by = claude): Promise<{ readonly text: string; readonly failed: boolean }> => (await by.call(`${OWN_TOOL}${name}`, given, { answers: "person-yes" })).result;
 const isTaken = (name: ToolName, given: Arguments): boolean => readCall(name, given).ok;
 
 describe("OFFERED", () => {
@@ -207,9 +207,11 @@ describe("OFFERED", () => {
 
   test("every tool is taken in each way its line has, with every argument and with those it needs alone", async () => {
     for (const name of TOOL_NAMES) {
+      // The removal takes the records of the runs with it, so it is asked in a project of its own.
+      await using apart = name === "setup_remove" ? inSession(twoRuns().where, OF_PAYMENTS) : null;
       for (const form of lineOf(name).forms) {
         for (const which of ["every", "needed"] as const) {
-          const { text, failed } = await call(name, madeIn(form, which));
+          const { text, failed } = await call(name, madeIn(form, which), apart ?? claude);
           // What a tool that is built answers is its own test's. That it was not turned away for an argument is what is asked here.
           if (HANDLERS[name] === NOT_BUILT) expect([name, failed, text]).toEqual([name, true, `bionic: ${name} did nothing, because it is not built yet.`]);
           else expect([name, text.includes("its arguments are not those it takes")]).toEqual([name, false]);

@@ -13,7 +13,7 @@ export interface ChangedPlaces {
 }
 
 /** What is done to the thing at a place. `over` stands for a layout of the principal's that is there, `new` for none. */
-type ShownKind = "setting" | "setting-out" | "text" | "text-out" | "plugin" | "layout-new" | "layout-over" | "notification" | "folder-goes";
+type ShownKind = "setting" | "setting-out" | "text" | "text-out" | "plugin" | "layout-new" | "layout-over" | "notification" | "folder-goes" | "own-folder-goes";
 /** Each change by its kind, its place, its name there and what is put there, the four lists side by side: facts are flat. */
 export type ShownChanges = {
   /** What somebody types first, in one line. Empty where nothing is to be typed. bionic starts none of it. */
@@ -38,20 +38,21 @@ export function comesNow(changes: readonly SetupChange[]): { readonly typed: rea
 export function placeOf(change: Written, places: ChangedPlaces): string {
   switch (change.changes) {
     case "claude-setting": return places.settings;
-    case "marked-text": return change.file === "shell-start" ? places.shellStart ?? "" : places.instructions;
+    case "marked-text": return change.file === "instructions" ? places.instructions : places.shellStart ?? "";
     case "plugin-list": return places.pluginList;
-    case "status-line-layout": case "folder-goes": return change.path;
+    case "status-line-layout": case "folder-goes": case "own-folder-goes": return change.path;
     case "notifications": return change.topicFile;
   }
 }
 function shownAs(change: Written): readonly [ShownKind, string, string] {
   switch (change.changes) {
     case "claude-setting": return [change.to === null ? "setting-out" : "setting", change.member.join("."), String(change.to ?? "")];
-    case "marked-text": return [change.to === null ? "text-out" : "text", "", change.to ?? ""];
+    case "marked-text": return [change.to === null ? "text-out" : "text", "", change.to ?? change.takes ?? ""];
     case "plugin-list": return ["plugin", change.plugin, change.copy];
     case "status-line-layout": return [change.over ? "layout-over" : "layout-new", "", ""];
     case "notifications": return ["notification", change.topicName, change.titlePrefix];
     case "folder-goes": return ["folder-goes", "", ""];
+    case "own-folder-goes": return ["own-folder-goes", change.folder, change.runs.join(", ")];
   }
 }
 export function shownChanges(changes: readonly SetupChange[], places: ChangedPlaces): ShownChanges {
