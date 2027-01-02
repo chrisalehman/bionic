@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { timestampAt } from "../payload/ts/core/time.ts";
 import type { AddedContext, FactsByRule, Refusal } from "../payload/ts/domain/declared.ts";
+import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { read, write } from "../payload/ts/formats/format.ts";
 import { coresInUse } from "../payload/ts/formats/home-store/cores-in-use.ts";
@@ -19,6 +20,8 @@ import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { FINAL_BUILD } from "../tools/ts/recorded.ts";
+import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import type { World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
@@ -128,6 +131,12 @@ const CASES: Readonly<Record<string, Case>> = {
   },
   "a read-only agent of such a session": { then: (one) => { keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), direction: PROMPT }]); }, start: LOOKS },
   "a writing agent of a session whose run is closed": { run: [{ kind: "run-closed", how: "finished", reason: null }], start: { says: OWES.join("\n"), name: "digger" } },
+  "a writing agent of such a session, beside another run that is open": {
+    run: [{ kind: "run-closed", how: "finished", reason: null }], start: { says: OWES.join("\n"), name: "digger" },
+    then: (one) => put(keptAt(one, runBegun.place, { run: "a-hedge" }), write(runBegun, {
+      at: at(1), core: CORE, session: idOf("session", OTHER), bionic: "3.0.0", plan: join(one.project, "hedge.plan.md"), project: one.project, recordFolder: join(one.project, ".bionic/docs/record"), beginsAgain: false,
+    })),
+  },
   "a writing agent in a project without a run": { noRun: true, start: { says: OWES.join("\n"), name: "digger" } },
 
   // what its task waits for
@@ -183,6 +192,10 @@ const CASES: Readonly<Record<string, Case>> = {
     then: (one) => put(join(one.project, "briefs/T1.md"), OF_T1.join("\n")), start: { says: "brief: briefs/T1.md" }, refused: [["no-start-without-its-brief", { task: "T1", named: "briefs/T1.md", why: "not-made-by-bionic" }]],
   },
   "a brief that was changed": { start: { says: `brief: ${pathOf("digger-T1")}` }, then: (one) => { render(one, "digger-T1", ["Row: T1"]); keepBrief(one, "digger-T1", ...OF_T1); }, refused: [["no-start-with-changed-brief", { named: pathOf("digger-T1") }]] },
+  "a brief that was changed, which says nothing of what was searched for": {
+    start: { says: `brief: ${pathOf("digger-T1")}` }, then: (one) => { render(one, "digger-T1", ["Row: T1"]); keepBrief(one, "digger-T1", ...without("Reuse")); },
+    refused: [["no-start-with-changed-brief", { named: pathOf("digger-T1") }]],
+  },
   "the brief of another": {
     start: { says: `brief: ${pathOf("other-T1")}` }, then: (one) => { render(one, "other-T1", OF_T1); },
     refused: [["no-start-with-brief-of-another", { named: pathOf("other-T1"), madeFor: "other-T1", ofTask: "T1", name: "digger-T1", task: "T1" }]],
@@ -195,6 +208,9 @@ const CASES: Readonly<Record<string, Case>> = {
     worktrees: { w1: { agent: "other" } }, start: tries("Throwaway tree: .worktrees/w1"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1", name: "trier", madeFor: "other", isWorktree: true }]],
   },
   "a prototype in a folder that is no worktree": { start: tries("Throwaway tree: .worktrees/w1"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1", name: "trier", madeFor: "", isWorktree: false }]] },
+  "a prototype in a folder inside its worktree": {
+    worktrees: { w1: { agent: "trier" } }, start: tries("Throwaway tree: .worktrees/w1/src"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1/src", name: "trier", madeFor: "", isWorktree: false }]],
+  },
   "a prototype that writes where it ships": { start: tries("Files: .gitignore, src/a.ts"), refused: [["no-prototype-write-where-it-ships", { tracked: [".gitignore"], outside: ["src/a.ts"] }]] },
 
   // of several that speak each is told, in their order
@@ -460,4 +476,139 @@ describe("WHAT CANNOT BE READ", () => {
     const heard = await claude.happened("PreToolUse", "SendMessage", { tool_use_id: "toolu_1", tool_input: { to: "digger", message: "dig" } });
     expect([heard.decision, heard.reasons]).toEqual(["refused", [wordingOfMessage({ message: "event-not-built", facts: { event: "before-agent-start" } })]]);
   }, LIMIT);
+});
+
+// ---- beside the released shell
+
+describe("THE SHELL", () => {
+  /** A case of the rules above as the shell's own files have it: what differs from a writing agent with its brief on an approved plan. */
+  interface AsShell {
+    /** Shell text that changes the world: $repo is the project, $plan and $log the plan and its run's record. */
+    readonly world?: string;
+    readonly rows?: readonly string[];
+    /** The brief its own writer makes for the task. */
+    readonly brief?: readonly string[];
+    /** What the call says in the place of the brief's path. */
+    readonly call?: readonly string[];
+    readonly name?: string;
+    readonly type?: string;
+    /** What else the event holds, as jq puts it there. */
+    readonly event?: string;
+  }
+  const line = (id: string, needs = "—", kind = "build"): string => `| ${id} | 4 | ${kind} | Dig ${id} | — | ${needs} | x | 30 | REQ-1 | ${id}.ts | — | x | pending |`;
+  const BOTH = [line("T1"), line("T2")];
+  const held = (name: string, more: string, session = "$SID_A"): string => `
+    mkdir -p "$repo/.bionic/tmp"; file="$(roster_path "$repo" "${session}")"; [ -f "$file" ] || roster_header > "$file"
+    roster_row_fixture status=identified "session=${session}" "name=${name}" agent_id=a77 "subagent_type=bionic:implementor" deliverable=x.md tool_use_id=t-77 "plan=$plan" ${more} >> "$file"`;
+  const event = (words: string): string => `printf 'run/v1|${words}\\n' >> "$log"; seal_fixture "$plan" "$log"`;
+  const header = (words: string): string => `awk -v words='${words}' '/^parallel-budget:/ { next } NR == 1 { print; print words; next } { print }' "$plan" > "$plan.n" && cp "$plan.n" "$plan" && rm "$plan.n"; seal_fixture "$plan" "$log"`;
+  const LOOK = { call: LOOKS.says?.split("\n") ?? [], name: "looker", type: "Explore" };
+  const UNAPPROVED = `grep -v 'key=step3' "$log" > "$log.n"; cp "$log.n" "$log"; seal_fixture "$plan" "$log"`;
+
+  const BRANCH = `git -C "$repo" checkout -q -b wave/01-fixture; sed "s/^base-sha: .*/base-sha: $(git -C "$repo" rev-parse HEAD)/" "$plan" > "$plan.b"; cp "$plan.b" "$plan"; rm "$plan.b"`;
+  const LANDED = `echo 'regression-command: sh all-tests.sh' > "$repo/.bionic/config.yaml"; echo c > "$repo/c.ts"; git -C "$repo" add c.ts; git -C "$repo" commit -q -m c`;
+
+  const AS_SHELL: Readonly<Record<string, AsShell>> = {
+    "a writing agent with its brief, on an approved plan": {},
+    "a writing agent before the plan is approved": { world: UNAPPROVED },
+    "a read-only agent before the plan is approved": { world: UNAPPROVED, ...LOOK },
+    "a task that waits for an approval nobody gave": { rows: [line("T1", "approval:schema")] },
+    "a task that waits for the plan's approval alone": { rows: [line("T1", "approval:plan")] },
+    "one more agent that writes than the principal allows": { world: `${header("parallel-budget: source=user writers=1")}; ${held("digger-T2", "row=T2")}` },
+    "a read-only agent beside as many as are allowed": { world: `${header("parallel-budget: source=user writers=1")}; ${held("digger-T2", "row=T2")}`, ...LOOK },
+    "a name in use": { world: held("digger-T1", "row=T1") },
+    "a task another agent writes on": { world: held("other", "row=T1") },
+    "a task an agent of another session writes on": { world: held("other", "row=T1", "$SID_B") },
+    "a task the plan does not have": { brief: [...OWES, "Row: T9", REUSE], name: "digger" },
+    "a name of another task than the brief's": { name: "digger-T2" },
+    "an artifact outside the project": { brief: ["Expected duration: 30 min", "Expected artifact: ../T1.md", "Row: T1", REUSE] },
+    "no artifact": { brief: ["Expected duration: 30 min", "Row: T1", REUSE] },
+    "a reason for no artifact": { brief: [...without("Expected artifact"), "Deliverable-waiver: it reports by message"] },
+    "no duration": { brief: without("Expected duration") },
+    "a duration nobody understands": { brief: [...without("Expected duration"), "Expected duration: a while"] },
+    "a list of files that are no paths": { brief: [...without("Files"), "Files: whatever it needs"] },
+    "nothing said of what was searched for": { brief: without("Reuse") },
+    "a task without the brief made for it": { call: OF_T1 },
+    "a brief that bionic did not make": { world: `mkdir -p "$repo/briefs"; cp "$CASE/brief" "$repo/briefs/T1.md"`, call: ["brief: briefs/T1.md"] },
+    "a brief that was changed": { world: `echo more >> "$repo/$brief"` },
+    "a brief that was changed, which says nothing of what was searched for": { world: `echo more >> "$repo/$brief"`, brief: without("Reuse") },
+    "a prototype of a task": { call: [...PROTOTYPE, "Row: T1"], name: "trier" },
+    "a prototype in a folder that is no worktree": { call: [...PROTOTYPE, "Throwaway tree: .worktrees/w1"], name: "trier" },
+    "a prototype that writes where it ships": { call: [...PROTOTYPE, "Files: README.md, src/a.ts"], name: "trier" },
+    "the brief of another": { world: `brief="$(as_brief "$repo" - other-T1 "$(cat "$CASE/brief")")"` },
+    "the same for a task that builds nothing": { rows: [line("T1"), line("T2", "—", "verify")], brief: [...OWES, "Row: T2"], name: "walker-T2" },
+    "a role of bionic's in the foreground": { event: ".tool_input.run_in_background = false" },
+    "an agent starts one that writes": { event: `.agent_id = "a1" | .agent_type = "${WRITER}"` },
+    "an agent starts one that only reads": { ...LOOK, event: `.agent_id = "a1" | .agent_type = "${WRITER}"` },
+    "a start from inside a worktree": { world: `git -C "$repo" worktree add -q "$repo/.worktrees/w1"`, event: `.cwd += "/.worktrees/w1"` },
+    "a full test run that is due": { world: `${BRANCH}; ${header("regression: 1")}; ${LANDED}`, ...LOOK },
+    "a task that would land past the next full test run": { world: `${BRANCH}; ${header("regression: 2")}; ${event("ev=dispatch|at=2026-10-04T01:00:00Z|row=T2|name=digger-T2")}; ${held("digger-T2", "row=T2")}; ${LANDED}` },
+    "a plan that cannot be read": { world: `chmod 000 "$plan"`, ...LOOK },
+    "a writing agent of a session that directs no run, beside one that is open": { world: `unbound_marker "$repo" "$SID_A" none`, call: OWES, name: "digger" },
+    "a read-only agent of such a session": { world: `unbound_marker "$repo" "$SID_A" none`, ...LOOK },
+    "a start with much that is wrong": { world: `${UNAPPROVED}; ${held("digger-T1", "row=T1")}`, brief: ["Row: T1"] },
+  };
+  const script = (one: AsShell): string => `
+    . "$SHELL_TREE/tests/lib/resolve-roots.sh"; . "$SHELL_TREE/tests/lib/assert.sh"; . "$SHELL_TREE/tests/dispatch-preflight.prelude.sh"
+    repo="$(make_repo one yes)"; write_attestation "$repo" "$SID_A"
+    plan="$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"; log="$(run_log "$plan")"
+    rows=(); while IFS= read -r row; do rows+=("$row"); done < "$CASE/rows"
+    plan_fixture "$plan" wave "\${rows[@]}" > /dev/null; bound_marker "$repo" "$SID_A" "$plan"; bound_marker "$repo" "$SID_B" "$plan"
+    brief="$(as_brief "$repo" - "$1" "$(cat "$CASE/brief")")"
+    ${one.world ?? ":"}
+    prompt="brief: $brief"; [ ! -s "$CASE/call" ] || prompt="$(cat "$CASE/call")"
+    run_gate "$(mk_agent_payload "$SID_A" "$repo" "$prompt" "$1" - "$S5_LIVE_TRANSCRIPT" "$2" | jq -c "\${3:-.}")"
+    printf '%s|%s' "$GATE_VERDICT" "$GATE_REASON"`;
+
+  type Rule = Refusal["rule"];
+  /** The words that open the shell's refusal, each by our rule that says the same. */
+  const SAYS: readonly (readonly [words: string, rule: Rule])[] = [
+    ["the bound plan cannot be read", "run-can-be-read"], ["the plan this writer builds is unapproved", "writing-agent-starts-on-an-approved-plan"],
+    ["this session is bound to no run", "call-has-an-open-run"], ["row T1 waits for approval:", "task-has-the-approvals-it-waits-for"],
+    ["a subagent may launch only read-only roles", "no-writing-agent-started-by-agent"], ["this dispatch came from a worktree", "no-agent-started-from-worktree"],
+    ["a whole run is due", "no-start-while-a-full-test-run-is-due"], ["the batch", "no-start-past-the-next-full-test-run"],
+    ["this passes the run's writer budget", "no-more-writing-agents-than-allowed"], ["that name is in flight", "no-name-in-use"],
+    ["the deliverable is outside this repository", "no-start-with-artifact-outside"], ["this brief names no deliverable", "no-start-without-artifact"],
+    ["this brief states no time the tool can read", "no-start-without-duration"], ["duration cannot be read", "no-start-without-duration"], ["Files: no path in", "no-start-with-files-not-understood"],
+    ["Row: T9 names no plan row", "no-start-for-unknown-task"], ["Row: T1 is not the name's row T2", "no-start-under-name-of-another-task"],
+    ["row T1 has a live writer", "one-writing-agent-for-task"], ["the prompt names no brief file", "no-start-without-its-brief"], ["the brief file carries no render mark", "no-start-without-its-brief"],
+    ["the brief file was edited after its render", "no-start-with-changed-brief"], ["the brief file is for", "no-start-with-brief-of-another"],
+    ["row T1's brief names no search for reuse", "no-start-without-search-for-reuse"], ["a prototype owns no plan row", "no-prototype-for-task"],
+    ["throwaway tree not made for", "no-prototype-without-its-worktree"], ["prototype path", "no-prototype-write-where-it-ships"],
+  ];
+  const OPENS = "bionic: dispatch refused — ";
+  /** Where the shell says something else, what it says and why. */
+  const DIFFERENT: Readonly<Record<string, { readonly shell: readonly Rule[]; readonly why: string }>> = {
+    "a role of bionic's in the foreground": { shell: [], why: "it lets such a start go on, and an agent in the foreground holds the one who started it until it ends" },
+    "a start with much that is wrong": {
+      shell: ["writing-agent-starts-on-an-approved-plan", "no-name-in-use", "no-start-without-artifact", "no-start-without-duration", "no-start-without-search-for-reuse"], why: "it has no rule for the foreground",
+    },
+  };
+
+  const all = Object.entries(AS_SHELL).map(([what, one]) => ({ what, one }));
+  let asked: Promise<readonly Answer<(typeof all)[number], readonly string[]>[]> | undefined;
+  const shell = (): Promise<readonly Answer<(typeof all)[number], readonly string[]>[]> => (asked ??= shellAnswers<(typeof all)[number], readonly string[]>({
+    commit: FINAL_BUILD, load: [], inputs: all, parts: 4, ask: `CASE="$PWD" bash case.sh "$@"`,
+    given: ({ one }) => ({
+      args: [one.name ?? "digger-T1", one.type ?? WRITER, one.event ?? "."],
+      files: { "case.sh": script(one), rows: (one.rows ?? BOTH).map((row) => `${row}\n`).join(""), brief: (one.brief ?? OF_T1).join("\n"), call: (one.call ?? []).join("\n") },
+    }),
+    // Of several faults it says the first in full and each other in a line of its own.
+    read: ({ out, err }) => {
+      const [verdict, reason = ""] = [out.slice(0, out.indexOf("|")), out.slice(out.indexOf("|") + 1)];
+      if (verdict === "allow") return [];
+      const said = reason.split("\n").flatMap((words) => SAYS.find(([opening]) => words.replace(OPENS, "").startsWith(opening))?.[1] ?? []);
+      return said.length > 0 ? said : [`${verdict}: ${reason}${err}`];
+    },
+  }));
+
+  for (const { what } of all) {
+    const ours = (CASES[what]?.refused ?? []).map(([rule]) => rule);
+    const other = DIFFERENT[what];
+    test(`${what}: ${other === undefined ? `the shell says ${ours.length === 0 ? "nothing" : ours.join(", ")} too` : `we differ, for ${other.why}`}`, async () => {
+      expect((await shell()).find(({ input }) => input.what === what)?.value).toEqual(other?.shell ?? ours);
+      expect(CASES[what]).toBeDefined();
+      expect(other?.shell).not.toEqual(ours);
+    }, 400_000);
+  }
 });
