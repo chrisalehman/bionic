@@ -318,7 +318,7 @@ const LANDINGS: LandingReport = {
 };
 const TIME: TimeAccount = {
   began: at(0), approved: at(0), until: at(100 * MINUTE), ended: null, agents: [], questions: { put: 1, answered: 1, waitedSeconds: 20 * MINUTE, openSeconds: 20 * MINUTE }, waitingForRoom: 0, halted: 0, halts: 0,
-  madeReady: 5, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 }, tasks: { tasks: 0, seconds: 0, minutes: 0, planned: 0 },
+  madeReady: 5, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 }, landed: 0, tasks: { tasks: 0, seconds: 0, minutes: 0, planned: 0 },
   decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
 };
 const SOURCES: GoalSources = {

@@ -201,17 +201,18 @@ interface HandedTime {
   /** What was done at that moment is. Null for all there is. */
   readonly until: Timestamp | null;
 }
-/** The two moments what was done by hand is counted between, and what the first of them is. */
+/** The two moments what was done by hand is counted between, and what each of them is. */
 export interface SpanByHand extends Pick<HandedTime, "since" | "until"> {
   readonly from: "named" | "approval" | "beginning";
+  readonly to: "named" | "end" | "now";
 }
 export const spanOfTheActionsByHand = chooses({
   name: "span-of-the-actions-by-hand",
   decides: "What was done by hand is counted between the two moments that were named, and where one of them was not it is open. With neither it is counted from the approval of the plan, and where that does not stand from the beginning.",
   appliesTo: "tool",
-  decide: ({ run, since, until }: Pick<HandedTime, "since" | "until"> & { readonly run: Pick<RecordedRun, "entries"> }): SpanByHand => {
+  decide: ({ run, since, until }: Pick<HandedTime, "since" | "until"> & { readonly run: Pick<RecordedRun, "entries" | "state"> }): SpanByHand => {
     const from = since === null && until === null ? approvedAt(run, PLAN) : since;
-    return { since: from, until, from: since !== null ? "named" : from === null ? "beginning" : "approval" };
+    return { since: from, until, from: since !== null ? "named" : from === null ? "beginning" : "approval", to: until !== null ? "named" : run.state.closed === null ? "now" : "end" };
   },
 });
 

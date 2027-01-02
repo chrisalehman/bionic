@@ -5,18 +5,16 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
-import { maskCommand } from "../../payload/ts/core/mask.ts";
-import { digestOf } from "../../payload/ts/core/text/digest.ts";
-import { write } from "../../payload/ts/formats/format.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
-import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
-import { bytesOf, idOf } from "../formats/samples.ts";
+import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
-import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepTestRun } from "../support/recorded-run.ts";
+import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { approvalOfPlan, beginRun, keepInRun, planAt, put, repositoryWorld, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 
@@ -64,13 +62,7 @@ function finished(): World {
     lineOf(minute(42), { kind: "agent-entry-closed", agentCall: call, how: "ended" }), lineOf(minute(43), { kind: "turn-ended", turn: 1 }),
   ]);
   keepJoin(one, call, "a0000000000000002", minute(12));
-  const said = { core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", "toolu_test"), override: null };
-  const [command, state] = [maskCommand({ raw: "make test" }), { commit: head, clean: true }];
-  const made: readonly TestRunEntry[] = [
-    { ...said, at: minute(54), entry: { kind: "test-run-intended", command, configuration: digestOf(bytesOf(COMMAND)), state } },
-    { ...said, at: minute(59), entry: { kind: "test-run-reported", report: { as: "passed" }, ran: command, state } },
-  ];
-  put(keptAt(one, testRuns.place, { worktree: "w1" }), made.map((entry) => `\n${write(testRuns, entry)}`).join(""));
+  keepTestRun(one, "w1", { from: minute(54), to: minute(59), commit: head, configuration: COMMAND });
   return one;
 }
 
@@ -160,7 +152,7 @@ describe("what each report says", () => {
     const one = finished();
     await using claude = claudeIn(one);
     const plan = readFileSync(planAt(one), "utf8");
-    const says = { failed: false, lines: [...TIME.slice(0, 4), ...TIME.slice(5), `No task of ${RUN} that landed has minutes in a plan that can be read, so the time at work is held against nothing.`] };
+    const says = { failed: false, lines: [...TIME.slice(0, 4), "2 tasks landed, and for none of them is both known: how long it was worked on, and the minutes it has in a plan that can be read.", ...TIME.slice(5)] };
     for (const text of ["# Words\n", plan.replaceAll("| T2 |", "| T1 |"), plan.replaceAll(/\| [123]0 \|/g, "| - |")]) {
       writeFileSync(planAt(one), text);
       expect([text, await ask(claude, "report_time")]).toEqual([text, says]);

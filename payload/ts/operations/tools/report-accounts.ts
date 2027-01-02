@@ -10,7 +10,6 @@ import type { RecordedRun } from "../../domain/report/run-of-a-report.ts";
 import { scorecardFigureIsTold, scorecardOfARun } from "../../domain/report/scorecard.ts";
 import { accountOfTheTime, timeRules } from "../../domain/report/time.ts";
 import type { TimeAccount } from "../../domain/report/types.ts";
-import type { RunState } from "../../domain/run/types.ts";
 import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { tried } from "../kept.ts";
 import { planReportedOn, runReportedOn, timeOf } from "../recorded-run.ts";
@@ -29,14 +28,11 @@ export async function reportTime(called: Called): Promise<ToolAnswer> {
   const { recorded } = on.value;
   const account = await tried(timeOf(recorded, planReportedOn(on.value), called.store));
   if (!account.ok) return not({ message: "report-not-made", facts: { run: recorded.state.run, why: account.error } });
-  return reported(recorded, linesOfTime(account.value, recorded.state));
+  return reported(recorded, linesOfTime(account.value));
 }
-/** Where tasks landed and none has minutes, the plan lacks them and not the record, so that line is not named as one the record holds nothing of. */
-function linesOfTime(account: TimeAccount, { run, tasks }: RunState): readonly Said[] {
-  const isUnplanned = account.tasks.tasks === 0 && [...tasks.values()].some(({ is }) => is === "landed");
+function linesOfTime(account: TimeAccount): readonly Said[] {
   const says = consult(TIME_LINES, account, [], "never");
-  const asked = TIME_LINES.map(({ name }) => name).filter((name) => !isUnplanned || name !== "work-against-the-plan-is-told");
-  return [...says, ...notRecorded(asked, says.map(({ rule }) => rule)), ...(isUnplanned ? [{ message: "work-not-held-to-the-plan", facts: { run } } as const] : [])];
+  return [...says, ...notRecorded(TIME_LINES.map(({ name }) => name), says.map(({ rule }) => rule))];
 }
 
 // ---- the landings
@@ -59,7 +55,7 @@ export function linesOfLandings(run: RecordedRun, { tasks, byHand }: LandingsAsk
   const actions = span === null ? [] : consult([actionsByHandAreTold] as const, actionsByHand.decide({ run, since: span.since, until: span.until }), [], "never");
   const between = span === null ? [] : [{
     message: "by-hand-counted-between",
-    facts: { since: span.since ?? run.state.begunAt, from: span.from, until: span.until ?? run.until, to: span.until !== null ? "named" : run.state.closed === null ? "now" : "end" },
+    facts: { since: span.since ?? run.state.begunAt, from: span.from, until: span.until ?? run.until, to: span.to },
   } as const];
   const asked: readonly ReportedFigure[] = [...LANDING_LINES.map(({ name }) => name), ...(span === null ? [] : [actionsByHandAreTold.name])];
   return [

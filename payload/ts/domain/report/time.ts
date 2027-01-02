@@ -113,7 +113,7 @@ export const accountOfTheTime = chooses({
       madeReady, returns,
       review: reviewOf(state),
       fullTestRuns: { passed: full.filter(({ passed }) => passed).length, failed: full.filter(({ passed }) => !passed).length, seconds: sum(full.map(({ seconds }) => seconds)) },
-      tasks: timeTakenBy(landed, timeAtWork(entries)),
+      landed: [...state.tasks.values()].filter(({ is }) => is === "landed").length, tasks: timeTakenBy(landed, timeAtWork(entries)),
       decisions: decisionsOf(state, approved),
       actionsTold: state.pendingActionsTold.map(({ action }) => action),
       turnEnds: { all: endsOfTurns.filter(({ kind }) => kind === "turn-ended").length, late: endsOfTurns.filter((entry) => entry.kind === "answer-was-late" && entry.event === "turn-end").length },
@@ -190,9 +190,9 @@ export const haltsAreTold = tells({
 
 export const workAgainstThePlanIsTold = tells({
   name: "work-against-the-plan-is-told",
-  decides: "The account holds the time the landed tasks were worked on against the minutes the plan gave them.",
+  decides: "The account holds the time the landed tasks were worked on against the minutes the plan gave them, and says so where it can for none of them.",
   appliesTo: "tool",
-  decide: ({ tasks }: TimeAccount): TimeTaken | null => (tasks.tasks === 0 ? null : tasks),
+  decide: ({ landed, tasks }: TimeAccount): (TimeTaken & { readonly landed: number }) | null => (landed === 0 ? null : { landed, ...tasks }),
 });
 
 export const questionsAnsweredAreTold = tells({

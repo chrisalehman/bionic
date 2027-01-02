@@ -300,7 +300,8 @@ export interface TimeAccount {
   readonly review: { readonly seconds: number; readonly fixes: number } | null;
   /** Those that showed a result. */
   readonly fullTestRuns: { readonly passed: number; readonly failed: number; readonly seconds: number };
-  /** The landed tasks the plan gives minutes. */
+  readonly landed: number;
+  /** Those of the landed tasks that the plan gives minutes and whose time at work is known. */
   readonly tasks: TimeTaken;
   /** Those ruled since the plan was approved. */
   readonly decisions: { readonly asRecommended: number; readonly otherwise: number; readonly byTheOrchestrator: number };

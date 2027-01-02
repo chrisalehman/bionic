@@ -91,8 +91,9 @@ export const wordings: Wordings<Facts> = {
     : `From the first review to the last fix took ${hours(seconds)}. ${counted(fixes, "task")} that mend what a review found have landed.`),
   "full-test-runs-are-told": ({ passed, failed, seconds }) => `Of the runs of all the tests ${passed} passed and ${failed} failed. They took ${wholeMinutes(seconds)} min together.`,
   "waits-for-room-are-told": ({ seconds }) => `Tasks waited ${hours(seconds)} for room on the machine. That is the waits added up, not hours of the clock.`,
-  "work-against-the-plan-is-told": ({ tasks, seconds, minutes: whole, planned }) =>
-    `${counted(tasks, "landed task")} took ${whole} min of work against the ${planned} min the plan gave${planned === 0 ? "" : `, which is ${withDecimals(2, seconds / 60 / planned)} of it`}.`,
+  "work-against-the-plan-is-told": ({ landed, tasks, seconds, minutes: whole, planned }) => (tasks === 0
+    ? `${counted(landed, "task")} landed, and for none of them is both known: how long it was worked on, and the minutes it has in a plan that can be read.`
+    : `${counted(tasks, "landed task")} took ${whole} min of work against the ${planned} min the plan gave${planned === 0 ? "" : `, which is ${withDecimals(2, seconds / 60 / planned)} of it`}.`),
   "questions-answered-are-told": ({ answered, seconds }) => `The principal answered ${counted(answered, "question")} since the plan was approved. They stood open for ${wholeMinutes(seconds)} min, added up.`,
   "decisions-are-told": ({ ruled, asRecommended, otherwise, byTheOrchestrator }) =>
     `${counted(ruled, "decision was", "decisions were")} ruled since the plan was approved: ${asRecommended} as recommended, ${otherwise} another way, ${byTheOrchestrator} by the orchestrator.`,

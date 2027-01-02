@@ -286,12 +286,13 @@ test("span-of-the-actions-by-hand: counts from the approval of the plan only whe
   const spanOf = (lines: readonly Line[], since: number | null, until: number | null) =>
     spanOfTheActionsByHand.decide({ run: recorded(...lines), since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
   const LATER: Line = [10, approved(PLAN)];
-  expect(spanOf([LATER], null, null)).toEqual({ since: minute(10), until: null, from: "approval" });
-  expect(spanOf([], null, null)).toEqual({ since: null, until: null, from: "beginning" });
-  expect(spanOf([[10, approved(RELEASE)]], null, null)).toEqual({ since: null, until: null, from: "beginning" });
-  expect(spanOf([LATER], null, 30)).toEqual({ since: null, until: minute(30), from: "beginning" });
-  expect(spanOf([LATER], 20, null)).toEqual({ since: minute(20), until: null, from: "named" });
-  expect(spanOf([LATER], 5, 30)).toEqual({ since: minute(5), until: minute(30), from: "named" });
+  expect(spanOf([LATER], null, null)).toEqual({ since: minute(10), until: null, from: "approval", to: "now" });
+  expect(spanOf([LATER, [40, over()]], null, null)).toEqual({ since: minute(10), until: null, from: "approval", to: "end" });
+  expect(spanOf([], null, null)).toEqual({ since: null, until: null, from: "beginning", to: "now" });
+  expect(spanOf([[10, approved(RELEASE)]], null, null)).toEqual({ since: null, until: null, from: "beginning", to: "now" });
+  expect(spanOf([LATER], null, 30)).toEqual({ since: null, until: minute(30), from: "beginning", to: "named" });
+  expect(spanOf([LATER], 20, null)).toEqual({ since: minute(20), until: null, from: "named", to: "now" });
+  expect(spanOf([LATER], 5, 30)).toEqual({ since: minute(5), until: minute(30), from: "named", to: "named" });
 });
 describe("actions-by-hand", () => {
   tried.add("actions-by-hand");
@@ -343,7 +344,7 @@ test("account-of-the-time: a run of which nothing was recorded has no figure", (
   tried.add("account-of-the-time");
   expect(PLAIN).toEqual({
     began: at(0), approved: null, until: minute(121), ended: null, agents: [], questions: null, waitingForRoom: null, halted: 0, halts: 0, madeReady: 0, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 },
-    tasks: { tasks: 0, seconds: 0, minutes: 0, planned: 0 }, decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
+    landed: 0, tasks: { tasks: 0, seconds: 0, minutes: 0, planned: 0 }, decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
   });
 });
 rule(lengthOfTheRunIsTold, wordings["length-of-the-run-is-told"],
@@ -398,10 +399,12 @@ rule(haltsAreTold, wordings["halts-are-told"],
   ],
   [["a run that was not halted", PLAIN]]);
 rule(workAgainstThePlanIsTold, wordings["work-against-the-plan-is-told"],
-  [["the time at work of each landed task that the plan gives minutes", accounted(STORY), { tasks: 2, seconds: (14 + 31) * 60, minutes: 45, planned: 30 }, ["2 landed tasks", "45 min", "30 min", "1.50"]],
-    ["one that the plan gives no time", accounted([[2, started(T1)], [12, landed(T1, B)]], { planned: [{ id: T1, minutes: 0 }] }), { tasks: 1, seconds: 600, minutes: 10, planned: 0 }, ["10 min", "0 min"]],
-    ["the share from the exact time, where the whole minutes give another", accounted([[2, started(T1)], [12.3, landed(T1, B)]]), { tasks: 1, seconds: 618, minutes: 10, planned: 20 }, ["10 min", "20 min", "0.52"]]],
-  [["a run in which no task with minutes has landed", accounted([[2, started(T1)], [3, started(T3)], [9, landed(T3, B)]])]]);
+  [["the time at work of each landed task that the plan gives minutes", accounted(STORY), { landed: 4, tasks: 2, seconds: (14 + 31) * 60, minutes: 45, planned: 30 }, ["2 landed tasks", "45 min", "30 min", "1.50"]],
+    ["one that the plan gives no time", accounted([[2, started(T1)], [12, landed(T1, B)]], { planned: [{ id: T1, minutes: 0 }] }), { landed: 1, tasks: 1, seconds: 600, minutes: 10, planned: 0 }, ["10 min", "0 min"]],
+    ["the share from the exact time, where the whole minutes give another", accounted([[2, started(T1)], [12.3, landed(T1, B)]]), { landed: 1, tasks: 1, seconds: 618, minutes: 10, planned: 20 }, ["10 min", "20 min", "0.52"]],
+    ["a landed task that has no minutes in the plan", accounted([[2, started(T3)], [9, landed(T3, B)]]), { landed: 1, tasks: 0, seconds: 0, minutes: 0, planned: 0 }, ["1 task landed", "for none of them is both known"]],
+    ["one that has them and whose start nobody saw", accounted([[9, landed(T1, B)]]), { landed: 1, tasks: 0, seconds: 0, minutes: 0, planned: 0 }, ["1 task landed"]]],
+  [["a run in which no task has landed", accounted([[2, started(T1)], [3, started(T3)]])]]);
 const ASKED: readonly Line[] = [[0, asked("before")], APPROVAL, [2, closed("before")], [10, asked("one")], [20, asked("two")], [30, closed("one")], [40, closed("two")], [50, asked("gone")], [60, closed("gone", "cause-gone")], [70, asked("open")]];
 rule(questionsAnsweredAreTold, wordings["questions-answered-are-told"],
   [["what the principal answered since the plan was approved, each with its own time", accounted(ASKED), { answered: 2, seconds: 2400 }, ["2 questions", "40 min"]]],
@@ -519,7 +522,7 @@ rule(scorecardFigureIsTold, wordings["scorecard-figure-is-told"],
 // The shell prints each of these by `printf`, which ends a value that is exactly halfway on an even figure.
 test("hours, the share of the plan and the slowest landing are written as the shell writes them where they stand exactly halfway", () => {
   expect(wordings["length-of-the-run-is-told"]({ seconds: 2.25 * 3600, ended: "not-yet" })).toContain("2.2 h");
-  expect(wordings["work-against-the-plan-is-told"]({ tasks: 1, seconds: 75, minutes: 1, planned: 10 })).toContain("which is 0.12 of it");
+  expect(wordings["work-against-the-plan-is-told"]({ landed: 1, tasks: 1, seconds: 75, minutes: 1, planned: 10 })).toContain("which is 0.12 of it");
   expect(wordings["scorecard-figure-is-told"]({ figure: "slowest-landing", measured: 22.25, task: "T2", bound: "under", target: 15, met: "no" })).toContain("22.2 min");
 });
 rule(figuresAreNotRecorded, wordings["figures-are-not-recorded"],
