@@ -3,11 +3,11 @@ import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/landing/rules.ts";
 import type { Wordings } from "../wording.ts";
+import { tasksOfPlan } from "./agents.ts";
 
 type Facts = FactsIn<typeof rules>;
 
 const AGAIN = "then ask for the landing again";
-const tasksOfPlan = (tasks: readonly string[]): string => (tasks.length === 0 ? "The plan has no task." : `Its tasks are: ${tasks.join(", ")}.`);
 
 const NOT_AT_WORK: { readonly [Is in Facts["no-landing-of-task-not-at-work"]["is"]]: (task: string) => string } = {
   "pending": (task) => `no agent was started for ${task}, so there is no work of it to land. Start one for it first`,

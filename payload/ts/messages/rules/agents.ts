@@ -13,7 +13,8 @@ const notToldApart = ({ since }: { readonly since: string }): string =>
 const unrecorded = ({ agent }: { readonly agent: string }): string =>
   `bionic: agent ${agent} cannot do this, because its start is not recorded: it has no task and no worktree of its own. Report this to the orchestrator, which can stop this agent and start the work again.`;
 
-const tasksOfPlan = (tasks: readonly string[]): string => (tasks.length === 0 ? "The plan has no task." : `Its tasks are: ${tasks.join(", ")}.`);
+/** What the plan has in the place of a task it does not have. */
+export const tasksOfPlan = (tasks: readonly string[]): string => (tasks.length === 0 ? "The plan has no task." : `Its tasks are: ${tasks.join(", ")}.`);
 const owed = (artifact: string): { readonly [Because in NotDelivered]: string } => ({
   "climbs-out": `The path of its artifact, ${artifact}, goes up with "..". Report to the orchestrator that the brief needs a path in the project.`,
   "missing": `Its artifact ${artifact} is not there. Write it.`,
