@@ -167,20 +167,17 @@ export interface SeenBranch {
   readonly base: Commit | null;
   readonly head: Commit | null;
   readonly sinceTheBase: CommitsSince;
-  /** What was committed after one commit of the branch. */
-  readonly since: (commit: Commit) => CommitsSince;
 }
-/** The branch is listed once from the commit the run began at, and what came after a later one is a part of that list. */
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
   const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
-  if (changes === null) return { base: from, head, sinceTheBase: "not-read", since: () => "not-read" };
-  const commits = commitsSinceOf(changes, prose);
-  const since = (commit: Commit): CommitsSince => {
-    const at = commits.findIndex((one) => one.commit === commit);
-    return commit === from ? commits : at < 0 ? "elsewhere" : commits.slice(at + 1);
-  };
-  return { base: from, head, sinceTheBase: commits, since };
+  return { base: from, head, sinceTheBase: changes === null ? "not-read" : commitsSinceOf(changes, prose) };
+}
+/** What was committed after one commit of a branch. The branch is listed once, from the commit its run began at, and this is a part of that list. */
+export function committedAfter(commit: Commit, { base, sinceTheBase }: Pick<SeenBranch, "base" | "sinceTheBase">): CommitsSince {
+  if (typeof sinceTheBase === "string" || commit === base) return sinceTheBase;
+  const at = sinceTheBase.findIndex((one) => one.commit === commit);
+  return at < 0 ? "elsewhere" : sinceTheBase.slice(at + 1);
 }
 
 // ---- the full test runs
@@ -206,7 +203,7 @@ export interface FullTestRuns {
 /** Whether a run was begun in the turn the session is in and was not reported. One goes on only as long as its turn does. */
 const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "turnBeganAt">, one: TestRun): boolean =>
   session.turn !== null && one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt;
-export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
+export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: (commit: Commit) => CommitsSince): Promise<FullTestRuns> {
   const { run } = under;
   if (command === null) return { said: [], underWay: false, nothing: null };
   const configuration = digestOf(under.configuration.bytes);
@@ -257,9 +254,10 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
   const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
-  const { base, head, sinceTheBase, since } = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const { base, head, sinceTheBase } = branch;
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
-  const { said, underWay, nothing } = await fullTestRunsIn(under, command, since);
+  const { said, underWay, nothing } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
   // Which test shows a criterion turns no question, so none is named.
   const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
   const atStart: RunAtAStart = {
