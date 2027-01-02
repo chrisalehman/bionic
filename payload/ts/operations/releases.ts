@@ -50,7 +50,7 @@ import { failsOnUnread, recordAt } from "./kept.ts";
 import { listsOnPlan, planOfRun, pointedFrom, progressOf } from "./plan-written.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
-import { approvalsOf, followedBranchOf, mustBeRead, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, CONFIGURATION, followedBranchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun, factsOf, openRunOf } from "./runs.ts";
 import { otherSessionsOf } from "./sessions.ts";
 import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts } from "./step-facts.ts";
@@ -59,11 +59,7 @@ import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts
 export interface RunToRelease extends Awaited<ReturnType<typeof planUnderWay>> {
   readonly under: RunUnderWay;
 }
-/** It throws where nobody can read the project's configuration, for what that asks of a release is then not known. */
-export async function toRelease(under: RunUnderWay): Promise<RunToRelease> {
-  mustBeRead(under.configuration);
-  return { under, ...await planUnderWay(under) };
-}
+export const toRelease = async (under: RunUnderWay): Promise<RunToRelease> => ({ under, ...await planUnderWay(under) });
 
 /** The version as it stands on the working branch. */
 export interface StandingVersion {
@@ -308,7 +304,13 @@ export const byGit = (error: NotAnswered): ToolAnswer => not({ message: "release
 /** The run a call is made in, with its plan, or what the tool answers where there is none to go on with. */
 export async function runOfTheCall(called: Called): Promise<{ readonly at: RunToRelease } | { readonly answer: ToolAnswer }> {
   const own = await openRunOf(called);
-  return own.ok ? { at: await toRelease(await runUnderWay(own.value.run, called.caller.session, called.store)) } : { answer: own.error };
+  const read = own.ok ? await underWayRead(own.value.run, called) : { answer: own.error };
+  return "answer" in read ? read : { at: await toRelease(read.under) };
+}
+/** A run with its project's configuration. One that nobody can read is told, for what it asks of a release is then not known. */
+export async function underWayRead(run: RunState, called: Called): Promise<{ readonly under: RunUnderWay } | { readonly answer: ToolAnswer }> {
+  const under = await runUnderWay(run, called.caller.session, called.store);
+  return under.configuration.isRead ? { under } : { answer: not({ message: "release-configuration-not-read", facts: { file: pathIn(under.begun.project, CONFIGURATION) } }) };
 }
 type Recorded = FactsByMessage["release-not-recorded"];
 /** Adds an entry for the call. It gives what the tool says where that could not be done. */

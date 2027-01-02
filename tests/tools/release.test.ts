@@ -907,7 +907,7 @@ test("where nobody can read the project's configuration none of them goes on, si
   const calls: readonly (readonly [Parameters<typeof answer>[1], Record<string, unknown>])[] = [
     ["release_propose", {}], ["release_publish", { version: VERSION }], ["release_correct", {}], ["release_check", {}], ["release_write-part", { task: "T7", part: "reviews" }], ["release_show", { part: "release-check" }], ["release_show", { part: "pull-request-facts" }],
   ];
-  for (const [tool, given] of calls) expect([tool, await answer(claude, tool, given)]).toEqual([tool, ["bionic: this could not be answered, because a part of bionic failed.", true]]);
+  for (const [tool, given] of calls) expect([tool, await answer(claude, tool, given)]).toEqual([tool, not(message("release-configuration-not-read", { file: join(one.project, ".bionic/config.yaml") }))]);
   expect([headOf(one.project), runEntriesOf(one)]).toEqual(before);
 }, LIMIT);
 test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_publish", { version: VERSION }); }, LIMIT);

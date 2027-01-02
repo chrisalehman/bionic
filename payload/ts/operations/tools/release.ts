@@ -42,9 +42,8 @@ import { digestOfCommit, putToPrincipal, questionOfApproval } from "../put-to-pr
 import { copyOfChecks, placeOfTheChecks } from "../release-checks.ts";
 import {
   added, approvalsPutWith, byGit, changeSinceTheApproval, checkOfTheVersion, entriesOf, factsToTell, faultsOfThePlan, filesOfTheCheck, hasReleaseCheck, heldBack, heldByTheRun, itemsOf, lineNotRead, listOfChangesAt, putIntoTheEntry, requestWrittenFor, runOfTheCall,
-  type RunToRelease, SAYS_WHAT, type ShownRelease, shownRelease, toRelease, unapprovedOf, versionOf,
+  type RunToRelease, SAYS_WHAT, type ShownRelease, shownRelease, toRelease, unapprovedOf, underWayRead, versionOf,
 } from "../releases.ts";
-import { runUnderWay } from "../run-read.ts";
 import { runAskedAbout } from "../runs.ts";
 import { testsBeforeItsReviews } from "../step-facts.ts";
 
@@ -122,7 +121,9 @@ export async function check(called: Called): Promise<ToolAnswer> {
 export async function show(called: Called & { readonly given: { readonly part: "landing-numbers" | "pull-request-facts" | "release-check" } }): Promise<ToolAnswer> {
   const found = await runAskedAbout(called);
   if (!found.ok) return found.error;
-  const under = await runUnderWay(found.value.run, called.caller.session, called.store);
+  const read = await underWayRead(found.value.run, called);
+  if ("answer" in read) return read.answer;
+  const { under } = read;
   return called.given.part === "release-check" ? shownCheck(await toRelease(under), called) : shownFacts(await shownRelease(under));
 }
 async function shownFacts(shown: ShownRelease): Promise<ToolAnswer> {

@@ -203,12 +203,10 @@ export interface CriterionOfRun extends Pick<PlannedCriterion, "cell"> {
 }
 /**
  * The criteria of a run, with the plan they are judged by, its approvals, its working branch, the full test runs made of it and its reviews.
- * It throws where git does not say at which commit the project stands, since nothing is then known of any, and where nobody can read the
- * configuration.
+ * It throws where git does not say at which commit the project stands, since nothing is then known of any.
  */
 export async function criteriaOfRun(under: RunUnderWay) {
-  const { run, begun } = under;
-  const configuration = mustBeRead(under.configuration);
+  const { run, begun, configuration } = under;
   const main = begun.project;
   const planned = await planUnderWay(under);
   const { document, plan } = planned;

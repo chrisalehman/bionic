@@ -36,9 +36,9 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
   return id.value;
 }
 
-/** What the named commands begin with that are made of more than one of the project's own. */
 /** A release check goes first into the folder it is read from. */
 const OF_A_RELEASE = "(cd ";
+/** What the named commands begin with that are made of more than one of the project's own. */
 const COMPOSED = ["sh -c ", OF_A_LANDING, OF_A_RELEASE];
 
 interface Typed {
