@@ -25,7 +25,7 @@ import {
 import type { QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { RunState } from "../../../payload/ts/domain/run/types.ts";
-import { unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
+import { toldByAnother, unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
@@ -175,6 +175,16 @@ describe("the instructions an agent has not read", () => {
   test("hold one whose work is done and that still binds, and none that was taken back", () => {
     const run = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T1), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn", home: null, direction: null }, { kind: "instruction-ended", instruction: idOf("instruction", "i2"), how: "settled", home: null, direction: null });
     expect(unreadInstructions(run.instructions, T1, ADA).map(({ instruction }) => String(instruction))).toEqual(["i2"]);
+  });
+});
+describe("the instructions another call tells an agent", () => {
+  const by = (call: string | null, name: string, agent = ADA): RunEntry => ({ ...entryHead, at: at(1), entry: show(name, agent), call: call === null ? null : idOf("tool-call", call) });
+  const told = (...entries: readonly RunEntry[]) => [...toldByAnother(entries, { agent: ADA, call: idOf("tool-call", "own") })].map(String);
+  test("are those the first entry of which is not of the call", () => {
+    expect(told(by("other", "i1"), by("own", "i1"), by("own", "i2"), by("other", "i2"), by(null, "i3"), by("own", "i3"))).toEqual(["i1", "i3"]);
+  });
+  test("hold none that was shown to another agent, or that nobody was shown", () => {
+    expect(told(by("other", "i1", BOB), by("own", "i1"), { ...entryHead, at: at(1), entry: instruct("i2", null) })).toEqual([]);
   });
 });
 rule(noLandingUnderUnreadInstructions, wordings["no-landing-under-unread-instructions"],
