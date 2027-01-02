@@ -174,6 +174,15 @@ describe("the page a run was handed on with", () => {
   });
 });
 
+describe("a page that cannot be read", () => {
+  test("that is told, and the rest with it", async () => {
+    const where = world();
+    keepRun(where, "wave-1", { pages: ["page.md"] });
+    chmodSync(join(where.project, "page.md"), 0);
+    expect(await heardIn(where)).toEqual([openRuns(false, ["wave-1"]), DECISIONS, notRead(`it cannot be told what stands at ${join(where.project, "page.md")}: EACCES`)]);
+  });
+});
+
 describe("agents-of-earlier-sessions", () => {
   test("those other sessions left open are told of, and neither a closed one nor one of the session's own is", async () => {
     const where = world();

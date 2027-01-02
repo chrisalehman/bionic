@@ -2,7 +2,7 @@
 // plan puts the run off. Who may take a run up, and what is told of a page, is decided from it.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isPutOff } from "../payload/ts/domain/close-out/put-off.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
@@ -66,6 +66,20 @@ describe("the page of a handoff", () => {
     const over = handed([closed("finished")], null);
     mkdirSync(join(over.project, `${RUN}.plan.md`));
     expect(await leadsTo(over)).toMatchObject({ page: { closed: "finished", isPlanThere: false } });
+  });
+});
+
+describe("a page that cannot be read", () => {
+  test("it is no page of another form and none that is gone: that it cannot be read is said", async () => {
+    const where = handed();
+    chmodSync(join(where.project, PAGE), 0);
+    await expect(leadsTo(where)).rejects.toThrow(`it cannot be told what stands at ${join(where.project, PAGE)}: EACCES`);
+    mkdirSync(join(where.project, "shut"));
+    keepPage(where, RUN, "shut/page.md");
+    chmodSync(join(where.project, "shut"), 0);
+    await expect(leadsTo(where, "shut/page.md")).rejects.toThrow("EACCES");
+    chmodSync(join(where.project, "shut"), 0o700);
+    expect(await leadsTo(where, "not-there.md")).toMatchObject({ page: "no-file" });
   });
 });
 
