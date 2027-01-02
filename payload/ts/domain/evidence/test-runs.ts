@@ -30,6 +30,8 @@ export function resultOf(end: EndOfShellCall): "passed" | "failed" | "no-result"
 
 /** What the report holds of a call that ran out its time limit is not known, and it may be 128, so that is left out here. */
 export const showsAFailure = (end: EndOfShellCall): boolean => failedByItself(end, 127);
+/** Whether the command is over, however it ended. One that went on in the background is not, and of a report in an unknown form it is not known. */
+export const hasEnded = (end: EndOfShellCall): boolean => end.failed || end.report === "completed";
 
 // ---- one run
 
