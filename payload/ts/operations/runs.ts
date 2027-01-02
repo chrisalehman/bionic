@@ -7,6 +7,7 @@ import type { RunState, SeenRun } from "../domain/run/types.ts";
 import { replyUse } from "../formats/claims/reply-use.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
 import { runRecord } from "../formats/records/run-record.ts";
+import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
@@ -29,6 +30,13 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
  * one the rule would rest on, so with one there is none.
  */
 export const runOf = async (run: RunName, store: Store): Promise<RunState | null> => (await readRun(run, store))?.state ?? null;
+
+/** The run that was begun for a plan, whichever session directs it. */
+export async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
+  const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
+  const [run] = [...begun].find(([, one]) => holds(one.plan, plan)) ?? [];
+  return run === undefined ? null : runOf(run, store);
+}
 
 export interface RunsOfProject {
   /** Closed ones too, in the order of their names. */
