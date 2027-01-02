@@ -7,7 +7,7 @@ import { chmodSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFile
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOfValue } from "../../payload/ts/core/text/digest.ts";
-import { secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
+import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -31,6 +31,7 @@ import { valueOf } from "../support/value-of.ts";
 /** Milliseconds for one test: a case starts git some dozens of times. */
 const LIMIT = 60_000;
 const MINUTE = 60;
+const secondsOfWritten = (written: string): number => secondsOf(valueOf(parseTimestamp(written)));
 const ago = (seconds: number): Timestamp => valueOf(timestampAt(Date.now() / 1000 - seconds));
 /** When an agent last showed itself is told to the second, and only one test asks for it. */
 const SIGN = "2027-01-01T00:00:00Z";
@@ -89,10 +90,12 @@ function start(one: World, name: string, { of = SESSION, role = "bionic:implemen
   return { agent_id: id ?? "", agent_type: role ?? "" };
 }
 
+type Of<Kind extends Told["kind"]> = Extract<Told, { readonly kind: Kind }>;
 /** What a session's record holds of these kinds, each with whether a tool's call led to it. */
-function kept(one: World, kinds: readonly Told["kind"][], of: string = SESSION): readonly unknown[] {
+function kept<Kind extends Told["kind"]>(one: World, kinds: readonly Kind[], of: string = SESSION): readonly (readonly [Of<Kind>, boolean])[] {
+  const isOne = (entry: Told): entry is Of<Kind> => kinds.some((kind) => kind === entry.kind);
   const { entries } = valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, sessionRecord.place, { session: of }))) }));
-  return entries.flatMap(({ entry, call }) => (kinds.includes(entry.kind) ? [[entry, call !== null]] : []));
+  return entries.flatMap(({ entry, call: by }) => (isOne(entry) ? [[entry, by !== null] as const] : []));
 }
 /** Does something while the session's record may not be written. */
 async function unwritable<T>(one: World, of: string, work: () => Promise<T>): Promise<T> {
@@ -111,8 +114,8 @@ const takenOver = (agent: string, facts: Partial<Taken> = {}): string =>
 // ---- whether an agent can be started
 
 describe("agent check-readiness", () => {
-  type Probe = Extract<Told, { readonly kind: "readiness-probed" }>;
-  const probes = (one: World): readonly Probe[] => kept(one, ["readiness-probed"]).map((found) => (found as readonly [Probe, boolean])[0]);
+  type Probe = Of<"readiness-probed">;
+  const probes = (one: World): readonly Probe[] => kept(one, ["readiness-probed"]).map(([probe]) => probe);
   const seen = ({ branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb }: Probe, isRecorded: boolean): string => message("readiness-seen", {
     isRecorded, branch: branch ?? "not known", commit: commit ?? "not known", uncommitted: uncommitted ?? "not known", otherSessions: otherSessions ?? "not known",
     cores: cores ?? "not known", memoryKb: memoryKb ?? "not known", freeDiskKb: freeDiskKb ?? "not known",
@@ -126,7 +129,7 @@ describe("agent check-readiness", () => {
     expect(found).toHaveLength(2);
     expect(found[0]).toMatchObject({ canWrite: { project: true, stateFolder: true }, branch: git(one.project, "branch", "--show-current"), commit: git(one.project, "rev-parse", "HEAD"), uncommitted: 1, otherSessions: 0 });
     expect(answers).toEqual([done(...found.slice(0, 1).map((probe) => seen(probe, true))), done(...found.slice(1).map((probe) => seen(probe, true)))]);
-    expect(kept(one, ["readiness-probed"]).map((entry) => (entry as readonly unknown[])[1])).toEqual([true, true]);
+    expect(kept(one, ["readiness-probed"]).map(([, byCall]) => byCall)).toEqual([true, true]);
   }, LIMIT);
   test("a dry run says it too and records nothing", async () => {
     const one = underWay();
@@ -182,7 +185,7 @@ describe("agent adopt", () => {
     expect(await twice(one, SESSION, "agent_adopt", given)).toEqual([
       done(takenOver("digger", { task: "T1" }), delivery("digger", { task: "T1", is: "owed", artifact: "out/a.md", because: "missing" }), ...others), done(...others),
     ]);
-    expect(kept(one, ADOPTED)).toEqual([adopted("digger", EARLIER, given.why)]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([adopted("digger", EARLIER, given.why)]);
   }, LIMIT);
   test("where no other session has an open agent there is nothing to take over", async () => {
     const one = underWay();
@@ -194,7 +197,7 @@ describe("agent adopt", () => {
     start(one, "digger", { of: EARLIER });
     const would = done(takenOver("digger", { isDryRun: true }), delivery("digger"));
     expect(await twice(one, SESSION, "agent_adopt", { dryRun: true })).toEqual([would, would]);
-    expect(kept(one, ADOPTED)).toEqual([]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([]);
   }, LIMIT);
   test("an agent with no name is known by its call and reached by its id", async () => {
     const one = underWay();
@@ -212,7 +215,7 @@ describe("agent adopt", () => {
     await using claude = inSession(one, SESSION);
     const [words, failed] = await answer(claude, "agent_adopt");
     expect([failed, words.startsWith(takenOver("r1", { role: "bionic:critic", task: "T1" }))]).toEqual([false, true]);
-    expect(kept(one, ADOPTED)).toEqual([adopted("r1")]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([adopted("r1")]);
   }, LIMIT);
   test("one that two sessions had is taken once, from the one that had it last", async () => {
     const one = underWay();
@@ -220,7 +223,7 @@ describe("agent adopt", () => {
     keep(one, 20 * MINUTE, [{ kind: "agent-adopted", agentCall: idOf("tool-call", callOf("digger")), from: idOf("session", EARLIER), reason: null }], OTHER);
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_adopt")).toEqual(done(takenOver("digger", { from: OTHER }), delivery("digger")));
-    expect(kept(one, ADOPTED)).toEqual([adopted("digger", OTHER)]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([adopted("digger", OTHER)]);
   }, LIMIT);
   test("a session with no run takes the agents of every run, and where a run that may be its own cannot be read it takes none", async () => {
     const { where } = twoRuns();
@@ -230,7 +233,7 @@ describe("agent adopt", () => {
     const sound = readFileSync(record, "utf8");
     writeFileSync(record, `${sound}\n{}\n`);
     const [words, failed] = await answer(claude, "agent_adopt");
-    expect([failed, words.includes(PAYMENTS), kept(where, ADOPTED, ALONE)]).toEqual([true, true, []]);
+    expect<unknown>([failed, words.includes(PAYMENTS), kept(where, ADOPTED, ALONE)]).toEqual([true, true, []]);
     writeFileSync(record, sound);
     const [, isFailed] = await answer(claude, "agent_adopt");
     expect([isFailed, kept(where, ADOPTED, ALONE).length]).toEqual([false, 7]);
@@ -241,7 +244,7 @@ describe("agent adopt", () => {
     start(one, "digger", { of: EARLIER });
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_adopt")).toEqual(not(ruled("call-has-an-open-run", { why: "several", runs: ["refunds", RUN] })));
-    expect(kept(one, ADOPTED)).toEqual([]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([]);
   }, LIMIT);
   test("a session that is not active is refused", async () => {
     const { where } = twoRuns();
@@ -256,7 +259,7 @@ describe("agent adopt", () => {
     await using claude = inSession(one, SESSION);
     const all = done(left("digger", "record-not-read", RUN), message("agents-not-read", { sessions: [EARLIER, OTHER] }));
     for (const _ of [1, 2]) expect(await answer(claude, "agent_adopt")).toEqual(all);
-    expect(kept(one, ADOPTED)).toEqual([]);
+    expect<unknown>(kept(one, ADOPTED)).toEqual([]);
   }, LIMIT);
   test("what cannot be recorded is not taken over, which is said", async () => {
     const one = underWay();
@@ -282,7 +285,7 @@ describe("agent adopt", () => {
     const environment = { CLAUDE_PROJECT_DIR: process.env["CLAUDE_PROJECT_DIR"], CLAUDE_CONFIG_DIR: process.env["CLAUDE_CONFIG_DIR"] };
     Object.assign(process.env, { CLAUDE_PROJECT_DIR: one.project, CLAUDE_CONFIG_DIR: one.claudeHome });
     try {
-      expect(worded(await adopt({ isDryRun: false, why: null }, called))).toEqual({ failed: false, says: [message("agent-taken-by-another", { agent: "digger", by: OTHER }) as never] });
+      expect<unknown>(worded(await adopt({ isDryRun: false, why: null }, called))).toEqual({ failed: false, says: [message("agent-taken-by-another", { agent: "digger", by: OTHER })] });
     } finally {
       for (const [name, value] of Object.entries(environment)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
     }
@@ -303,7 +306,7 @@ describe("agent extend", () => {
     expect(await twice(one, SESSION, "agent_extend", { agent: "digger", why, to: "1h 30m" })).toEqual([gave("digger", 90), gave("digger", 90)]);
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_extend", { agent: idFor("digger"), why, to: "90s" })).toEqual(gave("digger", 2));
-    expect(kept(one, CHANGES)).toEqual([longer("digger", 90), longer("digger", 90), longer("digger", 2)]);
+    expect<unknown>(kept(one, CHANGES)).toEqual([longer("digger", 90), longer("digger", 90), longer("digger", 2)]);
   }, LIMIT);
   test("with no time the one it had begins again, and an entry that is closed is opened again with it", async () => {
     const one = underWay();
@@ -311,7 +314,7 @@ describe("agent extend", () => {
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_extend", { agent: "digger", why })).toEqual(gave("digger", "", true));
     expect(await answer(claude, "agent_extend", { agent: "digger", why })).toEqual(gave("digger", ""));
-    expect(kept(one, CHANGES)).toEqual([[{ kind: "agent-entry-opened-again", agentCall: callOf("digger") }, true], longer("digger", null), longer("digger", null)]);
+    expect<unknown>(kept(one, CHANGES)).toEqual([[{ kind: "agent-entry-opened-again", agentCall: callOf("digger") }, true], longer("digger", null), longer("digger", null)]);
   }, LIMIT);
   test("of two agents that had one name after each other the one at work is meant, and where both are closed the later", async () => {
     const one = underWay();
@@ -322,7 +325,7 @@ describe("agent extend", () => {
       if (closed) keep(one, 8 * MINUTE, [{ kind: "agent-entry-closed", agentCall: idOf("tool-call", call), how: "ended" }]);
     };
     await using claude = inSession(one, SESSION);
-    const calls = (): readonly unknown[] => kept(one, ["agent-time-extended"]).map((found) => ((found as readonly unknown[])[0] as { readonly agentCall: string }).agentCall);
+    const calls = (): readonly string[] => kept(one, ["agent-time-extended"]).map(([{ agentCall }]) => agentCall);
     named("toolu_second", true);
     await answer(claude, "agent_extend", { agent: "digger", why });
     expect(calls()).toEqual(["toolu_second"]);
@@ -337,7 +340,7 @@ describe("agent extend", () => {
     keep(one, 5 * MINUTE, [{ kind: "agent-adopted", agentCall: idOf("tool-call", callOf("digger")), from: idOf("session", SESSION), reason: null }], OTHER);
     await using claude = inSession(one, SESSION);
     for (const agent of ["nobody", "digger"]) expect(await answer(claude, "agent_extend", { agent, why })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent })));
-    expect(kept(one, CHANGES)).toEqual([]);
+    expect<unknown>(kept(one, CHANGES)).toEqual([]);
   }, LIMIT);
   test("a session that is not active is refused, though it directs the run", async () => {
     const one = repositoryWorld();
@@ -364,7 +367,7 @@ describe("agent extend", () => {
       const [words, failed] = await unwritable(one, SESSION, () => answer(claude, "agent_extend", { agent, why }));
       expect([failed, words.includes("EACCES"), words.startsWith(begins)]).toEqual([true, true, true]);
     }
-    expect(kept(one, CHANGES)).toEqual([]);
+    expect<unknown>(kept(one, CHANGES)).toEqual([]);
   }, LIMIT);
 });
 
@@ -385,7 +388,7 @@ describe("agent add-files", () => {
     expect(await twice(one, SESSION, "agent_add-files", given("digger", "a.ts", "b.ts"))).toEqual([gave("digger", ["b.ts"], ["a.ts", "tests/a.test.ts", "b.ts"]), again]);
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_add-files", given(idFor("digger"), "c.ts", "b.ts"))).toEqual(gave("digger", ["c.ts"], ["a.ts", "tests/a.test.ts", "b.ts", "c.ts"]));
-    expect(kept(one, ADDED)).toEqual([added("digger", "b.ts"), added("digger", "c.ts")]);
+    expect<unknown>(kept(one, ADDED)).toEqual([added("digger", "b.ts"), added("digger", "c.ts")]);
   }, LIMIT);
   test("what is no path is named and nothing of the call is given, and a list that says there is none gives nothing", async () => {
     const one = underWay();
@@ -393,7 +396,7 @@ describe("agent add-files", () => {
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_add-files", given("digger", "b.ts", "all the tests"))).toEqual(not(ruled("no-added-files-not-understood", { notPaths: ["all the tests"] })));
     expect(await answer(claude, "agent_add-files", given("digger", "none"))).toEqual(not(ruled("no-files-already-held", { files: [] })));
-    expect(kept(one, ADDED)).toEqual([]);
+    expect<unknown>(kept(one, ADDED)).toEqual([]);
   }, LIMIT);
   test("the files of a task nobody was started for are the plan's, and where an agent of another name has it no such thing is said", async () => {
     const one = underWay();
@@ -436,7 +439,7 @@ describe("agent add-files", () => {
       const { heard } = await before(asks, "agent_add-files", given("filler", "b.ts"), who);
       expect([heard.decision, heard.reasons]).toEqual(["refused", [turnedAway("agent_add-files", by)]]);
     }
-    expect(kept(one, ADDED)).toEqual([added("digger", "b.ts")]);
+    expect<unknown>(kept(one, ADDED)).toEqual([added("digger", "b.ts")]);
   }, LIMIT);
   test("what cannot be recorded is not given, which is said", async () => {
     const one = underWay();
@@ -479,7 +482,7 @@ describe("agent check-delivery", () => {
     await using claude = inSession(one, SESSION);
     const [words, failed] = await answer(claude, "agent_check-delivery");
     const closedAt = words.match(/\(ended, at (\S+Z)\)/)?.[1] ?? "";
-    expect(secondsOf(closedAt as Timestamp)).toBeGreaterThan(0);
+    expect(secondsOfWritten(closedAt)).toBeGreaterThan(0);
     expect<Answer>([words, failed]).toEqual(done(delivery("digger", { is: "waived", why: "it only looks", closed: "ended", closedAt }), delivery("filler", { is: "brief-not-read" })));
     expect(await answer(claude, "agent_check-delivery", { agent: "filler" })).toEqual(done(delivery("filler", { is: "brief-not-read" })));
     expect(await answer(claude, "agent_check-delivery", { agent: idFor("filler") })).toEqual(done(delivery("filler", { is: "brief-not-read" })));
@@ -490,7 +493,7 @@ describe("agent check-delivery", () => {
     const shown = async (): Promise<number> => {
       await using claude = inSession(one, SESSION);
       const { result: { text } } = await claude.call(`${OWN_TOOL}agent_check-delivery`, {});
-      return Date.now() / 1000 - secondsOf((text.match(/is there at (\S+Z)/)?.[1] ?? "") as Timestamp);
+      return Date.now() / 1000 - secondsOfWritten(text.match(/is there at (\S+Z)/)?.[1] ?? "");
     };
     expect(await shown()).toBeGreaterThan(29 * MINUTE);
     put(at(one, "out/a.md"), "done");
