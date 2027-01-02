@@ -1,5 +1,126 @@
-// What the tool that writes the handoff says, beside what a rule says.
+// What the tool that writes the handoff says, beside what a rule says, and the words of what bionic itself knows on the page.
+import { short } from "../../core/text/commit.ts";
+import type { Delivery } from "../../domain/agents/types.ts";
+import type { Step } from "../../domain/plan/types.ts";
+import type { TaskState } from "../../domain/run/types.ts";
 import type { Wordings } from "../wording.ts";
 
-export type Facts = {};
-export const wordings: Wordings<Facts> = {};
+export type Facts = {
+  /** The page's last line, with which another session goes on. It holds the page's path. */
+  readonly "handoff-written": { readonly last: string };
+  readonly "handoff-not-recorded": { readonly page: string; readonly run: string; readonly why: string };
+  readonly "handoff-not-written": { readonly page: string; readonly why: string };
+};
+export const wordings: Wordings<Facts> = {
+  "handoff-written": ({ last }) => last,
+  "handoff-not-recorded": ({ page, run, why }) => `bionic: ${page} is written, and the record of the run ${run} does not lead to it, because the entry could not be added: ${why}. Have the handoff written again.`,
+  "handoff-not-written": ({ page, why }) => `bionic: nothing was written. The handoff could not be put at ${page}: ${why}. Put that right, then ask again.`,
+};
+
+// ---- what is so, on the page
+
+/** What git says of a folder. A branch and a head are null where there is none. */
+export type HandedFolder =
+  | { readonly is: "no-repository" | "not-read" }
+  | { readonly is: "read"; readonly branch: string | null; readonly head: string | null; readonly changes: readonly { readonly path: string; readonly state: "changed" | "untracked" | "conflict" }[] };
+export interface HandedBranch {
+  /** Null where the plan names none. */
+  readonly name: string | null;
+  /** Null where the branch is not there. */
+  readonly head: string | null;
+}
+export interface HandedAgent {
+  readonly name: string;
+  /** Null where its start named none. */
+  readonly role: string | null;
+  readonly delivery: Delivery["is"];
+  /** Null where it was given none. */
+  readonly brief: string | null;
+  readonly progress: string | null;
+}
+export interface HandedTask {
+  readonly task: string;
+  readonly is: TaskState["is"];
+  /** The agents on the list for it that are open. */
+  readonly agents: readonly string[];
+  readonly worktree: string | null;
+}
+/** The commit that a landing under way would move the working branch to. */
+export interface HandedLanding {
+  readonly task: string;
+  readonly commit: string;
+}
+export type HandedRun =
+  | {
+    readonly is: "open";
+    readonly plan: string;
+    readonly step: Step;
+    readonly working: HandedBranch;
+    readonly integration: HandedBranch;
+    readonly isTested: boolean;
+    readonly landings: readonly HandedLanding[];
+    readonly tasks: readonly HandedTask[];
+  }
+  | {
+    readonly is: "finished";
+    readonly plan: string;
+    /** When it was closed, as the machine's own zone has it. */
+    readonly when: string;
+    readonly isPutOff: boolean;
+    readonly working: HandedBranch;
+    readonly integration: HandedBranch;
+    /** Whether the second holds the first. Null where git does not say. */
+    readonly isMerged: boolean | null;
+    /** The page on the end of the run. Null where it is not there. */
+    readonly continuation: string | null;
+  };
+export interface HandedState {
+  /** In the words they were asked in. */
+  readonly questions: readonly string[];
+  readonly folder: HandedFolder;
+  /** Those this session holds. */
+  readonly agents: readonly HandedAgent[];
+  /** When the monitor made its last pass, as the machine's own zone has it. Null where it made none. */
+  readonly monitored: string | null;
+  /** Null outside a run. */
+  readonly run: HandedRun | null;
+}
+
+/** A line with what it is about, and under it each of them. */
+const all = (name: string, each: readonly string[], about = ""): readonly string[] => (each.length === 0 ? [`- ${name}: none`] : [`- ${name} (${each.length})${about}:`, ...each.map((one) => `  - ${one}`)]);
+const branch = ({ name, head }: HandedBranch): string => (name === null ? "the plan names none" : `${name}${head === null ? ", which is not there" : ` at ${short(head)}`}`);
+const CHANGED = { "changed": "changed", "untracked": "untracked", "conflict": "in conflict" } as const;
+function folderSaid(folder: HandedFolder): readonly string[] {
+  if (folder.is !== "read") return [`- Branch, head and uncommitted files: ${folder.is === "not-read" ? "git did not say" : "none, for this is no repository of git"}`];
+  const { branch: on, head, changes } = folder;
+  return [`- Branch: ${on ?? "none, the head is detached"}`, `- Head: ${head === null ? "none, there is no commit yet" : short(head)}`, ...all("Uncommitted", changes.map(({ path, state }) => `${path} · ${CHANGED[state]}`))];
+}
+const DELIVERY: { readonly [Is in Delivery["is"]]: string } = {
+  "at-work": "at work", "owed": "owes what its brief asks", "delivered": "delivered", "waived": "its brief asks for no file", "waits-for-answer": "waits for an answer",
+};
+const agentSaid = ({ name, role, delivery, brief, progress }: HandedAgent): string => `${name} · ${role ?? "no role named"} · ${DELIVERY[delivery]} · brief: ${brief ?? "none"} · progress: ${progress ?? "none named"}`;
+const TASK: { readonly [Is in TaskState["is"]]: string } = { pending: "not begun", working: "at work", ready: "waits to land", returned: "came back from its landing", landed: "landed", dropped: "dropped" };
+const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${TASK[is]} · agent: ${agents.length === 0 ? "none" : agents.join(", ")} · worktree: ${worktree ?? "none"}`;
+function runSaid(run: HandedRun): readonly string[] {
+  const { plan, working, integration } = run;
+  if (run.is === "open") {
+    return [
+      ...all("Running", [...(run.isTested ? ["a full test run"] : []), ...run.landings.map(({ task, commit }) => `the landing of ${task}, prepared at ${short(commit)}`)]),
+      `- Plan: ${plan}`, `- Step: ${run.step}`, `- Working branch: ${branch(working)}`, `- Integration branch: ${branch(integration)}`, ...all("Open tasks", run.tasks.map(taskSaid)),
+    ];
+  }
+  const { when, isPutOff, isMerged, continuation } = run;
+  return [
+    `- Plan: ${plan}`,
+    isPutOff ? `- Put off: ${when}, on ${branch(working)}. The section “## Wake Note” of its plan says what it waits for.` : `- Nothing to go on with: the run was delivered ${when}, and ${branch(integration)} is where it went.`,
+    `- Working branch: ${working.name ?? "the plan names none"}${working.name === null ? "" : isMerged === null ? `. Git did not say whether ${integration.name ?? "the integration branch"} holds it` : `, ${isMerged ? "" : "not "}merged into ${integration.name ?? "the integration branch"}`}`,
+    `- On its end: ${continuation ?? "no page is there"}`,
+  ];
+}
+/** What bionic read, line by line. The moment it was read is the page's own, at its head. */
+export const stateOfAHandoff = ({ questions, folder, agents, monitored, run }: HandedState): string => [
+  ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
+  `- Monitor: ${monitored === null ? "no pass was made yet" : `its last pass was ${monitored}`}`,
+].join("\n");
+/** Where the rulings of a run are found, for a page that does not hold them. */
+export const RULINGS_LISTED = "- Every ruling of this run is in its record. The tool that lists the decisions gives them.";

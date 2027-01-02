@@ -1,0 +1,112 @@
+// What a handoff says of where the work stands: the folder as git has it, the agents this session holds, the questions that are open, and
+// the run with its tasks and branches. It is read once, and nothing is decided from it.
+import type { RunName, SessionId } from "../../core/ids.ts";
+import { isUnder, pathIn } from "../../core/text/paths.ts";
+import type { Timestamp } from "../../core/time.ts";
+import { readBrief } from "../../domain/agents/brief-reader.ts";
+import { agentName, agentsHeld, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
+import type { AgentEntry } from "../../domain/agents/types.ts";
+import { isPutOff } from "../../domain/close-out/put-off.ts";
+import { readHeader } from "../../domain/plan/header.ts";
+import { stateOfTask } from "../../domain/report/work.ts";
+import type { RunState } from "../../domain/run/types.ts";
+import { isOver } from "../../domain/steps/questions.ts";
+import { renderedDocument } from "../../formats/documents/rendered-document.ts";
+import type { WrittenDocument } from "../../formats/documents/written-document.ts";
+import { pathOf } from "../../formats/format.ts";
+import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
+import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
+import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
+import { localTime } from "../../system/clock.ts";
+import { type Commit, COMMANDS } from "../../system/git.ts";
+import { isFile } from "../../system/paths.ts";
+import type { Store } from "../../system/store.ts";
+import type { Checkout } from "../checkout.ts";
+import { ask, askInTime } from "../git-answers.ts";
+import { failsOnUnread, recordAt, valueAt } from "../kept.ts";
+import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
+import { briefOf, deliveryNow } from "../seen.ts";
+import { otherSessionsOf, sessionOf } from "../sessions.ts";
+import { planUnderWay } from "../step-facts.ts";
+
+/** The run a handoff is of, as it was read, with its plan. */
+export interface RunToHand {
+  readonly state: RunState;
+  /** Null where no file is there. */
+  readonly plan: WrittenDocument | null;
+}
+export interface ToRead {
+  readonly session: SessionId;
+  readonly run: RunToHand | null;
+  readonly checkout: Checkout;
+  readonly now: Timestamp;
+  readonly store: Store;
+}
+/** A moment as a person names it who was there on that day or a few days after. */
+export const inWords = (at: Timestamp): string => { const { day, weekday, time } = localTime(at); return `${weekday} ${day} at ${time}`; };
+
+export async function stateToHand({ session: id, run, checkout, now, store }: ToRead): Promise<HandedState> {
+  const { main } = checkout;
+  const session = await sessionOf(id, store);
+  const held = agentsHeld([session, ...await otherSessionsOf(id, store)]);
+  const pass = await valueAt(monitorPass, { session: id }, store, () => {});
+  const own = held.filter(({ entry, holder }) => holder === id && isOpen(entry));
+  const under = run === null ? null : await runUnderWay(run.state, id, store);
+  return {
+    questions: [...(run === null ? [] : run.state.questions), ...session.questions].map(({ words }) => words),
+    folder: await folderToHand(checkout),
+    agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),
+    monitored: pass === null ? null : inWords(pass.at),
+    run: run === null || under === null ? null : run.state.closed === null ? await openRun(under, held, main) : await finishedRun(under, run.state.closed.at, run.plan, main),
+  };
+}
+
+/** As a person in the project's folder names it. */
+const shown = (path: string, main: string): string => (isUnder(main, path) ? path.slice(main.length + 1) : path);
+
+async function folderToHand({ main, gitFolder }: Checkout): Promise<HandedFolder> {
+  if (gitFolder === null) return { is: "no-repository" };
+  const [branch, head, changes] = await Promise.all([askInTime(COMMANDS.branchAt(main)), askInTime(COMMANDS.commitAt(main, { name: "HEAD" })), askInTime(COMMANDS.status(main))]);
+  return branch.ok && head.ok && changes.ok ? { is: "read", branch: branch.value, head: head.value, changes: changes.value } : { is: "not-read" };
+}
+
+async function agentToHand(entry: AgentEntry, { main, now, store }: Pick<ToRead, "now" | "store"> & Pick<Checkout, "main">): Promise<HandedAgent> {
+  const brief = await briefOf(entry, store);
+  const { delivery } = await deliveryNow({ entry, brief: brief ?? readBrief(""), project: main, now, turnHasJustEnded: false });
+  return { name: agentName(entry), role: entry.role, delivery: delivery.is, brief: brief === null || entry.run === null || entry.brief === null ? null : shown(documentPath({ run: entry.run, document: entry.brief }, store), main), progress: brief?.progress ?? null };
+}
+const documentPath = (ids: { readonly run: RunName; readonly document: NonNullable<AgentEntry["brief"]> }, { state }: Store): string => pathIn(state.path, pathOf(state, renderedDocument.place, ids).names.join("/"));
+
+// ---- the run
+
+const branchToHand = async (main: string, name: string | null): Promise<HandedBranch & { readonly head: Commit | null }> => ({ name, head: name === null ? null : await ask(COMMANDS.commitAt(main, { name: `refs/heads/${name}` })) });
+
+async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: string): Promise<HandedRun> {
+  const { run, begun, store } = under;
+  const { plan } = await planUnderWay(under);
+  const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
+  const { followed } = await followedBranchOf(under, plan, agents);
+  const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);
+  const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
+  return {
+    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: followed.underWay,
+    working: await branchToHand(main, plan.header.workingBranch), integration: await branchToHand(main, plan.header.integrationBranch),
+    landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
+    tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
+      const worktree = "started" in state ? state.started.worktree : null;
+      const made = worktree === null ? undefined : (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+      return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: made === undefined ? worktree : shown(made.path, main) };
+    })),
+  };
+}
+
+async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, plan: WrittenDocument | null, main: string): Promise<HandedRun> {
+  const header = plan === null ? null : readHeader(withChoices(plan, run.settings)).header;
+  const [working, integration] = await Promise.all([branchToHand(main, header?.workingBranch ?? null), branchToHand(main, header?.integrationBranch ?? null)]);
+  const continuation = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
+  return {
+    is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan !== null && isPutOff(plan), working, integration,
+    isMerged: working.head === null || integration.head === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: working.head, by: integration.head })),
+    continuation: isFile(continuation) ? shown(continuation, main) : null,
+  };
+}

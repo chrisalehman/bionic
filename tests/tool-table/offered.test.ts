@@ -100,7 +100,7 @@ describe("OFFERED", () => {
 
   test("the sums of the table", () => {
     const { canDirect: directing, ...sums } = SUMS;
-    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 39, anyoneReads: 32, anyoneWrites: 7, orchestrator: 55, orchestratorOrOwnAgent: 2, orchestratorOrAnyAgent: 4, mainThread: 2 });
+    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 39, anyoneReads: 32, anyoneWrites: 7, orchestrator: 54, orchestratorOrOwnAgent: 2, orchestratorOrAnyAgent: 4, mainThread: 3 });
     // Which tools they are follows from the run's record, in the test below.
     expect(directing).toBe(toolsThat(canDirect).length);
   });
@@ -157,9 +157,9 @@ describe("OFFERED", () => {
     expect(of("anyone")).toEqual(["session_activate", "session_cleanup", "agent_check-readiness", "agent_adopt", "setup_run", "setup_dependency", "setup_remove"]);
     expect(of("orchestrator-or-any-agent")).toEqual(["run_promote", "task_brief", "landing_submit", "release_propose"]);
     expect(of("orchestrator-or-own-agent")).toEqual(["agent_add-files", "release_write-part"]);
-    // No session could come to direct a run if only its orchestrator might begin one.
-    expect(of("main-thread")).toEqual(toolsThat(({ directed }) => directed.includes("orchestrator-named")));
-    expect(of("main-thread")).toEqual(["run_bind", "run_resume"]);
+    // No session could come to direct a run if only its orchestrator might begin one, and one that directs none hands its work on all the same.
+    expect(of("main-thread")).toEqual([...toolsThat(({ directed }) => directed.includes("orchestrator-named")), "handoff_write"]);
+    expect(of("main-thread")).toEqual(["run_bind", "run_resume", "handoff_write"]);
   });
 
   test("what Claude reads of a tool, what it is told when it may not call it and what the page shows name the same callers, for every tool", () => {
