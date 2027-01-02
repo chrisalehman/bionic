@@ -2,7 +2,7 @@
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
@@ -20,7 +20,7 @@ import { git } from "../support/host.ts";
 import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { keepAgent, turnedAway } from "../support/two-runs.ts";
+import { ALONE, keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
 type Given = Readonly<Record<string, unknown>>;
@@ -114,6 +114,37 @@ describe("DROP", () => {
     expect((await answerOf(claude, DROP, { ...GIVEN, task: "T1" })).failed).toBe(false);
   }, LIMIT);
   notForOthers(DROP, GIVEN, ["agent", "another-session"]);
+});
+
+// ---- what cannot be read
+
+describe("UNREAD", () => {
+  const CALLS: readonly (readonly [string, Given])[] = [["task_list", {}], ["task_show", { task: "T1" }], ["task_brief", { task: "T1" }], ["task_drop", { task: "T1", why: "no need" }]];
+
+  test("where the record of another session cannot be read whole, each answer says that there may be an agent it does not name", async () => {
+    const one = worldOf({});
+    keepPlan(one);
+    await using claude = open(one);
+    for (const [tool, given] of CALLS.slice(0, 2)) expect((await answerOf(claude, tool, given)).text).not.toContain("could not be read whole");
+    keepLines(one, ["{}"], ALONE);
+    for (const [tool, given] of CALLS) {
+      const { failed, text } = await answerOf(claude, tool, given);
+      expect({ tool, failed }).toEqual({ tool, failed: false });
+      expect(text).toEndWith(`\n\n${says({ message: "agents-not-read", facts: { sessions: [ALONE] } })}`);
+    }
+  }, LIMIT);
+
+  test("where the project's configuration cannot be read, none of them answers or does anything", async () => {
+    const one = worldOf({});
+    keepPlan(one);
+    const settings = join(one.project, ".bionic/config.yaml");
+    if (existsSync(settings)) unlinkSync(settings);
+    mkdirSync(settings);
+    await using claude = open(one);
+    const before = runEntriesOf(one);
+    for (const [tool, given] of [...CALLS, ["task_start", { task: "T1" }] as const]) expect({ tool, failed: (await answerOf(claude, tool, given)).failed }).toEqual({ tool, failed: true });
+    expect(runEntriesOf(one)).toEqual(before);
+  }, LIMIT);
 });
 
 // ---- list

@@ -24,6 +24,7 @@ import type { RunState, TaskState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { lineOfTheBrief } from "../../messages/tell/task.ts";
 import type { Commit } from "../../system/git.ts";
+import { notReadTold } from "../agents-named.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { judgeStart } from "../events/before-agent-start.ts";
 import { hasRunnerAt } from "../events/before-shell-command.ts";
@@ -162,7 +163,7 @@ export async function dropTask({ given: { task, why }, ...called }: Called & { r
   const unkept = notKept(await addToRun(run.run, called.caller.session, { kind: "task-dropped", task, reason: why, direction: directed(called) }, called, called.call));
   if (unkept !== null) return not({ message: "task-not-recorded", facts: { task, as: "dropped", why: unkept } });
   const worktrees = (await worktreesOfRun(under)).filter((one) => one.task === task).map(({ path }) => path);
-  return did({ message: "task-recorded-as-dropped", facts: { task, worktrees } });
+  return did({ message: "task-recorded-as-dropped", facts: { task, worktrees } }, ...notReadTold(work.notRead));
 }
 
 // ---- brief
@@ -171,8 +172,9 @@ export async function dropTask({ given: { task, why }, ...called }: Called & { r
 export async function briefTask({ given: { task, agent }, ...called }: Called & { readonly given: AskedOfABrief }, tools: readonly string[]): Promise<ToolAnswer> {
   const own = await openRunOf(called);
   if (!own.ok) return own.error;
-  const brief = await briefMade(await workOf(own.value.run, called), { task, agent, tools }, called);
-  return "refused" in brief ? not(...brief.refused) : did({ message: "task-brief-made", facts: { task, ...brief.made } });
+  const work = await workOf(own.value.run, called);
+  const brief = await briefMade(work, { task, agent, tools }, called);
+  return "refused" in brief ? not(...brief.refused) : did({ message: "task-brief-made", facts: { task, ...brief.made } }, ...notReadTold(work.notRead));
 }
 
 // ---- show
@@ -196,7 +198,7 @@ export async function showTask({ given: { task }, ...called }: Called & { readon
   return did(
     listed(task, work, order, held.length === 0), ...held, ...(planned === undefined ? [] : [rowOf(planned)]),
     ...worktrees.map(({ path, branch: on, base, agentName: agent }): Said => ({ message: "worktree-of-task", facts: { path, branch: on, base, agent: agent ?? "" } })),
-    ...(planned === undefined ? [] : [await testRunOf(planned, worktrees.at(-1)?.path ?? null, under)]), ...await checkOf(task, work),
+    ...(planned === undefined ? [] : [await testRunOf(planned, worktrees.at(-1)?.path ?? null, under)]), ...await checkOf(task, work), ...notReadTold(work.notRead),
   );
 }
 const rowOf = (task: Task): Said => ({ message: "task-in-plan", facts: { task: task.id, does: task.does, serves: servedBy(task), files: task.files.map(({ path }) => path), artifact: task.artifact ?? "" } });
@@ -247,7 +249,7 @@ export async function listTasks({ given: { landed, ordered }, ...called }: Calle
   return did(
     { message: "tasks-of-run", facts: { run: run.run, count: told.length, which: landed === true ? "landed" : "all" } },
     ...(ordered === true ? inOrder(told, run, order) : told).map((id) => listed(id, work, order, held.length === 0 && branch !== null)),
-    ...(notRead.length === 0 ? [] : [{ message: "tasks-not-understood", facts: { rows: notRead } } as const]), ...(landed === true ? [] : held),
+    ...(notRead.length === 0 ? [] : [{ message: "tasks-not-understood", facts: { rows: notRead } } as const]), ...(landed === true ? [] : held), ...notReadTold(work.notRead),
   );
 }
 

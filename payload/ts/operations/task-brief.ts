@@ -7,7 +7,7 @@ import type { Timestamp } from "../core/time.ts";
 import {
   noBriefForUnknownTask, noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
 } from "../domain/agents/briefs.ts";
-import { agentName, agentsHeld, filesAdded, isOpen } from "../domain/agents/entries.ts";
+import { agentName, filesAdded, isOpen } from "../domain/agents/entries.ts";
 import { nameForTheTask, type PagesRead, pathsOfATask, pinsIn, shellTestsOf, toolsNamedIn } from "../domain/agents/task-brief.ts";
 import type { AgentEntry } from "../domain/agents/types.ts";
 import { ownCallsSince, rangeToRead } from "../domain/evidence/reading-asked.ts";
@@ -28,21 +28,20 @@ import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { sectionOf, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { type IdsOf, pathOf, read, textOf, write } from "../formats/format.ts";
 import { runRecord } from "../formats/records/run-record.ts";
-import { faultInWords } from "../messages/fault-of-git.ts";
 import { briefToKeep, type PartOfABrief } from "../messages/tell/task.ts";
 import { bytesOf } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
+import { type AgentsOfRun, agentsOfRun } from "./agents-named.ts";
 import { apply, folderOf } from "./apply.ts";
 import { type Called, openedIn, type Said } from "./caller.ts";
-import { askInTime, faultOfGit } from "./git-answers.ts";
+import { askOrThrow, faultOfGit } from "./git-answers.ts";
 import { failsOnUnread, recordAt, why } from "./kept.ts";
 import { headOfBranch } from "./landings.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
-import { approvalsOf, branchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, branchOf, mustBeRead, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
-import { otherSessionsOf } from "./sessions.ts";
 import { planUnderWay } from "./step-facts.ts";
 
 // ---- what the work of a run is told by
@@ -54,13 +53,16 @@ export interface Work {
   /** Its tasks, without a row that is not understood. */
   readonly plan: Plan;
   readonly faults: readonly PlanFault[];
-  /** The agents of the run, each once, whoever holds them. */
+  /** The agents of the run, each once, whoever holds them, and the sessions of which not all could be read. */
   readonly agents: readonly AgentEntry[];
+  readonly notRead: AgentsOfRun["notRead"];
 }
+/** It throws where the project's configuration cannot be read: which test run is due and which files are prose would be a guess. */
 export async function workOf(run: RunState, { caller: { session }, store }: Called): Promise<Work> {
   const under = await runUnderWay(run, session, store);
-  const [{ document, reading, plan }, others] = await Promise.all([planUnderWay(under), otherSessionsOf(session, store)]);
-  return { under, document, plan, faults: reading.valid ? [] : reading.faults, agents: agentsHeld([under.session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run) };
+  mustBeRead(under.configuration);
+  const [{ document, reading, plan }, ofTheRun] = await Promise.all([planUnderWay(under), agentsOfRun(run.run, session, store)]);
+  return { under, document, plan, faults: reading.valid ? [] : reading.faults, ...ofTheRun };
 }
 /** The rows that are not understood, by their ids as they are written. */
 export const rowsNotRead = (faults: readonly PlanFault[]): readonly string[] => [...new Set(faults.flatMap(({ in: at }) => (at.part === "task" ? [at.task] : [])))];
@@ -250,12 +252,8 @@ interface Pinned {
 /** The files a shell test reads, beside those the task has: what it is about may be changed there. */
 async function pinnedFor(files: readonly string[], project: string, head: Commit | null): Promise<readonly Pinned[]> {
   if (head === null) return [];
-  const read = await Promise.all(shellTestsOf({ files }).map(async (test) => {
-    const answer = await askInTime(COMMANDS.fileAt(project, { commit: head, path: `tests/${test}` }));
-    // git refuses where there is no such file yet. Any other reason leaves it unknown what the test reads.
-    if (!answer.ok && answer.error.why !== "refused") throw new Error(faultInWords(faultOfGit(answer.error)));
-    return { test, text: answer.ok ? answer.value : null };
-  }));
+  // git refuses where there is no such file yet.
+  const read = await Promise.all(shellTestsOf({ files }).map(async (test) => ({ test, text: await askOrThrow(COMMANDS.fileAt(project, { commit: head, path: `tests/${test}` })) })));
   const pins = read.flatMap(({ test, text }) => (text === null ? [] : pinsIn(text).map((path) => ({ test, path }))));
   const paths = new Set(pins.map(({ path }) => path).filter((path) => !files.includes(path)));
   return [...paths].map((path) => ({ path, by: [...new Set(pins.filter((one) => one.path === path).map(({ test }) => test))] }));

@@ -27,9 +27,10 @@ import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { askedBy, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
+import { askedBy, type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
 import { checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
+import { CONFIGURATION } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -55,7 +56,6 @@ export async function beforeWrite(write: ReportedWrite, working: Working): Promi
 
 // ---- the rules, in their order
 
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 /** A document of a run as the write would leave it. */
 interface Judged extends DocumentWritten {
   readonly from: InputOf<typeof planIsWrittenInTheMainCheckout> | null;
@@ -153,7 +153,7 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
 // ---- what the principal is asked about
 
 async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
-  const file = known(resolved(pathIn(main, ".bionic/config.yaml")));
+  const file = known(resolved(pathIn(main, CONFIGURATION)));
   if (!spots.some((spot) => holds(file, spot))) return null;
   const text = known(await readAnyText(file)) ?? "";
   const then = changed(change, text);
