@@ -6,7 +6,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall } from "../payload/ts/core/calls.ts";
 import { consult, type NamesIn, type SaidIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
-import { sum, valueAt } from "../payload/ts/core/numbers.ts";
+import { numberAfter, sum, valueAt } from "../payload/ts/core/numbers.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, stableFacts, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, later, parseTimestamp, secondsBetween, secondsOf, type Timestamp, timestampAt, wholeMinutes } from "../payload/ts/core/time.ts";
@@ -327,6 +327,8 @@ describe("IDS", () => {
   });
 });
 
+test("the number after the highest counts by its value and not by its digits, and a name of another form has none", () =>
+  expect([[], ["D2", "D10", "D9"], ["D0", "D07", "D3x", "I4", "D"], ["D0x", "D3"]].map((names) => numberAfter("D", names))).toEqual([1, 11, 1, 4]));
 test("numbers are added up, and none of them come to nought", () => expect([[2, 3, -1], [7], []].map(sum)).toEqual([4, 7, 0]));
 describe("the value that a share of some numbers is not above", () => {
   for (const [what, share, values, expected] of [

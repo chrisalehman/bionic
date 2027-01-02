@@ -42,7 +42,7 @@ const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
   run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
-  halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
+  halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
@@ -192,15 +192,18 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "instruction-given": [
     { does: "it binds, and the orchestrator's own has no direction", entries: [order("I1"), order("I2", null)], gives: (one, own) => ({ instructions: [bound(one), { ...bound(own), direction: null }] }) },
-    { does: "given anew, nobody has it yet", entries: [order("I1"), orderShown("I1", "a1"), order("I1")], gives: (_, __, again) => ({ instructions: [bound(again)] }) },
+    { does: "of two given one number the first stands, and who has it keeps it", entries: [order("I1"), orderShown("I1", "a1"), order("I1", null)], gives: (one) => ({ instructions: [bound(one, ["a1"])] }), not: { 2: "stands-already" } },
+    { does: "the number of one taken back stays its own", entries: [order("I1"), orderEnds("I1", "withdrawn"), order("I1")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "stands-already" } },
   ],
   "instruction-shown": [
     { does: "each agent it was shown to has it, once", entries: [order("I1"), orderShown("I1", "a1"), orderShown("I1", "a2"), orderShown("I1", "a1")], gives: (one) => ({ instructions: [bound(one, ["a1", "a2"])] }) },
     { does: "one that is gone is shown to nobody", entries: [orderShown("I1", "a1")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "instruction-ended": [
-    { does: "one taken back is gone", entries: [order("I1"), orderEnds("I1", "withdrawn")], gives: nothing },
+    { does: "one taken back binds no more, and is held as it was", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "withdrawn")], gives: (one, settled, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one, [], settled), withdrawn }] }) },
+    { does: "taken back a second time there is nothing to end", entries: [order("I1"), orderEnds("I1", "withdrawn"), orderEnds("I1", "withdrawn")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "names-nothing" } },
     { does: "a settled one still binds", entries: [order("I1"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }) },
+    { does: "of two homes the first stands", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }), not: { 2: "stands-already" } },
     { does: "with no instruction there is nothing to end", entries: [orderEnds("I1", "settled")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "override-given": [{ does: "each one is held with its commit", entries: [overridden(C1), overridden(C2)], gives: (...all) => ({ overrides: all }) }],

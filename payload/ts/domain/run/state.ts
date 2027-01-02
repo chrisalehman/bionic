@@ -7,7 +7,7 @@ import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, NotCounted, OpenQuestion, PutDecision, Putting, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, OpenQuestion, PutDecision, Putting, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -71,6 +71,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   let places = 0;
   const settings = new Map<string, SettingChoice>();
   const instructions = new Map<Instruction["instruction"], Instruction>();
+  const instructionsTakenBack = new Map<Instruction["instruction"], InstructionTakenBack>();
   const rulings = new Map<Of<"standing-ruling-given">["ruling"], RunState["standingRulings"][number]>();
   const allowances = new Map<AllowanceName, Allowance>();
   // The early approval and the approval itself are two, which may both have been given.
@@ -163,6 +164,8 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         halt = null;
         return null;
       case "instruction-given":
+        // A number names one instruction for good. Two sessions may have given theirs the same one at once, and then the first has it.
+        if (instructions.has(entry.instruction) || instructionsTakenBack.has(entry.instruction)) return "stands-already";
         instructions.set(entry.instruction, { ...said(at, entry), shownTo: new Set<AgentId>(), settled: null });
         return null;
       case "instruction-shown": {
@@ -174,9 +177,14 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "instruction-ended": {
         const instruction = instructions.get(entry.instruction);
         if (instruction === undefined) return "names-nothing";
-        // A settled one still binds. Only one taken back is gone.
-        if (entry.how === "withdrawn") instructions.delete(entry.instruction);
-        else instructions.set(entry.instruction, { ...instruction, settled: said(at, entry) });
+        // A settled one still binds. Only one taken back does not.
+        if (entry.how === "withdrawn") {
+          instructions.delete(entry.instruction);
+          instructionsTakenBack.set(entry.instruction, { ...instruction, withdrawn: said(at, entry) });
+          return null;
+        }
+        if (instruction.settled !== null) return "stands-already";
+        instructions.set(entry.instruction, { ...instruction, settled: said(at, entry) });
         return null;
       }
       case "override-given":
@@ -308,6 +316,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     settings: [...settings.values()],
     halt,
     instructions: [...instructions.values()],
+    instructionsTakenBack: [...instructionsTakenBack.values()],
     standingRulings: [...rulings.values()],
     allowances: [...allowances.values()],
     approvals: [...approvals.itself.values(), ...approvals.early.values()],
