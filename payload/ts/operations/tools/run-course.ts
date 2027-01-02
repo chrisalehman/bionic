@@ -293,7 +293,7 @@ export async function declareManual({ action, reason }: { readonly action: strin
   const { run: { run } } = open.value;
   const mayNot = consult(BY_HAND, { action, reason }, [], "never");
   if (mayNot.length > 0) return not(...mayNot);
-  return await notRecorded(run, { kind: "manual-action", action, reason }, called) ?? did({ message: "manual-action-recorded", facts: { run, action, why: reason } });
+  return await notRecorded(run, { kind: "manual-action", action, reason, direction: null }, called) ?? did({ message: "manual-action-recorded", facts: { run, action, why: reason } });
 }
 
 const TAKEN_BACK = [settingChoiceStandsToBeTakenBack] as const;

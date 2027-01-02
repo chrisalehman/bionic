@@ -426,7 +426,7 @@ describe("TESTS", () => {
     const [entry, ...others] = testEntries(one, "main-checkout");
     expect(others).toEqual([]);
     expect(entry).toMatchObject({
-      call: "toolu_1", session: SESSION, entry: { kind: "test-run-intended", command: TESTS, configuration: digestOf(CONFIGURATION), state: { commit: headOf(one.project), clean } },
+      call: "toolu_1", session: SESSION, entry: { kind: "test-run-intended", command: TESTS, typed: digestOf(TESTS), configuration: digestOf(CONFIGURATION), state: { commit: headOf(one.project), clean } },
     });
   }, LIMIT);
   test("one the main thread was named goes on there, though tests are an agent's", async () => {

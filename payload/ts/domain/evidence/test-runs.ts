@@ -3,7 +3,7 @@
 import type { FailedShellCommand, ShellReport } from "../../core/calls.ts";
 import type { Id, ToolCallId, WorktreeId } from "../../core/ids.ts";
 import type { MaskedText } from "../../core/mask.ts";
-import type { Digest } from "../../core/text/digest.ts";
+import { type Digest, digestOf } from "../../core/text/digest.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
 import type { SessionState } from "../agents/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -109,6 +109,15 @@ function shownByRunsOf({ command, configuration }: NamedTestRun, made: readonly 
     showed: run.intended.configuration === configuration ? testRunEvidence(run, shown) : { shows: "nothing", why: "other-configuration" },
   }));
 }
+
+/**
+ * Those of the runs whose command was typed so, to the letter. What is kept of a command does not tell one commit from another, so for a
+ * command that names commits it is this that says over which it ran. A run that does not say what was typed is none of them.
+ */
+export const typedAs = (command: string, made: readonly MadeTestRun[]): readonly MadeTestRun[] => {
+  const typed = digestOf(command);
+  return made.filter(({ run }) => run.intended.typed === typed);
+};
 
 /**
  * What the named run showed at this commit, from runs given in the order of their results: the newest that showed something, else why the
