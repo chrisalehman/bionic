@@ -4,11 +4,12 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
+import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import {
   changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionRules, correctionStaysInItsEntry,
 } from "../../../payload/ts/domain/close-out/correction.ts";
 import {
-  branchCanTakeAPart, branchOfAPart, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
+  branchCanTakeAPart, branchOfAPart, listedIn, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
 } from "../../../payload/ts/domain/close-out/list-of-changes.ts";
 import {
   factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, pullRequestRules, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
@@ -295,14 +296,14 @@ rule(releaseChangesItsOwnCheck, wordings["release-changes-its-own-check"],
 
 const CHECK = commandOfTheReleaseCheck.decide(CHECKED) ?? "";
 const APPROVED = idOf("digest", "1".repeat(64));
-interface Ran { readonly command?: string; readonly configuration?: typeof APPROVED; readonly on?: Commit; readonly leaves?: Commit; readonly clean?: boolean; readonly as?: "passed" | "failed" | null; readonly failureShown?: boolean }
+interface Ran { readonly command?: string; readonly typed?: string | null; readonly configuration?: typeof APPROVED; readonly on?: Commit; readonly leaves?: Commit; readonly clean?: boolean; readonly as?: "passed" | "failed" | null; readonly failureShown?: boolean }
 /** One run of a command in the release's folder, as the two events beside the shell call kept it. */
-function ran({ command = CHECK, configuration = APPROVED, on = B, leaves = on, clean = true, as = "passed", failureShown = true }: Ran = {}): MadeTestRun {
+function ran({ command = CHECK, typed = command, configuration = APPROVED, on = B, leaves = on, clean = true, as = "passed", failureShown = true }: Ran = {}): MadeTestRun {
   const session = idOf("session", "session-own");
   const entry = { core: { pid: 1, startedAt: at(0) }, session, override: null, call: idOf("tool-call", "run") };
   const kept = maskCommand({ raw: command });
   const record: readonly TestRunEntry[] = [
-    { ...entry, at: at(1), entry: { kind: "test-run-intended", command: kept, configuration, state: { commit: on, clean: true } } },
+    { ...entry, at: at(1), entry: { kind: "test-run-intended", command: kept, typed: typed === null ? null : digestOf(typed), configuration, state: { commit: on, clean: true } } },
     ...(as === null ? [] : [{ ...entry, at: at(2), entry: { kind: "test-run-reported" as const, ran: kept, state: { commit: leaves, clean }, report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" } } }]),
   ];
   const [run] = testRunsOf(idOf("worktree", "tree-run"), record);
@@ -316,6 +317,14 @@ test("release-check-of-a-version: it is the newest run of that command on that c
   expect(seen(ran({ on: A }), ran({ command: `${CHECK} || true` })).showed).toBeNull();
   expect(seen(ran({ as: "failed" }), ran()).showed?.shows).toBe("passed");
   expect(seen(ran(), ran({ as: "failed" })).showed?.shows).toBe("failed");
+});
+test("release-check-of-a-version: a check over fewer commits is none, though its text is kept as the same", () => {
+  const shorter = commandOfTheReleaseCheck.decide({ ...CHECKED, base: C }) ?? "";
+  expect([shorter === CHECK, maskCommand({ raw: shorter }) === maskCommand({ raw: CHECK })]).toEqual([false, true]);
+  expect(seen(ran({ command: shorter })).showed).toBeNull();
+  // An older record does not say what was typed, so nobody knows over which commits it was.
+  expect(seen(ran({ typed: null })).showed).toBeNull();
+  expect(seen(ran(), ran({ command: shorter, as: "failed" })).showed?.shows).toBe("passed");
 });
 const notPassed = <Found extends string>(found: Found) => ({ commit: B, command: CHECK, found });
 rule(releaseCheckPassed, wordings["release-check-passed"],
@@ -365,6 +374,12 @@ describe("part-of-an-entry", () => {
   });
   test("leaves the entry with its last limit", () => expect(written({ ...LIMITS, changelog: written(LIMITS), items: [] })).toBe(CHANGELOG));
   test("is in no other entry", () => expect(written({ ...LIMITS, version: "2.0.0" }).split("## 2.0.0")[0]).toBe(CHANGELOG.split("## 2.0.0")[0]));
+  test("lists what was written into it and nothing of another part or another entry", () => {
+    const changelog = written({ ...REVIEWS, changelog: written(LIMITS), items: ["evidence", "structure"] });
+    const listed = (more: Partial<PartToWrite>) => listedIn({ changelog, version: "3.0.0", part: "reviews", ...more });
+    expect([listed({}), listed({ part: "known-limits" }), listed({ version: "2.0.0" })]).toEqual([2, 1, 0]);
+    expect([listed({ version: "3.1.0" }), listed({ version: null }), listed({ changelog: null })]).toEqual([null, null, null]);
+  });
 });
 rule(partHasItsEntry, wordings["part-has-its-entry"],
   [

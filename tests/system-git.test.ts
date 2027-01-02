@@ -93,6 +93,8 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     tracks: [[COMMANDS.tracks(clone, { file: "a.txt" }), true], [COMMANDS.tracks(clone, { file: "none.txt" }), false], [COMMANDS.tracks(clone, { file: "*.txt" }), false]],
     commitAt: [[COMMANDS.commitAt(clone, { name: "HEAD" }), main], [COMMANDS.commitAt(clone, { name: "refs/heads/task" }), task], [COMMANDS.commitAt(clone, { name: "none" }), null], [COMMANDS.commitAt(clone, { name: "--help" }), null]],
     commitsSince: [[COMMANDS.commitsSince(clone, { branch: "main", since: first }), [main]], [COMMANDS.commitsSince(clone, { branch: "main", since: main }), []]],
+    everyCommitSince: [[COMMANDS.everyCommitSince(clone, { branch: "task", since: first }), [task]], [COMMANDS.everyCommitSince(clone, { branch: "main", since: main }), []]],
+    commitsMadeIn: [[COMMANDS.commitsMadeIn(folder("behind")), []], [COMMANDS.commitsMadeIn(clone), [main, clash, task, first, at(clone, `${first}~1`), at(clone, `${first}~2`)]]],
     changesSince: [[COMMANDS.changesSince(clone, { branch: "main", since: first }), [{ commit: main, paths: ["a.txt"] }]], [COMMANDS.changesSince(clone, { branch: "main", since: main }), []]],
     commitsAhead: [[COMMANDS.commitsAhead(folder("behind"), { of: main }), 0], [COMMANDS.commitsAhead(clone, { of: first }), 1]],
     filesAhead: [[COMMANDS.filesAhead(folder("behind"), { of: main }), []], [COMMANDS.filesAhead(clone, { of: task }), ["a.txt"]]],
@@ -113,6 +115,7 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     worktrees: [[COMMANDS.worktrees(clone), [{ path: clone, commit: main, branch: "main" }, { path: folder("behind"), commit: first, branch: "behind" }, { path: folder("gone"), commit: first, branch: "gone" }]]],
     addWorktree: [[COMMANDS.addWorktree(clone, { at: place("landing"), branch: null, commit: main }), null]],
     merge: [[COMMANDS.merge(landing, { commit: task, message: maskCommand({ raw: "a landing" }) }), null], [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED]],
+    changedSinceTheMerge: [[COMMANDS.changedSinceTheMerge(landing), []], [COMMANDS.changedSinceTheMerge(landing), ["b.txt"], () => { writeFileSync(join(landing, "b.txt"), "changed\n"); }]],
     abandonMerge: [[COMMANDS.abandonMerge(clone, { at: place("landing") }), null]],
     commitMerge: [
       [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED],
@@ -706,6 +709,68 @@ describe("LIST", () => {
     expect([await ask(COMMANDS.status(landing)), git(landing, "log", "-1", "--format=%P|%B"), git(landing, "show", "HEAD:a.txt")]).toEqual([succeeded([]), `${main} ${clash}|a landing`, "settled"]);
   }, LIMIT);
 
+  test("what was changed since a merge stopped is told from what the merge changed, also where it was put into the index, and a new file is in the status alone", async () => {
+    const { clone, folder, place, main, clash } = repository();
+    const landing = folder("landing");
+    git(clone, "checkout", "-q", "clash");
+    for (const [name, text] of [["brought.txt", "by the merge\n"], ["kept.txt", "by the merge\n"]]) writeFileSync(join(clone, name ?? ""), text ?? "");
+    git(clone, "add", "brought.txt", "kept.txt");
+    git(clone, "commit", "-q", "-m", "two more files");
+    await ask(COMMANDS.addWorktree(clone, { at: place("landing"), branch: null, commit: main }));
+    expect(await ask(COMMANDS.changedSinceTheMerge(landing))).toMatchObject(failed({ why: "refused" }));
+    await ask(COMMANDS.merge(landing, { commit: at(clone, "clash"), message: maskCommand({ raw: "a landing" }) }));
+    expect(at(clone, "clash")).not.toBe(clash);
+    expect(await ask(COMMANDS.status(landing))).toEqual(succeeded([{ path: "brought.txt", state: "changed" }, { path: "kept.txt", state: "changed" }, { path: "a.txt", state: "conflict" }]));
+    expect(await ask(COMMANDS.changedSinceTheMerge(landing))).toEqual(succeeded([]));
+    for (const name of ["a.txt", "brought.txt", "new.txt"]) writeFileSync(join(landing, name), "since\n");
+    git(landing, "add", "brought.txt");
+    expect(await ask(COMMANDS.changedSinceTheMerge(landing))).toEqual(succeeded(["a.txt", "brought.txt"]));
+    const status = await ask(COMMANDS.status(landing));
+    expect(status.ok ? status.value : []).toContainEqual({ path: "new.txt", state: "untracked" });
+    // A file that was given another name is told by both, and each is named from the top, whichever folder is asked and whatever is set.
+    git(landing, "mv", "kept.txt", "moved.txt");
+    git(clone, "config", "diff.relative", "true");
+    git(clone, "config", "diff.renames", "true");
+    mkdirSync(join(landing, "below"));
+    for (const where of [landing, join(landing, "below")]) expect(await ask(COMMANDS.changedSinceTheMerge(where))).toEqual(succeeded(["a.txt", "brought.txt", "kept.txt", "moved.txt"]));
+  }, LIMIT);
+
+  test("the commits that were made in a worktree are told from those it was moved onto, and from those of another", async () => {
+    const { clone, folder, task, clash, first } = repository();
+    const own = folder("behind");
+    const made: Commit[] = [];
+    const makes = (...words: readonly string[]): void => { git(own, ...words); made.unshift(at(own, "HEAD")); };
+    const change = (name: string): void => { writeFileSync(join(own, name), "1\n"); git(own, "add", name); };
+    git(own, "merge", "-q", "--ff-only", "task");
+    change("c.txt");
+    makes("commit", "-q", "-m", "moved: Fast-forward of the pond");
+    change("d.txt");
+    makes("commit", "-q", "--amend", "-m", "the pond");
+    makes("revert", "--no-edit", "HEAD");
+    git(own, "reset", "-q", "--hard", "HEAD~1");
+    git(own, "checkout", "-q", "-b", "other", first);
+    git(own, "cherry-pick", "--ff", task);
+    git(own, "checkout", "-q", "-b", "another", first);
+    makes("cherry-pick", task);
+    git(own, "rebase", "-q", "--force-rebase", "--onto", clash, first, "another");
+    made.unshift(at(own, "HEAD"));
+    git(own, "merge", "-q", "--no-commit", "--no-ff", "behind");
+    git(own, "commit", "-q", "-m", "both");
+    expect(await ask(COMMANDS.commitsMadeIn(own))).toEqual(succeeded(made));
+    expect(made).not.toContain(at(clone, "main"));
+    git(clone, "config", "core.logAllRefUpdates", "false");
+    expect(await ask(COMMANDS.commitsMadeIn(own))).toEqual(succeeded(made));
+  }, LIMIT);
+
+  test("every commit of a branch is listed with those a merge brought, where the commits by first parents leave these out", async () => {
+    const { clone, first, main, task } = repository();
+    git(clone, "merge", "-q", "--no-ff", "-m", "by hand", "task");
+    const head = at(clone, "main");
+    expect(await ask(COMMANDS.commitsSince(clone, { branch: "main", since: first }))).toEqual(succeeded([head, main]));
+    const all = await ask(COMMANDS.everyCommitSince(clone, { branch: "main", since: first }));
+    expect(all.ok && all.value.toSorted()).toEqual([head, main, task].toSorted());
+  }, LIMIT);
+
   test("a worktree with uncommitted work is not removed, nor one a link leads to, and a new one has its branch", async () => {
     const { clone, folder, place } = repository();
     writeFileSync(join(folder("gone"), "mine.txt"), "");
@@ -773,6 +838,7 @@ describe("EDGE", () => {
     },
     commitAt: { usual: `${ID}\n`, odd: [[`${ID.slice(1)}\n`, ID.slice(1)], [`${ID.toUpperCase()}\n`, ID.toUpperCase()], [`${ID}`, ID], ["HEAD\n", "HEAD"], ["", ""]] },
     commitsSince: { usual: `${ID}\n${ID}\n`, odd: [[`${ID}\nmerge ${ID}\n`, `merge ${ID}`], [`${ID}\n${ID.slice(0, 7)}`, ID.slice(0, 7)], [`${ID}\n\n`, ""]] },
+    commitsMadeIn: { usual: `${ID} commit: a\n${ID} checkout: moving from a to b\n${ID} \n`, odd: [[`${ID} commit: a\ncommit: b\n`, "commit: b"], [`${ID}\n`, ID], [`${ID} commit: a`, `${ID} commit: a`]] },
     lineage: {
       usual: `${ID} ${ID} ${ID} ${ID}\n${ID} ${ID} \n`,
       odd: [[`${ID} ${ID}\n`, `${ID} ${ID}`], [`${ID} ${ID} ${ID} \n`, `${ID} ${ID} ${ID} `], [`${ID} tree ${ID}\n`, `${ID} tree ${ID}`], [`${ID} ${ID} ${ID} HEAD\n`, `${ID} ${ID} ${ID} HEAD`], [`${ID} ${ID} ${ID}`, `${ID} ${ID} ${ID}`]],
@@ -783,6 +849,8 @@ describe("EDGE", () => {
       odd: [[`${ID}\0\na\0`, ID], [`\0${ID.slice(1)}\0\na\0`, ID.slice(1)], [`\0${ID}\0a\0`, "a"], [`\0${ID}\0\na`, "\na"], ["\0", ""], [`\0${ID}\0\n\0`, "\n"], [`\0${ID}\0\0`, ""]],
     },
     commitsAhead: { usual: "12\n", odd: [["-1\n", "-1"], ["1.5\n", "1.5"], ["3", "3"], ["", ""], ["1\n2\n", "1\n2\n"]] },
+    everyCommitSince: { usual: `${ID}\n${ID}\n`, odd: [[`${ID}\nmerge ${ID}\n`, `merge ${ID}`], [`${ID}\n${ID.slice(0, 7)}`, ID.slice(0, 7)], [`${ID}\n\n`, ""]] },
+    changedSinceTheMerge: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     filesAhead: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     filesAt: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     sizesAt: {
@@ -818,9 +886,10 @@ describe("EDGE", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
-      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), commitsMadeIn: COMMANDS.commitsMadeIn("/"), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),
+      everyCommitSince: COMMANDS.everyCommitSince("/", { branch: "a", since: some }), changedSinceTheMerge: COMMANDS.changedSinceTheMerge("/"),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
     expect(read.map(([name]) => name).sort()).toEqual(Object.keys(made).sort());
