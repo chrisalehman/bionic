@@ -17,7 +17,7 @@ export type Role = WritingRole | ReadOnlyRole;
 /** What an agent is in at one moment: its entry is open until it is closed, and a closed one is opened again by a message to the agent alone. */
 export type AgentState =
   | { readonly is: "starting" | "working" }
-  | { readonly is: EntryOf<SessionEntry, "agent-entry-closed">["how"]; readonly at: Timestamp };
+  | { readonly is: Exclude<EntryOf<SessionEntry, "agent-entry-closed">["how"], "not-started">; readonly at: Timestamp };
 
 /** A session took an agent over from another. The one that took it last has it. */
 export interface Takeover extends EntryOf<SessionEntry, "agent-adopted"> {
