@@ -11,7 +11,7 @@ import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import { matching } from "../plan/files.ts";
+import { fittingOneOf, isPattern, isShellTest } from "../plan/files.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -59,7 +59,6 @@ interface OfATask {
   /** Whether the project's own runner is there and takes the files it is to run alone. */
   readonly runsTheseAlone: boolean;
 }
-const isShellTest = (file: string): boolean => file.endsWith(".test.sh");
 /** The runner takes a file by its name, and only one that lies beside it. */
 export const BESIDE_THE_RUNNER = folderOf(RUNNER);
 const OF_THE_RUNNER = new RegExp(`^${BESIDE_THE_RUNNER}/([^/]+)$`);
@@ -72,9 +71,8 @@ export const commandOfATasksTestRun = chooses({
   decides: "The test run of a task is one command for the test files the task names, and for no others: the project's runner for those it takes, and the project's command for one file for each of the rest.",
   appliesTo: "tool",
   decide: ({ files, named, testCommand, runsTheseAlone }: OfATask): { readonly command: string | null; readonly tests: readonly string[] } => {
-    const patterns = (named ?? []).map(matching);
-    // A path with a mark that stands for any name is of no one file.
-    const tests = [...new Set(files)].filter((file) => !/[*?]/.test(file) && (isShellTest(file) || patterns.some((one) => one.test(file))));
+    const isNamed = fittingOneOf(named ?? []);
+    const tests = [...new Set(files)].filter((file) => !isPattern(file) && (isShellTest(file) || isNamed(file)));
     const command = testCommand === null || isBlank(testCommand) ? null : testCommand;
     const isTaken = (file: string): boolean => runsTheseAlone && OF_THE_RUNNER.test(file) && (isShellTest(file) || command === null);
     const ofTheRunner = tests.filter(isTaken).map((file) => file.replace(OF_THE_RUNNER, "$1"));

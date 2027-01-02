@@ -31,6 +31,7 @@ import { recordedRun } from "../recorded-run.ts";
 import { mustBeRead, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { mergeOf, planUnderWay } from "../step-facts.ts";
+import { agentsWith } from "../task-brief.ts";
 import { readReport } from "./report.ts";
 
 /** The run a handoff is of, as it was read, with its plan. */
@@ -119,7 +120,7 @@ async function openRun(under: RunUnderWay, main: string): Promise<HandedRun> {
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
       const worktree = "started" in state ? state.started.worktree : null;
-      return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: worktree === null ? null : await worktreeToHand(worktree, main, store) };
+      return { task, is: state.is, agents: agentsWith(task, agents), worktree: worktree === null ? null : await worktreeToHand(worktree, main, store) };
     })),
   };
 }
@@ -139,7 +140,7 @@ async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, pla
   const there = standing(page);
   return {
     is: "finished", plan: shown(begun.plan, main), when: localMoment(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
-    merge: working.head === null ? null : await mergeOf({ main, head: working.head, integration: integration.name }),
+    merge: working.head === null ? null : (await mergeOf({ main, head: working.head, integration: integration.name })).is,
     continuation: !there.ok ? { is: "not-read" } : there.value?.isFile() === true ? { is: "there", page: shown(page, main) } : { is: "absent" },
   };
 }

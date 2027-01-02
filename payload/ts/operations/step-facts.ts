@@ -12,7 +12,7 @@ import { type CommitsSince, headState, type MadeTestRun, type SaidOfHead } from 
 import type { Criterion, CriterionState, Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
-import { readPlan } from "../domain/plan/reader.ts";
+import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
 import { AT_THE_CLOSE } from "../domain/plan/task-rules.ts";
@@ -36,7 +36,7 @@ import { ask, tipOfIntegration, toldByGit } from "./git-answers.ts";
 import { idsKept, tried } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
-import { approvalsOf, branchOf, commandOf, committedAfter, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
+import { approvalsOf, branchOf, commandOf, committedAfter, fullTestRunsIn, listedSinceTheBase, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
 
 export interface AskedFacts extends RunUnderWay, AskedStep {
   /** What only a commit brings with it. Null where the run is to take the step. */
@@ -54,7 +54,7 @@ export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "be
   const written = documentOf(text ?? "");
   const document = withChoices(written, run.settings);
   const reading = readPlan(document);
-  return { text, written, document, reading, plan: reading.valid ? reading.plan : reading.sound };
+  return { text, written, document, reading, plan: soundOf(reading) };
 }
 
 /** Beside the facts, the full test run that would count but for a failure its session has not shown. No condition rests on it. */
@@ -92,7 +92,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep & { rea
     // No entry says yet that a test file landed failing, so none is known to be owed.
     owed: [],
     records: values.adrs, absent: records.is === "named" ? records.records.filter((record) => !isThere(pointsTo(record))) : [],
-    integrations, merge: await mergeOf({ main, head, integration: header.integrationBranch }), isParked: isPutOff(document), isMerged: integrations.length > 0,
+    integrations, merge: (await mergeOf({ main, head, integration: header.integrationBranch })).is, isParked: isPutOff(document), isMerged: integrations.length > 0,
     standing: await standingWorktrees(asked, plan),
     evidence: run.evidence.flatMap((one) => evidenceIn(one) ?? []), deployTarget: header.deployTarget,
     evident: judged, judged,
@@ -149,10 +149,10 @@ function releaseCheckAt(head: Commit | null, command: string | null, run: RunSta
   return here ? "passed" : "failed";
 }
 
-/** The worktrees of the run whose folders are still there, each as its record says last. It throws on one that cannot be looked at, which is none that was taken away. */
-export async function worktreesOfRun({ run, store }: Pick<RunUnderWay, "run" | "store">): Promise<readonly Pick<TaskWorktree, "id" | "path" | "task">[]> {
+/** The worktrees of a run whose folders are still there, each as its record says last. It throws on one that cannot be looked at, which is none that was taken away. */
+export async function worktreesOfRun({ run, store }: Pick<RunUnderWay, "run" | "store">): Promise<readonly TaskWorktree[]> {
   const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (id) => ({ id, last: await lastOfWorktree(id, store) })));
-  return all.flatMap(({ id, last }) => (last?.run !== run.run || known(standing(last.path)) === null ? [] : [{ id, path: last.path, task: last.task }]));
+  return all.flatMap(({ id, last }) => (last?.run === run.run && known(standing(last.path)) !== null ? [{ ...last, id }] : []));
 }
 /** One whose task the plan does not have is no correction's, and is left behind as much as any. */
 const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> =>
@@ -160,14 +160,20 @@ const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<F
 
 // ---- the branch the release goes to
 
+export interface SeenMerge {
+  readonly is: FactsOfAStep["merge"];
+  /** Where the branch stands. Null where that is not known. */
+  readonly at: Commit | null;
+}
 /** Whether the branch holds the head. One that is not there yet is held by none. */
-export async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit | null; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
-  if (integration === null) return "no-branch";
+export async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit | null; readonly integration: string | null }): Promise<SeenMerge> {
+  if (integration === null) return { is: "no-branch", at: null };
   // A release is merged once it stands on the branch that everybody has. So where there is an `origin`, its branch alone says so: the local one
   // may hold a merge that was never pushed.
-  const tip = await tried(tipOfIntegration(main, { branch: integration, neverFetched: "not-known" }));
-  const isHeld = !tip.ok || tip.value === null ? null : head !== null && await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip.value }));
-  return isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen";
+  const found = await tried(tipOfIntegration(main, { branch: integration, neverFetched: "not-known" }));
+  const tip = found.ok ? found.value : null;
+  const isHeld = tip === null ? null : head !== null && await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
+  return { is: isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen", at: tip };
 }
 
 // ---- the criteria
@@ -206,7 +212,7 @@ export async function criteriaOfRun(under: RunUnderWay) {
 
   const all = criteriaOf({ plan: document, design });
   const named = all.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
-  const questions = await questionsReviewed({ run, plan, main, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: named });
+  const questions = await questionsReviewed({ run, plan, main, branch: listedSinceTheBase(branch), tests: named });
   const criteria = await standingCriteria({ under, all, questions, said, command, head, branch, isOfTheDesign: approvalIn(approvals, APPROVED_AT[2]).is === "standing" });
   return { ...planned, approvals, branch, head, command, said, awaitsAFailure, questions, criteria };
 }

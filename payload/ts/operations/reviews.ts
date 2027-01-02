@@ -6,7 +6,7 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 import { type Digest, digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
 import type { NamedTest } from "../domain/evidence/criterion.ts";
-import { type AskedReview, type NamesOnAPage, oneOf, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
+import { type AskedReview, isShortOf, type NamesOnAPage, oneOf, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, SHORTEST, type WrittenCause } from "../domain/evidence/review-page.ts";
 import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink, saidOfACause } from "../domain/evidence/reviews.ts";
 import { refutedCriterionHasItsCause, reviewCauseIsToldWhole, reviewRecordSaysWhatItRead, reviewResultFollowsFromWhatItFound, structureReviewAnswersEveryCheck } from "../domain/evidence/rules.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
@@ -165,9 +165,6 @@ async function versionsOf(file: string, entries: readonly Recorded[]): Promise<R
   }));
 }
 
-/** A commit is written by the whole of its id or by no fewer letters than these of its beginning. */
-const SHORTEST = 7;
-const isShortOf = (written: string, commit: Commit): boolean => written.length >= SHORTEST && commit.startsWith(written.toLowerCase());
 /** The commits that the ranges of these readings name. Of the branch's own each is known by its beginning; of any other git is asked. */
 async function commitsNamed(readings: readonly ReadingLines[], { main, branch }: Pick<AskedReviews, "main" | "branch">): Promise<NamesOnAPage["commitOf"]> {
   const own = branch === null ? [] : [branch.base, ...branch.since.map(({ commit }) => commit)];

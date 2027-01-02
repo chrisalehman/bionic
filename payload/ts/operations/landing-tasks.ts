@@ -1,8 +1,8 @@
 // What the rules on a task that is to land are asked about: the worktree its work is in, where the run stands, what its record says, what its
 // branch brings to the working branch, and of a task that leaves a record alone, that record. It judges nothing and changes nothing.
-import { parseId, type TaskId, type WorktreeId } from "../core/ids.ts";
+import type { TaskId, WorktreeId } from "../core/ids.ts";
 import { type Result, succeeded } from "../core/result.ts";
-import { nameIn, pathIn } from "../core/text/paths.ts";
+import { pathIn } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
 import type { Brought } from "../domain/agents/worktrees.ts";
 import { CHANGELOG, listedIn } from "../domain/close-out/list-of-changes.ts";
@@ -16,9 +16,9 @@ import { tasksOf } from "../domain/report/open-questions.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
-import { gitFolderOver, holds, resolved, standing } from "../system/paths.ts";
+import { gitFolderOver, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { lastOfWorktree } from "./asked.ts";
+import { lastOfWorktree, worktreeRecordedAt } from "./asked.ts";
 import type { Called } from "./caller.ts";
 import { known, worktreeOf } from "./checkout.ts";
 import { evidenceGiven, textAt } from "./evidence-files.ts";
@@ -60,9 +60,8 @@ export async function worktreeAt(path: string, { under: { begun: { project }, st
   const at = known(resolved(path));
   if (known(standing(at)) === null) return { found: "nothing" };
   const top = worktreeOf(at, { main: known(resolved(project)), gitFolder: known(gitFolderOver(project)) });
-  const id = top === null ? null : parseId("worktree", nameIn(top));
-  const own = id?.ok === true ? await worktreeOfRecord(id.value, store) : null;
-  return own !== null && top !== null && holds(own.path, top) ? { found: "worktree", own } : { found: "no-worktree" };
+  const own = top === null ? null : await worktreeRecordedAt(top, store);
+  return own === null ? { found: "no-worktree" } : { found: "worktree", own };
 }
 
 // ---- where the run stands
@@ -72,7 +71,7 @@ export const answersAFailedReview = (task: TaskId, run: RunState, { reviewed }: 
   reviewed.map(questionNow).some((state) => state.is === "failing" && state.by.causes.some((cause) => tasksOf(cause, state.by.file, run).includes(task)));
 /** Whether the branch the release goes into was seen to hold the head. */
 export const isMerged = async ({ under: { begun }, read: { plan } }: AtWork, head: Commit | null): Promise<boolean> =>
-  (await mergeOf({ main: begun.project, head, integration: plan.header.integrationBranch })) === "seen";
+  (await mergeOf({ main: begun.project, head, integration: plan.header.integrationBranch })).is === "seen";
 
 // ---- its record, and the plan
 

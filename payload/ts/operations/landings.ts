@@ -129,6 +129,18 @@ export async function checkOfALanding({ run, begun, configuration, header, joine
   return succeeded({ command: commandOfALandingCheck.decide({ base, commit, releaseCheck, command }), from });
 }
 
+/** Where a landing that is prepared was joined, and its check there. Null where git says of its commit what no landing's merge is. */
+export async function checkOfThePrepared(prepared: Joined, under: Omit<AskedCheck, "joined" | "folder">): Promise<Result<{ readonly place: LandingPlace; readonly command: string | null } | null, NotAnswered>> {
+  const { project } = under.begun;
+  const joins = await joinedBy(project, prepared);
+  if (!joins.ok) return joins;
+  if (joins.value === null) return succeeded(null);
+  const place = placeOfALanding(project, { base: prepared.base, joins: joins.value });
+  if (!place.ok) return place;
+  const check = await checkOfALanding({ ...under, joined: prepared, folder: place.value.folder });
+  return check.ok ? succeeded({ place: place.value, command: check.value.command }) : check;
+}
+
 /** Whether a landing has a check, by the first part of its command that the project has set. */
 export const checkIsSet = ({ values }: RunUnderWay["configuration"]): string | null => [values["release-check"], values["landing-command"]].find((command) => command != null && !isBlank(command)) ?? null;
 

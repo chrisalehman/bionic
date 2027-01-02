@@ -12,39 +12,25 @@ import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
-import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
-import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { clearLandings, joinedBy } from "../../payload/ts/operations/landings.ts";
 import type { Commit } from "../../payload/ts/system/git.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
-import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
+import type { Called, ClaudeCode } from "../stub/claude-code.ts";
 import { copiedWorld, copyOf } from "../support/copied-world.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
 import { besideOthers as test } from "../support/few-at-once.ts";
 import { codeHost, git, losesTheFilesOf } from "../support/host.ts";
-import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { committed, keepInRun, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
-import { offered } from "../support/tool-answers.ts";
+import { committed, keepInRun, keepOwner, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
+import type { Arguments } from "../support/sample-calls.ts";
+import { callLessTheOffer as call, did, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { ALONE, inSession, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
-type Given = Readonly<Record<string, unknown>>;
-/** A call with the principal's yes, which a tool that asks for none never sees, and its answer without the offer to have a refusal let through that follows some of them. */
-async function call(claude: Caller, tool: string, given: Given = {}): Promise<Called> {
-  const { result, ...called } = await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
-  const { answer: [text] } = offered([result.text, result.failed]);
-  return { ...called, result: { ...result, text } };
-}
-
-type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
-const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => wordingOfRule({ rule, facts });
-const says = (message: DeclaredMessage): string => wordingOfMessage(message);
-const refused = (...said: readonly Said[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
-const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
 
 const [T1, T2] = [idOf("task", "T1"), idOf("task", "T2")];
 const started = (task: typeof T1, worktree: string | null): Entry => ({ kind: "task-started", task, worktree: worktree === null ? null : idOf("worktree", worktree) });
@@ -64,7 +50,7 @@ const byTheCall = (id: string) => ({ how: "permission-prompt", call: idOf("tool-
 /** An agent of the run that is at work in this session, which may call what its role may. */
 const DIGGER = { type: "bionic:implementor", joined: { worktree: "T1-pond", task: "T1" } } as const;
 /** The call of that agent, as the stub reports it. */
-const asDigger = async (claude: ClaudeCode, tool: string, given: Given, id: string): Promise<readonly string[]> =>
+const asDigger = async (claude: ClaudeCode, tool: string, given: Arguments, id: string): Promise<readonly string[]> =>
   (await claude.happened("PreToolUse", `${OWN_TOOL}${tool}`, { tool_input: given, tool_use_id: id, agent_id: "a1", agent_type: DIGGER.type })).reasons;
 
 // ---- set-check
@@ -99,7 +85,7 @@ describe("SET-CHECK", () => {
     expect(chosen(one)).toMatchObject([{ value: head }]);
   }, LIMIT);
 
-  const NOT_HELD: Readonly<Record<string, Setting & { readonly named?: string; readonly says: (one: World) => Said }>> = {
+  const NOT_HELD: Readonly<Record<string, Setting & { readonly named?: string; readonly says: (one: World) => RuleSaid }>> = {
     "a commit of another branch": {
       then: ({ project }) => { git(project, "checkout", "-q", "-b", "elsewhere"); committed(project, { "b.ts": "1\n" }); git(project, "branch", "of-the-other"); git(project, "checkout", "-q", "work"); },
       named: "of-the-other", says: ({ project }) => ["release-check-is-taken-from-the-working-branch", { branch: "work", named: "of-the-other", head: headOf(project), isKnown: true }],
@@ -212,7 +198,7 @@ const preparedOf = (one: World) => {
   if (last?.kind !== "landing-prepared") throw new Error("no landing was prepared");
   return last;
 };
-const notChecked = (one: World, found: FactsByRule["landing-check-passed"]["found"], joins: string): Said => {
+const notChecked = (one: World, found: FactsByRule["landing-check-passed"]["found"], joins: string): RuleSaid => {
   const { commit, base, task } = preparedOf(one);
   return ["landing-check-passed", { task, commit, folder: madeAt(one, base, joins), command: commandOn(base, commit), found }];
 };
@@ -386,7 +372,7 @@ describe("SUBMIT", () => {
   /** Another session leaves a record that nobody can read. */
   const unread = (one: World): void => { keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 })], ALONE); chmodSync(keptAt(one, sessionRecord.place, { session: ALONE }), 0); };
   const DUE: Setting = { configuration: `regression-command: ${TESTS}\n`, head: ["regression: 1"] };
-  const ALSO: Readonly<Record<string, Setting & { readonly says: (commit: Commit) => Said }>> = {
+  const ALSO: Readonly<Record<string, Setting & { readonly says: (commit: Commit) => RuleSaid }>> = {
     "is named": { says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
     "is named while the agent of the task that landed is still open": { by: DIGGER, says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
     "is named while an agent of another run is at work": {
@@ -464,12 +450,10 @@ const mendedBy = (one: World, task: typeof T1): readonly Entry[] => readAs(one, 
 const INSTRUCTION: Entry = { kind: "instruction-given", instruction: idOf("instruction", "I-1"), words: "dig it deeper", task: null, agent: null, direction: byTheCall("toolu_0"), own: null };
 
 describe("SUBMIT REFUSES", () => {
-  type Case = NonNullable<Parameters<typeof atWork>[0]> & { readonly given?: Given; readonly says: (one: World) => Said };
+  type Case = NonNullable<Parameters<typeof atWork>[0]> & { readonly given?: Arguments; readonly says: (one: World) => RuleSaid };
   const CASES: Readonly<Record<string, Case>> = {
     "a worktree that was made for another run": {
-      then: (one) => put(keptAt(one, worktreeOwner.place, { worktree: "T1-pond" }), write(worktreeOwner, {
-        at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", "wave-2"), task: T1, agentName: null, path: treeOf(one), branch: "wt/T1-pond", base: headOf(one.project),
-      })),
+      then: (one) => keepOwner(one, "T1-pond", { run: idOf("run", "wave-2"), task: T1, path: treeOf(one) }),
       says: (one) => ["no-landing-into-another-run", { worktree: treeOf(one), madeFor: "wave-2", run: "wave-1" }],
     },
     "no task, named from no worktree": { given: {}, says: () => ["landing-names-a-task-of-the-plan", { named: "", tasks: ["T1", "T2"] }] },
@@ -790,7 +774,7 @@ describe("SUBMIT, WHERE A MERGE STOPS ON GENERATED FILES", () => {
     expect(existsSync(folder)).toBe(false);
   }, LIMIT);
 
-  const LEFT: Readonly<Record<string, { readonly leaves: (folder: string) => void; readonly says: (folder: string) => Said }>> = {
+  const LEFT: Readonly<Record<string, { readonly leaves: (folder: string) => void; readonly says: (folder: string) => RuleSaid }>> = {
     "a file that was there and is changed": { leaves: (folder) => { put(join(folder, "list.txt"), "a\nc\n"); put(join(folder, "a.ts"), "2\n"); }, says: (folder) => ["merge-changes-only-generated-files", { task: "T1", folder, others: ["a.ts"], isKnown: true }] },
     "a new file": { leaves: (folder) => { put(join(folder, "list.txt"), "a\nc\n"); put(join(folder, "more.txt"), "2\n"); }, says: (folder) => ["merge-changes-only-generated-files", { task: "T1", folder, others: ["more.txt"], isKnown: true }] },
     "a generated file that is gone": { leaves: (folder) => { unlinkSync(join(folder, "list.txt")); }, says: (folder) => ["generated-file-is-made-again", { task: "T1", folder, missing: ["list.txt"], marked: [], commands: [MAKE] }] },
@@ -891,7 +875,7 @@ describe("SUBMIT A RECORD", () => {
   const review = (one: World, question: string, more: Partial<Extract<Entry, { kind: "review-recorded" }>> = {}): Entry =>
     ({ kind: "review-recorded", question, commit: headOf(one.project), reviewer: null, file: pageOf(one), digest: digestOf(new Uint8Array(readFileSync(pageOf(one)))), result: "pass", ...more });
   const walk = (one: World): Entry => ({ kind: "walk-recorded", criteria: [], environments: ["macOS"], commit: headOf(one.project), passed: true, file: pageOf(one) });
-  type Case = { readonly kind: string; readonly says: (one: World) => Said; /** What lets it land after all. */ readonly then?: (one: World) => void } & NonNullable<Parameters<typeof ofARecord>[1]>;
+  type Case = { readonly kind: string; readonly says: (one: World) => RuleSaid; /** What lets it land after all. */ readonly then?: (one: World) => void } & NonNullable<Parameters<typeof ofARecord>[1]>;
   const CASES: Readonly<Record<string, Case>> = {
     "a task whose files are code and that was begun in no worktree": { kind: "doc", files: "a.ts", run: [started(T1, null)], says: () => ["record-task-has-no-worktree", { task: "T1", worktree: "" }] },
     "two records and none of them named": { kind: "doc", artifact: "-", files: "record/a.md, record/b.md", says: () => ["task-names-its-one-record", { task: "T1", records: ["record/a.md", "record/b.md"] }] },
@@ -1029,9 +1013,8 @@ describe("MANUAL", () => {
     expect(entriesOf(one, "manual-action")).toHaveLength(1);
   }, LIMIT);
 
-  const OWNER = { at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", "wave-1"), task: T1, agentName: null, branch: "wt/T1-pond" } as const;
-  const madeFor = (one: World, more: { readonly run?: typeof OWNER.run; readonly task?: null; readonly path?: string }): void => put(keptAt(one, worktreeOwner.place, { worktree: "T1-pond" }), write(worktreeOwner, { ...OWNER, path: treeOf(one), base: headOf(one.project), ...more }));
-  const CASES: Readonly<Record<string, NonNullable<Parameters<typeof atWork>[0]> & { readonly given?: Given; readonly says: (one: World) => Said }>> = {
+  const madeFor = (one: World, more: Parameters<typeof keepOwner>[2]): void => keepOwner(one, "T1-pond", { task: T1, path: treeOf(one), ...more });
+  const CASES: Readonly<Record<string, NonNullable<Parameters<typeof atWork>[0]> & { readonly given?: Arguments; readonly says: (one: World) => RuleSaid }>> = {
     "the main checkout": { given: { path: "." }, says: () => ["no-change-to-what-is-no-worktree", { given: ".", found: "no-worktree" }] },
     "a folder there is not": { given: { path: ".worktrees/none" }, says: () => ["no-change-to-what-is-no-worktree", { given: ".worktrees/none", found: "nothing" }] },
     "a worktree of another run": { then: (one) => madeFor(one, { run: idOf("run", "wave-2") }), says: (one) => ["no-landing-into-another-run", { worktree: treeOf(one), madeFor: "wave-2", run: "wave-1" }] },

@@ -46,6 +46,13 @@ const ledTo = (path: string): string => known(resolved(path));
 /** A worktree as its record says last. Undefined where there is no record of it. */
 export const lastOfWorktree = async (worktree: WorktreeId, store: Store): Promise<WorktreeOwner | undefined> => (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
 
+/** The worktree that stands at the top of a checkout, as its record says last. Null where there is no record, or only one of another place: a record is of a name, and a worktree that somebody made elsewhere may have the same one. */
+export async function worktreeRecordedAt(top: string, store: Store): Promise<(WorktreeOwner & Pick<TaskWorktree, "id">) | null> {
+  const id = parseId("worktree", nameIn(top));
+  const last = id.ok ? await lastOfWorktree(id.value, store) : undefined;
+  return id.ok && last !== undefined && known(resolved(last.path)) === top ? { ...last, id: id.value } : null;
+}
+
 /** A worktree is known by its folder's name, and is whose its record says last. One that bionic did not make has no record. */
 export async function ownerOf(path: string, store: Store): Promise<Pick<TaskWorktree, "id" | "path" | "agentName">> {
   const id = parseId("worktree", nameIn(path));
