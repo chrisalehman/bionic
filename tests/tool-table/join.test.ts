@@ -1,5 +1,5 @@
 // An agent and the entry made before its start: who is joined to which, what becomes of an agent whose join was lost, and what becomes of
-// the slot that was kept for it. Each start goes through the plugin as it ships and the stub, whose events are the only ones there are.
+// the slot that was kept for it, and which slot a message to an agent takes. Each start goes through the plugin as it ships and the stub, whose events are the only ones there are.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
@@ -21,10 +21,10 @@ import { TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
-import { admissionAt, admissionOf, quiet } from "../support/admission-record.ts";
+import { admissionAt, admissionOf, keepInAdmission, lineIn, quiet } from "../support/admission-record.ts";
 import { open, worldOf } from "../support/guarded-command.ts";
-import { SESSION } from "../support/recorded-session.ts";
-import { RUN } from "../support/run-on-disk.ts";
+import { keepLines, lineOf, SESSION } from "../support/recorded-session.ts";
+import { planAt, RUN } from "../support/run-on-disk.ts";
 import { before, plainCall, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 import { toolsThat } from "./offered.ts";
@@ -201,5 +201,79 @@ describe("JOIN", () => {
     const { call, id } = await claude.startAgent(start("walker"), working);
     expect(admissionOf(one).entries.map(({ kind }) => kind)).toEqual(["slot-requested", "reservation-joined", "holder-dead", "slot-requested", "reservation-joined"]);
     expect(await slotsIn(one)).toEqual([[call.id, id]]);
+  }, LIMIT);
+});
+
+// ---- a message to an agent
+
+describe("MESSAGE", () => {
+  /** The start of an agent whose reservation lapsed before it joined, as the next request notes it. It is joined to its entry and holds no slot. */
+  async function joinedLate(claude: ClaudeCode, one: World, name: string): Promise<string> {
+    const { id, call } = await claude.startAgent(start(name), () => {
+      const [own = ""] = admissionOf(one).standing.slice(-1);
+      keepInAdmission(one, [lineIn(now(), { kind: "reservation-lapsed", request: idOf("slot-request", own) })]);
+      return working();
+    });
+    if (id === null) throw new Error(call.before.reasons.join());
+    expect(admissionOf(one).standing).not.toContain(call.id);
+    return id;
+  }
+  const sent = (claude: ClaudeCode, to: string, call: string): Promise<Heard> => claude.happened("PreToolUse", "SendMessage", { tool_use_id: call, tool_input: { to, message: "Dig on." } });
+  const passed = ({ decision, reasons }: Heard): void => { expect([decision, reasons]).toEqual(["none", []]); };
+  /** The agent of each slot that a message took, by the call of the message. Those that were given back are none. */
+  function takenIn(one: World): readonly (readonly [string, string])[] {
+    const { entries, standing } = admissionOf(one);
+    return entries.flatMap((entry) => (entry.kind === "slot-requested" && entry.work.kind === "agent-message" && standing.includes(entry.request) ? [[String(entry.work.call), String(entry.work.agent)] as const] : []));
+  }
+
+  for (const by of ["its id", "the name its start gave"] as const) test(`one to an agent that holds no slot, by ${by}, takes one under the agent's id at once`, async () => {
+    const one = atWork();
+    await using claude = open(one);
+    const id = await joinedLate(claude, one, "digger");
+    expect(takenIn(one)).toEqual([]);
+    passed(await sent(claude, by === "its id" ? id : "digger", "toolu_m1"));
+    expect(takenIn(one)).toEqual([["toolu_m1", id]]);
+    // Now it holds one, so the next message takes none.
+    passed(await sent(claude, "digger", "toolu_m2"));
+    expect(takenIn(one)).toEqual([["toolu_m1", id]]);
+  }, LIMIT);
+  test("one to an agent whose start's slot it still holds takes nothing", async () => {
+    const one = atWork();
+    await using claude = open(one);
+    const { id, call } = await claude.startAgent(start("digger"), working);
+    for (const [at, to] of [String(id), "digger"].entries()) passed(await sent(claude, to, `toolu_m${at}`));
+    expect([takenIn(one), admissionOf(one).standing]).toEqual([[], [call.id]]);
+  }, LIMIT);
+  test("where the machine has no room one is refused with the sentence a start gets, and the agent holds nothing after", async () => {
+    const one = atWork();
+    await using claude = open(one);
+    await joinedLate(claude, one, "digger");
+    const walker = await claude.startAgent(start("walker"), working);
+    quiet(one, { kind: "agent-measured", agent: idOf("agent", "a0"), plan: planAt(one), cores: 500, seconds: 60 });
+    const [refused, alike] = [await sent(claude, "digger", "toolu_m1"), await claude.happened("PreToolUse", "Agent", { tool_use_id: "toolu_s1", tool_input: start("third") })];
+    /** Without the figures, which are measured at each call, and without who is at work beside the agent, which is never the agent itself. */
+    const sentence = ({ decision, reasons }: Heard): readonly unknown[] => [decision, reasons.map((reason) => reason.replace(/\d+(\.\d+)?/g, "N").replace(/At work: [^.]*\./, "At work."))];
+    expect(refused.reasons.join()).toContain("no room for one more: it needs 500 cores");
+    expect(sentence(refused)).toEqual(sentence(alike));
+    expect([takenIn(one), admissionOf(one).standing]).toEqual([[], [walker.call.id]]);
+  }, LIMIT);
+  test("by a name two joined agents have had it reaches the one that joined last", async () => {
+    const one = atWork();
+    await using claude = open(one);
+    const first = await joinedLate(claude, one, "digger");
+    // A name is free once the entry that had it is closed.
+    const [entry] = (await sessionOf(idOf("session", SESSION), await storeOf(one))).agents.entries.values();
+    if (entry === undefined) throw new Error("the first agent has no entry");
+    keepLines(one, [lineOf(now(), { kind: "agent-entry-closed", agentCall: entry.agentCall, how: "ended" })]);
+    const last = await joinedLate(claude, one, "digger");
+    passed(await sent(claude, "digger", "toolu_m1"));
+    expect([takenIn(one), first === last]).toEqual([[["toolu_m1", last]], false]);
+  }, LIMIT);
+  test("one to a name or an id of no joined agent takes nothing and is not refused", async () => {
+    const one = atWork();
+    await using claude = open(one);
+    await lost(claude, WRITER);
+    for (const [at, to] of ["digger", LOST, "nobody", "a0000000000000009"].entries()) passed(await sent(claude, to, `toolu_m${at}`));
+    expect([takenIn(one), admissionOf(one).standing]).toEqual([[], ["toolu_lost"]]);
   }, LIMIT);
 });
