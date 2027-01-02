@@ -173,6 +173,15 @@ function readsOnlyLaterWork(review: Task, release: TaskId, { landed, dropped }: 
   return named.length > 0 && named.every((need) => need.on === "task" && need.task !== review.id && !dropped.includes(need.task) && isLater(need.task));
 }
 
+/** The reviews still to be made that stand after the documents of the release and read only what landed after these did. */
+export function reviewsOfLaterWork({ tasks }: Pick<Plan, "tasks">, progress: Progress): readonly Task[] {
+  // The sort keeps the order of the rows within a step.
+  const all = [...tasks.values()].toSorted((one, other) => one.step - other.step);
+  const isOpen = ({ id }: Task): boolean => !progress.landed.includes(id) && !progress.dropped.includes(id);
+  return all.filter((task, at) => task.kind === "review" && isOpen(task)
+    && all.slice(0, at).some((earlier) => isRelease(earlier) && progress.landed.includes(earlier.id) && readsOnlyLaterWork(task, earlier.id, progress)));
+}
+
 type OutOfOrder = { readonly tasks: readonly string[]; readonly are: readonly Placed[]; readonly of: readonly string[]; readonly is: readonly Placed[] };
 export const tasksKeepTheirOrder = refuses({
   name: "tasks-keep-their-order",

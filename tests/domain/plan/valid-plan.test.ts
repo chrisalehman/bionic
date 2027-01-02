@@ -10,11 +10,11 @@ import {
 } from "../../../payload/ts/domain/plan/document-rules.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import { noStartWithoutSearchForReuse } from "../../../payload/ts/domain/agents/briefs.ts";
-import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
+import { readPlan, soundOf } from "../../../payload/ts/domain/plan/reader.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
 import {
   correctionFollowsTheMerge, criterionNamesATaskOfThePlan, criterionSaysHowItIsTested, filePatternHasNoBracket, filesArePaths, fixesAreForecast, growthLimitIsStated, noCircleOfWaits, planHasCriteria,
-  planHasItsTasks, type PlanText, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles, reviewLeavesItsFirstRecord, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep,
+  planHasItsTasks, type PlanText, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles, reviewLeavesItsFirstRecord, reviewsOfLaterWork, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep,
   taskNamesItsRecords, taskRowFitsItsColumns, taskSaysWhatItReuses, tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsFor, taskWaitsForWhatIsThere, testsGrowWithAReason, waitOnASharedFileSaysWhy,
   walkIsPlanned,
 } from "../../../payload/ts/domain/plan/task-rules.ts";
@@ -307,6 +307,19 @@ const NOTHING = { begun: [], landed: [], dropped: [] } as const;
 type Done = Partial<Record<keyof typeof NOTHING, readonly TaskId[]>>;
 const after = (done: Done, ...rows: readonly Cells[]) => ({ ...withTasks(...rows), progress: { ...NOTHING, ...done } });
 const swapped: readonly Cells[] = [{ ...A_TEST, step: "6" }, { ...A_REVIEW, step: "5" }];
+test("a review of later work stands after the documents of a release that landed, reads only what landed after them, and is not over", () => {
+  const reads = (deps: string, done: Done, review: Cells = {}) => {
+    const { reading, progress } = after(done, A_TEST, THE_RELEASE, { id: "T4" }, { ...A_REVIEW, step: "8", deps, ...review });
+    return reviewsOfLaterWork(soundOf(reading), progress).map(({ id }) => String(id));
+  };
+  expect(reads("T4", { landed: ids("T1", "T3", "T4") })).toEqual(["T2"]);
+  expect(reads("T4", { landed: ids("T1", "T3") })).toEqual(["T2"]);
+  expect(reads("T4, T1", { landed: ids("T1", "T3", "T4") })).toEqual([]);
+  expect(reads("T4", { landed: ids("T4", "T1") })).toEqual([]);
+  expect(reads("T4", { landed: ids("T3", "T4", "T2") })).toEqual([]);
+  expect(reads("T4", { landed: ids("T3", "T4"), dropped: ids("T2") })).toEqual([]);
+  expect(reads("T4", { landed: ids("T3") }, { step: "6" })).toEqual([]);
+});
 rule(tasksKeepTheirOrder, wordings["tasks-keep-their-order"], [
   ["a test after the review", after({}, ...swapped), { tasks: ["T1"], are: ["test"], of: ["T2"], is: ["review"] }, ["T1", "T2", "step 5"]],
   ["a test below the release in the table, at one step", after({}, THE_RELEASE, { ...A_TEST, step: "7" }), { tasks: ["T1"], are: ["test"], of: ["T3"], is: ["release"] }, ["T1", "T3"]],

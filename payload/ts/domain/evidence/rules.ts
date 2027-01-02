@@ -702,7 +702,7 @@ export interface ReviewersOfARecord {
   }[];
 }
 /** The roles whose agents review. */
-const REVIEWERS: ReadonlySet<Role | null> = new Set<Role>(["auditor", "critic"]);
+export const REVIEWERS: ReadonlySet<Role | null> = new Set<Role>(["auditor", "critic"]);
 
 const reviewIsOfTheAgentDealtIt = refuses({
   name: "review-is-of-the-agent-dealt-it",

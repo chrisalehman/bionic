@@ -1,5 +1,6 @@
 // What the tools on a release do. Each gathers what the rules ask, lets them decide, and only then changes anything. bionic starts no
 // command of the project's: the orchestrator types the release check, and what the harness reported of it is read here.
+import { isDeepStrictEqual } from "node:util";
 import type { RawText } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import { parseId, type TaskId } from "../../core/ids.ts";
@@ -12,23 +13,29 @@ import {
 } from "../../domain/close-out/list-of-changes.ts";
 import { correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry } from "../../domain/close-out/correction.ts";
 import {
-  bodyOf, pullRequestCountsWhatTheRunShows, pullRequestHasATitle, pullRequestPageIsWhole, requestTemplateIn, templateHasItsSections, textOfThePullRequest,
+  bodyOf, type PullRequestFacts, pullRequestCountsWhatTheRunShows, pullRequestHasATitle, pullRequestPageIsWhole, requestTemplateIn, templateHasItsSections, textOfThePullRequest,
 } from "../../domain/close-out/pull-request.ts";
-import { courseOfARelease, knownLimitsOfARelease, pushCanBeMadeAsTheAccount, releaseNamesItsBranches, releaseSaysWhatGoesWrong, versionIsThePlans } from "../../domain/close-out/release.ts";
+import {
+  type AskedWithARelease, askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, limitsLetStand, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, releaseNamesItsBranches,
+  releaseSaysWhatGoesWrong, versionApproved, versionIsThePlans,
+} from "../../domain/close-out/release.ts";
 import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits } from "../../domain/close-out/release-check.ts";
 import type { PullRequestText } from "../../domain/close-out/types.ts";
 import type { ToldReview } from "../../domain/close-out/list-of-changes.ts";
 import { headPassesItsFullTestRun, releaseFollowsNoFailedReview, releaseHoldsNothingUnread, releaseLeavesNoCauseOpen } from "../../domain/evidence/rules.ts";
 import { headState } from "../../domain/evidence/test-runs.ts";
 import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
+import { requirementOf } from "../../domain/report/goals.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
+import { releaseIsPutOnceOnlyThePrincipalHoldsIt } from "../../domain/steps/approval-rules.ts";
 import { approvalIn, RELEASE } from "../../domain/steps/approvals.ts";
 import { commitIsJudgedByASoundPlan, versionIsApprovedForRelease } from "../../domain/steps/condition-rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { OPENINGS, reviewItems, sectionsOfThePullRequest } from "../../messages/rules/close-out.ts";
+import { RELEASE_REPLY_LINE, releaseInAList, releaseQuestion } from "../../messages/tell/release.ts";
 import { replaceFile } from "../../system/files.ts";
 import { COMMANDS as GH, type Gh, type NotAnswered as HostNotAnswered, type Repository, repositoryAt } from "../../system/gh.ts";
 import { askGit, type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
@@ -39,10 +46,11 @@ import { askInTime, faultOfGit } from "../git-answers.ts";
 import { askHostInTime, faultOfHost, ghOf, requestAt, tokenInTime } from "../host-answers.ts";
 import { testRunsMadeIn } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
+import { digestOfCommit, putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
 import { copyOfChecks, placeOfTheChecks } from "../release-checks.ts";
 import {
-  changeSinceTheApproval, checkOfTheVersion, factsToTell, faultsOfThePlan, filesOfTheCheck, hasReleaseCheck, lineNotRead, listOfChangesAt, placesOfAPart, requestWrittenFor, type RunToRelease, type ShownRelease, shownRelease,
-  toRelease, versionApproved, versionOf,
+  approvalsPutWith, changeSinceTheApproval, checkOfTheVersion, entriesOf, factsToTell, faultsOfThePlan, filesOfTheCheck, hasReleaseCheck, heldBack, heldByTheRun, lineNotRead, listOfChangesAt, placesOfAPart, requestWrittenFor, type RunToRelease, type ShownRelease, shownRelease,
+  toRelease, versionOf,
 } from "../releases.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
@@ -142,9 +150,10 @@ export async function show(called: Called & { readonly given: { readonly part: "
   return called.given.part === "release-check" ? shownCheck(await toRelease(under), called) : shownFacts(await shownRelease(under));
 }
 async function shownFacts(shown: ShownRelease): Promise<ToolAnswer> {
-  const sections = sectionsOfThePullRequest(await factsToTell(shown));
-  return did({ message: "release-facts", facts: { run: shown.under.run.run } }, ...sections.map(({ heading, lines }) => ({ message: "release-section", facts: { heading, lines: lines.map(({ text }) => text) } } as const)));
+  return did({ message: "release-facts", facts: { run: shown.under.run.run } }, ...factsSaid(await factsToTell(shown)));
 }
+/** What the run shows, one section at a time. */
+const factsSaid = (facts: PullRequestFacts): readonly Said[] => sectionsOfThePullRequest(facts).map(({ heading, lines }) => ({ message: "release-section", facts: { heading, lines: lines.map(({ text }) => text) } }));
 async function shownCheck(at: RunToRelease, called: Called): Promise<ToolAnswer> {
   const seen = await seenCheck(at, called);
   if ("answer" in seen) return seen.answer;
@@ -307,6 +316,99 @@ async function commitAlone({ project, commit, content, message }: { readonly pro
   return succeeded({ commit: made.value, left: removed.ok ? [] : [{ message: "release-folder-left", facts: { folder: path } }] });
 }
 
+// ---- putting it to the principal
+
+const NOT_EARLY = [releaseIsPutOnceOnlyThePrincipalHoldsIt] as const;
+const RECOMMENDED = [recommendationIsOfTheRelease] as const;
+const OF_A_REQUIREMENT = [criterionNamesItsRequirement] as const;
+
+/** Puts the release to the principal with all they are asked beside it, or only shows that. Each call makes the page anew from the record, the plan and git. */
+export async function propose(called: Called & { readonly given: { readonly dryRun: boolean | null; readonly against: readonly string[] | null } }): Promise<ToolAnswer> {
+  const own = await runOfTheCall(called);
+  if ("answer" in own) return own.answer;
+  const isShownAlone = called.given.dryRun === true;
+  const against = [...new Set(called.given.against ?? [])];
+  const { under, plan: { header } } = own.at;
+  const { run } = under;
+  const shown = await shownRelease(under);
+  const { workingBranch: branch, integrationBranch: into } = header;
+  const { head } = shown.branch;
+  const nowhere = consult(BRANCHES, { branch, into, head }, openedIn(BRANCHES, called), "never");
+  if (nowhere.length > 0 || head === null || branch === null || into === null) return not(...nowhere);
+
+  const early = await whyEarly(shown, called);
+  if (early.length > 0 && !isShownAlone) return not(...early, ...await takenBack(run, called));
+  const unproven = unprovenOf(shown, head, called);
+  const release = approvalIn(shown.approvals, RELEASE);
+  const isApproved = release.is === "standing" && (await unapprovedOf({ under, shown, header, head }, called)).length === 0;
+  const asked = askedWithARelease.decide({
+    questions: shown.released, criteria: shown.judged, approvals: approvalsPutWith(shown, isApproved), isProven: early.length + unproven.length === 0, against, kept: limitsLetStand(await entriesOf(shown)),
+  });
+  const refused = [
+    ...consult(SAYS_WHAT, { causes: shown.causes, asked }, openedIn(SAYS_WHAT, called), "never"),
+    ...consult(RECOMMENDED, { against, asked, held: heldByTheRun(shown) }, openedIn(RECOMMENDED, called), "never"),
+    ...consult(OF_A_REQUIREMENT, shown.criteria.map(({ criterion: { id }, cell }) => ({ criterion: id, requirement: requirementOf({ id, cell }) })), openedIn(OF_A_REQUIREMENT, called), "never"),
+  ];
+  if (refused.length > 0) return not(...refused);
+
+  const ofTheRelease = asked.find((one) => one.asks === "approval" && one.of === RELEASE);
+  const isAsked = ofTheRelease !== undefined;
+  const put = { version: header.release ?? "", commit: head, branch, into };
+  const page: readonly Said[] = [
+    { message: "release-page", facts: { ...put, is: isAsked ? "asked" : isApproved && unproven.length === 0 ? "approved" : "not-asked", isShownAlone } },
+    ...factsSaid(await factsToTell(shown)), ...early, ...unproven, ...asked.filter((one) => one !== ofTheRelease).map(askedInWords), ...(against.length === 0 ? [] : [{ message: "release-recommended-against", facts: { keys: against } } as const]),
+  ];
+  if (isShownAlone) return did(...page);
+  if (!isAsked) return did(...page, ...await takenBack(run, called));
+  return putIt({ run, page, head, against, version: header.release, words: releaseInAList(put), sentence: releaseQuestion({ ...put, isAgain: release.is !== "absent" }) }, called);
+}
+
+/** Why the release may not be put yet: the one rule on that, with each thing a step asks for and the faults of the plan as they are told by themselves. */
+async function whyEarly(shown: ShownRelease, called: Called): Promise<readonly Said[]> {
+  const { held, faults } = await heldBack(shown);
+  const early = consult(NOT_EARLY, held, openedIn(NOT_EARLY, called), "never");
+  const named = new Set<string>(early.flatMap(({ facts: { why, of } }) => (why === "step-asks-for-more" ? of : [])));
+  const each = new Map(held.refused.filter(({ rule }) => named.has(rule)).map((one) => [one.rule, one]));
+  return [...early, ...each.values(), ...(each.has("commit-is-judged-by-a-sound-plan") ? faults : [])];
+}
+/** Takes back a question for the release that stands open, where the release is not one to be approved now: a yes to it would be to what no longer stands. */
+async function takenBack(run: RunState, called: Called): Promise<readonly Said[]> {
+  const question = questionOfApproval(RELEASE);
+  if (!run.questions.some((one) => one.question === question)) return [];
+  const fault = await added(run, { kind: "open-question-closed", question, how: "cause-gone", reason: null, direction: null }, called);
+  return [fault ?? { message: "release-question-taken-back", facts: {} }];
+}
+function askedInWords(one: AskedWithARelease): Said {
+  switch (one.asks) {
+    case "approval": { const { asks: _, ...facts } = one; return { message: "release-asks-an-approval", facts }; }
+    case "known-limit": { const { asks: _, ...facts } = one; return { message: "release-asks-of-a-known-limit", facts }; }
+    case "review": { const { asks: _, ...facts } = one; return { message: "release-asks-over-a-review", facts: { ...facts, cause: one.cause ?? "" } }; }
+    case "criterion": { const { asks: _, ...facts } = one; return { message: "release-asks-of-a-criterion", facts: { ...facts, cause: one.cause ?? "" } }; }
+  }
+}
+
+interface ToPutNow {
+  readonly run: RunState;
+  readonly page: readonly Said[];
+  readonly head: Commit;
+  readonly version: string | null;
+  readonly against: readonly string[];
+  /** The line by which a list names the question, and the question itself. */
+  readonly words: string;
+  readonly sentence: string;
+}
+/** Records what is put and then the question, which stands last in the answer. */
+async function putIt({ run, page, head, version, against, words, sentence }: ToPutNow, called: Called): Promise<ToolAnswer> {
+  const last = run.releasesProposed.at(-1);
+  const isThere = last?.version === version && last.commit === head && isDeepStrictEqual(last.against, against);
+  const fault = isThere ? null : await added(run, { kind: "release-proposed", version, commit: head, against }, called);
+  if (fault !== null) return not(fault);
+  const question = await putToPrincipal({
+    question: questionOfApproval(RELEASE), about: { is: "approval", approval: RELEASE, changes: null }, words, digest: digestOfCommit(head), replies: [`approve ${RELEASE}`], sentence, replyLine: RELEASE_REPLY_LINE,
+  }, run.run, called);
+  return question.ok ? did(...page, ...question.value) : not({ message: "release-not-put", facts: { why: question.error } });
+}
+
 // ---- its pull request
 
 const SOUND = [commitIsJudgedByASoundPlan] as const;
@@ -365,15 +467,23 @@ async function versionToPublish({ at, asked, byHand }: { readonly at: RunToRelea
   const line = lineNotRead(under.configuration, "pr-draft");
   if (line !== null) return { answer: not({ message: "release-setting-not-read", facts: { setting: "pr-draft", line } }) };
 
-  const unproven = [
-    ...consult(PASSES, { head, state: headState(shown.said) }, openedIn(PASSES, called), "never"),
-    ...shown.released.flatMap((one) => consult(REVIEWED, one, openedIn(REVIEWED, called), "never")),
-  ];
+  const unproven = unprovenOf(shown, head, called);
   if (unproven.length > 0) return { answer: not(...unproven) };
+  const unapproved = await unapprovedOf({ under, shown, header, head }, called);
+  return unapproved.length > 0 ? { answer: not(...unapproved) } : { at, shown, version: planned, head, branch, into };
+}
+
+/** What keeps a version from being released whatever the principal said: its tests, and what its reviews found or never read. */
+const unprovenOf = (shown: ShownRelease, head: Commit, called: Pick<Called, "opened">) => [
+  ...consult(PASSES, { head, state: headState(shown.said) }, openedIn(PASSES, called), "never"),
+  ...shown.released.flatMap((one) => consult(REVIEWED, one, openedIn(REVIEWED, called), "never")),
+];
+/** Why the principal's approval is not one of this version. */
+async function unapprovedOf({ under, shown, header, head }: Pick<RunToRelease, "under"> & { readonly shown: ShownRelease; readonly header: RunToRelease["plan"]["header"]; readonly head: Commit }, called: Pick<Called, "opened">) {
+  const release = approvalIn(shown.approvals, RELEASE);
   const approvedAt = release.is === "absent" ? null : release.given.commit;
   const since = approvedAt === null ? [] : await sinceAnApproval(approvedAt, under, header, shown.branch);
-  const unapproved = consult(APPROVED, { step: STEP_OF_THE_RELEASE, before: "next-step", approvals: shown.approvals, isMerged: true, approvedAt, head, since }, openedIn(APPROVED, called), "never");
-  return unapproved.length > 0 ? { answer: not(...unapproved) } : { at, shown, version: planned, head, branch, into };
+  return consult(APPROVED, { step: STEP_OF_THE_RELEASE, before: "next-step", approvals: shown.approvals, isMerged: true, approvedAt, head, since }, openedIn(APPROVED, called), "never");
 }
 
 interface RecordedAlone extends VersionToPublish {

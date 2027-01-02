@@ -5,10 +5,12 @@ import { maskCommand } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
 import { causeName, type StandingCause, type wordOwed } from "../evidence/reviews.ts";
 import type { ReleasedQuestion } from "../evidence/rules.ts";
 import type { CriterionState, TestTier } from "../evidence/types.ts";
 import { RELEASE } from "../steps/approvals.ts";
+import type { RunState } from "../run/types.ts";
 import type { Approval } from "../steps/types.ts";
 import type { Release } from "./types.ts";
 
@@ -216,6 +218,27 @@ export const askedWithARelease = chooses({
     ];
   },
 });
+
+// ---- what was put before
+
+/** What the run's record says of its releases, in the order it was recorded. */
+type SaidOfReleases = RunEntry["entry"];
+/**
+ * The known limits the principal let stand, each by its key: what was recommended against in a release that they approved all the same. A
+ * later page does not ask about them again.
+ */
+export function limitsLetStand(entries: readonly SaidOfReleases[]): readonly string[] {
+  const kept = new Set<string>();
+  let put: readonly string[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "release-proposed") put = entry.against;
+    if (entry.kind === "approval-given" && entry.of === RELEASE && !entry.early) put.forEach((one) => kept.add(one));
+  }
+  return [...kept];
+}
+/** The version that was put to the principal when they approved the release last. An approval of a release that bionic did not put to them is of none. */
+export const versionApproved = ({ releasesProposed }: Pick<RunState, "releasesProposed">, release: Approval): string | null =>
+  release.is === "absent" ? null : releasesProposed.findLast(({ at }) => at <= release.given.at)?.version ?? null;
 
 /** What is wrong with a thing that has no sentence: the principal would be asked about what nobody told them. */
 export const releaseSaysWhatGoesWrong = refuses({

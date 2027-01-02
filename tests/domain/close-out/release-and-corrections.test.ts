@@ -18,8 +18,8 @@ import {
   type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseCheckRules, releaseRangeHoldsCommits, startOfTheReleaseRange,
 } from "../../../payload/ts/domain/close-out/release-check.ts";
 import {
-  askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, type RecordedRequest, releaseNamesItsBranches, releaseOfARun,
-  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseRules, releaseSaysWhatGoesWrong, versionIsThePlans,
+  askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, limitsLetStand, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, type RecordedRequest, releaseNamesItsBranches, releaseOfARun,
+  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseRules, releaseSaysWhatGoesWrong, versionApproved, versionIsThePlans,
 } from "../../../payload/ts/domain/close-out/release.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { QuestionState, Reading, RecordedCause, ReviewLink, StandingCause } from "../../../payload/ts/domain/evidence/reviews.ts";
@@ -215,6 +215,18 @@ describe("asked-with-a-release", () => {
 
 const REVIEW_ASKED = asks({ questions: [failing("fix", standing(7, "to-fix", { sentence: "" }))] });
 const TOLD_ASKED = asks({ questions: [failing("fix", standing(7, "to-fix"))] });
+test("the known limits the principal let stand are those of every release they approved, whatever a later page says of them", () => {
+  const put = (...against: readonly string[]) => ({ kind: "release-proposed", version: "3.0.0", commit: A, against }) as const;
+  const yes = (of = "release", early = false) => ({ kind: "approval-given", of, documents: [], commit: A, early, direction: PROMPT }) as const;
+  expect(limitsLetStand([put("finding:a"), put("finding:b"), yes(), put(), yes(), put("finding:c")])).toEqual(["finding:b"]);
+  expect(limitsLetStand([put("finding:a"), yes("plan"), yes("release", true)])).toEqual([]);
+});
+test("the version that was approved is the one put last before the yes", () => {
+  const put = (version: string | null, seconds: number) => ({ at: at(seconds), version, commit: A, against: [] });
+  const run = { releasesProposed: [put("1.0.0", 10), put("2.0.0", 40), put("3.0.0", 41)] };
+  expect([versionApproved(run, approval("standing")), versionApproved(run, approval("absent")), versionApproved({ releasesProposed: [put("3.0.0", 41)] }, approval("standing"))]).toEqual(["2.0.0", null, null]);
+});
+
 rule(releaseSaysWhatGoesWrong, wordings["release-says-what-goes-wrong"],
   [
     ["a known limit with no sentence", { causes: [LIMIT, SILENT], asked: [] }, { limits: ["/run/T9.md#2"], asked: [] }, ["/run/T9.md#2", "known limits"]],

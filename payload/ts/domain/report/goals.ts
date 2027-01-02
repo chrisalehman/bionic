@@ -31,6 +31,8 @@ function dealt(criterion: Criterion): Dealt {
   const [, number] = NUMBERED.exec(criterion.id) ?? [];
   return { ...criterion, of: number === undefined ? null : `REQ-${number}`, by: number === undefined ? null : "number" };
 }
+/** The requirement a criterion is of: the first its row names, and otherwise the one its own number holds. Null where neither says. */
+export const requirementOf = (criterion: Criterion): string | null => dealt(criterion).of;
 
 export interface ThemesToRead {
   readonly scale: Scale | null;

@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { short } from "../../payload/ts/core/text/commit.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
+import { digestOfValue } from "../../payload/ts/core/text/digest.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
@@ -20,9 +21,9 @@ import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, readyWorld, RELEASE_TASKS, releaseWorld, VERSION } from "../support/release-world.ts";
+import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, QUESTIONS, readyWorld, RELEASE_TASKS, releaseWorld, VERSION } from "../support/release-world.ts";
 import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
-import { twoRuns } from "../support/two-runs.ts";
+import { ALONE, before, inSession, keepAgent, OF_PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
 /** The entries of these kinds, as the record has them. */
@@ -570,6 +571,223 @@ describe("PUBLISH", () => {
 });
 
 // ---- what is said of it
+
+describe("PROPOSE", () => {
+  const TOOL = "release_propose";
+
+  /** At which nothing but the principal's word is missing. */
+  const NOTHING_DECIDED = ["adrs: none, nothing had to be decided"];
+  type Without = Parameters<typeof readyWorld>[1];
+  const proposable = ({ head = NOTHING_DECIDED, ...setting }: Setting = {}, without: Without = "approval"): World => readyWorld({ ...setting, head }, without);
+  const stands = (one: World) => ({ version: VERSION, commit: headOf(one.project), branch: "work", into: "trunk" });
+  const pageSaid = (one: World, is: "asked" | "approved" | "not-asked", isShownAlone = false): string => message("release-page", { ...stands(one), is, isShownAlone });
+  const section = (heading: string, ...lines: readonly string[]): string => message("release-section", { heading, lines });
+  const SHOWN = ["evidence", "adversarial", "structure"].map((question) => `${question}: passed, ${question}.md`);
+  const facts = (one: World, { limits = ["None is left."], run = "passed" }: { readonly limits?: readonly string[]; readonly run?: string } = {}): readonly string[] => [
+    section("Testing", `The full test run at ${short(headOf(one.project))}: it ${run}.`, "Tasks: 0 of 5 landed.", "Added by the orchestrator itself: not known, for a plan that was approved is not there any more.", "Full test runs in all: 1.", "Decided by the orchestrator itself: nothing."),
+    section("Review", ...SHOWN), section("Known limits", ...limits), section("Decision records", "None was written."),
+  ];
+  const asks = (one: World, isAgain = false): readonly string[] => {
+    const sentence = `Do you approve the release of ${VERSION}: work at ${short(headOf(one.project))}, to be merged into trunk?${isAgain ? " You approved it at an earlier commit, and what was committed since ended that." : ""}`;
+    return [message("question-to-show", {}), sentence, "Reply **approve release**, or say what to change."];
+  };
+  const proposed = (one: World): readonly Entry[] => entriesOf(one, "release-proposed");
+  const questions = (one: World): readonly Entry[] => entriesOf(one, "open-question-asked", "reply-awaited", "open-question-closed").filter((entry) => entry.kind !== "reply-awaited" || entry.replies.includes("approve release"));
+  const ofTheRelease = { kind: "release-proposed", version: VERSION, against: [] } as const;
+  /** What a call refuses of a release that is too early, with what it says of each thing beside. */
+  async function expectEarly(one: World, why: string, ...more: readonly string[]): Promise<void> {
+    const before = runEntriesOf(one).length;
+    await using claude = open(one);
+    expect(await answer(claude, TOOL)).toEqual(not(why, ...more));
+    await claude.endCore();
+    expect(await answer(claude, TOOL)).toEqual(not(why, ...more));
+    expect(runEntriesOf(one)).toHaveLength(before);
+    const [text, failed] = await answer(claude, TOOL, { dryRun: true });
+    expect([text.startsWith(pageSaid(one, "not-asked", true)), text.includes(why), failed]).toEqual([true, true, false]);
+  }
+  const early = (why: "reviewer-at-work" | "review-not-recorded" | "question-not-read" | "work-can-pass-a-review" | "step-asks-for-more", ...of: readonly string[]): string =>
+    ruled("release-is-put-once-only-the-principal-holds-it", { why, of });
+
+  test("it is put with what the run shows and one question, and the record has the version, the question and the reply it waits for", async () => {
+    const one = proposable();
+    await using claude = open(one);
+    const made = await call(claude, TOOL);
+    expect(made.before.decision).toBe("none");
+    expect(answerOf(made)).toEqual(done(pageSaid(one, "asked"), ...facts(one), ...asks(one)));
+    expect(proposed(one)).toEqual([{ ...ofTheRelease, commit: headOf(one.project) }]);
+    const [, sentence, replyLine] = asks(one);
+    expect(questions(one)).toEqual([
+      { kind: "open-question-asked", question: idOf("open-question", "approval-release"), words: `The principal's approval of the release of ${VERSION}`, about: { is: "approval", approval: "release", changes: null } },
+      expect.objectContaining({ kind: "reply-awaited", replies: ["approve release"], digest: digestOfValue({ commit: headOf(one.project) }), sentence, replyLine }),
+    ]);
+    await claude.endCore();
+    expect(await answer(claude, TOOL)).toEqual(answerOf(made));
+    expect([proposed(one).length, questions(one).length]).toEqual([1, 4]);
+  }, LIMIT);
+
+  test("only its page is shown where no more is asked for, and nothing is recorded", async () => {
+    const one = proposable();
+    const before = runEntriesOf(one).length;
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { dryRun: true })).toEqual(done(pageSaid(one, "asked", true), ...facts(one)));
+    expect(runEntriesOf(one)).toHaveLength(before);
+  }, LIMIT);
+
+  test("one that is approved as it stands is shown and not asked again, and once code came after it is asked again", async () => {
+    const one = proposable();
+    keepApproval(one);
+    await using claude = open(one);
+    expect(await answer(claude, TOOL)).toEqual(done(pageSaid(one, "approved"), ...facts(one)));
+    expect([proposed(one), questions(one)]).toEqual([[], []]);
+    committed(one.project, { "a.ts": "2\n" });
+    keepFullTestRun(one, "passed", 30);
+    QUESTIONS.forEach((question, i) => { keepReading(one, question, { seconds: 40 + i }); });
+    const [text] = await answer(claude, TOOL);
+    expect(text.split("\n\n").slice(-3)).toEqual([...asks(one, true)]);
+  }, LIMIT);
+
+  test("what a step before the close still asks for is told, and nothing is asked of the principal", async () => {
+    await expectEarly(proposable({ head: [] }), early("step-asks-for-more", "release-names-its-decision-records"), ruled("release-names-its-decision-records", { step: 7, why: "not-said", records: [] }));
+  }, LIMIT);
+  test("a reviewer that is still at work is waited for, whichever session started it", async () => {
+    for (const of of [SESSION, "6a7d1e0f-1111-4222-8333-444455556666"]) {
+      const one = proposable();
+      keepAgent(one, of, { name: "reader", type: "bionic:critic", run: RUN, task: "T6" });
+      await expectEarly(one, early("reviewer-at-work", "reader"));
+    }
+    const one = proposable();
+    keepAgent(one, SESSION, { name: "digger", type: "bionic:implementor", run: RUN, task: "T1" });
+    await using claude = open(one);
+    expect((await answer(claude, TOOL))[1]).toBe(false);
+  }, LIMIT);
+  test("a question that nobody read up to this version is read first", async () => {
+    await expectEarly(proposable({ then: (it) => { keepApproval(it); } }, "evidence"), early("question-not-read", "evidence"));
+  }, LIMIT);
+  test("a failed review that work can still pass is mended first", async () => {
+    await expectEarly(proposable({ then: (it) => { keepReading(it, "structure", { result: "fail", causes: [{ title: "The bank gives way", becomes: "fix" }], seconds: 20 }); } }), early("work-can-pass-a-review", "structure"));
+  }, LIMIT);
+  test("a review of what landed after the release's documents is recorded first", async () => {
+    await expectEarly(proposable({
+      tasks: [...RELEASE_TASKS, "| T9 | 8 | review | Read what came since | T8 | 30 | - | record/T9.md | - |"],
+      then: (it) => { keepInRun(it, at(3), [{ kind: "task-started", task: idOf("task", "T7"), worktree: null }, { kind: "landed", task: idOf("task", "T7"), commit: headOf(it.project), how: "queue" }]); },
+    }), early("review-not-recorded", "T9"));
+  }, LIMIT);
+
+  test("a question that still stands open is taken back once the release is too early again", async () => {
+    const one = proposable();
+    await using claude = open(one);
+    await answer(claude, TOOL);
+    keepAgent(one, SESSION, { name: "reader", type: "bionic:auditor", run: RUN, task: "T6" });
+    expect(await answer(claude, TOOL)).toEqual(not(early("reviewer-at-work", "reader"), message("release-question-taken-back", {})));
+    expect(questions(one).at(-1)).toEqual({ kind: "open-question-closed", question: idOf("open-question", "approval-release"), how: "cause-gone", reason: null, direction: null });
+    expect(await answer(claude, TOOL)).toEqual(not(early("reviewer-at-work", "reader")));
+  }, LIMIT);
+
+  test("the approval of a version whose full test run failed is not asked for, and why is told with its page", async () => {
+    const one = proposable({ then: (it) => { keepFullTestRun(it, "failed"); } }, "tests");
+    keepApproval(one);
+    await using claude = open(one);
+    const [text, failed] = await answer(claude, TOOL);
+    expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" })), failed]).toEqual([true, true, false]);
+    expect([proposed(one), questions(one)]).toEqual([[], []]);
+  }, LIMIT);
+  test("a review that no work can pass is asked about by a decision, and the release waits for that", async () => {
+    const gives = { result: "fail", causes: [{ title: "The bank gives way", becomes: "fix" }] } as const;
+    const diagnosed: Entry = { kind: "diagnosis-recorded", question: "structure", missed: "a", cause: "b", belongs: "c", adds: 1, kept: null, decided: "d" };
+    const spent = proposable({ then: (it) => {
+      keepReading(it, "structure", { ...gives, seconds: 20 });
+      keepInRun(it, at(21), [diagnosed, diagnosed, diagnosed]);
+      committed(it.project, { "a.ts": "2\n" });
+      keepFullTestRun(it, "passed", 30);
+      QUESTIONS.forEach((question, i) => { keepReading(it, question, { ...(question === "structure" ? gives : {}), seconds: 40 + i }); });
+    } });
+    const noCause = proposable({ then: (it) => { keepReading(it, "structure", { result: "fail", seconds: 20 }); } });
+    for (const [one, cause, sentence] of [[spent, `${pageOf(spent, "structure")}#1`, "The bank gives way."], [noCause, "", ""]] as const) {
+      await using claude = open(one);
+      const [text, failed] = await answer(claude, TOOL);
+      expect([text.startsWith(pageSaid(one, "not-asked")), failed]).toEqual([true, false]);
+      expect(text).toContain(message("release-asks-over-a-review", { key: "review:structure", question: "structure", by: "decision", cause, sentence }));
+      expect(proposed(one)).toEqual([]);
+    }
+  }, LIMIT);
+
+  test("a known limit the orchestrator would rather have fixed is asked about until the principal let it stand", async () => {
+    const limited = (it: World, seconds: number): void => { keepReading(it, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds }); };
+    const one = proposable({ then: (it) => { limited(it, 20); } });
+    const cause = `${pageOf(one, "structure")}#1`;
+    const key = `finding:${cause}`;
+    await using claude = open(one);
+    const [text] = await answer(claude, TOOL, { against: [key] });
+    expect(text).toContain(message("release-asks-of-a-known-limit", { key, cause, sentence: "The bank gives way." }));
+    expect(text).toContain(message("release-recommended-against", { keys: [key] }));
+    expect(proposed(one)).toEqual([{ ...ofTheRelease, commit: headOf(one.project), against: [key] }]);
+
+    keepApproval(one, 3600);
+    committed(one.project, { "a.ts": "2\n" });
+    keepFullTestRun(one, "passed", 3700);
+    QUESTIONS.forEach((question, i) => { keepReading(one, question, { seconds: 3710 + i }); });
+    limited(one, 3720);
+    const [later] = await answer(claude, TOOL, { against: [key] });
+    expect([later.includes(asks(one, true)[1] ?? "-"), later.includes("you recommend to fix this before the release")]).toEqual([true, false]);
+  }, LIMIT);
+  test("a recommendation against what neither the release nor the run has is refused, also where only the page is asked for", async () => {
+    const one = proposable();
+    await using claude = open(one);
+    const refused = not(ruled("recommendation-is-of-the-release", { unknown: ["finding:pond"], asked: ["approval:release"] }));
+    for (const how of [{}, { dryRun: true }]) expect(await answer(claude, TOOL, { ...how, against: ["finding:pond", "task:T1"] })).toEqual(refused);
+    expect(proposed(one)).toEqual([]);
+  }, LIMIT);
+
+  const criteria = (...rows: readonly string[]): readonly string[] => [
+    ...RELEASE_TASKS, "", "## Test design", "", "| requirement | approach | criterion | test-type | test | fails-when | task |", "| --- | --- | --- | --- | --- | --- | --- |", ...rows,
+  ];
+  test("a criterion the principal is to see is asked about beside the release", async () => {
+    const one = proposable({
+      head: [...NOTHING_DECIDED, "walk: exempt"], tasks: criteria("| REQ-1 | look at it | AC-1.1 | human | - | it is dark | T1 |"),
+      then: (it) => {
+        put(join(it.project, ".bionic/docs/record/walk.md"), "It was seen.\n");
+        keepInRun(it, at(5), [{ kind: "walk-recorded", criteria: ["AC-1.1"], environments: [], commit: headOf(it.project), passed: true, file: join(it.project, ".bionic/docs/record/walk.md") }]);
+      },
+    });
+    await using claude = open(one);
+    const [text] = await answer(claude, TOOL);
+    expect(text).toContain(message("release-asks-of-a-criterion", { key: "criterion:AC-1.1", criterion: "AC-1.1", why: "to-be-confirmed", cause: "", sentence: "" }));
+    expect(text.split("\n\n").slice(-3)).toEqual([...asks(one)]);
+  }, LIMIT);
+  test("a plan that breaks a rule holds the release back, and each fault is told", async () => {
+    const one = proposable();
+    put(planAt(one), readFileSync(planAt(one), "utf8").replace("| build |", "| no-kind |"));
+    await using claude = open(one);
+    const [text, failed] = await answer(claude, TOOL);
+    expect([text.startsWith(early("step-asks-for-more", "commit-is-judged-by-a-sound-plan")), text.includes("no-kind"), failed]).toEqual([true, true, true]);
+  }, LIMIT);
+  test("a criterion of no requirement is named and the release is not put", async () => {
+    const one = proposable({ tasks: criteria("| - | look at it | AC-one | human | - | it is dark | 9 |") });
+    await using claude = open(one);
+    expect(await answer(claude, TOOL)).toEqual(not(ruled("criterion-names-its-requirement", { criteria: ["AC-one"] })));
+  }, LIMIT);
+  test("another approval a task waits for is asked beside it, and a decision's is not", async () => {
+    const one = proposable({ tasks: [...RELEASE_TASKS, "| T9 | 8 | integrate | Merge it | T8, approval:merge, approval:D1 | 30 | - | record/T9.md | - |"],
+      run: [{ kind: "decision-put", decision: idOf("decision", "D1"), question: "How deep?", options: ["knee", "neck"], recommended: null }] });
+    await using claude = open(one);
+    const [text] = await answer(claude, TOOL);
+    expect(text).toContain(message("release-asks-an-approval", { key: "approval:merge", of: "merge", again: false }));
+    expect(text).not.toContain("approval:D1");
+  }, LIMIT);
+  test("a plan that names no branch to merge into has nothing to put", async () => {
+    const one = proposable();
+    put(planAt(one), readFileSync(planAt(one), "utf8").replace("integration-branch: trunk\n", ""));
+    await using claude = open(one);
+    expect(await answer(claude, TOOL)).toEqual(not(ruled("release-names-its-branches", { missing: ["integration-branch"], empty: "" })));
+  }, LIMIT);
+  test("an agent of the run may put it, and a session that directs no run may not", async () => {
+    const runs = twoRuns();
+    await using alone = inSession(runs.where, ALONE);
+    expect((await before(alone, TOOL, {})).heard.reasons).toEqual([turnedAway(TOOL, "another-session")]);
+    await using own = inSession(runs.where, OF_PAYMENTS);
+    expect((await before(own, TOOL, {}, runs.agents[0] ?? null)).heard.decision).toBe("none");
+  }, LIMIT);
+});
 
 describe("SHOW", () => {
   const TOOL = "release_show";

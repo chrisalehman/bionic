@@ -3,15 +3,18 @@ import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
 import type { EntryPart } from "../../domain/close-out/list-of-changes.ts";
+import type { AskedWithARelease } from "../../domain/close-out/release.ts";
 import { faultInWords, type FaultOfGit } from "../fault-of-git.ts";
 import { type FaultOfHost, hostFaultInWords } from "../fault-of-host.ts";
 import { NOT_PUBLISHED, PART } from "../rules/close-out.ts";
 import type { Wordings } from "../wording.ts";
 
 /** The kinds of entry these tools add. */
-type RecordedByARelease = "evidence-recorded" | "release-part-written" | "release-corrected" | "pull-request-recorded";
+type RecordedByARelease = "evidence-recorded" | "release-proposed" | "open-question-closed" | "release-part-written" | "release-corrected" | "pull-request-recorded";
 const RECORDED: { readonly [Kind in RecordedByARelease]: string } = {
   "evidence-recorded": "what the release check came to",
+  "release-proposed": "the release that is put to the principal",
+  "open-question-closed": "that an earlier question about the release is taken back",
   "release-part-written": "the part of the release's entry",
   "release-corrected": "the correction",
   "pull-request-recorded": "the pull request",
@@ -37,6 +40,19 @@ export type Facts = {
   readonly "release-reviews-unread": { readonly questions: readonly string[] };
   readonly "release-folder-left": { readonly folder: string };
 
+  /** `isShownAlone`: nothing is put to the principal by the call, whatever stands. The version is empty where the plan names none. */
+  readonly "release-page": Put & { readonly is: "asked" | "approved" | "not-asked"; readonly isShownAlone: boolean };
+  /** What the principal is asked with it, each by the key that names it. */
+  readonly "release-asks-an-approval": Omit<AskedOf<"approval">, "asks">;
+  readonly "release-asks-of-a-known-limit": Omit<AskedOf<"known-limit">, "asks">;
+  /** The cause and its sentence are empty where no cause of the review stands. */
+  readonly "release-asks-over-a-review": Omit<AskedOf<"review">, "asks" | "cause"> & { readonly cause: string };
+  /** The cause is empty where no review's finding stands against it. */
+  readonly "release-asks-of-a-criterion": Omit<AskedOf<"criterion">, "asks" | "cause"> & { readonly cause: string };
+  readonly "release-recommended-against": { readonly keys: readonly string[] };
+  readonly "release-question-taken-back": {};
+  readonly "release-not-put": { readonly why: string };
+
   /** A line of the project's configuration that gives a setting no value it can have. */
   readonly "release-setting-not-read": { readonly setting: string; readonly line: number };
   /** The address is empty where there is no such remote. */
@@ -48,10 +64,38 @@ export type Facts = {
   readonly "release-request-recorded": Carried;
   readonly "release-entry-lacks-its-reviews": { readonly version: string; readonly branch: string };
 };
+/** What the principal is asked about: a version, by the commit it is made of. */
+type Put = { readonly version: string; readonly commit: string; readonly branch: string; readonly into: string };
+type AskedOf<What extends AskedWithARelease["asks"]> = Extract<AskedWithARelease, { readonly asks: What }>;
 /** A pull request with what it carries and where to. */
 type Carried = { readonly address: string; readonly branch: string; readonly commit: string; readonly into: string };
 /** What the host was asked before anything was pushed. */
 const ASKED = { "state": "how the recorded pull request stands", "open-request": "whether a pull request is open for the branch", "token": "for what a push as the project's account needs" } as const;
+
+// ---- putting it to the principal
+
+const nameOf = ({ version }: Pick<Put, "version">): string => (version === "" ? "the release, which the plan gives no version," : `the release of ${version}`);
+/** The question itself. `isAgain`: they approved it at an earlier commit, and that no longer holds. */
+export const releaseQuestion = ({ version, commit, branch, into, isAgain }: Put & { readonly isAgain: boolean }): string =>
+  `Do you approve the release${version === "" ? "" : ` of ${version}`}: ${branch} at ${short(commit)}, to be merged into ${into}?${isAgain ? " You approved it at an earlier commit, and what was committed since ended that." : ""}`;
+/** The line by which a list names that question. */
+export const releaseInAList = ({ version }: Pick<Put, "version">): string => `The principal's approval of the release${version === "" ? "" : ` of ${version}`}`;
+export const RELEASE_REPLY_LINE = "Reply **approve release**, or say what to change.";
+
+const PAGE: { readonly [Is in Facts["release-page"]["is"]]: string } = {
+  "asked": "It can be approved now.",
+  "approved": "The principal approved it, and that holds for this commit: `release publish` takes it out.",
+  "not-asked": "Its approval is not asked for yet: what stands against that is told with this.",
+};
+const WHY_ASKED: { readonly [Why in Facts["release-asks-of-a-criterion"]["why"]]: string } = {
+  "to-be-confirmed": "is for the principal to see, and they have not said that they saw it. If they did: `approval record` by its name",
+  "refuted": "was refuted by a review",
+  "test-not-confirmed": "has a corrected test that no review of the evidence confirmed yet",
+  "not-shown": "was not shown for this version",
+  "word-owed": "was shown, and no review of the evidence confirmed it",
+};
+/** What a person would see go wrong, where anything is said of it. */
+const goesWrong = (sentence: string): string => (sentence === "" ? "" : ` ${sentence}`);
 
 const BEGINS: { readonly [From in Facts["release-check-counts"]["from"]]: (tag: string) => string } = {
   "tag": (tag) => `the last release, ${tag}`,
@@ -80,6 +124,18 @@ export const wordings: Wordings<Facts> = {
   "release-check-needs-its-folder": ({ copy }) => `bionic: the folder it is read from, ${copy}, is not there. Call \`release check\` first, which makes it.`,
   "release-facts": ({ run }) => `bionic: this is what ${run} shows, as the pull request of its release tells it.`,
   "release-section": ({ heading, lines }) => [`## ${heading}`, "", ...lines.map((line) => `- ${line}`)].join("\n"),
+  "release-page": ({ is, isShownAlone, commit, branch, into, ...one }) =>
+    `bionic: this is ${nameOf(one)} as it stands: ${branch} at ${short(commit)}, to be merged into ${into}. ${PAGE[is]}${isShownAlone ? " Nothing was put to the principal and nothing was recorded, for only the page was asked for." : is === "asked" ? " Tell the principal what it brings and what follows here in plain words, with the question at the end." : ""}`,
+  "release-asks-an-approval": ({ key, of, again }) => `${key}: the principal's approval of “${of}” is asked too${again ? ", again, for they gave it at an earlier commit" : ""}. On their yes: \`approval record\` by that name.`,
+  "release-asks-of-a-known-limit": ({ key, cause, sentence }) =>
+    `${key}: you recommend to fix this before the release, and it is left as a known limit:${goesWrong(sentence)} If they want it fixed: \`finding resolve\` for ${cause} as “fix”, by the principal. If they approve the release as it is, it stands and is not asked about again.`,
+  "release-asks-over-a-review": ({ key, question, by, sentence }) => `${key}: the review of ${question} did not pass for this version.${goesWrong(sentence)} ${
+    by === "decision" ? "Only a decision that shows them what it found releases over it: `decision put`." : "If they let it go: `review waive`."}`,
+  "release-asks-of-a-criterion": ({ key, criterion, why, cause, sentence }) =>
+    `${key}: ${criterion} ${WHY_ASKED[why]}.${goesWrong(sentence)} If they let it go: ${cause === "" ? "`criterion waive`" : `\`finding resolve\` for ${cause} as “defer”, by the principal`}.`,
+  "release-recommended-against": ({ keys }) => `bionic: you recommend against ${keys.join(", ")}. Tell the principal so, and why, beside the question.`,
+  "release-question-taken-back": () => "bionic: the question for the approval of the release, which still stood open, is taken back, for the release it was about does not stand so any more. Tell the principal that they need not answer it.",
+  "release-not-put": ({ why }) => `bionic: the question for the approval of the release could not be recorded, so do not show it: ${why}. Mend the cause and make this call again.`,
   "release-correction-stands": ({ version, approved, corrected }) =>
     `bionic: the entry for ${version} was corrected up to ${short(corrected)}, and the approval given at ${short(approved)} stands over that. \`release publish\` takes it out with no new approval. Any later change of the entry needs the release approved again.`,
   "release-part-in-entry": ({ part, version, branch, commit, items }) =>

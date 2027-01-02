@@ -1,38 +1,48 @@
 // What a release rests on, gathered for the tools that publish one and for whoever has to know of it: the version as the working branch
 // holds it, and the project's own check over all it brings. It judges nothing.
+import { consult } from "../core/consult.ts";
 import { type Result, succeeded } from "../core/result.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { isUnder, nameIn, pathIn } from "../core/text/paths.ts";
 import { byBytes } from "../core/text/order.ts";
+import { agentName, agentsHeld, isOpen } from "../domain/agents/entries.ts";
+import { roleOf } from "../domain/agents/roles.ts";
 import type { ChangedFile } from "../domain/close-out/correction.ts";
 import { CHANGELOG, type PlacedBranch, reviewsToldWithARelease, type ToldReview } from "../domain/close-out/list-of-changes.ts";
 import { factsOfThePullRequest, type PullRequestFacts, type RequestPage, requestPageIn } from "../domain/close-out/pull-request.ts";
-import type { ReleasedCriterion } from "../domain/close-out/release.ts";
-import { questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
-import type { ReleasedQuestion } from "../domain/evidence/rules.ts";
+import type { ReleasedApproval, ReleasedCriterion } from "../domain/close-out/release.ts";
+import { causeName, nextForAReview, type QuestionAsRead, questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
+import { type ReleasedQuestion, REVIEWERS } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
 import { isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
 import { takesInProtected } from "../domain/permissions/pushes.ts";
 import { matching } from "../domain/plan/files.ts";
 import { recordsStated } from "../domain/plan/header.ts";
 import { STEP_OF_THE_RELEASE } from "../domain/plan/steps.ts";
+import { reviewsOfLaterWork } from "../domain/plan/task-rules.ts";
+import type { Step, Task } from "../domain/plan/types.ts";
+import { waitingReviewOf } from "../domain/report/open-questions.ts";
 import { stateOfTask, workAdded } from "../domain/report/work.ts";
 import type { Refusal } from "../domain/declared.ts";
-import type { RunState, TaskState } from "../domain/run/types.ts";
-import { approvalIn, RELEASE } from "../domain/steps/approvals.ts";
-import type { Approval } from "../domain/steps/types.ts";
+import type { TaskState } from "../domain/run/types.ts";
+import type { ReleaseToBePut } from "../domain/steps/approval-rules.ts";
+import { approvalIn, PLAN, RELEASE } from "../domain/steps/approvals.ts";
+import { commitIsJudgedByASoundPlan, conditionRules } from "../domain/steps/condition-rules.ts";
+import { isOver } from "../domain/steps/questions.ts";
 import { readConfiguration } from "../formats/documents/configuration.ts";
+import type { RunEntry } from "../formats/records/run-record.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered, type Worktree } from "../system/git.ts";
 import { ask, askInTime } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
-import { listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
+import { listsOnPlan, planOfRun, pointedFrom, progressOf } from "./plan-written.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
-import { approvalsOf, proseOf, type RunUnderWay } from "./run-read.ts";
+import { approvalsOf, followedBranchOf, proseOf, type RunUnderWay } from "./run-read.ts";
 import { factsOf } from "./runs.ts";
-import { criteriaOfRun, judgedCriteria, planUnderWay } from "./step-facts.ts";
+import { otherSessionsOf } from "./sessions.ts";
+import { criteriaOfRun, judgedCriteria, planUnderWay, stepFacts } from "./step-facts.ts";
 
 /** A run with its plan, as its release is made of it. */
 export interface RunToRelease extends Awaited<ReturnType<typeof planUnderWay>> {
@@ -124,18 +134,57 @@ export async function factsToTell({ under: { run, begun, store }, plan, document
   });
 }
 
+// ---- what it waits for before the principal is asked
+
+/** The steps before the close that what stands now has to satisfy. */
+const BEFORE_THE_CLOSE = [6, 7, 8] as const satisfies readonly Step[];
+/** What may still hold the release back from being put to the principal, with the faults of its plan. */
+export async function heldBack(shown: ShownRelease): Promise<{ readonly held: ReleaseToBePut; readonly faults: readonly Refusal[] }> {
+  const { under, plan, questions, released } = shown;
+  const { run, begun: { project: main }, session, store } = under;
+  // A reviewer another session started reads for this run as much as one of this session.
+  const agents = agentsHeld([session, ...await otherSessionsOf(session.session, store)]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
+  const [{ order }, { faults, told }, ...steps] = await Promise.all([
+    followedBranchOf(under, plan, agents), faultsOfThePlan(shown), ...BEFORE_THE_CLOSE.map((step) => stepFacts({ ...under, step, before: "next-step", commit: null })),
+  ]);
+  const recorded = new Set<string>(run.reviews.map(({ file }) => file));
+  const isRecorded = ({ files }: Task): boolean => files.length > 0 && files.every(({ path }) => recorded.has(pointedFrom(path, { main })));
+  const canStillPass = (one: QuestionAsRead): boolean => nextForAReview(waitingReviewOf(one, { run, plan, order })).next !== "ask-the-principal";
+  return {
+    faults: told,
+    held: {
+      reviewers: agents.filter((entry) => isOpen(entry) && REVIEWERS.has(roleOf(entry.role))).map(agentName),
+      unrecorded: reviewsOfLaterWork(plan, progressOf(run)).filter((task) => !isRecorded(task)).map(({ id }) => id),
+      unread: released.flatMap(({ question, state }, at) => (state.is === "not-read" || (state.is === "not-covered" && state.owes === "reading") || questions[at]?.isUnread === true ? [question] : [])),
+      mending: questions.filter((one, at) => released[at]?.state.is === "failing" && canStillPass(one)).map(({ question }) => question),
+      refused: [...consult([commitIsJudgedByASoundPlan], { step: STEP_OF_THE_RELEASE, before: "commit", faults }, [], "never"), ...steps.flatMap((facts) => consult(conditionRules, facts, [], "never"))],
+    },
+  };
+}
+/** The approvals that are put with the release: its own, and each that a task waits for that is not over. A decision has an answer of its own. */
+export function approvalsPutWith({ under: { run }, plan: { tasks }, approvals, head }: ShownRelease, releaseHolds: boolean): readonly ReleasedApproval[] {
+  const open = [...tasks.values()].filter(({ id }) => !isOver(stateOfTask(run, id).is));
+  const waited = open.flatMap(({ needs }) => needs.flatMap((need) => (need.on === "approval" && need.name !== PLAN && ![...run.decisions.keys()].some((one) => one === need.name) ? [need.name] : [])));
+  return [...new Set([RELEASE, ...waited])].map((name) => {
+    const approval = approvalIn(approvals, name);
+    return { approval, holds: name === RELEASE ? releaseHolds : approval.is === "standing" && (name !== "merge" || approval.given.commit === head) };
+  });
+}
+/** What the run holds that one may recommend against, each by its key. */
+export const heldByTheRun = ({ plan: { tasks }, criteria, causes }: ShownRelease): readonly string[] =>
+  [...causes.map(({ reading, cause }) => `finding:${causeName(reading, cause)}`), ...criteria.map(({ criterion: { id } }) => `criterion:${id}`), ...[...tasks.keys()].map((id) => `task:${id}`)];
+/** What the record says, in its order. */
+export const entriesOf = async ({ under: { run, begun, store } }: Pick<ShownRelease, "under">): Promise<readonly RunEntry["entry"][]> => (await factsOf(run.run, begun, store)).entries.map(({ entry }) => entry);
+
 // ---- what a pull request of it rests on
 
 /** The plan as it stands, in the ways it breaks the rules its write is held to. */
-export async function faultsOfThePlan({ under: { run, begun }, text, written, reading }: RunToRelease): Promise<{ readonly faults: number; readonly told: readonly Refusal[] }> {
+export async function faultsOfThePlan({ under: { run, begun }, text, written, reading }: Pick<RunToRelease, "under" | "text" | "written" | "reading">): Promise<{ readonly faults: number; readonly told: readonly Refusal[] }> {
   if (text === null) return { faults: 1, told: [] };
   const plan = await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo: (pointer) => pointedFrom(pointer, { main: begun.project }) }, run);
   const told = listsOnPlan(plan, "never").flatMap((asked) => asked());
   return { faults: reading.valid ? told.length : Math.max(told.length, 1), told };
 }
-/** The version that was put to the principal when they approved the release last. An approval of a release that bionic did not put to them is of none. */
-export const versionApproved = ({ releasesProposed }: RunState, release: Approval): string | null =>
-  release.is === "absent" ? null : releasesProposed.findLast(({ at }) => at <= release.given.at)?.version ?? null;
 /** The line of the configuration that gives a setting a value it cannot have. Null where there is none. */
 export function lineNotRead({ bytes }: RunUnderWay["configuration"], setting: string): number | null {
   const read = readConfiguration(succeeded(bytes));
