@@ -381,7 +381,7 @@ describe("the work under way", () => {
     expect(workUnderWay(none, [agentOf("ada", { state: ended }), agentOf("bob")])).toEqual({ atWork: ["bob"], ended: [] });
   });
   test("is none of a task that is over", () => {
-    const over: RunState["tasks"] = new Map([[T1, { is: "landed", landed: { at: at(6), task: T1, commit: A } }], [T2, { is: "dropped", dropped: { at: at(6), task: T2, reason: "no", direction: null } }]]);
+    const over: RunState["tasks"] = new Map([[T1, { is: "landed", landed: { at: at(6), task: T1, commit: A, how: "queue" } }], [T2, { is: "dropped", dropped: { at: at(6), task: T2, reason: "no", direction: null } }]]);
     expect(workUnderWay({ tasks: over }, [agentOf("ada"), agentOf("bob", { task: T2, state: ended }), agentOf("cleo", { task: T3 })])).toEqual({ atWork: ["cleo"], ended: [] });
   });
 });

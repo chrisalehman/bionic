@@ -4,7 +4,7 @@ import type { AgentId, RunName, SessionId, WorktreeId } from "../core/ids.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
-import { secondsOf, type Timestamp } from "../core/time.ts";
+import { secondsBetween, type Timestamp } from "../core/time.ts";
 import type { RunAtAStart } from "../domain/admission/start-order.ts";
 import { orderOfTaskStarts, tasksThatStartNow, writersAllowed } from "../domain/admission/start-rules.ts";
 import { takesAPlace, writersFree } from "../domain/admission/who-starts.ts";
@@ -96,7 +96,7 @@ export async function deliveryNow({ entry, brief, project, now, turnHasJustEnded
   // Where no file would show that it is done, its turn's end alone says so.
   const isStillToSay = doneMarker === null && artifact === null && isOpen(entry) && !turnHasJustEnded;
   // Until it has written once its time to do so counts from its start.
-  const wroteInTime = progress !== null && minutesBetweenReports !== null && secondsOf(now) - secondsOf(written ?? entry.at) <= minutesBetweenReports * 60;
+  const wroteInTime = progress !== null && minutesBetweenReports !== null && secondsBetween(written ?? entry.at, now) <= minutesBetweenReports * 60;
   return {
     delivery: deliveryOf({
       brief, startedAt: entry.at, found, saidDone: isStillToSay ? false : marker?.ok === true ? marker.value !== null : null,
@@ -445,7 +445,7 @@ interface FullTestRuns {
 async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store }: Asked, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
   if (command === null) return { said: [], underWay: false };
   const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsOf(one.reported?.at ?? one.intended.at) - secondsOf(other.reported?.at ?? other.intended.at));
+  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
   const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
   const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
   const [first] = own;
@@ -455,7 +455,7 @@ async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store 
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
   ];
   return {
-    said: said.toSorted((one, other) => secondsOf(one.at) - secondsOf(other.at)),
+    said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
   };
 }

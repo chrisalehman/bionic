@@ -322,7 +322,7 @@ describe("the failed tests that a task mends", () => {
     expect(mended(null, "mend dig.test.ts")).toEqual(["lib/a.ts", "dig.test.ts"]);
   });
   test("a task that was dropped or had landed before the run mends none, and one that landed after it does", () => {
-    const landedAt = (second: number): TaskState => ({ is: "landed", landed: { at: ago(second), task: T1, commit: B } });
+    const landedAt = (second: number): TaskState => ({ is: "landed", landed: { at: ago(second), task: T1, commit: B, how: "queue" } });
     expect(mended({ is: "dropped", dropped: { at: ago(100), task: T1, reason: "no", direction: null } })).toEqual([]);
     expect([mended(landedAt(501)), mended(landedAt(499))]).toEqual([[], ["lib/a.ts"]]);
   });
