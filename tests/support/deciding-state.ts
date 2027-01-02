@@ -13,7 +13,7 @@ import { reported, type Sent } from "./listed-event.ts";
 import { LATE } from "./monitored-run.ts";
 import { keepJoin, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
-import { keepBrief, RUN } from "./run-on-disk.ts";
+import { digestAt, keepBrief, keepInRun, RUN } from "./run-on-disk.ts";
 import { intended } from "./shell-call.ts";
 import { keep } from "./submitted-prompt.ts";
 
@@ -40,6 +40,7 @@ const atWork = (): World => copiedWorld("state that decides", () => {
   });
   for (const agent of ["a1", "a2"]) keepJoin(one, `toolu_${agent}`, agent, at(3));
   rendered(one, { digger: ["Expected artifact: out/T1.md", "Files: a.ts"], reader: [`Expected artifact: ${REPORT}`, "Questions: evidence"] });
+  keepInRun(one, at(3), ["b-digger", "b-reader"].map((document) => ({ kind: "document-rendered", document: idOf("document", document), digest: digestAt(join(one.project, ".bionic/state/runs", RUN, document, "document.md")) })));
   keep(one, 600, { kind: "turn-started", turn: 3 }, LATE);
   intended(one, { call: TEST_RUN });
   return one;
@@ -92,7 +93,7 @@ export async function saidOnce(name: EventName, change: (one: World) => void = (
   change(one);
   await using claude = session(quietPlugin(), { session: SESSION }, one);
   const heard = await reported(claude, name, { cwd: one.project, ...ASKS[name]?.(one) });
-  return JSON.parse(JSON.stringify(heard).replaceAll(dirname(one.project), "<top>").replaceAll(/\.[0-9a-f]{12}\b/g, ".<key>"));
+  return JSON.parse(JSON.stringify(heard).replaceAll(dirname(one.project), "<top>").replaceAll(/\.[0-9a-f]{12}\b/g, ".<key>")) as unknown;
 }
 /** Takes the protected store away, and gives where it went. */
 export function storeTakenAway({ git, project }: World): string {

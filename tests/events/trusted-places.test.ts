@@ -21,7 +21,6 @@ import { owedCases } from "../support/owed-cases.ts";
 import { put } from "../support/run-on-disk.ts";
 
 const LIMIT = 60_000;
-const event = owedCases("TRUSTED-PLACES", besideOthers);
 
 /** Every kind of file that is kept outside the protected store, by its name. */
 const OUTSIDE = {
@@ -58,28 +57,32 @@ const WRONG: Readonly<Record<string, (one: World) => void | Promise<void>>> = {
 /** The test runner's own, which has no type for what it gives back. */
 const containing: (text: string) => unknown = expect.stringContaining;
 
-describe("the places of what a rule trusts", () => {
-  test("every kind of file is kept in the protected store, but for those named here", () => {
-    const outside = formats.filter(({ place }) => place.in !== "protected-store");
-    expect(Object.fromEntries(Object.entries(Object.groupBy(outside, ({ place }) => place.in)).map(([place, held]) => [place, held.map(({ name }) => name)]))).toEqual(OUTSIDE);
-  });
+describe("TRUSTED-PLACES", () => {
+  const event = owedCases("TRUSTED-PLACES", besideOthers);
 
-  for (const name of EVENT_NAMES) for (const [way, change] of Object.entries(WRONG)) {
-    event(`${name}: what is kept for the whole machine changes no answer where it is ${way}`, async () => {
-      expect(await saidOnce(name, change)).toEqual(await saidOnce(name));
+  describe("the places of what a rule trusts", () => {
+    test("every kind of file is kept in the protected store, but for those named here", () => {
+      const outside = formats.filter(({ place }) => place.in !== "protected-store");
+      expect(Object.fromEntries(Object.entries(Object.groupBy(outside, ({ place }) => place.in)).map(([place, held]) => [place, held.map(({ name }) => name)]))).toEqual(OUTSIDE);
+    });
+
+    for (const name of EVENT_NAMES) for (const [way, change] of Object.entries(WRONG)) {
+      event(`${name}: what is kept for the whole machine changes no answer where it is ${way}`, async () => {
+        expect(await saidOnce(name, change)).toEqual(await saidOnce(name));
+      }, LIMIT);
+    }
+
+    event("before-shell-command, before-agent-start: a full machine holds back a heavy command and one more agent that writes, and nothing else", async () => {
+      const one = worldOf({ worktrees: { w1: { agent: "digger", task: "T1" }, w2: { agent: "walker", task: "T2" } } });
+      await full(one);
+      await using claude = openWith(heldFor(1), one);
+      const typed = async (command: string): Promise<readonly unknown[]> => decided(await heardOf(claude, one, command, {}, { timeout: 60_000 }));
+      const starts = async (name: string, role: string): Promise<readonly unknown[]> => decided(await claude.happened("PreToolUse", "Agent", { tool_use_id: `toolu_${name}`, tool_input: startOf(name, role) }));
+      expect(await typed("git status")).toEqual(PASSED);
+      expect(await typed("npm test")).toEqual(["refused", [containing("bionic: this command was not run, because the machine has no room for it.")]]);
+      expect(await starts("digger", "bionic:implementor")).toEqual(PASSED);
+      expect(await starts("walker", "bionic:implementor")).toEqual(["refused", [containing("bionic: no agent was started, because the machine has no room for one more:")]]);
+      expect(await starts("reader", "bionic:critic")).toEqual(PASSED);
     }, LIMIT);
-  }
-
-  event("before-shell-command, before-agent-start: a full machine holds back a heavy command and one more agent that writes, and nothing else", async () => {
-    const one = worldOf({ worktrees: { w1: { agent: "digger", task: "T1" }, w2: { agent: "walker", task: "T2" } } });
-    await full(one);
-    await using claude = openWith(heldFor(1), one);
-    const typed = async (command: string): Promise<readonly unknown[]> => decided(await heardOf(claude, one, command, {}, { timeout: 60_000 }));
-    const starts = async (name: string, role: string): Promise<readonly unknown[]> => decided(await claude.happened("PreToolUse", "Agent", { tool_use_id: `toolu_${name}`, tool_input: startOf(name, role) }));
-    expect(await typed("git status")).toEqual(PASSED);
-    expect(await typed("npm test")).toEqual(["refused", [containing("bionic: this command was not run, because the machine has no room for it.")]]);
-    expect(await starts("digger", "bionic:implementor")).toEqual(PASSED);
-    expect(await starts("walker", "bionic:implementor")).toEqual(["refused", [containing("bionic: no agent was started, because the machine has no room for one more:")]]);
-    expect(await starts("reader", "bionic:critic")).toEqual(PASSED);
-  }, LIMIT);
+  });
 });
