@@ -272,14 +272,14 @@ async function standingCriteria({ under: { run, begun }, all, questions, said, c
 }
 
 interface JudgedCriteria {
-  readonly asked: AskedFacts;
+  readonly asked: Pick<AskedFacts, "run" | "step">;
   readonly plan: Plan;
   readonly criteria: readonly CriterionOfRun[];
   /** Whether the principal said that they saw it. */
   readonly isSeen: (criterion: string) => boolean;
 }
 type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
-const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, cell, state, word }) => ({
+export const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, cell, state, word }) => ({
   criterion: id, tier, state: state.is, isSeen: isSeen(id),
   isDue: isDue({ step, state: state.is, task: owingTask(cell("task"), plan, run), isDelivered: run.evidence.some(({ name }) => name === "delivered") }),
   isFileThere: "by" in state && "file" in state.by && state.by.file !== null ? isThere(state.by.file) : null,
