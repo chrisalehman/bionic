@@ -354,7 +354,7 @@ export const noCleanupWithNothingDead = refuses({
 type LeftOpen = { readonly sessions: readonly string[]; readonly agents: number };
 export const agentsOfEarlierSessions = tells({
   name: "agents-of-earlier-sessions",
-  decides: "A session is told at its first prompt which other sessions left agents open, so that it takes them over before it starts one.",
+  decides: "A session is told as it opens which other sessions left agents open, so that it takes them over before it starts one.",
   appliesTo: "prompt",
   decide: ({ session, others }: { readonly session: SessionState; readonly others: readonly SessionState[] }): LeftOpen | null => {
     const left = leftByOthers(session, others, isOpen);

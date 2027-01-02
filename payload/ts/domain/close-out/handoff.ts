@@ -166,6 +166,9 @@ export interface HandedPage {
   readonly file: string;
   /** What the page's head names. `other-form`: it has none that this version writes. */
   readonly page: "no-file" | "other-form" | {
+    /** What the disk said, where the page cannot be read: nobody can say then whether it is one. */
+    readonly cause: string;
+  } | {
     readonly run: RunName | null;
     /** How the run was closed, by its record. Null while it is open. */
     readonly closed: EntryOf<RunEntry, "run-closed">["how"] | null;
@@ -175,10 +178,11 @@ export interface HandedPage {
 }
 export const handoffLeadsToARun = refuses({
   name: "handoff-leads-to-a-run",
-  decides: "A run is gone on with from a page that is there, that this version of bionic wrote, and whose run has its plan. Otherwise nothing is bound.",
+  decides: "A run is gone on with from a page that is there and can be read, that this version of bionic wrote, and whose run has its plan. Otherwise nothing is bound.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ file, page }: HandedPage): { readonly file: string; readonly why: "no-file" | "other-form" | "no-plan" } | null => {
+  decide: ({ file, page }: HandedPage): { readonly file: string; readonly why: "no-file" | "other-form" | "no-plan" } | { readonly file: string; readonly why: "not-read"; readonly cause: string } | null => {
     if (typeof page === "string") return { file, why: page };
+    if ("cause" in page) return { file, why: "not-read", cause: page.cause };
     return page.run === null || page.closed !== null || page.isPlanThere ? null : { file, why: "no-plan" };
   },
 });
@@ -187,7 +191,7 @@ export const handoffResumesNothing = tells({
   decides: "A page of no run, and one of a run that was delivered or put off, binds nothing, and the session is told what it is.",
   appliesTo: "tool",
   decide: ({ file, page }: HandedPage): { readonly file: string; readonly why: "no-run" | "finished" | "parked"; readonly run: string } | null => {
-    if (typeof page === "string") return null;
+    if (typeof page === "string" || "cause" in page) return null;
     if (page.run === null) return { file, why: "no-run", run: "" };
     return page.closed === "finished" ? { file, why: page.isParked ? "parked" : "finished", run: page.run } : null;
   },
