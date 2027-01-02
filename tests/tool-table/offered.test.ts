@@ -210,7 +210,7 @@ describe("OFFERED", () => {
           const { text, failed } = await call(name, madeIn(form, which));
           // What a tool that is built answers is its own test's. That it was not turned away for an argument is what is asked here.
           if (HANDLERS[name] === NOT_BUILT) expect([name, failed, text]).toEqual([name, true, `bionic: ${name} did nothing, because it is not built yet.`]);
-          else expect([name, text]).not.toEqual([name, expect.stringContaining("its arguments are not those it takes")]);
+          else expect([name, text.includes("its arguments are not those it takes")]).toEqual([name, false]);
         }
       }
     }
