@@ -2,7 +2,7 @@
 // told by what stands on the disk, so no git is started for it.
 import { type Result, succeeded } from "../core/result.ts";
 import { folderOf, nameIn, pathIn } from "../core/text/paths.ts";
-import type { Environment, NoFolder } from "../system/environment.ts";
+import { type Environment, type NoFolder, readEnvironment } from "../system/environment.ts";
 import { gitFolderAt, gitFolderOver, repositoryOver, resolved, standing, type Unread } from "../system/paths.ts";
 import type { Project } from "../system/store.ts";
 
@@ -10,6 +10,13 @@ import type { Project } from "../system/store.ts";
 export function projectOf({ project, claudeHome }: Pick<Environment, "project" | "claudeHome">): Result<Project, NoFolder> {
   if (!project.ok) return project;
   return claudeHome.ok ? succeeded({ folder: project.value, gitFolder: gitFolderOver(project.value), claudeHome: claudeHome.value }) : claudeHome;
+}
+
+/** The same, for who can do nothing without it. */
+export function projectHere(environment: Parameters<typeof projectOf>[0] = readEnvironment()): Project {
+  const project = projectOf(environment);
+  if (!project.ok) throw new Error(`the project's folder is not known: ${project.error.name} is ${project.error.why}`);
+  return project.value;
 }
 
 export interface Checkout {

@@ -1,14 +1,21 @@
-// The monitor's last pass, for a person who asks whether it runs. The next pass reads nothing from it. The session's monitor alone writes it.
+// The monitor's last pass, for a person who asks whether it runs and for Claude when passes fail. The next pass reads nothing from it. The session's monitor alone writes it.
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type SingleValueFormat } from "../format.ts";
-import { listOf, members, processIdentity, text, timestamp, type ValueOf, wholeNumber } from "../shape.ts";
+import { addedOrNull, listOf, maskedText, members, oneOf, processIdentity, text, timestamp, type ValueOf, wholeNumber } from "../shape.ts";
 
 const shape = members({
   at: timestamp,
   core: processIdentity,
   tookMs: wholeNumber,
-  /** What the session has to do, by the name of each pending action. */
+  /** What the session has to do, by the name of each pending action. It is empty where the pass failed, since what is pending is not known then. */
   pendingActions: listOf(text),
+  /** Null where the pass was made to its end. */
+  failed: addedOrNull(members({
+    /** How many passes of this core have failed since one was made to its end, with this one. */
+    passes: wholeNumber,
+    why: oneOf("too-long", "fault"),
+    fault: maskedText,
+  })),
 });
 export interface MonitorPass extends ValueOf<typeof shape> {}
 

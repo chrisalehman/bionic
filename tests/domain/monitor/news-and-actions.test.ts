@@ -16,7 +16,7 @@ import { rules } from "../../../payload/ts/domain/monitor/rules.ts";
 import type { WeighedAction } from "../../../payload/ts/domain/monitor/turn-and-notice.ts";
 import {
   addedTaskIsRegistered, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold, type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken,
-  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
+  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, longestPass, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
   returnedTaskIsMended, reviewIsTheOrchestrators, type SeenAgent, type SeenWorktree, startedTaskHasItsAgent, timeBetweenPasses, whatStandsRules,
 } from "../../../payload/ts/domain/monitor/what-stands.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -258,6 +258,9 @@ describe(timeBetweenPasses.name, () => {
     expect(of("watch-interval")).toEqual([300, 30, 1200, 300]);
     expect(of("poker-interval")).toEqual([1200, 30, 1200, 1201]);
   });
+});
+test("a pass has three times the time between two, and a quarter of an hour at least", () => {
+  expect([1, 60, 300, 301, 1200].map(longestPass)).toEqual([900, 900, 900, 903, 3600]);
 });
 const interval = { setting: "watch-interval", seconds: 1201, at: ago(600) } as const;
 rule(intervalCanBeTaken, wordings["interval-can-be-taken"], [
