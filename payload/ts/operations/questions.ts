@@ -23,10 +23,9 @@ export interface RunNow extends BranchFollowed {
   readonly agents: readonly AgentEntry[];
   readonly held: readonly HeldQuestion[];
 }
-/** As a session asks that may direct another run. It throws where the plan is gone or the configuration cannot be read: what waits for an answer is then not known. */
+/** As a session asks that may direct another run. It throws where the plan is gone: what waits for an answer is then not known. */
 export async function runNow(run: RunState, asking: SessionId, store: Store): Promise<RunNow> {
   const under = await runUnderWay(run, asking, store);
-  mustBeRead(under.configuration);
   const [{ text, plan, reading }, others] = await Promise.all([planUnderWay(under), otherSessionsOf(asking, store)]);
   if (text === null) throw new Error(`the plan of the run ${run.run} was taken away while it was read`);
   const agents = agentsHeld([under.session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
@@ -34,6 +33,10 @@ export async function runNow(run: RunState, asking: SessionId, store: Store): Pr
   const { atStart: { approved }, order, reviewed } = followed;
   return { ...followed, under, plan, isSound: reading.valid, agents, held: heldQuestions(askedQuestions({ run, plan, approved, order, reviewed }), { plan, run, next: order }) };
 }
-/** Every open question of an open run with what it waits on and what it holds. */
-export const questionsNow = async (run: RunState, asking: SessionId, store: Store): Promise<readonly HeldQuestion[]> =>
-  (run.questions.length === 0 ? [] : (await runNow(run, asking, store)).held);
+/** Every open question of an open run with what it waits on and what it holds. It throws where the configuration cannot be read too. */
+export async function questionsNow(run: RunState, asking: SessionId, store: Store): Promise<readonly HeldQuestion[]> {
+  if (run.questions.length === 0) return [];
+  const { under, held } = await runNow(run, asking, store);
+  mustBeRead(under.configuration);
+  return held;
+}

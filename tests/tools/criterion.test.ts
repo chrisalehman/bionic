@@ -15,7 +15,7 @@ import { storeOf, type World } from "../start/planted.ts";
 import { git } from "../support/host.ts";
 import { committed, withNoCommit } from "../support/run-on-disk.ts";
 import { document, type Entry, expectNothingRecorded, headOf, keepInPayments, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan } from "../support/run-with-criteria.ts";
-import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
+import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled, twice } from "../support/tool-answers.ts";
 import { inSession, OF_PAYMENTS, PAYMENTS } from "../support/two-runs.ts";
 
 const SUITE = "tests/pond.test.ts";
@@ -32,7 +32,8 @@ function atWork(): World {
   committed(where.project, { [SUITE]: 'test("POND", () => {});\ntest("LAKE", () => {});\n' });
   return where;
 }
-const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return await answer(claude, tool, given); };
+/** What a tool answers, without the offer to have a refusal let through that follows some of them. */
+const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return offered(await answer(claude, tool, given)).answer; };
 /** A reason of blanks is refused by the form of the arguments, before any rule on it is asked. */
 const unread = (tool: string, takes: string): Answer => not(message("tool-arguments-unread", { tool, takes: [takes], unread: ["why"] }));
 /** A refutation by a review that read everything so far. */
