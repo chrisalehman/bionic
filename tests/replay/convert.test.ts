@@ -172,8 +172,8 @@ describe("CONVERT", () => {
       ["ev=dispatch|row=T1", [{ kind: "task-started", task: "T1", worktree: null }]],
       ["ev=drop|row=T1|why=not needed|by=orchestrator", [{ kind: "task-dropped", task: "T1", reason: "not needed", direction: null }]],
       [`ev=ready|row=T1|commit=${COMMIT}`, [{ kind: "task-ready", task: "T1", commit: COMMIT }]],
-      [`ev=candidate|row=T1|commit=${COMMIT}|base=${COMMIT}`, [{ kind: "landing-prepared", task: "T1", commit: COMMIT, base: COMMIT }]],
-      [`ev=published|row=T1|commit=${COMMIT}`, [{ kind: "landed", task: "T1", commit: COMMIT }]],
+      [`ev=candidate|row=T1|commit=${COMMIT}|base=${COMMIT}`, [{ kind: "landing-prepared", task: "T1", commit: COMMIT, base: COMMIT, how: "queue" }]],
+      [`ev=published|row=T1|commit=${COMMIT}`, [{ kind: "landed", task: "T1", commit: COMMIT, how: "queue" }]],
       ["ev=returned|row=T1|why=red|detail=two fail", [{ kind: "landing-returned", task: "T1", reason: "red · two fail" }]],
       ["ev=opinion|id=o1|form=plan|answer=object", [{ kind: "opinion-asked", opinion: "o1", question: "plan", documents: [] }, { kind: "opinion-given", opinion: "o1", result: "objects", file: null }]],
       ["ev=hand|what=bypass|act=push|why=the wall was late", [{ kind: "manual-action", action: "push", reason: "the wall was late" }]],
@@ -205,6 +205,17 @@ describe("CONVERT", () => {
     expect(says(carried({ files }), RUN).filter((_, at) => at % 2 === 1)).toEqual([
       { kind: "standing-permission-withdrawn", permission: "standing-1", direction: byPrompt }, { kind: "standing-ruling-withdrawn", ruling: "standing-2", direction: byPrompt },
     ]);
+  });
+
+  test("a landing goes the way its line names, and that a line names none is told", () => {
+    const landedBy = (kind: string) => carried({ files: log(`ev=published|row=T1|commit=${COMMIT}${kind}`) });
+    const ways = ["|kind=queue", "|kind=record", "|kind=hand", "|kind=git", ""].map((kind) => {
+      const found = landedBy(kind);
+      return [says(found, RUN), found.noted.includes("member way of a landing")];
+    });
+    const landed = (how: string) => [{ kind: "landed", task: "T1", commit: COMMIT, how }];
+    expect(ways).toEqual([[landed("queue"), false], [landed("queue"), false], [landed("by-hand"), false], [landed("by-hand"), false], [landed("queue"), true]]);
+    expect(carried({ files: log(`ev=candidate|row=T1|commit=${COMMIT}|base=${COMMIT}`) }).noted).toContain("member way of a landing");
   });
 
   test("a start that was taken back leaves no start, and another one of the same task stands", () => {
@@ -338,6 +349,7 @@ describe("CONVERT", () => {
     "member who wrote it": { files: log("ev=step|n=1") },
     "member how it was said": { files: log("ev=approval|key=step1") },
     "member time of a line": { files: { ...LOGGED, [`${SEAL}/w.log`]: "run/v1|ev=step|n=4\n" } },
+    "member way of a landing": { files: log(`ev=published|row=T1|commit=${COMMIT}`) },
     "member commit of a landing": { files: log("ev=published|row=T1") },
     "member digest of a page that is gone": { files: log("ev=finding|ref=record/gone.md#1|to=fix") },
     "member words": { files: log("ev=instruct|act=given|id=I1") },

@@ -131,7 +131,7 @@ describe(landingByHandSaysItsTaskReady.name, () => {
   test("says a task ready that came back", () => expect(entries(taskIn(runOf(started(T1), ready(T1), { kind: "landing-returned", task: T1, reason: "a check failed" })))).toEqual([ready(T1)]));
   test("says one ready again that waits with another commit", () => expect(entries(taskIn(runOf(started(T1), ready(T1, C))))).toEqual([ready(T1)]));
   test("adds nothing for one that waits with this commit", () => expect(entries(taskIn(runOf(started(T1), ready(T1))))).toEqual([]));
-  for (const [what, over] of [["landed", { kind: "landed", task: T1, commit: A }], ["was dropped", { kind: "task-dropped", task: T1, reason: "not needed", direction: null }]] as const satisfies readonly (readonly [string, Said])[]) {
+  for (const [what, over] of [["landed", { kind: "landed", task: T1, commit: A, how: "queue" }], ["was dropped", { kind: "task-dropped", task: T1, reason: "not needed", direction: null }]] as const satisfies readonly (readonly [string, Said])[]) {
     test(`adds nothing for one that ${what}, of which another rule speaks`, () => expect(entries(taskIn(runOf(started(T1), over)))).toEqual([]));
   }
   test("leaves each task it speaks of waiting to land with this commit", () => {
@@ -168,7 +168,7 @@ describe(landingByHandLeavesItsReason.name, () => {
   tried.add(landingByHandLeavesItsReason.name);
   const { decide } = landingByHandLeavesItsReason;
   test("adds what was done and why beside the entry of the landing", () =>
-    expect(decide({ landed: { kind: "landed", task: T1, commit: MERGED }, why: "the agent is gone" })).toEqual({ kind: "manual-action", action: "land T1", reason: "the agent is gone" }));
+    expect(decide({ landed: { kind: "landed", task: T1, commit: MERGED, how: "by-hand" }, why: "the agent is gone" })).toEqual({ kind: "manual-action", action: "land T1", reason: "the agent is gone" }));
   test("adds nothing where nothing landed", () => expect(decide({ landed: null, why: "the agent is gone" })).toBeNull());
 });
 
@@ -179,7 +179,7 @@ describe(mergeByHandLandsItsTasks.name, () => {
   const { decide } = mergeByHandLandsItsTasks;
   const MINE = { task: T1, hasLanded: false, holdsReadyWork: false, made: [A] } as const;
   const MERGE_OF = { head: MERGED, isLanding: false, brought: [MERGED, D, A], tasks: [MINE] } as const;
-  const landed = (task: typeof T1) => ({ kind: "landed", task, commit: MERGED }) as const;
+  const landed = (task: typeof T1) => ({ kind: "landed", task, commit: MERGED, how: "by-hand" }) as const;
   test("lands the task whose commit the branch got", () => expect(decide(MERGE_OF)).toEqual([landed(T1)]));
   test("lands one that waited, whose commit the branch holds already", () => expect(decide({ ...MERGE_OF, brought: [MERGED], tasks: [{ ...MINE, holdsReadyWork: true }] })).toEqual([landed(T1)]));
   test("lands one that waited, though git did not say what the branch got", () => expect(decide({ ...MERGE_OF, brought: null, tasks: [{ ...MINE, holdsReadyWork: true }] })).toEqual([landed(T1)]));

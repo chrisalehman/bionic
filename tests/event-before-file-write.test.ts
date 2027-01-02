@@ -592,7 +592,7 @@ describe("the run of a plan", () => {
     return await wrote(made(change), open, where);
   };
   const ON = ago(900).slice(0, 10);
-  const landed = (task: string): Ran => ({ kind: "landed", task: idOf("task", task), commit: idOf("commit", "b".repeat(40)) });
+  const landed = (task: string): Ran => ({ kind: "landed", task: idOf("task", task), commit: idOf("commit", "b".repeat(40)), how: "queue" });
 
   test("a line that says the principal chose the rigor stands where the run's record holds that choice, whichever session writes the plan", async () => {
     const line = { "rigor-override": `by the principal on ${ON}` };
