@@ -3,8 +3,7 @@
 import { parseId, type TaskId, type WorktreeId } from "../core/ids.ts";
 import { type Result, succeeded } from "../core/result.ts";
 import { nameIn, pathIn } from "../core/text/paths.ts";
-import { agentsHeld } from "../domain/agents/entries.ts";
-import type { AgentEntry, TaskWorktree } from "../domain/agents/types.ts";
+import type { TaskWorktree } from "../domain/agents/types.ts";
 import type { Brought } from "../domain/agents/worktrees.ts";
 import { CHANGELOG, listedIn } from "../domain/close-out/list-of-changes.ts";
 import type { EvidenceFile } from "../domain/evidence/rules.ts";
@@ -24,8 +23,7 @@ import type { Called } from "./caller.ts";
 import { known, worktreeOf } from "./checkout.ts";
 import { ask, askInTime } from "./git-answers.ts";
 import { documentsOf, listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
-import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
-import { otherSessionsOf } from "./sessions.ts";
+import { type BranchFollowed, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { mergeOf, planUnderWay, stepFacts } from "./step-facts.ts";
 
 /** The run a call lands in, and its plan as it was read. */
@@ -68,17 +66,8 @@ export async function worktreeAt(path: string, { under: { begun: { project }, st
 
 // ---- where the run stands
 
-export interface Standing extends BranchFollowed {
-  readonly agents: readonly AgentEntry[];
-}
-/** The working branch as the rules on a full test run see it, with the questions of the reviews at its head. */
-export async function standingOf({ under, read: { plan } }: AtWork): Promise<Standing> {
-  const { run, session, store } = under;
-  const agents = agentsHeld([session, ...await otherSessionsOf(session.session, store)]).flatMap(({ entry }) => (entry.run === run.run ? [entry] : []));
-  return { ...await followedBranchOf(under, plan, agents), agents };
-}
 /** Whether a task mends a cause of a reading by which its question fails as it stands now. */
-export const answersAFailedReview = (task: TaskId, run: RunState, { reviewed }: Standing): boolean =>
+export const answersAFailedReview = (task: TaskId, run: RunState, { reviewed }: BranchFollowed): boolean =>
   reviewed.map(questionNow).some((state) => state.is === "failing" && state.by.causes.some((cause) => tasksOf(cause, state.by.file, run).includes(task)));
 /** Whether the branch the release goes into was seen to hold the head. */
 export const isMerged = async ({ under: { begun }, read: { plan } }: AtWork, head: Commit | null): Promise<boolean> =>
@@ -149,8 +138,8 @@ export async function criteriaShown({ under }: AtWork): Promise<{ readonly crite
   return { criteria: judged.length, shown: judged.filter(({ state }) => state !== "not-shown").length };
 }
 /** Those of a review's questions that are not answered for the head. */
-export const notCoveredOf = (questions: readonly ReviewQuestion[], { atStart }: Standing): readonly ReviewQuestion[] => questions.filter((one) => atStart.questions.get(one)?.is !== "covered");
-export const stateOfTheHead = ({ followed }: Standing): ReturnType<typeof headState> => headState(followed.said);
+export const notCoveredOf = (questions: readonly ReviewQuestion[], { atStart }: BranchFollowed): readonly ReviewQuestion[] => questions.filter((one) => atStart.questions.get(one)?.is !== "covered");
+export const stateOfTheHead = ({ followed }: BranchFollowed): ReturnType<typeof headState> => headState(followed.said);
 
 /** How many of the run's reviews and waivers the entry of its release leaves out, as the head holds that entry. Where there is no entry yet, nothing waits for one. */
 export async function reviewsLeftOut({ under: { run, begun: { project } }, read: { plan: { header: { release } } } }: AtWork, head: Commit): Promise<Result<{ readonly release: string; readonly missing: number }, NotAnswered>> {

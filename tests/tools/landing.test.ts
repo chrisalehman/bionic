@@ -28,7 +28,7 @@ import { codeHost, git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
-import { inSession, turnedAway } from "../support/two-runs.ts";
+import { ALONE, inSession, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -378,13 +378,27 @@ describe("SUBMIT", () => {
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
   }, LIMIT);
 
-  test("the full test run that is due once it landed is named", async () => {
-    const one = atWork({ configuration: `regression-command: ${TESTS}\n`, head: ["regression: 1"] });
-    await using claude = open(one);
-    const { result } = await call(claude, SUBMIT, { task: "T1" });
-    const commit = headOf(one.project);
-    expect(result).toEqual(did(landedWith(commit), ruleSays(["full-test-run-is-told", { run: "full", commit, command: TESTS }])));
-  }, LIMIT);
+  const DUE: Setting = { configuration: `regression-command: ${TESTS}\n`, head: ["regression: 1"] };
+  const ALSO: Readonly<Record<string, Setting & { readonly says: (commit: Commit) => Said }>> = {
+    "is named": { says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
+    "is named while the agent of the task that landed is still open": { by: DIGGER, says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
+    "waits for another agent that is at work": {
+      by: { type: DIGGER.type, joined: { task: "T2" } }, says: (commit) => ["full-test-run-waits-for-work-under-way", { commit, atWork: ["digger"], ended: [], isRead: true }],
+    },
+    "waits where the agents of another session cannot be read": {
+      then: (one) => { keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 })], ALONE); chmodSync(keptAt(one, sessionRecord.place, { session: ALONE }), 0); },
+      says: (commit) => ["full-test-run-waits-for-work-under-way", { commit, atWork: [], ended: [], isRead: false }],
+    },
+  };
+  for (const [what, { says: said, ...setting }] of Object.entries(ALSO)) {
+    test(`the full test run that is due once it landed ${what}`, async () => {
+      const one = atWork({ ...DUE, ...setting });
+      await using claude = open(one);
+      const { result } = await call(claude, SUBMIT, { task: "T1" });
+      const commit = idOf("commit", headOf(one.project));
+      expect(result).toEqual(did(landedWith(commit), ruleSays(said(commit))));
+    }, LIMIT);
+  }
 
   test("an agent says its own work ready from its worktree, and names no task", async () => {
     const one = atWork({ configuration: WITH_CHECK, by: DIGGER });

@@ -21,7 +21,6 @@ import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskRea
 import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
-import { fullTestRunIsTold } from "../../domain/landing/full-test-runs.ts";
 import { generatedFileIsMadeAgain, generatedFilesAreToBeMadeAgain, mergeChangesOnlyGeneratedFiles, unfinishedMergeOfALanding } from "../../domain/landing/generated-files.ts";
 import { endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, lostLandingIsDecidedAgain, moveOfTheWorkingBranch, noMoveUnderATestRun } from "../../domain/landing/merge.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, tasksBefore } from "../../domain/landing/queue.ts";
@@ -53,11 +52,12 @@ import { holds } from "../../system/paths.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
+import { type BranchNow, branchNow, nextCommand } from "../full-test-runs.ts";
 import { ask, askInTime, askOrFault, faultOfGit } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
-  answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
+  answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, reviewsLeftOut, rulesOnPlanBroken,
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
@@ -274,7 +274,7 @@ const GOAL = [goalHasItsResult] as const;
 const PLAN = [noLandingOnInvalidPlan] as const;
 
 /** What the instructions of the run owe a task before it lands. Those its agent is told of in the answer are shown to it by that. */
-async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing, { agents }: Standing, called: Called): Promise<Says> {
+async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing, { agents }: BranchNow, called: Called): Promise<Says> {
   const joined = agents.findLast((one) => one.task === task && one.joined !== null)?.joined;
   const agent: AgentId | null = called.caller.agent?.id ?? joined?.agent ?? null;
   const { instructions } = run;
@@ -310,7 +310,7 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch } } } } = at;
   const head = await headOfBranch(project, workingBranch);
   if (!head.ok) return byGit(head.error);
-  const standing = await standingOf(at);
+  const standing = await branchNow(at.under, at.read.plan);
   const before = await firstRefusal(
     async (): Promise<Says> => consult(STEP, { task, kind, step: run.step, answersAFailedReview: answersAFailedReview(task, run, standing), isMerged: await isMerged(at, head.value) }, openedIn(STEP, called), "at-first-refusal"),
     async (): Promise<Says> => (how === "by-hand" ? [] : unreadBy(landing, standing, called)),
@@ -583,24 +583,24 @@ async function testsUnderWayIn(folder: string | null, { under }: AtWork): Promis
 // ---- once it landed
 
 const PUSH = [copyAtTheCodeHostIsTold] as const;
-const TESTS = [fullTestRunIsTold] as const;
 /** Closes a landing that has its entry. Of one by hand what was done and why is written beside it. */
 async function landedNow(landing: Landing & Pick<FromWorktree, "byHand">, landed: Landed, called: Called): Promise<ToolAnswer> {
   const reason = landing.byHand === null ? null : landingByHandLeavesItsReason.decide({ landed, why: landing.byHand.why, direction: called.direction });
   const fault = reason === null ? null : await added(landing.at.under.run, reason, called);
   return after(fault?.says ?? [], await ended(landing, landed.commit, called));
 }
-/** What is told of a task that landed: where the working branch stands now, who is next, the push that is owed and the full test run that is due. */
+/** What is told of a task that landed: where the working branch stands now, who is next, the push that is owed, and the full test run that is due or what it waits for. */
 async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, called: Called): Promise<ToolAnswer> {
   const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch } } } } = at;
   const branch = workingBranch ?? "";
   const left = await clearedFor(task, at, null);
-  const { followed: { head }, runs } = await standingOf(at);
+  const standing = await branchNow(at.under, at.read.plan);
+  const { head } = standing.followed;
   const copy = head === null ? null : await copyAtTheCodeHost(project, { branch, here: head, readAt: called.clock.now() });
   return did(
     { message: "landing-landed", facts: { task, branch, commit, how, queue: landingQueueOf(run).map((one) => one.task), ...left } },
     ...consult(PUSH, { copy: copy === "not-read" ? null : copy, remote: REMOTE }, openedIn(PUSH, called), "never"),
-    ...consult(TESTS, runs, openedIn(TESTS, called), "never"),
+    ...nextCommand(standing, called).says,
   );
 }
 
@@ -632,7 +632,7 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
   if (unfit.length > 0 || head.value === null || workingBranch === null) return not(...unfit);
 
   const { value: commit } = head;
-  const standing = await standingOf(at);
+  const standing = await branchNow(at.under, at.read.plan);
   const notCovered = task.kind === "review" && step >= STEP_OF_THE_REVIEWS ? notCoveredOf(questionsOf(task), standing) : [];
   const isTheWalk = kind === "walk";
   const entry = kind === "integrate" ? await reviewsLeftOut(at, commit) : succeeded({ release: "", missing: 0 });
