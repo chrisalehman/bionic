@@ -400,6 +400,32 @@ describe("THE MACHINE", () => {
     expect((await heardOf(third, crowded)).decision).toBe("none");
     expect(admissionOf(crowded).standing).toEqual(["theirs", "toolu_1"]);
   }, LIMIT);
+  test("cores that are promised count, and those of a reservation that has lapsed do not", async () => {
+    const tasks = [row("T1"), row("T2"), row("T3")];
+    const one = ready({ tasks, entries: [agent("digger-T2", { task: task("T2") })] });
+    idle(one, 0.5 * cpus().length);
+    render(one, "digger-T3", [...OWES, "Row: T3", REUSE]);
+    await using claude = open(one);
+    keepInAdmission(one, [lineIn(valueOf(timestampAt(Date.now() / 1000 - 40)), {
+      kind: "slot-requested", request: idOf("slot-request", "lapsed"), harness: CORE, cores: 0.8 * cpus().length, room: { inUse: 0, capacity: 8 }, work: { kind: "agent-start", session: idOf("session", OTHER), call: idOf("tool-call", "toolu_old") },
+    })]);
+    expect((await heardOf(claude, one)).decision).toBe("none");
+    const next = await heardOf(claude, one, { name: "digger-T3", call: "toolu_2" });
+    expect([next.decision, next.reasons.length]).toEqual(["refused", 1]);
+    expect(next.reasons[0]).toContain("bionic: no agent was started, because the machine has no room for one more: it needs");
+    expect(next.reasons[0]).toContain(", 9 promised to work that was let in".replace("9", String(0.5 * cpus().length)));
+  }, LIMIT);
+  test("a figure of the cores in use that would be a no is measured again", async () => {
+    const inUseIn = (said: string): number => Number(/: ([\d.]+) of \d+ cores? are in use/.exec(said)?.[1] ?? 0);
+    const said = (inUse: number): string => wordingOfRule({ rule: "no-writing-agent-without-room", facts: { why: "cores", needs: 1, free: 0, inUse, cores: 8, keptBack: 0, promised: 0, memory: 0, share: 100, waited: 0, ran: 0, atWork: ["digger-T2"] } });
+    expect(inUseIn(said(9999))).toBe(9999);
+    const one = ready({ tasks: [row("T1"), row("T2")], entries: [agent("digger-T2", { task: task("T2") })] });
+    put(join(dirname(admissionAt(one)), "cores-in-use.json"), write(coresInUse, { at: now(), cores: 9999, overSeconds: 1 }));
+    await using claude = open(one);
+    // What else this machine runs may leave no room, but then the refusal tells of cores there are.
+    const { reasons } = await heardOf(claude, one);
+    expect(inUseIn(reasons.join("\n"))).toBeLessThanOrEqual(cpus().length);
+  }, LIMIT);
   test("a start whose entry cannot be kept is refused, says why, and leaves no slot", async () => {
     const one = ready({ entries: [{ kind: "readiness-probed", canWrite: { project: true, stateFolder: true }, branch: "work", commit: null, uncommitted: 0, otherSessions: 0, cores: 8, memoryKb: 1, freeDiskKb: 1 }] });
     await using claude = open(one);
