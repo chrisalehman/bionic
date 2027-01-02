@@ -26,7 +26,7 @@ import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
 import { namedPath } from "../asked.ts";
-import { byThisCore, type Called, type ToolAnswer } from "../caller.ts";
+import { byThisCore, type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { askInTime } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
@@ -114,13 +114,13 @@ export async function worktreeMade(asked: ToMake, called: Called): Promise<Made>
   if (place?.ok === false) return { refused: [{ message: "worktree-has-no-place", facts: { parent: asked.parent ?? main, why: place.error.why, path: place.error.path } }] };
 
   const refused = [
-    ...(agent === null ? [] : consult(FOR_A_TASK, { ...of, name: agent }, [], "never")), ...consult(FROM, { base, commit }, [], "never"), ...consult(FIT, { branch, isTaken }, [], "never"),
-    ...(isTaken ? consult(NEW, { branch, standing: await branchStanding(branch, main) }, [], "never") : []),
-    ...(place === null ? [] : consult(FREE, await takenBy(place.value, called.store), [], "never")),
+    ...(agent === null ? [] : consult(FOR_A_TASK, { ...of, name: agent }, openedIn(FOR_A_TASK, called), "never")), ...consult(FROM, { base, commit }, openedIn(FROM, called), "never"), ...consult(FIT, { branch, isTaken }, openedIn(FIT, called), "never"),
+    ...(isTaken ? consult(NEW, { branch, standing: await branchStanding(branch, main) }, openedIn(NEW, called), "never") : []),
+    ...(place === null ? [] : consult(FREE, await takenBy(place.value, called.store), openedIn(FREE, called), "never")),
   ];
   if (refused.length > 0 || place === null || commit === null) return { refused };
   // To measure the others takes time, so it is done only for one that nothing else stands against.
-  const withoutRoom = consult(ROOM, await roomFor(main), [], "never");
+  const withoutRoom = consult(ROOM, await roomFor(main), openedIn(ROOM, called), "never");
   if (withoutRoom.length > 0) return { refused: withoutRoom };
 
   const { id, path, at } = place.value;
@@ -223,13 +223,13 @@ async function standingOne(named: string, called: Called): Promise<Standing | { 
   const checkout = checkoutHere();
   const path = known(resolved(namedPath(named, { folder, home: readEnvironment().home })));
   const found = known(standing(path)) === null ? "nothing" : worktreeOf(path, checkout) === path ? "worktree" : "no-worktree";
-  const none = consult(IS_ONE, { given: named, found }, [], "never");
+  const none = consult(IS_ONE, { given: named, found }, openedIn(IS_ONE, called), "never");
   if (none.length > 0) return { refused: none };
   const id = parseId("worktree", nameIn(path));
   const last = id.ok ? (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1) : undefined;
   // A record is of a name, and a worktree that somebody made elsewhere may have the same one.
   const owner = last !== undefined && known(resolved(last.path)) === path ? last : null;
-  const anothers = consult(OF_THE_RUN, { worktree: path, madeFor: owner?.run ?? null, run }, [], "never");
+  const anothers = consult(OF_THE_RUN, { worktree: path, madeFor: owner?.run ?? null, run }, openedIn(OF_THE_RUN, called), "never");
   return anothers.length > 0 || owner === null || !id.ok ? { refused: anothers } : { id: id.value, path, main: checkout.main, owner };
 }
 
@@ -252,7 +252,7 @@ export async function removeWorktree({ given: { path: named }, ...called }: Call
   const changes = await askInTime(COMMANDS.status(path));
   if (!changes.ok) return { did: false, says: [{ message: "worktree-not-removed", facts: { path, ...faultOfGit(changes.error) } }] };
   const branch = await saidByGit(COMMANDS.branchAt(path));
-  const unsaved = consult(SAVED, { worktree: path, changed: changes.value.map(({ path: file }) => file) }, [], "never");
+  const unsaved = consult(SAVED, { worktree: path, changed: changes.value.map(({ path: file }) => file) }, openedIn(SAVED, called), "never");
   if (unsaved.length > 0) return { did: false, says: unsaved };
   const removed = await askInTime(COMMANDS.removeWorktree(main, { at: { owner: holder.value, names: [id] } }));
   if (!removed.ok) return { did: false, says: [{ message: "worktree-not-removed", facts: { path, ...faultOfGit(removed.error) } }] };
