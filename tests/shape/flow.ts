@@ -121,6 +121,10 @@ class Answer<T = Item> {
   readonly lookedUp: LookedUp[] = [];
   /** Where it was cut short because whoever asked stood there already. */
   readonly cut = new Set<Node>();
+  /** What it put on the way itself: a place it came back to there, everybody comes back to. */
+  readonly through = new Set<Node>();
+  /** Whether something it was given was cut short by a place that stood on another's way alone. */
+  isOfOneWay = false;
   found: readonly T[] = [];
   private readonly before = new Map<Bound, readonly LookedUp[]>();
   constructor(bound: Bound) {
@@ -128,10 +132,14 @@ class Answer<T = Item> {
   }
   looksUp(one: LookedUp): void {
     if (!this.lookedUp.some(({ name, gap }) => name === one.name && gap === one.gap)) this.lookedUp.push(one);
-    for (const { cut } of one.functions) for (const each of cut) this.cut.add(each);
+    for (const { cut, isOfOneWay } of one.functions) {
+      for (const each of cut) this.cut.add(each);
+      this.isOfOneWay ||= isOfOneWay;
+    }
   }
   /** It hangs on whatever another answer hangs on that it was given. */
-  takes(other: Pick<Answer, "lookedUpBefore" | "cut">): void {
+  takes(other: Pick<Answer, "lookedUpBefore" | "cut" | "isOfOneWay">): void {
+    this.isOfOneWay ||= other.isOfOneWay;
     for (const one of other.lookedUpBefore(this.bound)) this.looksUp(one);
     for (const one of other.cut) this.cut.add(one);
   }
@@ -152,12 +160,37 @@ class Answer<T = Item> {
 /** Whether an expression may give the value that is asked for. */
 type May = (node: Node) => Promise<boolean>;
 
+/** What a place gave to one question with no call around it, where nobody on the way cut it short. */
+interface Kept {
+  readonly answer: Answer;
+  /** Every place that question went through. */
+  readonly through: ReadonlySet<Node>;
+}
+/** What is kept from one question to the next, by the place and how deep it was asked. */
+type Settled = Map<Node, Map<number, Kept>>;
 /** What is known of one question while it is asked. Its places are worked out one after the other, and the last of `under` is the one at work. */
 class Question {
   readonly bounds = new Map<Bound, Map<Node, Map<Node, Bound>>>();
   readonly answers = new Map<Node, Map<number, Map<Bound, Answer>>>();
   readonly functions = new Map<Bound, Map<Gap, LookedUp>>();
-  readonly under: Pick<Answer, "looksUp" | "takes" | "cut">[] = [];
+  readonly under: Pick<Answer, "looksUp" | "takes" | "cut" | "through">[] = [];
+  /** Every place it went through, itself or in what was kept for it. */
+  readonly through = new Set<Node>();
+  private readonly settled: Settled;
+  constructor(settled: Settled = new Map()) {
+    this.settled = settled;
+  }
+  /** What is kept of a place. Who stands at a place that was gone through then would be cut short there, and has to go the way anew. */
+  kept(node: Node, deep: number, on: ReadonlySet<Node>): Answer | undefined {
+    const known = this.settled.get(node)?.get(deep);
+    if (known === undefined || [...on].some((one) => known.through.has(one))) return undefined;
+    for (const one of known.through) this.through.add(one);
+    return known.answer;
+  }
+  settle(node: Node, deep: number, answer: Answer): void {
+    const all = getOr(this.settled, node, () => new Map<number, Kept>());
+    if (!all.has(deep)) all.set(deep, { answer, through: this.through });
+  }
 }
 /** The way one question goes: the places it stands within, and what has been answered on it already, for many ways lead to one place. */
 class Way {
@@ -175,6 +208,8 @@ class Way {
     return isOn;
   }
   within(node: Node): Way {
+    this.question.under.at(-1)?.through.add(node);
+    this.question.through.add(node);
     return new Way(this.may, new Set([...this.on, node]), this.question);
   }
   lookedUp(one: LookedUp): LookedUp {
@@ -185,8 +220,9 @@ class Way {
   async once(node: Node, deep: number, bound: Bound, { work, lookUp }: { readonly work: () => Promise<readonly Item[]>; readonly lookUp: (one: LookedUp) => Promise<LookedUp> }): Promise<readonly Item[]> {
     const { answers, under } = this.question;
     const all = getOr(getOr(answers, node, () => new Map<number, Map<Bound, Answer>>()), deep, () => new Map<Bound, Answer>());
-    const answer = all.get(bound) ?? await this.sameAnswer([...new Set(all.values())], bound, lookUp) ?? await this.worked(bound, work);
+    const answer = all.get(bound) ?? (bound === NONE ? this.question.kept(node, deep, this.on) : undefined) ?? await this.sameAnswer([...new Set(all.values())], bound, lookUp) ?? await this.worked(bound, work);
     all.set(bound, all.get(bound) ?? answer);
+    if (bound === NONE && answer.cut.size === 0 && !answer.isOfOneWay) this.question.settle(node, deep, answer);
     under.at(-1)?.takes(answer);
     return answer.found;
   }
@@ -197,18 +233,25 @@ class Way {
     answer.found = [...new Set(await work())];
     under.pop();
     // Where it came back to a place it went through itself, it does so for everybody.
-    for (const one of answer.cut) if (!this.on.has(one)) answer.cut.delete(one);
+    for (const one of answer.cut) {
+      if (this.on.has(one)) continue;
+      answer.cut.delete(one);
+      answer.isOfOneWay ||= !answer.through.has(one);
+    }
     return answer;
   }
   private async sameAnswer(all: readonly Answer[], bound: Bound, lookUp: (one: LookedUp) => Promise<LookedUp>): Promise<Answer | undefined> {
     for (const one of all) {
       if (![...one.cut].every((each) => this.on.has(each))) continue;
       let holds = true;
-      const answer = await this.worked(bound, async () => {
+      const answer = await this.worked<Item>(bound, async () => {
         for (const each of one.lookedUp) holds &&= isSame(each, await lookUp(each));
-        return one.found;
+        return [];
       });
+      // The very list, which may hold thousands and is met by thousands of chains.
+      answer.found = one.found;
       for (const each of one.cut) answer.cut.add(each);
+      answer.isOfOneWay ||= one.isOfOneWay;
       if (holds) return answer;
     }
     return undefined;
@@ -322,6 +365,7 @@ export class Flow {
   /** Whether the tree gives some object a function under a name. */
   private readonly ours = new Map<string, Promise<boolean>>();
   private members: ReadonlyMap<string | null, readonly Node[]> | undefined;
+  private readonly settled: Settled = new Map();
   /** The files are those whose values are followed: what another puts into a value of theirs is not seen. */
   constructor(tree: Tree, sources = tree.program) {
     this.tree = tree;
@@ -333,8 +377,12 @@ export class Flow {
     return getOr(FLOWS, tree, () => new Flow(tree));
   }
 
+  /** The way of a question that asks for any value, so that what it settles holds for the next. */
+  private anyWay(): Way {
+    return new Way(undefined, undefined, new Question(this.settled));
+  }
   /** The places an expression's value comes by. `deep` says how far inside what stands here the value is: a member of it is one deep. */
-  async of(node: Node, deep = 0, met = new Way()): Promise<readonly From[]> {
+  async of(node: Node, deep = 0, met = this.anyWay()): Promise<readonly From[]> {
     // No call is known around what is asked about, so there is nothing one could hand over.
     return (await this.inside(node, deep, NONE, met)).filter((one): one is From => !isGap(one));
   }
@@ -534,7 +582,7 @@ export class Flow {
   }
 
   /** The functions of the tree an expression may stand for. By its type most are none, and following those is most of the work there would be. */
-  async functionsBehind(node: Node, bound: Bound = NONE, met = new Way()): Promise<readonly Node[]> {
+  async functionsBehind(node: Node, bound: Bound = NONE, met = this.anyWay()): Promise<readonly Node[]> {
     if (!(await this.isCallable(node)) || (await this.isRuntimesOwn(node))) return [];
     return [...new Set(await this.functionsOf(await this.inside(node, 0, bound, met), bound, met))];
   }
