@@ -20,7 +20,7 @@ import { readBytes } from "../system/files.ts";
 import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
-import { byThisCore, type Called, type ToolAnswer } from "./caller.ts";
+import { byThisCore, type Called, openedIn, type ToolAnswer } from "./caller.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
 /** A run that was read whole, with the moment of its last entry, or of its beginning where it has none yet. */
@@ -94,16 +94,26 @@ export interface OpenRun {
   readonly run: RunState;
   readonly plan: WrittenDocument;
 }
+/** What of a run cannot be read. Null for one that can be gone on with, for one that is closed, whose plan nobody reads any more, and where there is none. */
+export function whatIsUnread(found: FoundRun): ReadingOfRun | null {
+  if (found.is === "not-read") return found.reading;
+  return found.is === "read" && found.run.closed === null && found.plan === null ? { run: found.run.run, record: "read", plan: "absent" } : null;
+}
 /** The open run a tool's call is for, as the event before the call found it and as it stands now. Where there is none to go on with, what the tool answers. */
 export async function openRunOf({ caller: { run: of }, store }: Pick<Called, "caller" | "store">): Promise<Result<OpenRun, ToolAnswer>> {
   const found: FoundRun = of === null ? { is: "none" } : await runNamed(of, store);
   const [run, plan] = found.is === "read" ? [found.run, found.plan] : [null, null];
-  const unread = found.is === "not-read" ? found.reading : run?.closed === null && plan === null ? { run: run.run, record: "read", plan: "absent" } as const : null;
+  const unread = whatIsUnread(found);
   const says = unread === null
     ? consult([callHasAnOpenRun] as const, { of: of === null ? { found: "none" } : { found: "one", run: of }, runs: run === null ? [] : [run] }, [], "never")
     : consult([runCanBeRead] as const, unread, [], "never");
   return says.length > 0 || run === null || plan === null ? failed({ did: false, says }) : succeeded({ run, plan });
 }
+
+const READ = [runCanBeRead] as const;
+/** What a tool answers that needs the plan of a run where that file is gone. */
+export const planIsGone = (run: RunName, called: Pick<Called, "opened">): ToolAnswer =>
+  ({ did: false, says: consult(READ, { run, record: "read", plan: "absent" }, openedIn(READ, called), "never") });
 
 export interface RunsOfProject {
   /** Closed ones too, in the order of their names. */

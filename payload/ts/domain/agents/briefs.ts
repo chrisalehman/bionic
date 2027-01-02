@@ -10,7 +10,7 @@ import { notOfThePlan } from "../plan/drop-rules.ts";
 import { buildsAPart, saysWhatWasReused } from "../plan/reuse.ts";
 import type { Plan, TaskKind } from "../plan/types.ts";
 import { labelsTyped } from "./brief-reader.ts";
-import { filesAdded, isOpen } from "./entries.ts";
+import { filesHeld, isOpen } from "./entries.ts";
 import type { AgentEntry, Brief, Delivery, NotDelivered, ReadinessProbe, TaskWorktree } from "./types.ts";
 
 // ---- before any agent starts
@@ -338,7 +338,7 @@ export const noTurnEndWithUndeclaredFiles = refuses({
   decides: "An agent's turn does not end while its branch changes a file it was not given. The agent is held once for it, and never where its brief names no file.",
   appliesTo: "agent-turn-end", override: "never", measuredAfresh: [],
   decide: ({ entry, heldBefore, brief, changed }: Changed): Undeclared | null => {
-    const given = [...brief.files, ...filesAdded(entry)];
+    const given = filesHeld(entry, brief.files);
     if (heldBefore || changed === null || given.length === 0) return null;
     const files = changed.filter((file) => !isAmong(file, given));
     return files.length === 0 ? null : { files };

@@ -1,8 +1,10 @@
 // What is read of the machine, all of it here: its cores and how many are in use, its memory and how much is in use, and the room left on
 // a disk. The system counts the time its processors worked, so the cores in use are what was added between two looks at that count, and a
 // measuring takes as long as the time between them.
-import { statfs } from "node:fs/promises";
+import { type Stats } from "node:fs";
+import { lstat, readdir, statfs } from "node:fs/promises";
 import { availableParallelism, cpus, totalmem } from "node:os";
+import { join } from "node:path";
 import { sum } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Timestamp } from "../core/time.ts";
@@ -134,3 +136,37 @@ export async function freeDiskAt(folder: string): Promise<number | null> {
     return null;
   }
 }
+
+export interface RoomTaken {
+  readonly kilobytes: number;
+  /** Whether all of it was counted. Otherwise it takes at least this much. */
+  readonly isAll: boolean;
+}
+/** How much of a disk a folder takes, with all that is in it. No link is followed. Null where nothing can be told of it. */
+export async function roomTakenBy(folder: string, { isPast }: Pick<Deadline, "isPast">): Promise<RoomTaken | null> {
+  const top = await lstat(folder).catch(() => null);
+  if (top === null) return null;
+  let { blocks } = top;
+  let isAll = true;
+  // A file of several names takes its room once.
+  const named = new Set<string>();
+  const wasCounted = ({ nlink, dev, ino }: Stats): boolean => {
+    if (nlink < 2) return false;
+    const before = named.size;
+    return named.add(`${dev}:${ino}`).size === before;
+  };
+  for (const left = [folder]; left.length > 0;) {
+    if (isPast()) return { kilobytes: kilobytesOf(blocks), isAll: false };
+    const at = left.pop() ?? "";
+    const inside = (await readdir(at).catch(() => null))?.map((name) => join(at, name)) ?? null;
+    if (inside === null) { isAll = false; continue; }
+    for (const [path, is] of await Promise.all(inside.map(async (path) => [path, await lstat(path).catch(() => null)] as const))) {
+      if (is === null) isAll = false;
+      else if (is.isDirectory()) left.push(path);
+      if (is !== null && !wasCounted(is)) blocks += is.blocks;
+    }
+  }
+  return { kilobytes: kilobytesOf(blocks), isAll };
+}
+/** The system counts what a file takes in blocks of 512 bytes, whatever the blocks of its disk are. */
+const kilobytesOf = (blocks: number): number => Math.ceil(blocks / 2);

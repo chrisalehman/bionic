@@ -16,6 +16,9 @@ export interface WrittenCommit {
   readonly written: string;
   readonly commit: Id<"commit"> | null;
 }
+/** A commit is written by the whole of its id or by no fewer letters than these of its beginning. */
+export const SHORTEST = 7;
+export const isShortOf = (written: string, commit: Id<"commit">): boolean => written.length >= SHORTEST && commit.startsWith(written.toLowerCase());
 
 /** The last reading of a review's page, with what its names stand for. */
 export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criterionResults"> {

@@ -1,7 +1,9 @@
 // What the rules of `domain/agents/` say.
+import { typedIn } from "../../core/text/typed-command.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/agents/rules.ts";
 import type { NotDelivered } from "../../domain/agents/types.ts";
+import { tasksOfPlan } from "../tasks-of-plan.ts";
 import type { Wordings } from "../wording.ts";
 
 const MAIN = "/bionic:canonical-sdlc";
@@ -13,7 +15,6 @@ const notToldApart = ({ since }: { readonly since: string }): string =>
 const unrecorded = ({ agent }: { readonly agent: string }): string =>
   `bionic: agent ${agent} cannot do this, because its start is not recorded: it has no task and no worktree of its own. Report this to the orchestrator, which can stop this agent and start the work again.`;
 
-const tasksOfPlan = (tasks: readonly string[]): string => (tasks.length === 0 ? "The plan has no task." : `Its tasks are: ${tasks.join(", ")}.`);
 const owed = (artifact: string): { readonly [Because in NotDelivered]: string } => ({
   "climbs-out": `The path of its artifact, ${artifact}, goes up with "..". Report to the orchestrator that the brief needs a path in the project.`,
   "missing": `Its artifact ${artifact} is not there. Write it.`,
@@ -53,6 +54,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "agent-list-not-read": ({ sessions }) => `bionic: the agents of ${sessions.join(", ")} could not be read and are counted as none. One of them may be at work on this task.`,
 
   "no-change-to-unlisted-agent": ({ agent }) => `bionic: ${agent} is no agent on this session's agent list, so nothing was changed. If another session has it, take it over first.`,
+  "no-ruling-for-agent-not-reached": ({ agent }) => `bionic: no ruling was recorded for ${agent}: it was started for no task and its id is not known yet, so the ruling would bind every agent of the run. Rule again once it has begun.`,
   "no-files-for-task-not-started": ({ task }) => `bionic: no agent was started for task ${task} yet, so nothing was changed. Its files are those the plan names: change them there, and then start it.`,
   "no-files-for-closed-entry": ({ agent, how, at }) => `bionic: the entry of agent ${agent} is closed (${how}, at ${at}), so it was given no file. A message sets it to work again and opens its entry; to change the task's files for a new agent, change them in the plan.`,
   "no-files-already-held": ({ files }) => `bionic: nothing was changed, because the agent may write ${files.length === 0 ? "nothing new by this: it names no file" : `each of these already: ${files.join(", ")}`}.`,
@@ -72,8 +74,8 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
     `bionic: the brief's line "Files:" ${notPaths.length === 0 ? "is empty" : `names what is no path: ${notPaths.join(", ")}`}. Write paths with a comma between them, and "none" where the agent is to write no file.`,
   "no-added-files-not-understood": ({ notPaths }) => `bionic: the agent was given no file, because this is no path: ${notPaths.join(", ")}. Name each file by its path and give them again.`,
 
-  "no-start-for-unknown-task": ({ task, tasks }) => `bionic: the brief is for task ${task}, which the plan does not have. ${tasksOfPlan(tasks)} Mend the line that begins with "Row:".`,
-  "no-brief-for-unknown-task": ({ task, tasks }) => `bionic: no brief was made for task ${task}, because the plan does not have it. ${tasksOfPlan(tasks)} Name one of the plan's tasks.`,
+  "no-start-for-unknown-task": ({ task, tasks }) => `bionic: the brief is for task ${task}, which the plan does not have. ${tasksOfPlan({ tasks })} Mend the line that begins with "Row:".`,
+  "no-brief-for-unknown-task": ({ task, tasks }) => `bionic: no brief was made for task ${task}, because the plan does not have it. ${tasksOfPlan({ tasks })} Name one of the plan's tasks.`,
   "no-start-under-name-of-several-tasks": ({ name, tasks }) => `bionic: the name ${name} fits more than one task: ${tasks.join(", ")}. Say in the brief which it is for, with a line "Row: " and the task's id.`,
   "no-start-under-name-of-another-task": ({ name, task, ofName }) => `bionic: the agent's name, ${name}, is of task ${ofName.join(", ")}, and its brief is for task ${task}. Start it under a name that ends with -${task}, or with the brief of the other task.`,
   "no-brief-under-name-not-of-its-task": ({ name, task, ofName }) =>
@@ -137,6 +139,9 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-write-in-anothers-worktree": inAnothers,
   "no-command-in-anothers-worktree": inAnothers,
   "no-change-to-what-is-no-worktree": ({ given, found }) => `bionic: nothing was changed, because ${found === "nothing" ? `nothing stands at ${given}` : `${given} is no worktree of this project`}. Name a worktree from the list of this project's worktrees.`,
+  "no-change-to-worktree-of-another-run": ({ worktree, madeFor, run }) => (madeFor === ""
+    ? `bionic: nothing was changed, because bionic did not make the worktree ${worktree}, and so nothing says whose work is in it. For an agent of this run, make a new worktree. This one stays with whoever made it: when nobody needs it any more, \`${typedIn([["git", "worktree", "remove", worktree]])}\` removes it, and git itself refuses that while it holds uncommitted work.`
+    : `bionic: nothing was changed, because the worktree ${worktree} was made for the run ${madeFor}, and this call belongs to the run ${run}. Make the call in the session that directs ${madeFor}.`),
   "no-removal-with-uncommitted-work": ({ worktree, changed }) => `bionic: the worktree ${worktree} was not removed, because these changes are in no commit: ${changed.join(", ")}. Commit what is to be kept and undo the rest, and then remove it.`,
   "no-removal-before-landing": ({ worktree, head, landed }) => `bionic: the worktree ${worktree} was not removed. Its head ${head} is not in what landed, ${landed}, so it holds commits made since. Land them too, or remove the worktree once they are kept elsewhere.`,
   "no-landing-with-state-folder": ({ branch, onto, path, commit }) =>

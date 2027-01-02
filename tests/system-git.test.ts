@@ -108,6 +108,16 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     branchAt: [[COMMANDS.branchAt(clone), "main"], [COMMANDS.branchAt(folder("behind")), "behind"]],
     branchesAndTags: [[COMMANDS.branchesAndTags(clone), ["behind", "clash", "gone", "main", "side", "task"].map((name) => `refs/heads/${name}`)]],
+    takesForABranch: [
+      ...["wt/T1", "main", "a.b"].map((name) => [COMMANDS.takesForABranch(clone, { name }), true] as const),
+      // The last is git's own shorthand for the branch that was checked out before, and no name.
+      ...["a..b", "HEAD", "a b", "a.lock", "-b", "", "@{-1}"].map((name) => [COMMANDS.takesForABranch(clone, { name }), false] as const),
+    ],
+    headOf: [
+      [COMMANDS.headOf(clone, { branch: "task" }), { branch: "task", commit: task, subject: { raw: "a task" } }], [COMMANDS.headOf(clone, { branch: "none" }), null],
+      // git answers for a name with what stands below it as well.
+      [COMMANDS.headOf(clone, { branch: "wt" }), null, () => { mkdirSync(join(clone, ".git/refs/heads/wt"), { recursive: true }); writeFileSync(join(clone, ".git/refs/heads/wt/below"), `${task}\n`); }],
+    ],
     pushSettings: [[COMMANDS.pushSettings(clone), []]],
     // The tag is written where git keeps one, since git's own making of it runs a hook.
     tagsOf: [[COMMANDS.tagsOf(clone, { branch: "main", head: main }), [{ tag: "begun", commit: first, behind: 1 }], () => { writeFileSync(join(clone, ".git/refs/tags/begun"), `${first}\n`); }]],
@@ -865,6 +875,8 @@ describe("EDGE", () => {
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     branchAt: { usual: "refs/heads/a/b\n", odd: [["main\n", "main"], ["refs/heads/\n", "refs/heads/"], ["refs/heads/a", "refs/heads/a"], ["", ""]] },
     branchesAndTags: { usual: "refs/heads/a/b\nrefs/tags/v1\n", odd: [["refs/heads/a\nrefs/notes/b\n", "refs/notes/b"], ["refs/heads/\n", "refs/heads/"], ["refs/tags/v1", "refs/tags/v1"]] },
+    takesForABranch: { usual: "a/b\n", odd: [["a/b", "a/b"], ["", ""], ["a/b\na\n", "a/b\na\n"]] },
+    headOf: { usual: `${ID} refs/heads/a/b A subject: of two\uFFFD words\n${ID} refs/heads/a/b/c \n`, odd: [["a\n", "a"], [`none refs/heads/a b\n`, "none refs/heads/a b"], [`${ID} refs/tags/a b\n`, `${ID} refs/tags/a b`], [`${ID} refs/heads/a b`, `${ID} refs/heads/a b`]] },
     pushSettings: {
       usual: "local\0push.default\nmatching\0global\0remote.A b.c.push\nrefs/heads/*\0command\0submodule.recurse\nfalse\0unknown\0push.followtags\0",
       odd: [["elsewhere\0push.default\nx\0", "elsewhere"], ["local\0user.name\nA\0", "user.name\nA"], ["local\0", ""], ["local\0push.default\nx", "push.default\nx"]],
@@ -891,6 +903,7 @@ describe("EDGE", () => {
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), commitsMadeIn: COMMANDS.commitsMadeIn("/"), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),
+      takesForABranch: COMMANDS.takesForABranch("/", { name: "a/b" }), headOf: COMMANDS.headOf("/", { branch: "a" }),
       everyCommitSince: COMMANDS.everyCommitSince("/", { branch: "a", since: some }), changedSinceTheMerge: COMMANDS.changedSinceTheMerge("/"),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
