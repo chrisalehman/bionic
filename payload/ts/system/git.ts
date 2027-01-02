@@ -205,6 +205,9 @@ export const COMMANDS = {
   /** The address a remote is fetched from, which may hold a password, or null where there is no such remote. */
   fetchAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--", remote], addressIn, { codes: new Map([[2, null]]) }),
+  /** Whether one of the files a commit holds has a line that the pattern describes. The files are named from the top of the worktree, and a `*` takes in the folders below. */
+  holdsLine: (folder: string, { commit, files, pattern }: { readonly commit: Commit; readonly files: string; readonly pattern: string }) =>
+    command<boolean>(folder, ["grep", "-q", "-I", "-G", "--no-textconv", "--no-recurse-submodules", "-e", pattern, commit, "--", `:(top)${files}`], () => succeeded(true), { codes: new Map([[1, false]]) }),
 
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>

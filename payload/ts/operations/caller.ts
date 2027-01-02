@@ -5,7 +5,7 @@ import type { ProcessIdentity, ToolCallId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Question, Refusal } from "../domain/declared.ts";
 import { noToolWithoutCaller } from "../domain/permissions/rules.ts";
-import { directionFoundIn } from "../domain/steps/direction.ts";
+import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
 import { type Change, type ChangeResult, claimName } from "../formats/change.ts";
 import { toolCallClaim } from "../formats/claims/tool-call-claim.ts";
 import { pathOf, read } from "../formats/format.ts";
@@ -37,7 +37,7 @@ export interface TakenCall extends Pick<ToolCallFile, "folder"> {
   /** Null where they were asked nothing. */
   readonly asked: Asked | null;
   /** The principal's yes to this very call. Null where they were not asked, and then nothing of it stands under their name. */
-  readonly direction: ReturnType<typeof directionFoundIn>;
+  readonly direction: Way<"permission-prompt"> | null;
 }
 /** What a call is worked with, who makes it, the principal's direction where they were asked, and what they let through of it. */
 export interface Called extends Working, TakenCall {

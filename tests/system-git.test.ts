@@ -103,6 +103,7 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     fileAt: [[COMMANDS.fileAt(folder("behind"), { commit: task, path: "b.txt" }), { raw: "task\n" }], [COMMANDS.fileAt(clone, { commit: first, path: "a.txt" }), { raw: "one\n" }]],
     isHeldBy: [[COMMANDS.isHeldBy(clone, { commit: first, by: task }), true], [COMMANDS.isHeldBy(clone, { commit: main, by: main }), true], [COMMANDS.isHeldBy(clone, { commit: task, by: main }), false]],
     fetchAddress: [[COMMANDS.fetchAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.fetchAddress(clone, { remote: "none" }), null]],
+    holdsLine: [[COMMANDS.holdsLine(clone, { commit: task, files: "*.txt", pattern: "^task$" }), true], [COMMANDS.holdsLine(clone, { commit: main, files: "*.txt", pattern: "^task$" }), false]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     branchAt: [[COMMANDS.branchAt(clone), "main"], [COMMANDS.branchAt(folder("behind")), "behind"]],
     branchesAndTags: [[COMMANDS.branchesAndTags(clone), ["behind", "clash", "gone", "main", "side", "task"].map((name) => `refs/heads/${name}`)]],
@@ -447,7 +448,7 @@ describe("GIT-CHILD", () => {
           if (isOld) beforeLazyFetches();
           for (const command of [
             COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }),
-            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.fileAt(one.clone, { commit: missing, path: "a.txt" }), COMMANDS.isHeldBy(one.clone, { commit: missing, by: one.main }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.fileAt(one.clone, { commit: missing, path: "a.txt" }), COMMANDS.isHeldBy(one.clone, { commit: missing, by: one.main }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.holdsLine(one.clone, { commit: missing, files: "*", pattern: "a" }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
             COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
           ] as const) {
             await ask<unknown>(command);
@@ -730,6 +731,20 @@ describe("LIST", () => {
     expect(await ask(COMMANDS.tagsOf(clone, { branch: "main", head: task }))).toEqual(succeeded([{ ...light, behind: 1 }, { ...noted, behind: null }]));
     expect(await ask(COMMANDS.tagsOf(clone, { branch: "none", head }))).toMatchObject({ ok: false, error: { why: "refused" } });
   }, LIMIT);
+  test("a line is looked for in the files of a commit alone, from the top of the worktree, by what it holds from end to end", async () => {
+    const { clone, main } = repository();
+    mkdirSync(join(clone, "tests/deep"), { recursive: true });
+    writeFileSync(join(clone, "tests/one.test.sh"), "#!/bin/sh\n# timed \t\ntrue\n");
+    writeFileSync(join(clone, "tests/other.sh"), "# timed by hand\n");
+    const asked = { files: "tests/*.test.sh", pattern: "^# timed[[:space:]]*$" };
+    expect(await ask(COMMANDS.holdsLine(clone, { commit: main, ...asked }))).toEqual(succeeded(false));
+    git(clone, "add", "tests");
+    git(clone, "commit", "-q", "-m", "a timed test");
+    const commit = at(clone, "main");
+    for (const folder of [clone, join(clone, "tests/deep")]) expect(await ask(COMMANDS.holdsLine(folder, { commit, ...asked }))).toEqual(succeeded(true));
+    expect(await ask(COMMANDS.holdsLine(clone, { commit, files: "tests/other.sh", pattern: asked.pattern }))).toEqual(succeeded(false));
+    expect(await ask(COMMANDS.holdsLine(clone, { commit: commitNamed("f".repeat(40)), ...asked }))).toMatchObject({ ok: false, error: { why: "refused" } });
+  }, LIMIT);
   test("the size of a file is that of what is committed or staged, and not of what stands in the worktree", async () => {
     const { clone, main } = repository();
     writeFileSync(join(clone, "a.txt"), "staged, and longer\n");
@@ -890,7 +905,7 @@ describe("EDGE", () => {
       ],
     },
     // These print nothing that is read: that they ended well is their answer.
-    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, commitFile: null, push: null, abandonMerge: null, moveBranch: null, fastForward: null, isHeldBy: null,
+    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, commitFile: null, push: null, abandonMerge: null, moveBranch: null, fastForward: null, isHeldBy: null, holdsLine: null,
   };
 
   test("a line git never prints is the refusal, and no value comes out of what stands round it", () => {
