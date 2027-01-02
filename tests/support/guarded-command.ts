@@ -10,6 +10,7 @@ import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.t
 import { idOf } from "../formats/samples.ts";
 import { session as sessionWith, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
+import { quiet } from "./admission-record.ts";
 import { git } from "./host.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
@@ -81,6 +82,7 @@ export function worldOf(setting: Setting): World {
   ]);
   if (by?.joined !== undefined) keepJoin(one, "toolu_start", "a1", at(1));
   if (setting.branch !== undefined) git(project, "checkout", "-q", "-B", setting.branch);
+  quiet(one);
   setting.then?.(one);
   return one;
 }
