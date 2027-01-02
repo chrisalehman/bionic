@@ -187,6 +187,8 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:56:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0156","override":null,"entry":{"kind":"document-rendered","document":"brief-T4","digest":"4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b"}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:56:10Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0180","override":null,"entry":{"kind":"handoff-written","page":"/w/project/.bionic/docs/record/handoffs/2027-01-04-payments.md"}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:57:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0157","override":null,"entry":{"kind":"close-out-part-done","part":"worktrees"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:58:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0158","override":null,"entry":{"kind":"close-out-call-ended","closeOut":"1"}}
