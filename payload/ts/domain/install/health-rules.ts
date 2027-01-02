@@ -32,8 +32,8 @@ interface ComparedPages {
 interface ProjectMemory {
   /** The project's settings files, the one that decides first before the others, with what each holds for the name that switches the memory off. Null where one cannot be read. */
   readonly settings: readonly { readonly path: string; readonly memoryOff: string | null }[] | null;
-  /** The folder Claude Code keeps its notes on the project in, and how many files are in it. */
-  readonly notes: { readonly folder: string; readonly files: number };
+  /** The folder Claude Code keeps its notes on the project in, and how many files are in it. Null where that cannot be told. */
+  readonly notes: { readonly folder: string; readonly files: number | null };
 }
 
 /** The monitor of a session that is open. */
@@ -235,7 +235,7 @@ const memoryStaysOffInTheProject = tells({
   decide: ({ settings, notes: { folder, files } }: ProjectMemory): { readonly name: string; readonly settings: string; readonly folder: string; readonly notes: number } | null => {
     const first = settings?.find(({ memoryOff }) => memoryOff !== null);
     const on = first === undefined || YES.test(first.memoryOff ?? "") ? "" : first.path;
-    return on === "" && files === 0 ? null : { name: MEMORY_OFF, settings: on, folder, notes: files };
+    return on === "" && (files ?? 0) === 0 ? null : { name: MEMORY_OFF, settings: on, folder, notes: files ?? 0 };
   },
 });
 
@@ -270,7 +270,7 @@ const newerProgramIsOut = tells({
 
 // ---- what could not be found out
 
-type Looked = "plugin-list" | "version" | "newest-version" | "changes" | "pages" | "item" | "project-settings" | "newer-programs";
+type Looked = "plugin-list" | "version" | "newest-version" | "changes" | "pages" | "item" | "project-settings" | "project-notes" | "newer-programs";
 export const factIsKnown = tells({
   name: "fact-is-known",
   decides: "What could not be found out is named as that, and is called neither good nor broken.",
@@ -334,6 +334,7 @@ function healthReport({ versions, machine, bionic, environment, project, monitor
     line("session-settings", ["noted", settingsHoldInTheSession.consult({ settings, environment })]),
 
     line("project-memory", ["broken", memoryStaysOffInTheProject.consult(project)], unless(project.settings !== null, "project-memory", "project-settings")),
+    ...(project.notes.files === null ? [line("project-notes", unless(false, project.notes.folder, "project-notes"))] : []),
     ...monitors.map((monitor) => line(`monitor:${monitor.session}`, ["broken", monitorMakesItsPasses.consult({ monitor, secondsBetweenPasses, now })])),
 
     ...outdated.flatMap(({ manager, programs }) =>

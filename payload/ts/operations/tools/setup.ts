@@ -98,7 +98,7 @@ async function listWhatItWouldDo(environment: Environment, { version }: Harness,
   const now = await found(environment, store);
   if (!now.ok) return not(now.error);
   const { places, offers, machine } = now.value;
-  const [git, folders] = [await ask(COMMANDS.version("/")), await earlierFolders(places)];
+  const [git, { folders, unread }] = [await ask(COMMANDS.version("/")), await earlierFolders(places)];
   const bun = checkBun();
   // That git is not there at all is an item of its own.
   const versions = neededVersions({ bun: bun.ok ? bun.value : bun.error.found, claudeCode: version, git }).filter(({ program }) => program !== "git" || machine.programs.git !== false)
@@ -107,6 +107,7 @@ async function listWhatItWouldDo(environment: Environment, { version }: Harness,
   const stopped = offers.flatMap((one) => (one.state === "stopped" ? hindered(one.item, one.by, now.value) : []));
   return did(
     ...versions, ...toDo, ...stopped, ...(folders.length === 0 ? [] : [{ message: "setup-earlier-folders", facts: { folders } } as const]),
+    ...(unread.length === 0 ? [] : [{ message: "setup-earlier-not-known", facts: { folders: unread } } as const]),
     { message: "setup-listed", facts: { toDo: toDo.length, isReady: versions.length + toDo.length + stopped.length === 0 } },
   );
 }

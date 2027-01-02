@@ -2,8 +2,8 @@
 // is not known because only a program could say it. And what a change leaves of a file.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { succeeded } from "../payload/ts/core/result.ts";
 import type { Health } from "../payload/ts/domain/install/health-rules.ts";
 import { CLAUDE_FUNCTION } from "../payload/ts/domain/install/text-files.ts";
@@ -76,6 +76,19 @@ describe("the programs", () => {
     putProgram(one, "pnpm");
     expect((await found(one)).programs.motion).toBe(is);
   });
+  test("of pnpm and of npm are not known where a place that may hold them cannot be read", async () => {
+    const one = homeToSetUp();
+    for (const name of ["pnpm", "npm"]) putProgram(one, name);
+    put(join(one.home, ".local/share/pnpm/store/v11/index.db"), "xx other@1.0.0 xx");
+    const shut = [join(one.home, "Library/pnpm/store"), join(dirname(one.programs), "lib/node_modules")];
+    for (const folder of shut) mkdirSync(folder, { recursive: true });
+    for (const folder of shut) chmodSync(folder, 0);
+    const { programs } = await found(one);
+    for (const folder of shut) chmodSync(folder, 0o700);
+    expect([programs.motion, programs["@playwright/cli"]]).toEqual(["not-known", "not-known"]);
+    const again = (await found(one)).programs;
+    expect([again.motion, again["@playwright/cli"]]).toEqual([false, false]);
+  });
   test("of pnpm are not known where its store has no index", async () => {
     const one = homeToSetUp();
     putProgram(one, "pnpm");
@@ -105,6 +118,9 @@ describe("the programs", () => {
     expect([(await found(one)).programs.humanizer, (await found(one)).notebookSkill]).toEqual([false, false]);
     for (const name of ["humanizer", "notebooklm"]) put(join(one.claudeHome, "skills", name, "SKILL.md"), "x");
     expect([(await found(one)).programs.humanizer, (await found(one)).notebookSkill]).toEqual([true, true]);
+    chmodSync(join(one.claudeHome, "skills"), 0);
+    expect([(await found(one)).programs.humanizer, (await found(one)).notebookSkill]).toEqual(["not-known", "not-known"]);
+    chmodSync(join(one.claudeHome, "skills"), 0o700);
   });
 });
 

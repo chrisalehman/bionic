@@ -110,6 +110,14 @@ describe("setup run with no item, and setup list", () => {
     await using claude = sessionIn(one);
     expect((await answer(claude, "setup_run"))[0]).toContain(message("setup-earlier-folders", { folders: left }));
     expect(left.map((folder) => existsSync(folder))).toEqual(left.map(() => true));
+    // What nobody can look into is called neither empty nor left behind.
+    const shut = join(one.project, ".bionic");
+    chmodSync(shut, 0);
+    try {
+      expect((await answer(claude, "setup_run"))[0]).toContain(message("setup-earlier-not-known", { folders: [shut] }));
+    } finally {
+      chmodSync(shut, 0o700);
+    }
   });
 
   test("bionic's own settings that cannot be read are said, and nothing throws", async () => {
@@ -478,6 +486,12 @@ describe("setup doctor", () => {
     const folder = join(one.claudeHome, "projects", one.project.replace(/[^A-Za-z0-9]/g, "-"), "memory");
     for (const name of ["a.md", "deep/b.md"]) put(join(folder, name), "x");
     expect(await report(one)).toContain(ruled("memory-stays-off-in-the-project", { name: "CLAUDE_CODE_DISABLE_AUTO_MEMORY", settings, folder, notes: 2 }));
+    chmodSync(folder, 0);
+    try {
+      expect(await report(one)).toContain(ruled("fact-is-known", { about: folder, what: "project-notes" }));
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   });
   test("finds a later version in the catalog, another copy that runs, and a plugin of a version nobody tried", async () => {
     const one = homeToSetUp();

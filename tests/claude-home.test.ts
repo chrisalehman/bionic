@@ -143,5 +143,8 @@ test("the folders in a folder are given by name, the one that was changed last f
   }
   writeFileSync(join(home, "all/file"), "");
   symlinkSync("old", join(home, "all/link"));
-  expect([await foldersIn(join(home, "all")), await foldersIn(join(home, "none"))]).toEqual([["new", "middle", "old"], []]);
+  expect([await foldersIn(join(home, "all")), await foldersIn(join(home, "none"))]).toEqual([{ ok: true, value: ["new", "middle", "old"] }, { ok: true, value: [] }]);
+  chmodSync(join(home, "all"), 0);
+  expect(await foldersIn(join(home, "all"))).toEqual({ ok: false, error: { path: join(home, "all"), code: "EACCES" } });
+  chmodSync(join(home, "all"), 0o700);
 });

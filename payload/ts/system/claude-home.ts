@@ -3,9 +3,9 @@
 import { constants } from "node:fs";
 import { access, lstat, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import { failed, type Result } from "../core/result.ts";
+import { failed, type Result, succeeded } from "../core/result.ts";
 import { makeFoldersAbove, readText, replaceFile } from "./files.ts";
-import { holds, resolved, standing, whereThere } from "./paths.ts";
+import { holds, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 /** The two folders a file of the principal's may be written in. Claude Code's own may lie outside the home. */
 export interface Homes {
@@ -46,12 +46,15 @@ export async function principalsFile(path: string): Promise<PrincipalsFile> {
 }
 const isWritable = (path: string): Promise<boolean> => access(path, constants.W_OK).then(() => true, () => false);
 
-/** The names of the folders in a folder, the one that was changed last first. None where it is not there or cannot be read. */
-export async function foldersIn(folder: string): Promise<readonly string[]> {
+/** The names of the folders in a folder, the one that was changed last first. None where it is not there. */
+export async function foldersIn(folder: string): Promise<Result<readonly string[], Unread>> {
   const names = await whereThere(folder, (at) => readdir(at));
-  const found = await Promise.all((names.ok ? names.value ?? [] : []).map(async (name) => ({ name, there: await whereThere(join(folder, name), (at) => lstat(at)) })));
-  return found.flatMap(({ name, there }) => (there.ok && there.value?.isDirectory() === true ? [{ name, changed: there.value.mtimeMs }] : []))
-    .toSorted((a, b) => b.changed - a.changed).map(({ name }) => name);
+  if (!names.ok) return names;
+  const found = await Promise.all((names.value ?? []).map(async (name) => ({ name, there: await whereThere(join(folder, name), (at) => lstat(at)) })));
+  const unread = found.map(({ there }) => there).find((there) => !there.ok);
+  if (unread?.ok === false) return unread;
+  return succeeded(found.flatMap(({ name, there }) => (there.ok && there.value?.isDirectory() === true ? [{ name, changed: there.value.mtimeMs }] : []))
+    .toSorted((a, b) => b.changed - a.changed).map(({ name }) => name));
 }
 
 // ---- writing

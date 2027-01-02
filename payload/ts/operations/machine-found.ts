@@ -159,24 +159,24 @@ async function copiesOnDisk({ claudeHome }: Places): Promise<readonly PluginCopy
   const found = await Promise.all(dependencyNames.filter(isPlugin).map(async (name) => {
     const { catalog } = DEPENDENCIES[name].source;
     const all = pathIn(claudeHome, `plugins/cache/${catalog}/${name}`);
-    return Promise.all((await foldersIn(all)).map(async (folder) => ({ id: `${name}@${catalog}`, path: pathIn(all, folder), folder, declares: await versionIn(pathIn(all, folder)) })));
+    return Promise.all(known(await foldersIn(all)).map(async (folder) => ({ id: `${name}@${catalog}`, path: pathIn(all, folder), folder, declares: await versionIn(pathIn(all, folder)) })));
   }));
   return found.flat();
 }
 
 // ---- the programs
 
-/** The size of the file a path leads to. Null where no file is. */
-function sizeOf(path: string): number | null {
+/** Whether a path leads to a file. */
+function isFileThere(path: string): There {
   const real = resolved(path);
   const there = real.ok ? standing(real.value) : real;
-  return there.ok && there.value?.isFile() === true ? there.value.size : null;
+  return there.ok ? there.value?.isFile() === true : "not-known";
 }
 
 /** npm keeps what it installs for every project beside a place programs lie in. */
 function isNpmPackageThere(name: string): There {
-  const isFound = placesOfPrograms().some((place) => sizeOf(pathIn(folderOf(place), `lib/node_modules/${name}/package.json`)) !== null);
-  return isFound || (isProgramThere("npm") ? false : "not-known");
+  const found = placesOfPrograms().map((place) => isFileThere(pathIn(folderOf(place), `lib/node_modules/${name}/package.json`)));
+  return found.includes(true) || (isProgramThere("npm") && !found.includes("not-known") ? false : "not-known");
 }
 
 /** Whether Claude Code knows a server of tools by this name, by the principal's own settings or the project's. Only names are looked at: keys may stand beside them. */
@@ -190,11 +190,12 @@ async function isServerThere(name: string, { home, claudeHome, project }: Places
 const PNPM_STORES = ["Library/pnpm/store", ".local/share/pnpm/store"] as const;
 async function isInPnpmStore(name: string, { home }: Places): Promise<There> {
   if (!isProgramThere("pnpm")) return "not-known";
-  const stores = PNPM_STORES.map((one) => pathIn(home, one));
-  const indexes = (await Promise.all(stores.map(async (store) => (await foldersIn(store)).map((form) => pathIn(store, `${form}/index.db`))))).flat();
-  const read = (await Promise.all(indexes.map(readBytes))).flatMap((one) => (one.ok && one.value !== null ? [one.value] : []));
+  const forms = await Promise.all(PNPM_STORES.map(async (one) => ({ store: pathIn(home, one), is: await foldersIn(pathIn(home, one)) })));
+  const read = await Promise.all(forms.flatMap(({ store, is }) => (is.ok ? is.value : []).map((form) => readBytes(pathIn(store, `${form}/index.db`)))));
+  const indexes = read.flatMap((one) => (one.ok && one.value !== null ? [one.value] : []));
   // Every letter a package's name may hold is one byte there. What else the file holds is no text.
-  return read.length === 0 ? "not-known" : read.some((bytes) => namesPackage(new TextDecoder("latin1").decode(bytes), name));
+  if (indexes.some((bytes) => namesPackage(new TextDecoder("latin1").decode(bytes), name))) return true;
+  return indexes.length > 0 && [...forms.map(({ is }) => is), ...read].every(({ ok }) => ok) ? false : "not-known";
 }
 /** Whether a text names a version of this package, and not of one whose name only ends as this one does. */
 function namesPackage(text: string, name: string): boolean {
@@ -205,7 +206,7 @@ function namesPackage(text: string, name: string): boolean {
 }
 
 /** A download of a skill that was cut short leaves its folder without this file. */
-const isSkillThere = (name: string, homes: Pick<Homes, "claudeHome">): boolean => sizeOf(pathIn(skillsFolder(homes), `${name}/SKILL.md`)) !== null;
+const isSkillThere = (name: string, homes: Pick<Homes, "claudeHome">): There => isFileThere(pathIn(skillsFolder(homes), `${name}/SKILL.md`));
 
 const isProgram = (name: (typeof dependencyNames)[number]): name is Program => !isPlugin(name);
 async function isThere(name: Program, places: Places): Promise<There> {
@@ -274,16 +275,17 @@ export async function machineFound(places: Places, kept: MachineSettings["notifi
   };
 }
 
-/** The folders bionic 2.x kept its files in that are still there. They are named to the principal and left. */
-export async function earlierFolders({ claudeHome, project, temp }: Places): Promise<readonly string[]> {
+/** The folders bionic 2.x kept its files in that are still there, which are named to the principal and left, and those nobody could look into for one. */
+export async function earlierFolders({ claudeHome, project, temp }: Places): Promise<{ readonly folders: readonly string[]; readonly unread: readonly string[] }> {
   const below = [[claudeHome, EARLIER_PLACES.claudeHome], [project, EARLIER_PLACES.project], ...(temp === null ? [] : [[temp, EARLIER_PLACES.temp] as const])] as const;
   const found = await Promise.all(below.flatMap(([folder, names]) => names.map(async (name) => {
     // A name that ends in a slash is a whole folder, and any other one is how the names begin.
     const at = pathIn(folder, name);
     const there = await foldersIn(folderOf(at));
-    return there.filter((one) => (name.endsWith("/") ? one === nameIn(at) : one.startsWith(nameIn(at)))).map((one) => pathIn(folderOf(at), one));
+    if (!there.ok) return { folders: [], unread: [folderOf(at)] };
+    return { folders: there.value.filter((one) => (name.endsWith("/") ? one === nameIn(at) : one.startsWith(nameIn(at)))).map((one) => pathIn(folderOf(at), one)), unread: [] };
   })));
-  return found.flat();
+  return { folders: found.flatMap(({ folders }) => folders), unread: [...new Set(found.flatMap(({ unread }) => unread))] };
 }
 
 // ---- the health of the install
@@ -330,6 +332,12 @@ async function catalogOf(homes: Places, id: string): Promise<Catalog> {
 /** What the plugin cannot start or set up without, beside its pages. */
 const NEEDED = [".claude-plugin/plugin.json", "hooks/hooks.json", "ts/main.ts", "context/working-principles.md", "ccstatusline/settings.json"] as const;
 type Pages = Health["bionic"]["pages"];
+/** The size of the file a path leads to. Null where there is none that can be used. */
+function sizeOf(path: string): number | null {
+  const real = resolved(path);
+  const there = real.ok ? standing(real.value) : real;
+  return there.ok && there.value?.isFile() === true ? there.value.size : null;
+}
 const filesOf = ({ plugin }: Places, shipped: Pages["shipped"]): Health["bionic"]["files"] =>
   [...new Set([...NEEDED, ...Object.keys(shipped ?? {})])].map((path) => ({ path, bytes: sizeOf(pathIn(plugin, path)) }));
 /** The list of the pages gives a digest and a path on each line. */
@@ -357,8 +365,8 @@ async function memoryOfProject(places: Places): Promise<Health["project"]> {
   const settings = files.flatMap(({ path, file }) => (file === null ? [] : [{ path, memoryOff: writtenIn(objectIn(file.holds, "env"), MEMORY_OFF) }]));
   // Claude Code names a project's folder by its path, with a dash for all that is no letter and no digit.
   const folder = pathIn(places.claudeHome, `projects/${known(resolved(places.project)).replace(/[^A-Za-z0-9]/g, "-")}/memory`);
-  const notes = filesUnder(folder);
-  return { settings: settings.length === files.length ? settings : null, notes: { folder, files: notes.ok ? notes.value.files : 0 } };
+  const notes = known(standing(folder)) === null ? null : filesUnder(folder);
+  return { settings: settings.length === files.length ? settings : null, notes: { folder, files: notes === null ? 0 : notes.ok ? notes.value.files : null } };
 }
 
 /** The monitor of each session of the project that is open. A pass that was made before the session's last start is of a process that was to end, and says nothing of this one. */

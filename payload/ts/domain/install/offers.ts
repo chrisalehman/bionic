@@ -62,7 +62,7 @@ export interface Machine {
   readonly plugins: readonly InstalledPlugin[] | null;
   readonly programs: Readonly<Record<Program, There>>;
   /** Whether notebooklm's own skill is among the principal's. Its program is of no use to Claude without it. */
-  readonly notebookSkill: boolean;
+  readonly notebookSkill: There;
   readonly disk: OnDisk;
   /** Null where the file is there and cannot be read as settings. */
   readonly settings: ClaudeSettings | null;

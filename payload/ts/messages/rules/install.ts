@@ -61,6 +61,7 @@ const NOT_KNOWN = {
   "pages": (about) => `whether the pages of ${about} are as they were shipped is not known, because the plugin has no list of their digests`,
   "item": (about) => `whether ${about} is there is not known, because what would say it gave no answer`,
   "project-settings": () => "whether this project switches Claude Code's own memory on again is not known, because one of its settings files cannot be read. Mend the file",
+  "project-notes": (about) => `whether Claude Code has kept notes on this project is not known, because the folder ${about} cannot be read`,
   "newer-programs": (about) => `which programs of ${about} have a later version is not known, because it gave no answer`,
 } as const satisfies Readonly<Record<Facts["fact-is-known"]["what"], (about: string) => string>>;
 

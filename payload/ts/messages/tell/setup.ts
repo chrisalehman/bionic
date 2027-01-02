@@ -20,6 +20,7 @@ export type Facts = {
   /** What the list ends with. `isReady`: nothing is left and nothing is too old. */
   readonly "setup-listed": { readonly toDo: number; readonly isReady: boolean };
   readonly "setup-earlier-folders": { readonly folders: readonly string[] };
+  readonly "setup-earlier-not-known": { readonly folders: readonly string[] };
 
   readonly "setup-item-done-before": { readonly item: string };
   readonly "setup-item-written": { readonly item: string; readonly files: readonly string[] };
@@ -102,6 +103,7 @@ export const wordings: Wordings<Facts> = {
     `bionic: ${isReady ? "nothing is left to do. This machine is set up." : toDo === 0 ? "setup itself has nothing to do. What is said above is yours to settle." : `nothing was changed. ${toDo === 1 ? "The item above is" : `Each of the ${toDo} items above is`} done once setup is asked for it by its name and you say yes.`}`,
   "setup-earlier-folders": ({ folders }) =>
     `bionic: an earlier version of bionic left ${folders.length === 1 ? "this folder" : "these folders"}: ${folders.join(", ")}. This version does not use them and removes none. Once none of that version's runs is open any more you can delete them. Look into the one named logs first, for other programs may write there too.`,
+  "setup-earlier-not-known": ({ folders }) => `bionic: whether an earlier version of bionic left anything in ${folders.join(" or in ")} is not known, because nobody could read what is there.`,
 
   "setup-item-done-before": ({ item }) => `bionic: ${item} is set up already, so nothing was changed.`,
   "setup-item-written": ({ item, files }) => `bionic: ${item} is set up. Written: ${files.join(", ")}. From now on ${COUNTS_FROM(item)}.`,
