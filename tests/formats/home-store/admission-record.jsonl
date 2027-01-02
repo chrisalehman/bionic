@@ -19,8 +19,8 @@
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:07:00Z","entry":{"kind":"slot-requested","request":"slot-0005","work":{"kind":"heavy-command","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0051"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"cores":2.5,"room":{"inUse":8.5,"capacity":8.5}}}
 
-{"format":"admission-record","version":1,"at":"2027-01-04T09:07:02Z","entry":{"kind":"room-seen","request":"slot-0005","room":{"inUse":3.25,"capacity":8.5}}}
+{"format":"admission-record","version":1,"at":"2027-01-04T09:07:02Z","entry":{"kind":"room-seen","request":"slot-0005","cores":5,"room":{"inUse":3.25,"capacity":8.5}}}
 
-{"format":"admission-record","version":1,"at":"2027-01-04T09:07:04Z","entry":{"kind":"room-seen","request":"slot-0005","room":null}}
+{"format":"admission-record","version":1,"at":"2027-01-04T09:07:04Z","entry":{"kind":"room-seen","request":"slot-0005","cores":null,"room":null}}
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:07:20Z","entry":{"kind":"slot-given-back","request":"slot-0005"}}

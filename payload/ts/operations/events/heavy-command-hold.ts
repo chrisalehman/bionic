@@ -5,7 +5,7 @@ import { consult } from "../../core/consult.ts";
 import type { SessionId, ToolCallId } from "../../core/ids.ts";
 import { heavyCommandsIn, sentToTheBackgroundBy, type TypedCommand } from "../../domain/admission/heavy-commands.ts";
 import { coresForACommand, HOLD_SECONDS, heavyCommandIsHeld, noHeavyCommandWithoutRoom, roomOfTheMachine, roomRefusedUntil } from "../../domain/admission/load-rules.ts";
-import { isShortFor } from "../../domain/admission/slots.ts";
+import { isShortFor, promisedBeside } from "../../domain/admission/slots.ts";
 import type { MachineNow } from "../../domain/admission/capacity.ts";
 import type { Refusal } from "../../domain/declared.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
@@ -53,7 +53,10 @@ export async function heldForRoom({ session, toolCall, project, typed }: Command
   while (heavyCommandIsHeld.decide(held).answer === "wait") {
     // The cores are measured anew for each look, which takes two seconds and so paces them.
     const seen = await within(holdSeconds - held.heldSeconds, machineNow({ entries, costs, askedAt: clock.now(), isShortOfCores: () => true }, working), clock);
-    if (seen !== null) await addRoomSeen(request, roomOfTheMachine.decide(seen), working);
+    if (seen !== null) {
+      const machine = { ...seen, promised: promisedBeside(await settledEntries(clock.now(), store), request) };
+      await addRoomSeen({ request, cores: coresOn(machine), room: roomOfTheMachine.decide(machine) }, working);
+    }
     held = now(await isLetIn(request, working));
   }
   const refusals = consult(RULES, held, [], "never");

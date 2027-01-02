@@ -53,6 +53,12 @@ describe("HELD", () => {
     // Each look measures the cores anew, so they follow one another no faster than that.
     expect(looks).toBeLessThanOrEqual(of.seconds / LOOK);
   }, LIMIT);
+  test("one of which nobody knows the cost is promised what is free as it is let in, and not what was free when it came", async () => {
+    const { one } = await heldUntilRoom(SHIPS, "next build", MINUTE);
+    const [asked] = admissionOf(one).entries.filter((entry) => entry.kind === "slot-requested" && entry.request === "toolu_1");
+    expect(asked).toMatchObject({ cores: 1 });
+    expect(admissionOf(one).promised).toEqual([cpus().length - 1]);
+  }, LIMIT);
   test("of a held test run that a tool named, the time limit alone is changed, and only where it is missing or shorter than the longest", async () => {
     const inputs = await Promise.all([{}, { timeout: 120_000 }, { timeout: LONGEST + 1 }].map(async (typed) => {
       const { of: { heard } } = await heldUntilRoom(SHIPS, HEAVY, typed, { configuration: `regression-command: ${HEAVY}\n` });

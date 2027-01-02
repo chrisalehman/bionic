@@ -56,8 +56,11 @@ export interface Admission {
   readonly entries: readonly Told[];
   /** The requests of the slots that stand. */
   readonly standing: readonly string[];
+  /** What each of those is promised, in cores. */
+  readonly promised: readonly number[];
 }
 export function admissionOf(one: World): Admission {
   const { entries } = valueOf(read(admissionRecord, { ok: true, value: new Uint8Array(readFileSync(admissionAt(one))) }));
-  return { entries: entries.map(({ entry }) => entry), standing: slotsOf(entries).map(({ request: { request } }) => request) };
+  const standing = slotsOf(entries).map(({ request }) => request);
+  return { entries: entries.map(({ entry }) => entry), standing: standing.map(({ request }) => request), promised: standing.map(({ cores }) => cores) };
 }

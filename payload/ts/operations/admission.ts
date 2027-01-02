@@ -100,10 +100,10 @@ export async function requestSlot(asked: WorkAsking, working: Working): Promise<
   return request.value;
 }
 
-/** Adds the room as it is seen now to a request that waits to be let in, which keeps its place. */
-export async function addRoomSeen(request: SlotRequest["request"], room: SlotRequest["room"], working: Working): Promise<void> {
-  const fault = await added({ kind: "room-seen", request, room }, working);
-  if (fault !== null) throw new Error(`the room that was seen for ${request} was not kept: ${fault}`);
+/** Adds the room as it is seen now to a request that waits to be let in, which keeps its place, and the cores it is promised in it. */
+export async function addRoomSeen(seen: Pick<SlotRequest, "request" | "cores" | "room">, working: Working): Promise<void> {
+  const fault = await added({ kind: "room-seen", ...seen }, working);
+  if (fault !== null) throw new Error(`the room that was seen for ${seen.request} was not kept: ${fault}`);
 }
 /** Whether a request is let in at its place as the record stands now. */
 export const isLetIn = async (request: SlotRequest["request"], { clock, store }: Working): Promise<boolean> =>

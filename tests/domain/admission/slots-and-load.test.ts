@@ -7,7 +7,7 @@ import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../p
 import type { MachineNow } from "../../../payload/ts/domain/admission/capacity.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
-import { coresHeld, isShortFor, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
+import { coresHeld, isShortFor, promisedBeside, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
 import { placesTaken } from "../../../payload/ts/domain/admission/who-starts.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -62,7 +62,7 @@ const command = (name: string, more?: Asked): AdmissionEntry => asks(name, { kin
 const joined = (name: string, by: string, seconds = 2): AdmissionEntry => added(seconds, { kind: "reservation-joined", request: id(name), agent: agent(by) });
 const lapsed = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "reservation-lapsed", request: id(name) });
 const givenBack = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "slot-given-back", request: id(name) });
-const seen = (name: string, seconds: number, room: Room): AdmissionEntry => added(seconds, { kind: "room-seen", request: id(name), room });
+const seen = (name: string, seconds: number, room: Room, cores: number | null = null): AdmissionEntry => added(seconds, { kind: "room-seen", request: id(name), cores, room });
 const dead = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "holder-dead", request: id(name) });
 /** Each slot by its request, and what it is. */
 const isIn = (entries: readonly AdmissionEntry[]): readonly string[] => slotsOf(entries).map((slot) => `${slot.request.request} ${slot.is}`);
@@ -103,6 +103,17 @@ describe("the slots of a record", () => {
   test("each holds the cores it was promised", () => {
     expect(coresHeld(slotsOf([start("a", { cores: 1.5 }), command("b", { cores: 2 }), command("c", { cores: 4 }), lapsed("b")]))).toBe(5.5);
     expect(coresHeld([])).toBe(0);
+  });
+  test("one that waits is promised what each look found for it, and as before where a look does not say or comes after its end or its join", () => {
+    const coresOf = (...more: readonly AdmissionEntry[]): readonly number[] => slotsOf([start("a", { cores: 2 }), ...more]).map(({ request: { cores } }) => cores);
+    expect([coresOf(seen("a", 1, THREE, 5)), coresOf(seen("a", 1, THREE, 5), seen("a", 2, null, 3)), coresOf(seen("a", 1, null))]).toEqual([[5], [3], [2]]);
+    expect([coresOf(joined("a", "a1"), seen("a", 3, THREE, 5)), coresOf(givenBack("a"), seen("a", 61, THREE, 5)), coresOf(seen("b", 1, THREE, 5))]).toEqual([[2], [], [2]]);
+  });
+  test("what is promised beside one that waits is the work before it and what was let in behind it, and not what waits behind it", () => {
+    const TEN = { inUse: 0, capacity: 10 };
+    const entries = [start("a", { cores: 1.5, room: TEN }), command("r", { cores: 1, room: null }), command("in", { cores: 3, room: TEN }), command("waits", { cores: 9.5, room: TEN })];
+    expect(promisedBeside(entries, id("r"))).toBe(4.5);
+    expect(promisedBeside([...entries, givenBack("a"), givenBack("in")], id("r"))).toBe(0);
   });
   test("a record as it lies on the disk is read for what it says", () => {
     const [sample] = samplesOf(admissionRecord);

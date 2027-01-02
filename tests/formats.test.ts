@@ -182,6 +182,7 @@ describe("ADDED-LATER", () => {
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
       "test-runs.entry<test-run-intended>.typed", "monitor-pass.failed",
+      "admission-record.entry<room-seen>.cores",
     ]);
   });
 });
