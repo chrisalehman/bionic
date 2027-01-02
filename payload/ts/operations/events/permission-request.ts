@@ -22,7 +22,7 @@ import { actionsIn, changing, permissionFor, readTyped, runOfTheCall, settingsWr
 import { sessionFound } from "../activation.ts";
 import { askerOf, type FoundAsker, type NotJudged, orNotJudged } from "../asker.ts";
 import { namedPath, placeOf } from "../asked.ts";
-import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
+import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
 import { configurationOf, mustBeRead, type RunUnderWay } from "../run-read.ts";
 
 export interface AskedPermission {
@@ -81,12 +81,11 @@ interface Found extends Answering {
 }
 async function gathered(asked: AskedPermission, store: Store): Promise<Found> {
   const environment = readEnvironment();
-  const project = projectOf(environment);
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  const checkout = await checkoutAsked(project.value);
+  const project = projectHere(environment);
+  const checkout = await checkoutAsked(project);
   const { isActive, session } = await sessionAsked(asked, store);
   // Settings that cannot be read may say that every question is the principal's, so nothing is answered without them. A project that is not found has none.
-  const configuration = await configurationOf(checkout.ok ? checkout.value.main : project.value.folder);
+  const configuration = await configurationOf(checkout.ok ? checkout.value.main : project.folder);
   const { values } = checkout.ok ? mustBeRead(configuration) : configuration;
 
   const { requested: request, folder, agent, permission } = asked;
