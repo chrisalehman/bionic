@@ -13,9 +13,11 @@ import {
   tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsForWhatIsThere,
 } from "../domain/plan/task-rules.ts";
 import type { Progress } from "../domain/plan/waits.ts";
+import { isPlanOfARun, nameOfARun } from "../domain/run/rules.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { bytesOf, readAnyText } from "../system/files.ts";
+import { isFile, namedFrom } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { InputOf } from "./asked.ts";
 import { type Checkout, known } from "./checkout.ts";
@@ -27,6 +29,13 @@ import { runOfPlan } from "./runs.ts";
 export const documentsOf = ({ main }: Pick<Checkout, "main">): string => pathIn(main, ".bionic/docs");
 /** The folders of the documents a run is made of, each in the folder of the documents. */
 export const RUN_FOLDERS: readonly string[] = ["specs/", "plans/", "adrs/", "incidents/"];
+/** Whether a plan is there, and lies where the plans of the project do. */
+export function isPlanOf(project: Pick<Checkout, "main">, plan: string): boolean {
+  const documents = documentsOf(project);
+  return isPlanOfARun(namedFrom(documents, plan, RUN_FOLDERS)?.slice(documents.length + 1).split("/") ?? []) && isFile(plan);
+}
+/** The folder of the record of a plan's run. */
+export const recordFolderOf = (project: Pick<Checkout, "main">, plan: string): string => pathIn(documentsOf(project), `record/${nameOfARun.decide(plan).folder}`);
 /** Where a path in a document's head leads: into the folder of documents by the name of one of its folders, the record's among them, and otherwise into the project. */
 export const pointedFrom = (pointer: string, project: Pick<Checkout, "main">): string =>
   pathIn([...RUN_FOLDERS, "record/"].some((one) => pointer.startsWith(one)) ? documentsOf(project) : project.main, pointer);
@@ -45,14 +54,14 @@ export async function documentAt(path: string): Promise<WrittenDocument | null> 
 
 type Stop = Parameters<typeof consult>[3];
 /** A document by its head. */
-export interface DocumentWritten extends InputOf<typeof documentHasContent>, Omit<InputOf<typeof headIsUnderstood>, "isPlan"> {}
+export interface DocumentWritten extends InputOf<typeof documentHasContent>, Omit<InputOf<typeof headIsUnderstood>, "andTheProjects"> {}
 export interface PlanWritten extends InputOf<typeof planHoldsNoState>, InputOf<typeof tasksKeepTheirOrder> {
   readonly criteria: InputOf<typeof criterionNamesATaskOfThePlan>;
   readonly choices: InputOf<typeof settingChoiceIsRecorded>;
 }
 
 const HEAD = [documentHasContent, documentHasAHead, headHasItsSettings, headIsUnderstood] as const;
-const SETTINGS_OF_A_PLAN = [headHasItsSettings] as const;
+const SETTINGS = [headHasItsSettings] as const;
 const STATE = [planHoldsNoState] as const;
 const CRITERIA = [criterionNamesATaskOfThePlan] as const;
 const TASKS = [
@@ -61,9 +70,9 @@ const TASKS = [
 ] as const;
 const CHOICES = [settingChoiceIsRecorded] as const;
 
-export const onItsHead = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(HEAD, { ...written, isPlan: false }, [], stop);
-/** What a plan's head owes beside what any document's does. */
-export const onItsSettings = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(SETTINGS_OF_A_PLAN, { ...written, isPlan: true }, [], stop);
+export const onItsHead = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(HEAD, { ...written, andTheProjects: false }, [], stop);
+/** The settings of the project that a head names beside those of the run. */
+export const onItsSettings = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(SETTINGS, { ...written, andTheProjects: true }, [], stop);
 /** In the order they are asked, each only where none before it refused. */
 export const listsOnPlan = (plan: PlanWritten, stop: Stop): readonly (() => readonly Refusal[])[] => [
   () => consult(STATE, plan, [], stop), () => consult(CRITERIA, plan.criteria, [], stop), ...(owesSoundTasks(plan.document) ? [() => consult(TASKS, plan, [], stop)] : []), () => consult(CHOICES, plan.choices, [], stop),

@@ -150,7 +150,7 @@ function oursOfPlan({ plan: text, design }: Made): readonly string[] {
   const plan = { document, reading: readPlan(document) };
   const both = { plan: document, design: document.head.values.spec === DESIGN ? documentOf(design) : null };
   const inRun = { ...plan, progress: NOT_BEGUN };
-  const settings = headHasItsSettings.decide({ file, isPlan: false, document })?.missing.filter((setting) => setting !== "governing-skill") ?? [];
+  const settings = headHasItsSettings.decide({ file, andTheProjects: false, document })?.missing.filter((setting) => setting !== "governing-skill") ?? [];
   // The shell names what is gone by its name alone, whatever its heading says after that.
   const state = planHoldsNoState.decide({ file, document });
   const gone = state === null ? [] : [...state.sections.map((title) => ["Verification Matrix", "SDLC State", "Handoff"].find((name) => title.toLowerCase().startsWith(name.toLowerCase())) ?? title), ...state.columns, ...state.settings];
