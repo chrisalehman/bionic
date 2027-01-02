@@ -1,5 +1,6 @@
 // What the rules of `domain/landing/` say.
 import { short } from "../../core/text/commit.ts";
+import { listed } from "../../core/text/lists.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/landing/rules.ts";
 import type { Wordings } from "../wording.ts";
@@ -192,7 +193,7 @@ export const wordings: Wordings<Facts> = {
     return `bionic: the test run that is due on ${short(commit)} waits, because ${waits.join("; and ")}. Once that is over, ask again.`;
   },
   "no-start-past-the-next-full-test-run": ({ task, count, landed, open }) =>
-    `bionic: no agent was started for ${task}, because the plan has a full test run after every ${count} landings, and those places are taken: ${landed} landed since the last one, and these tasks are at work: ${open.length === 0 ? "none" : open.join(", ")}. Start it once a full test run has its result.`,
+    `bionic: no agent was started for ${task}, because the plan has a full test run after every ${count} landings, and those places are taken: ${landed} landed since the last one, and these tasks are at work: ${listed(open)}. Start it once a full test run has its result.`,
 
   "release-waits-for-the-timed-tests": (facts) => `bionic: ${short(facts.commit)} is not released, because ${NOT_TIMED[facts.is](facts)}.`,
   "missed-limits-are-there-to-measure": (facts) => `bionic: no time limit is measured again, because ${facts.commit === "" ? "" : `of ${short(facts.commit)} this is known: `}${NOT_TIMED[facts.is](facts)}.`,

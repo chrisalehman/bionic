@@ -1,6 +1,7 @@
 // What the rules of `domain/evidence/` say.
 import { short } from "../../core/text/commit.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { listed } from "../../core/text/lists.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/evidence/rules.ts";
 import type { Wordings } from "../wording.ts";
@@ -144,7 +145,7 @@ const SINCE = { review: "the last review of it ended at", waiver: "the principal
 
 const NAMED_CAUSE: { readonly [Fault in Facts["cause-is-of-a-recorded-review"]["fault"]]: Worded<"cause-is-of-a-recorded-review"> } = {
   "not-recorded": ({ file }) => `${file} is no review the run has recorded, as it now stands. Record it first`,
-  "no-such-cause": ({ file, named, held }) => `${file} holds no cause ${named} (${held.length === 0 ? "it holds none" : `it holds ${held.join(", ")}`})`,
+  "no-such-cause": ({ file, named, held }) => `${file} holds no cause ${named} (it holds ${listed(held)})`,
   "later-reading": ({ file, named }) => `${file} holds no cause ${named} in the reading that is recorded, and it has a later one that is not. Record that first`,
   "not-refuted": ({ file, named }) => `${file} does not refute ${named}, or that was answered already, so there is nothing to decide of it`,
   "has-a-cause": ({ file, named, held }) => `${file} refutes ${named} by its cause ${held.join(", ")}. Decide that cause`,

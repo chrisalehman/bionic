@@ -1,6 +1,7 @@
 // What the tools on evidence say, beside what a rule says. The tools on criteria say the first too.
 import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
+import { listed } from "../../core/text/lists.ts";
 import { evidenceInWords } from "../evidence-names.ts";
 import type { Wordings } from "../wording.ts";
 
@@ -33,7 +34,6 @@ export type Facts = {
 };
 
 const NOT_RECORDED = { "full-test-run": "the full test run in", "walk": "the walk in", "task": "the evidence in", "earlier-failure": "the earlier failure of" } as const satisfies Readonly<Record<Facts["evidence-not-recorded"]["what"], string>>;
-const listed = (names: readonly string[]): string => (names.length === 0 ? "none" : names.join(", "));
 const FORMS: { readonly [As in Facts["evidence-has-its-form"]["as"]]: (count: number) => string } = {
   "walk": (count) => `the record of a walk over ${counted(count, "criterion", "criteria")}. That each criterion is one of the plan's is asked as the walk is recorded`,
   "cut-tests": (count) => `the record of ${counted(count, "cut or rewritten test")}`,
