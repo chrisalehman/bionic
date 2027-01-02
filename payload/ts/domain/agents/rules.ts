@@ -281,20 +281,24 @@ interface ToTakeOver {
   readonly run: RunName | null;
   /** The agents whose reading the run still waits for, by the calls that started them. */
   readonly unregistered: ReadonlySet<ToolCallId>;
+  /** The sessions of which not every entry could be read. */
+  readonly notRead: ReadonlySet<SessionId>;
 }
 interface TakenAndLeft {
   readonly take: readonly HeldAgent[];
-  readonly leave: readonly (HeldAgent & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
+  readonly leave: readonly (HeldAgent & { readonly because: "another-run" | "no-run" | "record-not-read" | "no-agent-id" })[];
 }
 export const openAgentsTakenOver = chooses({
   name: "open-agents-taken-over",
-  decides: "A session takes over the open agents other sessions left on its run, or on any run where it works on none, and a closed read-only one whose reading the run has not registered; an agent of another run, of none or with no id is named and left.",
+  decides: "A session takes over the open agents other sessions left on its run, or on any run where it works on none, and a closed read-only one whose reading the run has not registered; an agent of another run, of none, of a session whose record could not be read whole or with no id is named and left.",
   appliesTo: "tool",
-  decide: ({ session, others, run, unregistered }: ToTakeOver): TakenAndLeft => {
+  decide: ({ session, others, run, unregistered, notRead }: ToTakeOver): TakenAndLeft => {
     const isOwed = (entry: AgentEntry): boolean => isOpen(entry) || (isReadOnly(entry.role) && unregistered.has(entry.agentCall));
     const found = leftByOthers(session, others, isOwed);
-    const why = ({ entry }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
+    const why = ({ entry, holder }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
       if (run !== null && entry.run !== run) return entry.run === null ? "no-run" : "another-run";
+      // What a session holds of an agent it took over rests on the record it took it from, so with a damaged one it could do nothing any more.
+      if (notRead.has(holder)) return "record-not-read";
       return entry.joined === null ? "no-agent-id" : null;
     };
     return {

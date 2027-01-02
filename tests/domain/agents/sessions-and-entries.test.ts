@@ -478,7 +478,7 @@ describe("the work of an agent", () => {
 describe("open-agents-taken-over", () => {
   tried.add(declared.openAgentsTakenOver.name);
   const decide = (own: SessionState, others: readonly SessionState[], more: Partial<Parameters<typeof declared.openAgentsTakenOver.decide>[0]> = {}) => {
-    const { take, leave } = declared.openAgentsTakenOver.decide({ session: own, others, run: RUN, unregistered: new Set(), ...more });
+    const { take, leave } = declared.openAgentsTakenOver.decide({ session: own, others, run: RUN, unregistered: new Set(), notRead: new Set(), ...more });
     return { take: take.map(({ entry, holder }) => [entry.agentCall, holder]), leave: leave.map(({ entry, holder, because }) => [entry.agentCall, holder, because]) };
   };
   const first: Entries = [[1, started("one")], [2, started("two", { run: OTHER_RUN })], [3, started("three", { run: null })], [4, started("four")], [5, started("five")], [6, closed("five")]];
@@ -491,6 +491,14 @@ describe("open-agents-taken-over", () => {
   });
   test("a session with no run takes every open agent that has an id", () => {
     expect(decide(stateOf({}), [stateOf({ first, joined }, FIRST)], { run: null }).take).toEqual([[call("call-one"), FIRST], [call("call-two"), FIRST], [call("call-three"), FIRST]]);
+  });
+  test("no agent is taken from a session whose record could not be read whole, and each is named, as one of another run is", () => {
+    const readers: Made = { first: [[1, started("one")], [2, started("two", { run: OTHER_RUN })], [3, started("six", { role: "bionic:critic" })], [4, closed("six")]], middle: [[5, started("seven")]], joined: [["one", "a1", 7], ["two", "a2", 7], ["six", "a6", 7], ["seven", "a7", 7]] };
+    const others = [stateOf({ first: readers.first ?? [], joined: readers.joined ?? [] }, FIRST), stateOf({ middle: readers.middle ?? [], joined: readers.joined ?? [] }, MIDDLE)];
+    expect(decide(stateOf({}), others, { notRead: new Set([FIRST]), unregistered: new Set([call("call-six")]) })).toEqual({
+      take: [[call("call-seven"), MIDDLE]], leave: [[call("call-one"), FIRST, "record-not-read"], [call("call-two"), FIRST, "another-run"], [call("call-six"), FIRST, "record-not-read"]],
+    });
+    expect(decide(stateOf({}), others, { run: null, notRead: new Set([FIRST, MIDDLE]) }).take).toEqual([]);
   });
   test("a closed reader whose reading the run has not registered is taken too", () => {
     const record: Entries = [[1, started("one", { role: "bionic:critic" })], [2, closed("one")], [3, started("two")], [4, closed("two")]];
