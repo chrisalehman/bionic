@@ -148,6 +148,8 @@ export interface FilesTouched {
 }
 
 export interface FileDoubt extends Place {
+  /** What would be done to the path in doubt: one that is only read changes nothing, whichever it is. Null where the doubt is about no path. */
+  readonly access: FileAccess["access"] | null;
   readonly why:
     | Unread["why"]
     /** What the program does to files is not known here. */

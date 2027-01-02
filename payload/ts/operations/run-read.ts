@@ -15,16 +15,17 @@ import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, isPassedOrReleasedOver, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
-import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
+import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { matching, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
-import type { Plan, PlanHeader } from "../domain/plan/types.ts";
+import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
@@ -82,27 +83,34 @@ export function changeOf(path: string): Timestamp | null {
 // ---- the project's configuration
 
 export interface ReadConfiguration {
+  /** False where a file is there that nobody can read. What stands for its settings is then no word of the project's. */
+  readonly isRead: boolean;
   readonly values: Settings;
   /** What an approval or a test run is bound to. */
   readonly bytes: Uint8Array;
   readonly interval: number;
   readonly stated: readonly StatedInterval[];
 }
-const CONFIGURATION = ".bionic/config.yaml";
-/** One that is not there states nothing, and so does one that cannot be read: each setting then has its usual value. */
+export const CONFIGURATION = ".bionic/config.yaml";
+/** One that is not there states nothing, and each setting then has its usual value. A letter that cannot be read hides nothing of the rest. */
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
   const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
-  const found = readConfiguration(file);
+  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
   const values: Settings = configuration.values ?? {};
   const at = changeOf(path);
   const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
   return {
-    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
+    isRead: file.ok, values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
     interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
     stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
   };
+}
+/** The same for whoever judges a command or a step by it, where a setting nobody can read would count as one nobody made. So it throws. */
+export function mustBeRead(configuration: ReadConfiguration): ReadConfiguration {
+  if (!configuration.isRead) throw new Error("the configuration of the project cannot be read, so what it asks is not known");
+  return configuration;
 }
 /** A folder of documents is named from the project, or by its whole path. */
 export function proseOf(project: string, settings: Settings): ProseOfProject {
@@ -208,6 +216,10 @@ export async function fullTestRunsIn({ run, session, turnBeganAt, configuration,
 export interface BranchFollowed {
   /** What the rules on a full test run rest on. */
   readonly followed: FollowedBranch;
+  /** Whether one is under way or due. No entry tells of the timed tests yet. */
+  readonly runs: { readonly due: ReturnType<typeof fullTestRunIsDue.decide>; readonly timed: { readonly is: "none" } };
+  /** The tasks that were begun and are not over. */
+  readonly begunTasks: readonly Task[];
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
@@ -229,11 +241,9 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
   };
   const order = orderOfTaskStarts.decide(atStart);
-  return {
-    atStart, order,
-    followed: {
-      setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
-      buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
-    },
+  const followed: FollowedBranch = {
+    setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
+    buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
   };
+  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, begunTasks: all.filter(({ id }) => isAtWork(stateOfTask(run, id).is)) };
 }

@@ -51,7 +51,7 @@ function inOrder(session: SessionId, records: KeptOfSessions["records"]): readon
 /** An agent's entry after one more entry about it. Only a message opens it again once it is closed. */
 function after(one: AgentEntry, { at, session, entry }: SessionEntry): AgentEntry {
   switch (entry.kind) {
-    case "agent-entry-closed": return { ...one, state: { is: entry.how, at } };
+    case "agent-entry-closed": return entry.how === "not-started" ? one : { ...one, state: { is: entry.how, at } };
     case "agent-entry-opened-again": return { ...one, state: { is: one.joined === null ? "starting" : "working" } };
     case "agent-time-extended": return { ...one, moreTime: [...one.moreTime, { at, agentCall: entry.agentCall, minutes: entry.minutes, reason: entry.reason }] };
     case "agent-files-added": return { ...one, moreFiles: [...one.moreFiles, { at, agentCall: entry.agentCall, files: entry.files, reason: entry.reason }] };
@@ -60,14 +60,18 @@ function after(one: AgentEntry, { at, session, entry }: SessionEntry): AgentEntr
   }
 }
 
-/** The agents the session started or took over, in the order of its record. One whose start is in no record that was read has no entry, so it is given nothing. */
+/**
+ * The agents the session started or took over, in the order of its record. One whose start is in no record that was read has no entry, so
+ * it is given nothing. An entry whose start was refused after it was made is no agent's, and nothing that is asked of the agents meets it.
+ */
 function entriesOf(session: SessionId, { records, joins }: KeptOfSessions): ReadonlyMap<ToolCallId, AgentEntry> {
   const all = inOrder(session, records);
   const entries = new Map<ToolCallId, AgentEntry>();
+  const notStarted = new Set(entriesOfKind(all, "agent-entry-closed").filter(({ how }) => how === "not-started").map(({ agentCall }) => agentCall));
   for (const start of entriesOfKind(all, "agent-started")) {
     const join = joins.get(start.agentCall);
     // A second start under one call is the same start, reported again.
-    if (!entries.has(start.agentCall)) {
+    if (!entries.has(start.agentCall) && !notStarted.has(start.agentCall)) {
       entries.set(start.agentCall, {
         ...start, joined: join === undefined ? null : { agent: join.agent, at: join.at }, state: { is: join === undefined ? "starting" : "working" },
         moreTime: [], moreFiles: [], takenOver: [],

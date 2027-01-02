@@ -6,8 +6,13 @@ import type { Options } from "./options.ts";
  * what is started is then in doubt.
  */
 export interface Front extends Options {
-  /** One of these has to come before the program it starts. */
+  /** One of these has to come before the program it starts. Where that is an option that takes a value, its value is the program. */
   readonly subcommands?: string;
+  /**
+   * It starts a program of a package by its name. A version may stand behind that, so a `name==6` is no assignment, and a word with a
+   * blank in it is no name: that is a text the program itself is handed.
+   */
+  readonly ofPackages?: true;
   /** Its option that hands it a text in the program's place. What stands of the text in the option's own word comes after this. */
   readonly text?: RegExp;
   /** That text is one word. Else the words behind it are added to it. */
@@ -19,6 +24,13 @@ export interface Front extends Options {
 }
 
 const LOCKS = { first: "lock" } as const;
+const PACKAGES = { ofPackages: true } as const;
+/** What such a runner takes behind the name of a program: the version that is asked for. */
+export const VERSION = /(?<=.)(?:(?:==|[<>~![])[^]*|@[^@]*)$/;
+
+/** With these npm is handed a text. Behind one that has none in its own word the text stands in the program's place. */
+const CALL = { attached: "-c --call" } as const;
+const YARN = { takes: "-p --package --cwd", alone: "-q -s --bun --quiet --silent --verbose" } as const;
 
 /** By name; names side by side are read alike. A runner of packages is one too: what it starts is the program that does the work. */
 export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
@@ -42,18 +54,19 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
     text: /^(?:-[adefFkpqr]*c|--command(?:=|$))/, oneText: true, first: "record", anyOrder: true,
   }],
   ["busybox", { takes: "", alone: "" }],
-  ["python", { takes: "-W -X", alone: "-b -B -d -E -i -I -O -OO -P -q -s -S -u -v -x", subcommands:"-m" }],
-  ["ruby", { takes: "-I -r -C -E", alone: "-W -d -v -w", subcommands:"-S" }],
-  ["pipx", { takes: "--python --spec --pip-args --index-url -i", alone: "--no-cache --pypackages --quiet --verbose -q -v", subcommands:"run" }],
-  ["uvx", { takes: "--from -w --with -p --python --with-editable --with-requirements --env-file --index --default-index -i --index-url -c", alone: "--isolated --no-cache --offline --quiet --verbose -n -q -v" }],
-  ["npx", { takes: "-p --package -w --workspace", alone: "-y -q --yes --no --no-install --quiet" }],
-  ["pnpx", { takes: "-p --package", alone: "-s --silent" }],
-  ["bunx", { takes: "-p --package", alone: "--bun --no-install --silent --verbose" }],
-  ["npm", { takes: "-p --package -w --workspace --prefix", alone: "-s -y --silent --yes --no", subcommands:"exec x dlx" }],
-  ["pnpm", { takes: "--package -C --dir -F --filter --reporter", alone: "-r -s -w --recursive --silent --workspace-root", subcommands:"exec dlx" }],
-  ["yarn bun", { takes: "-p --package --cwd", alone: "-q -s --bun --quiet --silent --verbose", subcommands:"x exec dlx" }],
-  ["bundle", { takes: "", alone: "--keep-file-descriptors", subcommands:"exec" }],
-  ["uv", { takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", subcommands:"run" }],
+  ["python", { ...PACKAGES, takes: "-m -W -X", alone: "-b -B -d -E -i -I -O -OO -P -q -s -S -u -v -x", subcommands: "-m" }],
+  ["ruby", { ...PACKAGES, takes: "-I -r -C -E", alone: "-S -W -d -v -w", subcommands: "-S" }],
+  ["pipx", { ...PACKAGES, takes: "--python --spec --pip-args --index-url -i", alone: "--no-cache --pypackages --quiet --verbose -q -v", subcommands: "run" }],
+  ["uvx", { ...PACKAGES, takes: "--from -w --with -p --python --with-editable --with-requirements --env-file --index --default-index -i --index-url -c", alone: "--isolated --no-cache --offline --quiet --verbose -n -q -v" }],
+  ["npx", { ...PACKAGES, ...CALL, takes: "-p --package -w --workspace", alone: "-y -q --yes --no --no-install --quiet" }],
+  ["pnpx", { ...PACKAGES, takes: "-p --package", alone: "-c -s --shell-mode --silent" }],
+  ["bunx", { ...PACKAGES, takes: "-p --package", alone: "--bun --no-install --silent --verbose" }],
+  ["npm", { ...PACKAGES, ...CALL, takes: "-p --package -w --workspace --prefix", alone: "-s -y --silent --yes --no", subcommands: "exec x dlx" }],
+  ["pnpm", { ...PACKAGES, takes: "--package -C --dir -F --filter --reporter", alone: "-c -r -s -w --recursive --shell-mode --silent --workspace-root", subcommands: "exec dlx" }],
+  ["yarn", { ...PACKAGES, ...YARN, subcommands: "exec dlx" }],
+  ["bun", { ...PACKAGES, ...YARN, subcommands: "x exec dlx" }],
+  ["bundle", { ...PACKAGES, takes: "", alone: "--keep-file-descriptors", subcommands: "exec" }],
+  ["uv", { ...PACKAGES, takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", subcommands: "run" }],
 ] satisfies [string, Front][]).flatMap(([names, front]) => names.split(" ").map((name) => [name, front])));
 
 /** How a shell reads its own words. A letter behind a `+` is another option than the same one behind a `-`. */

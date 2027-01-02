@@ -89,6 +89,16 @@ export async function replaceFile(path: string, content: string | Uint8Array): P
   }
 }
 
+/** Whether a folder takes a file. One is written there and taken away again, since what the modes say is not all that may keep it out. */
+export async function takesAFile(folder: string): Promise<boolean> {
+  try {
+    await throughFreshFile(join(folder, ".bionic-write-check"), "1", OWNERS_FILE, async () => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Makes a folder bionic owns, with the folders above it that are not there, and gives its path. One that is there keeps its mode. */
 export async function makeFolder(at: OwnedPath): Promise<Result<string, NotOwned | Unwritten>> {
   const place = locate(at);

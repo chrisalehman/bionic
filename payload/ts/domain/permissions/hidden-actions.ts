@@ -2,8 +2,9 @@
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
 import { nameIn } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { nameOf, readCommand } from "../shell-command/command-text.ts";
-import { FEEDS, SHELLS } from "../shell-command/programs.ts";
+import { isMade, nameOf, readCommand } from "../shell-command/command-text.ts";
+import { FEEDS, SHELLS, VERSION } from "../shell-command/programs.ts";
+import { shellWords } from "../shell-command/shell-words.ts";
 import type { Argument, ShellCommand } from "../shell-command/types.ts";
 import { commandsRun, doer } from "../shell-command/where.ts";
 import { OUTWARD_PROGRAMS } from "./host-changes.ts";
@@ -30,14 +31,10 @@ export const naming = (named: string | null): Hidden | null => (named === null ?
 /** A word as it was given, and as it was typed where only the shell knows it. */
 export const typed = (one: Argument): string => (one.is === "given" ? one.value : one.word.text);
 
-/** A program's name without the version a package runner takes after it. */
-const bareName = (name: string): string => name.replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
-/** The program that does the work of a command, without its version, and the words it is given. `python -mtwine` is twine too. */
+/** The program that does the work of a command, without its version, and the words it is given. */
 export function programOf(command: ShellCommand): { readonly name: string; readonly words: readonly string[] } {
-  const { name, words: given } = doer(command);
-  const words = given.map(typed);
-  const module = /^python/.test(name) ? /^-[bBdEiIOPqsSuvx]*m(.+)$/s.exec(words[0] ?? "")?.[1] : undefined;
-  return module === undefined ? { name: bareName(name), words } : { name: bareName(module), words: words.slice(1) };
+  const { name, words } = doer(command);
+  return { name: name.replace(VERSION, ""), words: words.map(typed) };
 }
 
 /** A command of the project's list, read once for every command that is held against it. */
@@ -132,6 +129,30 @@ export function hiddenInForeign(command: ShellCommand, before: ShellCommand | un
   return null;
 }
 
+// ---- a program handed what another command makes
+
+/** With these a language is given a text in the place of a script. */
+const TAKES_A_TEXT = /^-(?:[cEerp]|-eval|-print|[^-].*[ce])$/;
+/** What a shell or the program of a language runs by its words: a script, or the text in its place. */
+function scriptOf(command: ShellCommand): Argument | undefined {
+  const { name, words } = doer(command);
+  if (name === "source" || name === ".") return words[0];
+  const language = languageOf(name);
+  if (language === undefined) return shellWords(name, words)?.script?.file;
+  if (language.readsData === true) return undefined;
+  const at = words.findIndex((one) => TAKES_A_TEXT.test(typed(one)) || !/^-(?!m$)./.test(typed(one)));
+  const first = words[at];
+  return first !== undefined && TAKES_A_TEXT.test(typed(first)) ? words[at + 1] : first;
+}
+/** Whether a command runs what another one makes, and nobody has read: neither the lines nor the name of it is in the text. */
+export function runsWhatIsMade(command: ShellCommand): boolean {
+  const script = scriptOf(command);
+  if (script !== undefined && typed(script) !== "-") return isMade(script);
+  // A language that is given no script runs what it reads, as a shell does, whose input is read with the command.
+  const language = languageOf(doer(command).name);
+  return language !== undefined && language.readsData !== true && command.redirections.some(({ does, target }) => (does === "read" || does === "here-text") && isMade(target));
+}
+
 // ---- a program handed the name of another
 
 /** What these are told is what they work on, and never starts a command. */
@@ -157,6 +178,8 @@ const startsSomething = (name: string): boolean => name === "git" || OUTWARD_PRO
 /** A text that a command may run though nothing says so: the words from another program's name on, or one word that is a command of its own. */
 export type Handed = { readonly is: "tail" | "word"; readonly text: string };
 
+/** A text with each program by its name alone: it is the same one in whatever folder, and that may be what only the shell knows. */
+const withoutFolders = (text: string): string => text.replace(/(?:\$\([^()]*\)|`[^`]*`|[^\s;&|=])+/g, (path) => (startsSomething(nameIn(path).replace(VERSION, "")) ? nameIn(path) : path));
 /** What a command that no list knows is handed, in the order it stands there. A shell's own texts are read with the command and stand in none of these. */
 export function handedOn(command: ShellCommand, gitCommand: string | null, listed: readonly ProjectAction[]): readonly Handed[] {
   const { name, words } = doer(command);
@@ -165,10 +188,10 @@ export function handedOn(command: ShellCommand, gitCommand: string | null, liste
   const handed: Handed[] = [];
   for (const [at, one] of words.entries()) {
     const word = typed(one);
-    // The folder of a program may be what only the shell knows.
-    const program = bareName(one.is === "given" ? nameOf(one) : nameIn(word));
+    const program = (one.is === "given" ? nameOf(one) : nameIn(word)).replace(VERSION, "");
     if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map((each) => (each.is === "given" ? shellWord(each.value) : each.word.text))].join(" ") }];
-    if (/[\s;&|]/.test(word)) for (const text of [word, word.replace(/^[^=]*=/, ""), word.replace(/^-./, "")]) handed.push({ is: "word", text });
+    const whole = withoutFolders(one.word.read.text);
+    if (/[\s;&|]/.test(whole)) for (const text of [whole, whole.replace(/^[^=]*=/, ""), whole.replace(/^-./, "")]) handed.push({ is: "word", text });
   }
   return handed;
 }
