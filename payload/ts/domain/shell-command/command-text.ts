@@ -520,10 +520,10 @@ function parsed({ commands, comments }: Scan, depth: number, fed?: Handed): Pars
     if (own !== null && !groups.has(own)) {
       // What calls a function may pipe a text into it beside the one its body has of its own.
       const isCalled = own.kind === "function" || own.inside?.kind === "function";
-      const before = isCalled ? [unknown(ITS_READER)] : piped?.level === own.inside ? [seenFrom(ITS_READER, piped.text)] : [];
+      const ahead = isCalled ? [unknown(ITS_READER)] : piped?.level === own.inside ? [seenFrom(ITS_READER, piped.text)] : [];
       // The lines of a file are the file's own where another text comes before them.
-      const texts = redirected(own.redirections, 0).map((each) => givenBy(each, before.length === 0 ? ITS_READER : each.target));
-      groups.set(own, { text: together([...before, ...texts], own), byPipe: false });
+      const texts = redirected(own.redirections, 0).map((each) => givenBy(each, ahead.length === 0 ? ITS_READER : each.target));
+      groups.set(own, { text: together([...ahead, ...texts], own), byPipe: false });
     }
     // Of a group it is the first command that reads what is piped in, where the group has no input of its own.
     if (piped !== undefined && standsIn(piped.level, own)) feeds = { text: piped.text, byPipe: piped.level === one.inside };
