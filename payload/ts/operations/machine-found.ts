@@ -275,9 +275,12 @@ export async function machineFound(places: Places, kept: MachineSettings["notifi
   };
 }
 
-/** The folders bionic 2.x kept its files in that are still there, which are named to the principal and left, and those nobody could look into for one. */
-export async function earlierFolders({ claudeHome, project, temp }: Places): Promise<{ readonly folders: readonly string[]; readonly unread: readonly string[] }> {
-  const below = [[claudeHome, EARLIER_PLACES.claudeHome], [project, EARLIER_PLACES.project], ...(temp === null ? [] : [[temp, EARLIER_PLACES.temp] as const])] as const;
+/**
+ * The folders bionic 2.x kept its files in that are still there, which are named to the principal and left, and those nobody could look
+ * into for one. Those in the project's git folder are looked for where that folder is given.
+ */
+export async function earlierFolders({ claudeHome, project, temp }: Places, gitFolder: string | null = null): Promise<{ readonly folders: readonly string[]; readonly unread: readonly string[] }> {
+  const below = [[claudeHome, EARLIER_PLACES.claudeHome], [project, EARLIER_PLACES.project], ...(temp === null ? [] : [[temp, EARLIER_PLACES.temp] as const]), ...(gitFolder === null ? [] : [[gitFolder, EARLIER_PLACES.gitFolder] as const])] as const;
   const found = await Promise.all(below.flatMap(([folder, names]) => names.map(async (name) => {
     // A name that ends in a slash is a whole folder, and any other one is how the names begin.
     const at = pathIn(folder, name);

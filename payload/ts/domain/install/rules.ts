@@ -3,11 +3,10 @@ import { chooses, refuses } from "../../core/rule.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { type InstalledPlugin, missingPlugin, otherCopies, removalOf } from "./dependencies.ts";
 import { healthRules } from "./health-rules.ts";
-import { linesOf } from "./marked-text.ts";
 import { digestOfTopicAndWord, offersOn, settingsToTakeOut } from "./offers.ts";
+import { exportStays, folderNotOurs, removalOn } from "./removal-offers.ts";
 import { machineChangeIsAsked } from "./shown.ts";
-import { changedFunction, type Lines, noText, readOnly, unpairedMark } from "./text-files.ts";
-import type { TextWithOurs } from "./types.ts";
+import { changedFunction, noText, readOnly, unpairedMark } from "./text-files.ts";
 
 // ---- what setup offers
 
@@ -86,22 +85,11 @@ export const changedFunctionStays = refuses({
   decide: changedFunction,
 });
 
-/** What an earlier version wrote to the shell's start file, between marks of its own. Claude Code's settings hold it now. */
-const EARLIER_EXPORT = "export CLAUDE_CODE_ENABLE_TODO_TOOLS=1\n";
-interface EarlierExport {
-  readonly path: string;
-  readonly text: TextWithOurs;
-  /** What the shell whose file it is says of the file without those lines, where it only reads it and runs nothing. */
-  readonly without: "sound" | "not-sound" | "not-sound-with-them-either" | "not-asked";
-}
-const earlierExportGoesAlone = refuses({
+export const earlierExportGoesAlone = refuses({
   name: "earlier-export-goes-alone",
   decides: "The export an earlier version put in the shell's start file is taken out only where it stands as it was written and the file is sound without it: lines of the principal's may have grown round it.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ path, text, without }: EarlierExport): (Lines & { readonly why: "changed" | Exclude<EarlierExport["without"], "sound"> }) | null => {
-    const why = text.ours === EARLIER_EXPORT ? without : "changed";
-    return why === "sound" ? null : { path, ...linesOf(text), why };
-  },
+  decide: exportStays,
 });
 
 export const fileIsAsItWasShown = refuses({
@@ -169,6 +157,20 @@ const toolTakenOff = chooses({
   decide: removalOf,
 });
 
+export const removalOffers = chooses({
+  name: "removal-offers",
+  decides: "What is taken off a machine with bionic: what bionic is shown to have put there, and nothing that is the principal's, that others share or that the principal must settle first.",
+  appliesTo: "tool",
+  decide: removalOn,
+});
+
+export const onlyOwnFoldersGo = refuses({
+  name: "only-own-folders-go",
+  decides: "No folder is removed but one that is proved to be bionic's by where it stands: a link in its place, or one nobody can look at, is left.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: folderNotOurs,
+});
+
 /** Those on setup, on the removal and on the files both write. */
 export const setupRules = [
   setupOffers, setupItemIsKnown,
@@ -180,4 +182,7 @@ export const setupRules = [
   machineChangeIsAsked,
 ] as const;
 
-export const rules = [...setupRules, ...healthRules] as const;
+/** Those on what goes with bionic, each item by the rules on its own kind. */
+export const removalRules = [removalOffers, onlyOwnFoldersGo] as const;
+
+export const rules = [...setupRules, ...healthRules, ...removalRules] as const;
