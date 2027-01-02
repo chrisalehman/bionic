@@ -243,6 +243,14 @@ describe("SUBMIT", () => {
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-of-task-not-at-work", { task: "T1", is: "landed" }]));
   }, LIMIT);
 
+  test("what a project tracks in bionic's folder itself is no hindrance: a branch that changes it lands", async () => {
+    const track = (folder: string, text: string): void => { put(join(folder, ".bionic/notes.md"), text); git(folder, "add", "-f", ".bionic/notes.md"); git(folder, "commit", "-q", "-m", "a note"); };
+    const one = atWork({ then: (now) => { track(now.project, "1\n"); git(treeOf(now), "merge", "-q", "-m", "its base", "work"); track(treeOf(now), "2\n"); } });
+    await using claude = open(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(headOf(one.project))));
+    expect(readFileSync(join(one.project, ".bionic/notes.md"), "utf8")).toBe("2\n");
+  }, LIMIT);
+
   test("a check is named to the letter and waited for, by every call alike, and once it passed the task lands", async () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
     const { project } = one;
