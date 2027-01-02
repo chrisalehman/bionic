@@ -282,7 +282,7 @@ rule(heavyCommandGoesToAnAgent, wordings["heavy-command-goes-to-an-agent"],
     ["one where the project wants nothing of it", onTheMainThread("npm test", {}, { settings: { ...SETTINGS, "farm-out-mode": "off" } })],
   ]);
 test("a wording says one core where there is one", () => {
-  expect(wordings["no-writing-agent-without-room"]({ why: "cores", needs: 1, free: 0, inUse: 1, cores: 1, keptBack: 0, promised: 0, memory: 5, share: 92, waited: 0, ran: 0, atWork: ["T1"] })).toContain("it needs 1 core and 0 are free: of 1 core 1 are in use");
+  expect(wordings["no-writing-agent-without-room"]({ why: "cores", needs: 1, free: 0, inUse: 1, cores: 1, keptBack: 0, promised: 0, memory: 5, share: 92, waited: 0, ran: 0, atWork: ["T1"] })).toContain("it needs 1 core and 0 are free: 1 of 1 core are in use");
   expect(wordings["cores-kept-back-are-there"]({ keptBack: 2, cores: 1 })).toContain("the machine has 1 core, so 2");
 });
 test("a wording for a project where no call is short names no limit", () =>

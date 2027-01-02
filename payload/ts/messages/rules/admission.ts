@@ -56,7 +56,7 @@ const isWork = (what: string): what is keyof typeof WORK => what in WORK;
 const workIn = (what: readonly string[]): string => together(what.map((one) => (isWork(one) ? WORK[one] : `\`${one}\``)));
 
 const NO_ROOM_TO_WRITE: { readonly [Why in Facts["no-writing-agent-without-room"]["why"]]: (facts: Facts["no-writing-agent-without-room"]) => string } = {
-  "cores": ({ needs, free, inUse, cores, keptBack, promised }) => `it needs ${counted(inCores(needs), "core")} and ${inCores(free)} are free: of ${counted(cores, "core")} ${inCores(inUse)} are in use, ${inCores(promised)} promised to work that was let in, and ${inCores(keptBack)} kept back from bionic`,
+  "cores": ({ needs, free, inUse, cores, keptBack, promised }) => `it needs ${counted(inCores(needs), "core")} and ${inCores(free)} are free: ${inCores(inUse)} of ${counted(cores, "core")} are in use, ${inCores(promised)} promised to work that was let in, and ${inCores(keptBack)} kept back from bionic`,
   "memory": ({ memory, share }) => `${memory}% of the memory is in use, or was before bionic's work began, and bionic's share is ${share}%`,
   "tests-wait": ({ waited, ran }) => `the commands that wait for room have waited ${waited} seconds, and those at work have run ${ran}, so one more agent would only make the line longer`,
   "not-measured": () => "its load could not be measured, and then nothing is started beside other work",
