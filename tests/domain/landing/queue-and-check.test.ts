@@ -158,7 +158,7 @@ for (const step of [8, 9] as const) {
     ]);
 }
 
-const instruct = (name: string, task: typeof T1 | null, words = `do ${name}`): Said => ({ kind: "instruction-given", instruction: idOf("instruction", name), words, task, direction: null });
+const instruct = (name: string, task: typeof T1 | null, words = `do ${name}`): Said => ({ kind: "instruction-given", instruction: idOf("instruction", name), words, task, agent: null, own: null, direction: null });
 const show = (name: string, agent: typeof ADA): Said => ({ kind: "instruction-shown", instruction: idOf("instruction", name), agent });
 const instructed = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T2), instruct("i3", null), instruct("i4", T1), show("i4", ADA), show("i1", BOB));
 describe("the instructions an agent has not read", () => {
@@ -169,7 +169,7 @@ describe("the instructions an agent has not read", () => {
     expect(unreadInstructions(instructed.instructions, T2, BOB).map(({ instruction }) => String(instruction))).toEqual(["i2", "i3"]);
   });
   test("hold one whose work is done and that still binds, and none that was taken back", () => {
-    const run = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T1), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn" }, { kind: "instruction-ended", instruction: idOf("instruction", "i2"), how: "settled" });
+    const run = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T1), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn", home: null, direction: null }, { kind: "instruction-ended", instruction: idOf("instruction", "i2"), how: "settled", home: null, direction: null });
     expect(unreadInstructions(run.instructions, T1, ADA).map(({ instruction }) => String(instruction))).toEqual(["i2"]);
   });
 });
