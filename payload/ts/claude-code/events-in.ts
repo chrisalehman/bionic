@@ -12,8 +12,8 @@ import { type EventResult, undecided } from "../events/event-result.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
+import type { OnHeard } from "../operations/activation.ts";
 import type { Means } from "../operations/apply.ts";
-import type { HeardSession } from "../operations/monitor-timers.ts";
 import { calledTool } from "../tool-calls/called.ts";
 import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, readJson } from "./protocol.ts";
@@ -233,29 +233,19 @@ export function readEvent<Name extends EventName>(name: Name, given: Members): R
   return succeeded(input);
 }
 
-/** The session a listed event names, for whoever is at work between events. Null for any other call, and where the event's own reading refuses what it names. */
-export function sessionHeard({ tool, id, arguments: given }: IncomingCall): HeardSession | null {
-  if (id !== null || !isEventName(tool)) return null;
-  const [session, agent, transcript] = [FIELDS.session.read(given), FIELDS.agent.read(given), FIELDS.transcript.read(given)];
-  if (!session.ok) return null;
-  // An event that is never an agent's has no such field.
-  const isOfMain = agent.ok ? agent.value === null : !namesOf(tool).includes("agent_id");
-  return { session: session.value, transcript: transcript.ok ? transcript.value : null, by: isOfMain ? "main-thread" : "agent" };
-}
-
 /**
  * The answer to a call of an event's entrance, and null where the call names no listed event. An entry of the plugin's list calls its
  * entrance with no tool call id, so a call that has one is Claude's, and no handler sees it.
- * `late` is told of each guardrail that refused because its time was over.
+ * `late` is told of each guardrail that refused because its time was over, and `heard` of each event that could be read.
  */
-export async function answerEntrance(call: IncomingCall, handlers: Handlers, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Answer | null> {
+export async function answerEntrance(call: IncomingCall, handlers: Handlers, means: Means, unwanted: AbortSignal, late: OnLate = () => {}, heard: OnHeard = () => {}): Promise<Answer | null> {
   const name = call.tool;
   if (!isEventName(name)) return null;
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
   const outcome = async <Name extends EventName>(one: Name): Promise<EventResult> => {
     const read = readEvent(one, call.arguments);
     if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
-    return answerEvent(one, handlers[one], read.value, means, unwanted, late);
+    return answerEvent(one, handlers[one], read.value, means, unwanted, late, heard);
   };
   return { text: writeAnswer(name, await outcome(name), call.arguments), failed: false };
 }

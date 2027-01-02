@@ -14,6 +14,7 @@ import { failsOnUnread, valueAt } from "../../payload/ts/operations/kept.ts";
 import type { Send } from "../../payload/ts/operations/monitor.ts";
 import { setTimers } from "../../payload/ts/operations/monitor-timers.ts";
 import type { Look } from "../../payload/ts/system/load.ts";
+import { idOf } from "../formats/samples.ts";
 import { SHIPPED, storeOf, WITH_BUN, type World } from "../start/planted.ts";
 import { atWork, handed, lastPassOf, LATE, LATE_ACTION, ownFile, question, requestedIn, runUnderWay, sender, session, type Told, withPhone, workingAt } from "../support/monitored-run.ts";
 import { keepLines, lineOf } from "../support/recorded-session.ts";
@@ -30,7 +31,7 @@ interface Given {
 async function started(one: World, { send = sender().send, look = async () => null, named = "main-thread" }: Given = {}) {
   const [clock, core] = [handed(0), new AbortController()];
   const timers = await setTimers({ clock, store: await storeOf(one), over: core.signal, project: { folder: one.project, gitFolder: succeeded(one.git), claudeHome: one.claudeHome }, send, longestCall: null, look });
-  const heard = (by: "main-thread" | "agent", transcript: string | null = null): void => timers.heard({ session, transcript, by });
+  const heard = (by: "main-thread" | "agent", transcript: string | null = null): void => timers({ session, transcript, agent: by === "agent" ? idOf("agent", "a1") : null });
   if (named !== null) heard(named);
   return { clock, heard, end: () => core.abort() };
 }
@@ -86,7 +87,7 @@ describe("PASS", () => {
     const core = new AbortController();
     const project = { folder: one.project, gitFolder: failed({ path: one.git, code: "EACCES" }), claudeHome: one.claudeHome };
     const timers = await setTimers({ clock, store: await storeOf(one), over: core.signal, project, send: sender().send, longestCall: null, look: async () => null });
-    timers.heard({ session, transcript: null, by: "main-thread" });
+    timers({ session });
     clock.move(300);
     expect(await passOf(one, 300)).toMatchObject({ failed: null });
     core.abort();

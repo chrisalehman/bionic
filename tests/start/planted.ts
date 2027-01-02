@@ -38,7 +38,7 @@ export function world(): World {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "world-")));
   const [project, claudeHome] = [join(top, "project"), join(top, "claude")];
   const git = join(project, ".git");
-  for (const folder of [join(git, "objects"), join(git, "refs"), claudeHome]) mkdirSync(folder, { recursive: true });
+  for (const folder of [join(git, "objects"), join(git, "refs"), join(claudeHome, "sessions")]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
   writeFileSync(join(claudeHome, "history.jsonl"), "");
   return { project, git, claudeHome };

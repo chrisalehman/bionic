@@ -2,29 +2,18 @@
 // use more often than that, so that no guardrail waits for one. The core that answers the events is the process all of it runs in, so a
 // core that starts again sets its timers again, and nothing of them is left once it has ended. A pass is handed the store, a clock and
 // its sender and nothing else of the core, so that to make it on a second thread would be a change of this file alone.
-import type { SessionId } from "../core/ids.ts";
 import { FIGURE_SECONDS } from "../domain/admission/capacity.ts";
 import { longestPass, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import type { Clock } from "../system/clock.ts";
 import type { Look } from "../system/load.ts";
 import type { Project } from "../system/store.ts";
+import type { OnHeard } from "./activation.ts";
 import type { Working } from "./apply.ts";
 import { checkoutOf } from "./checkout.ts";
 import { tried } from "./kept.ts";
 import { keepCoresInUse, keepFailure, type NamedSession, pass, type PassMeans } from "./monitor.ts";
 import { configurationOf } from "./run-read.ts";
 
-/** The session an event names, as the timers are told of it. */
-export interface HeardSession {
-  readonly session: SessionId;
-  /** Null where the event names none. */
-  readonly transcript: string | null;
-  /** Who was at what the event tells of. An agent goes on after the session's turn has ended, so what one does is no sign of that turn. */
-  readonly by: "main-thread" | "agent";
-}
-export interface Timers {
-  readonly heard: (session: HeardSession) => void;
-}
 export interface TimerMeans extends Working, Pick<PassMeans, "send" | "longestCall"> {
   readonly project: Project;
   readonly look?: Look;
@@ -33,8 +22,8 @@ export interface TimerMeans extends Working, Pick<PassMeans, "send" | "longestCa
 /** The seconds between two measurings. Three fall into the time a figure is good for, so that one that fails leaves no guardrail without. */
 const BETWEEN_MEASURINGS = FIGURE_SECONDS / 3;
 
-/** Sets both timers, and gives what tells them which session the core serves. They end with `over`, and so does what a firing has under way. */
-export async function setTimers({ clock: given, store, over, project, send, longestCall, look }: TimerMeans): Promise<Timers> {
+/** Sets both timers, and gives what tells them, by each event, which session the core serves. They end with `over`, and so does what a firing has under way. */
+export async function setTimers({ clock: given, store, over, project, send, longestCall, look }: TimerMeans): Promise<OnHeard> {
   const clock = endingWith(over, given);
   const working: Working = { clock, store, over };
   let named: NamedSession | null = null;
@@ -63,11 +52,10 @@ export async function setTimers({ clock: given, store, over, project, send, long
 
   repeating(clock, () => BETWEEN_MEASURINGS, () => keepCoresInUse(working, look))();
   clock.after(interval, repeating(clock, () => interval, onePass));
-  return {
-    heard: ({ session, transcript, by }) => {
-      const before = named?.session === session ? named : null;
-      named = { session, transcript: transcript ?? before?.transcript ?? null, heardAt: by === "main-thread" ? clock.now() : before?.heardAt ?? null };
-    },
+  return ({ session, agent = null, transcript = null }) => {
+    const before = named?.session === session ? named : null;
+    // An agent goes on after the session's turn has ended, so what one does is no sign of that turn.
+    named = { session, transcript: transcript ?? before?.transcript ?? null, heardAt: agent === null ? clock.now() : before?.heardAt ?? null };
   };
 }
 

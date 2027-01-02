@@ -5,15 +5,16 @@ import { paragraphs } from "../core/text/paragraphs.ts";
 import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
+import { type OnHeard, startsKept } from "../operations/activation.ts";
 import { projectOf } from "../operations/checkout.ts";
-import { setTimers, type Timers } from "../operations/monitor-timers.ts";
+import { setTimers } from "../operations/monitor-timers.ts";
 import { notify } from "../operations/notifications.ts";
 import { clock } from "../system/clock.ts";
 import { type Environment, readEnvironment } from "../system/environment.ts";
 import { makeStore, type Project, type Store } from "../system/store.ts";
 import { answerToolCall } from "../tool-calls/answering.ts";
 import { OFFERED } from "../tool-calls/table.ts";
-import { answerEntrance, sessionHeard } from "./events-in.ts";
+import { answerEntrance } from "./events-in.ts";
 import { ENTRANCES } from "./list-source.ts";
 import type { Answer, IncomingCall } from "./protocol.ts";
 import type { Program } from "./serve.ts";
@@ -29,12 +30,12 @@ async function openStore(environment: Environment): Promise<Result<{ readonly st
 }
 
 /** An event's entrance is asked first, so a tool of the same name would never be reached. */
-function answerWith(store: Store, { heard }: Timers): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
+function answerWith(store: Store, timers: OnHeard): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
   const means = { clock, store };
+  const [late, starts] = [lateEntries(means), startsKept(means)];
+  const heard: OnHeard = (event) => { starts(event); timers(event); };
   return async (call, unwanted) => {
-    const named = sessionHeard(call);
-    if (named !== null) heard(named);
-    const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, lateEntries(means));
+    const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, late, heard);
     if (ofEvent !== null) return ofEvent;
     const ofTool = await answerToolCall(call, means, unwanted);
     return ofTool === null ? null : { text: paragraphs(ofTool.says), failed: ofTool.failed };
