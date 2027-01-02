@@ -8,7 +8,8 @@ import {
   documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState,
   planIsWrittenInTheMainCheckout, recordNamesItsDecision, requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "../../../payload/ts/domain/plan/document-rules.ts";
-import { dropFollowsTheApprovedPlan, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork } from "../../../payload/ts/domain/plan/drop-rules.ts";
+import type { PlanFault } from "../../../payload/ts/domain/plan/types.ts";
+import { dropFollowsTheApprovedPlan, namedTaskCanBeRead, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork, noStartOfLandedTask, noStartOutsideTheApprovedPlan } from "../../../payload/ts/domain/plan/drop-rules.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import { noStartWithoutSearchForReuse } from "../../../payload/ts/domain/agents/briefs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -507,6 +508,23 @@ rule(namedTaskIsOfThePlan, wordings["named-task-is-of-the-plan"], [
   ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "`task add`"]],
   ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["It has no task at all."]],
 ], [["one of the plan's", { task: "T2", plan: two }]]);
+const faultAt = (task: string, column: string | null, why: PlanFault["why"], found: string | null): PlanFault => ({ line: 1, in: { part: "task", task, column }, why, found });
+const atHead: PlanFault = { line: 1, in: { part: "header", setting: "scale" }, why: "missing", found: null };
+rule(namedTaskCanBeRead, wordings["named-task-can-be-read"], [
+  ["a task whose row has a fault", { task: "T1", faults: [atHead, faultAt("T2", "step", "missing", null), faultAt("T1", "kind", "not-understood", "digging")] }, { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] },
+    ["row of T1 is not understood", "`kind` says “digging”", "Mend the row"]],
+  ["one with several, each of them told", {
+    task: "T1", faults: [faultAt("T1", null, "not-understood", null), faultAt("T1", "step", "missing", null), faultAt("T1", "id", "given-twice", "T1"), faultAt("T1", "deps", "names-nothing", "T9"), faultAt("T1", "task", "out-of-place", "structure")],
+  }, { task: "T1", columns: ["", "step", "id", "deps", "task"], why: ["not-understood", "missing", "given-twice", "names-nothing", "out-of-place"], found: ["", "", "T1", "T9", "structure"] },
+    ["The row has more cells than the table has columns", "`step` says nothing", "`id` is the id of another row too", "`deps` names “T9”, which is no task", "deals the questions “structure” to a task that is no review"]],
+], [["one whose row has none, whatever another lacks", { task: "T1", faults: [atHead, faultAt("T2", "step", "missing", null)] }], ["any where the plan has none", { task: "T1", faults: [] }]]);
+const other = { tasks: new Map(ids("T3").map((id) => [id, null] as const)) };
+rule(noStartOutsideTheApprovedPlan, wordings["no-start-outside-the-approved-plan"], [
+  ["a task that came into the plan after its approval", { task: "T3", approved: [two] }, { task: "T3", isApproved: true }, ["T3 was not started", "`task add`"]],
+  ["any task of a plan nobody approved", { task: "T1", approved: [] }, { task: "T1", isApproved: false }, ["has not approved the plan"]],
+], [["one the approved plan has", { task: "T1", approved: [two] }], ["one that was registered since", { task: "T3", approved: [two, other] }]]);
+rule(noStartOfLandedTask, wordings["no-start-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not started", "has landed", "`task add`"]]],
+  [["any other", { task: "T1", hasLanded: false }]]);
 rule(dropFollowsTheApprovedPlan, wordings["drop-follows-the-approved-plan"], [
   ["a drop at the step of the plan", { task: "T1", step: 3 }, { task: "T1", step: 3 }, ["the run stands at step 3", "by an edit"]], ["one at the first step", { task: "T1", step: 0 }, { task: "T1", step: 0 }, ["step 0"]],
 ], [["one at the step of the work", { task: "T1", step: 4 }], ["one at a later step", { task: "T1", step: 7 }]]);
@@ -531,6 +549,9 @@ const WITHOUT_A_PLACE: Readonly<Record<string, string>> = {
   "tests-grow-with-a-reason": "plan_growth_faults",
   "fixes-are-forecast": "plan_forecast_faults",
   "task-waits-for": "plan_read_waits",
+  "named-task-can-be-read": "poker_verb_brief",
+  "no-start-outside-the-approved-plan": "poker_verb_start",
+  "no-start-of-landed-task": "poker_verb_start",
 };
 /** The lines of `plan.sh` that judge the record of a measurement, which a rule of the evidence does. */
 const OF_THE_EVIDENCE: readonly number[] = [443, 458, 459, 460, 462, 464, 466, 468, 469, 470, 471];

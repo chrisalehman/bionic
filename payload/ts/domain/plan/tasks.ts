@@ -130,6 +130,13 @@ function markIn(does: string, name: string): string | null {
 /** Why a task waits for another that writes one of its files. Null where it does not say. */
 export const reasonToWait = ({ does }: Pick<Task, "does">): string | null => markIn(does, "waits-row: ");
 
+/** What a task is called in a list: its first sentence, or where it has but one what stands before the first ` · `. */
+export function titleOf({ does }: Pick<Task, "does">): string {
+  const end = does.indexOf(". ");
+  const title = trimmed((end === -1 ? does.replace(/ · .*$/s, "") : does.slice(0, end)).replace(/\.$/, ""));
+  return title === "" ? trimmed(does) : title;
+}
+
 interface Questions {
   /** The questions dealt. Null where none are named, and where what stands there is no list of them. */
   readonly dealt: readonly ReviewQuestion[] | null;
