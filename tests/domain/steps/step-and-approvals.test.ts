@@ -83,9 +83,9 @@ rule(on.approvalIsAsked, ASKS, [
 ], passing(["what stands approved as it is", { approval: standing("step1"), documents: ["docs/req.md"] }]));
 
 rule(on.documentIsSoundBeforeItIsApproved, wordings["document-is-sound-before-it-is-approved"], [
-  ["a document that has faults", { of: "step2", faults: 2 }, { of: "step2", faults: 2 }, ["the design", "2 faults"]],
-  ["one fault as much as many", { of: "plan", faults: 1 }, { of: "plan", faults: 1 }, ["the plan", "one fault"]],
-], passing(["a document with none", { of: "plan", faults: 0 }]));
+  ["a document that has faults", { of: "step2", faults: ["no goal", "no tests"] }, { of: "step2", faults: ["no goal", "no tests"] }, ["the design", "2 faults", "- no goal\n- no tests"]],
+  ["one fault as much as many", { of: "plan", faults: ["no goal"] }, { of: "plan", faults: ["no goal"] }, ["the plan", "one fault"]],
+], passing(["a document with none", { of: "plan", faults: [] }]));
 
 rule(on.approvalAnswersARequest, wordings["approval-answers-a-request"], [
   ["an approval of what was never put to the principal", { of: "step1", put: null, now: null }, { of: "step1" }, ["nothing waits for it"]],
@@ -137,7 +137,7 @@ rule(on.settingChoiceStandsToBeTakenBack, wordings["setting-choice-stands-to-be-
 ], passing(["a choice that stands", { setting: "rigor", choices: [{ at: at(0), setting: "rigor", value: "single", direction: yes }] }]));
 
 const LIMITS = { code: 900, comment: null, tests: null, tools: 0, "review-passes": null, "live-spend": null } satisfies PlanHeader["allowances"];
-const raised = (allowance: "code" | "landing-size" | "comment", to: number) => ({ at: at(0), allowance, to, direction: yes });
+const raised = (allowance: "code" | "landing-size" | "comment", to: number) => ({ at: at(0), allowance, to, adds: null, direction: yes });
 rule(on.limitHasAValueToRaise, wordings["limit-has-a-value-to-raise"], [
   ["a limit the approved plan does not state", { allowance: "comment", approved: LIMITS, raised: [raised("code", 1000)], to: 5 }, { allowance: "comment" }, ["comment"]],
 ], passing(

@@ -21,3 +21,12 @@ test("a prompt read as the typed call of a page brings what was typed, and one t
   expect(found({ fits: "waiting-reply", reply, said: "2", answer: "D7: 2" })).toBeNull();
   expect(found({ fits: "reply-not-shown", reply, answer: "D7: 2" })).toBeNull();
 });
+
+test("a prompt read as a reply that waits brings what was typed with the reply it answers, and one whose question did not stand before them brings none", () => {
+  const reply = idOf("reply", "r1");
+  const found = (typed: TypedReply): unknown => directionFoundIn({ how: "waiting-reply", typed });
+  expect(found({ fits: "waiting-reply", reply, said: "2.", answer: "D7: 2" })).toEqual({ how: "waiting-reply", reply, said: "2." });
+  expect(found({ fits: "reply-not-shown", reply, answer: "D7: 2" })).toBeNull();
+  expect(found({ fits: "typed-command", said: "/bionic:canonical-sdlc" })).toBeNull();
+  expect(found({ fits: "nothing" })).toBeNull();
+});

@@ -21,6 +21,7 @@ import { type FoundSession, sessionFound } from "../activation.ts";
 import { apply, type Means, type Working } from "../apply.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt } from "../kept.ts";
 import { openingText } from "../opening-text.ts";
+import { recordTypedAnswer } from "../principals-answers.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
@@ -37,10 +38,16 @@ export interface Submitted {
   readonly folder: string;
   readonly text: string;
 }
-/** What is said, in its order. */
-export async function atPrompt(prompt: Submitted, working: Working): Promise<readonly Said[]> {
+/** What came of a prompt. */
+export interface AtPrompt {
+  /** For Claude, in its order. */
+  readonly says: readonly Said[];
+  /** The one line for the principal. */
+  readonly notice: DeclaredMessage | null;
+}
+export async function atPrompt(prompt: Submitted, working: Working): Promise<AtPrompt> {
   // An agent's prompt starts no turn of the session, and nobody types it.
-  if (prompt.agent !== null) return [];
+  if (prompt.agent !== null) return { says: [], notice: null };
   const { session } = prompt;
   const request = await requestTakenAway(session, working);
   const { found: own, active } = await sessionFound(session, working.store);
@@ -56,7 +63,7 @@ export async function atPrompt(prompt: Submitted, working: Working): Promise<rea
   const { says, told } = asMuchAsFits(before, typed.reply, stands.ok ? stands.value : []);
   // Where one could not be noted nothing is lost: it stands, and the next prompt brings it again.
   await Promise.all(told.map((one) => one.note()));
-  return says;
+  return { says, notice: typed.notice };
 }
 
 // ---- the turn it starts
@@ -110,10 +117,11 @@ async function isFirstOfThisCore(session: SessionId, { store }: Means): Promise<
 
 interface Typed {
   readonly reply: TypedReply;
-  /** What came of it. */
+  /** What came of it, for Claude and for the principal. */
   readonly says: readonly Said[];
+  readonly notice: DeclaredMessage | null;
 }
-const NOTHING_TYPED: Typed = { reply: { fits: "nothing" }, says: [] };
+const NOTHING_TYPED: Typed = { reply: { fits: "nothing" }, says: [], notice: null };
 const notRead = (fault: string): Typed => ({ ...NOTHING_TYPED, says: [{ message: "prompt-not-read", facts: { fault } }] });
 
 interface BeforeIt {
@@ -134,9 +142,21 @@ async function takenUp({ session, agent, folder, text }: Submitted, { own, activ
     orchestrator: run?.orchestrator ?? null, endedTurn: own.endedTurn, waiting: [...run?.replies.values() ?? []],
     otherQuestions: otherQuestionsOf(run, own), pages: PAGES_THAT_TAKE_A_RUN_UP,
   });
-  if (reply.fits !== "typed-command") return { reply, says: [] };
-  const answer = await takeUpTyped({ session, folder, typed: reply }, working);
-  return { reply, says: answer?.says ?? [] };
+  if (reply.fits === "waiting-reply" && run !== null) return { reply, ...await recorded(run, reply, { ...working, session }) };
+  const answer = reply.fits === "typed-command" ? await takeUpTyped({ session, folder, typed: reply }, working) : null;
+  return { reply, says: answer?.says ?? [], notice: null };
+}
+/** Records the reply, and says what came of it: to the principal in one line, and to Claude so that it does not record the same again. */
+async function recorded(run: RunState, reply: Parameters<typeof recordTypedAnswer>[1], by: Parameters<typeof recordTypedAnswer>[2]): Promise<Pick<Typed, "says" | "notice">> {
+  const { answer } = reply;
+  const came = await recordTypedAnswer(run, reply, by);
+  const notRecorded: DeclaredMessage = { message: "reply-not-recorded-notice", facts: { answer } };
+  switch (came.is) {
+    case "recorded": return { says: [{ message: "reply-recorded", facts: { answer } }, ...came.says], notice: { message: "reply-recorded-notice", facts: { answer } } };
+    case "refused": return { says: [{ message: "reply-refused", facts: { answer } }, ...came.says], notice: notRecorded };
+    case "not-recorded": return { says: [{ message: "reply-not-recorded", facts: { answer, fault: came.fault } }], notice: notRecorded };
+    case "used-already": return { says: [{ message: "reply-used-already", facts: { answer } }], notice: null };
+  }
 }
 /** Every open question beside the waiting replies, those that wait for somebody else too: one too many only keeps a short form from being read. */
 const otherQuestionsOf = (run: RunState | null, own: SessionState): number => (run?.questions.length ?? 0) + own.questions.length;

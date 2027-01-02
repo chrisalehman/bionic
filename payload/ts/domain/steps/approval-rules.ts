@@ -34,7 +34,8 @@ export const documentIsSoundBeforeItIsApproved = refuses({
   appliesTo: "tool",
   override: "allowed",
   measuredAfresh: ["faults"],
-  decide: ({ of, faults }: { readonly of: string; readonly faults: number }): { readonly of: string; readonly faults: number } | null => (faults > 0 ? { of, faults } : null),
+  /** Each fault is given in the words of the check that found it. Most of the checks let nobody pass them one by one: the principal lets the document through with its faults, or not. */
+  decide: ({ of, faults }: { readonly of: string; readonly faults: readonly string[] }): { readonly of: string; readonly faults: readonly string[] } | null => (faults.length > 0 ? { of, faults } : null),
 });
 
 // ---- recording it

@@ -123,8 +123,8 @@ describe("run bind", () => {
   test("an open run of another session is moved here on the principal's yes, with what stands on it told", async () => {
     const { where } = setOut([
       { kind: "step-taken", step: 4 }, { kind: "halt-given", words: "wait for the audit", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } },
-      { kind: "instruction-given", instruction: idOf("instruction", "I1"), words: "no new package", task: null, direction: null },
-      { kind: "open-question-asked", question: idOf("open-question", "Q1"), words: "Which colour?" },
+      { kind: "instruction-given", instruction: idOf("instruction", "I1"), words: "no new package", task: null, agent: null, direction: null, own: null },
+      { kind: "open-question-asked", question: idOf("open-question", "Q1"), words: "Which colour?", about: null },
     ]);
     await using claude = inSession(where, ALONE);
     expect(await call(claude, "run_bind", { plan: OWN_PLAN })).toEqual(takenUp(where, PAYMENTS, OWN_PLAN, { step: 4, halt: "wait for the audit", instructions: ["I1: no new package"], waiting: ["Which colour?"] }));

@@ -1,8 +1,9 @@
 // Everything that happened in a run, in the order it happened. What the run has come to is worked out from it and stored nowhere.
 import { fixedName } from "../../core/ids.ts";
+import { ALLOWANCES } from "../documents/head.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, directionAtPrompt, directionToBegin, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
+import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, type Shape, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
@@ -11,10 +12,64 @@ const opinion = id("opinion");
 const question = id("open-question");
 const ruling = id("ruling");
 /**
+ * The orchestrator's call behind a ruling of its own: the cause, where its mend belongs, and the minutes that adds. `kept` says why it
+ * stands over an objection of the second opinion, and is null where there was none.
+ */
+const ownRuling = members({ cause: text, belongs: text, adds: wholeNumber, kept: orNull(text) });
+/** Where what an instruction asks lives on after the run: a task that builds it in, a requirement, a file, or the principal's own file of instructions. */
+const home = variants("is", { task: { task }, requirement: { requirement: wordedText }, carried: { path: wordedText }, file: {} });
+/**
+ * What a question is about. What the record says of that thing tells whether the question still waits for the principal, and what it
+ * holds. An approval says which document it changes, and null where it is for no change.
+ */
+const about = variants("is", {
+  approval: { approval: wordedText, changes: orNull(oneOf("requirements", "design", "plan")) },
+  decision: { decision },
+  /** More than a limit leaves the task. */
+  limit: { task },
+  /** A word of the principal's on the task. */
+  task: { task },
+  "review-passes": {},
+  cause: { review: digest, cause: wholeNumber },
+  waiver: { of: wordedText },
+  criterion: { criterion: wordedText },
+  "held-merge": {},
+  /** What the run hands on, and what it delivered. */
+  "carried-forward": {},
+  delivery: {},
+});
+/**
  * Whether a landing goes through the landing queue or is made by hand. It is settled when the landing is prepared: the program may end
  * before it adds the entry, and the reader that adds it then knows of the landing only what was prepared.
  */
 const wayToLand = oneOf("queue", "by-hand");
+
+const allowance = oneOf(...ALLOWANCES);
+/** What an answer to a decision gives beside the ruling, as soon as it is given. */
+const grantsOf = <Answer>(answer: Shape<Answer>) => listOf(variants("what", {
+  "approval": { answer, approval: text, words: text },
+  "allowance": { answer, allowance, to: wholeNumber },
+  /** The plan whose change the principal was shown, so that no answer adopts another text. */
+  "plan": { answer, shown: digest },
+  /** The version, and each bad result of it that the decision showed. */
+  "release-over": { answer, commit, bad: listOf(members({ of: text, says: text })) },
+  /** By its name, and by the file of its review and its number there. */
+  "cause": { answer, cause: text, review: digest, number: wholeNumber, resolution: oneOf("fix", "defer") },
+}));
+const YES_OR_NO = oneOf("yes", "no");
+const wordsOfADecision = { holds: listOf(text), undoing: oneOf("easy", "costly", "never"), undoingWhy: text, principle: orNull(text), facts: listOf(text), why: text, changed: orNull(text) };
+/** A decision with every word it was put in, so that it can be shown and put again, and each answer does what the principal was shown. */
+const wholeDecision = variants("form", {
+  "options": { ...wordsOfADecision, measures: listOf(text), options: listOf(members({ text, patch: flag, values: listOf(text) })), recommends: wholeNumber, grants: grantsOf(wholeNumber) },
+  "yes-or-no": { ...wordsOfADecision, yes: text, no: text, recommends: YES_OR_NO, grants: grantsOf(YES_OR_NO) },
+});
+/** How a decision was settled. `own` is the orchestrator's, with what it rests on and the minutes it adds. */
+const settledDecision = variants("how", {
+  "option": { option: wholeNumber },
+  "yes-or-no": { answer: YES_OR_NO },
+  "rejected": { words: text },
+  "own": { rule: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text) },
+});
 
 const shape = members({
   ...entryHead,
@@ -39,29 +94,36 @@ const shape = members({
     "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, direction },
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
-    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
+    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text), whole: addedOrNull(wholeDecision) },
     /** The direction is null where the orchestrator ruled itself. */
-    "decision-ruled": { decision, ruling: text, direction: orNull(direction) },
+    "decision-ruled": { decision, ruling: text, settled: addedOrNull(settledDecision), direction: orNull(direction) },
     /** A ruling in the principal's words on what no decision asks yet. It stands until it is withdrawn or the run is closed. */
     "standing-ruling-given": { ruling, words: text, direction },
     "standing-ruling-withdrawn": { ruling, direction },
     "waiver-given": { of: text, commit, reason: text, direction },
     "halt-given": { words: text, direction },
     "halt-ended": { direction },
-    /** The task is null where it binds every agent, and the direction where the orchestrator gave it itself. */
-    "instruction-given": { instruction, words: text, task: orNull(task), direction: orNull(direction) },
+    /**
+     * It binds the agents of its task, or its one agent, and every agent where both are null. The direction is null where the
+     * orchestrator gave it itself. `own` is then what it ruled on, where it ruled.
+     */
+    "instruction-given": { instruction, words: text, task: orNull(task), agent: addedOrNull(agent), direction: orNull(direction), own: addedOrNull(ownRuling) },
     /** To one agent, which has it from here on. Added a second time it changes nothing. */
     "instruction-shown": { instruction, agent },
-    "instruction-ended": { instruction, how: oneOf("withdrawn", "settled") },
+    /** The home is null for one withdrawn, and the direction where the orchestrator ended it itself. */
+    "instruction-ended": { instruction, how: oneOf("withdrawn", "settled"), home: addedOrNull(home), direction: addedOrNull(direction) },
     /** Its use is named by the call the principal was asked about, which the direction holds. */
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
     "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
-    "allowance-raised": { allowance: text, to: wholeNumber, direction },
+    /** The minutes it adds to the run. Null where nobody said. */
+    "allowance-raised": { allowance: text, to: wholeNumber, adds: addedOrNull(wholeNumber), direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
     "criterion-test-changed": { criterion: text, from: text, to: text, direction },
-    "open-question-asked": { question, words: text },
-    "open-question-closed": { question, how: oneOf("answered", "cause-gone") },
+    /** One about nothing the record knows more of is null there, and waits for the principal. */
+    "open-question-asked": { question, words: text, about: addedOrNull(about) },
+    /** The reason is null where the answer says it, and the direction where the orchestrator closed it itself. */
+    "open-question-closed": { question, how: oneOf("answered", "cause-gone"), reason: addedOrNull(wordedText), direction: addedOrNull(direction) },
 
     // ---- tasks and landings
 
@@ -96,7 +158,10 @@ const shape = members({
      */
     "diagnosis-recorded": { question: text, missed: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text), decided: wordedText },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
-    "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
+    /** The reason is what the agent said, or why no answer came. */
+    "opinion-given": { opinion, result: text, reason: addedOrNull(text), file: orNull(absolutePath) },
+    /** The text stands as it is over what the opinion objects to, for this reason. */
+    "opinion-kept": { opinion, reason: text },
 
     // ---- the rest
 

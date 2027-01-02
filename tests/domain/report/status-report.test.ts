@@ -485,8 +485,8 @@ describe("the status report", () => {
   });
   test("lists every entry under the principal's name, and why one of them counts for nothing", () => {
     const halt: Said = { kind: "halt-given", words: "stop for now", direction: PROMPT };
-    const again: Said = { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "yes", direction: PROMPT };
-    const own: Said = { kind: "instruction-given", instruction: idOf("instruction", "i1"), words: "be quick", task: null, direction: null };
+    const again: Said = { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "yes", settled: null, direction: PROMPT };
+    const own: Said = { kind: "instruction-given", instruction: idOf("instruction", "i1"), words: "be quick", task: null, agent: null, own: null, direction: null };
     const entries = [after(1, started(T1)), after(2, halt), after(3, own), after(4, again)];
     const { saidByPrincipal, halt: stands } = reportOf({}, entries);
     expect(saidByPrincipal).toEqual([{ entry: after(2, halt), notCounted: null }, { entry: after(4, again), notCounted: "names-nothing" }]);

@@ -1,5 +1,6 @@
 // The rules on a decision: how it is put to the principal, which of their typed words answer it, and how it is ruled.
 import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
+import { numberAfter } from "../../core/numbers.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { CauseState } from "../evidence/reviews.ts";
@@ -67,8 +68,7 @@ export const numberOfTheNextDecision = chooses({
   name: "number-of-the-next-decision",
   decides: "A new decision has the number after the highest one in use, those the design has given away among them, so that no number ever means two decisions.",
   appliesTo: "tool",
-  decide: ({ used }: { /** Every decision the run's record and its design name. */ readonly used: readonly DecisionId[] }): number =>
-    Math.max(0, ...used.filter(isDecisionNumber).map((one) => Number(one.slice(1)))) + 1,
+  decide: ({ used }: { /** Every decision the run's record and its design name. */ readonly used: readonly DecisionId[] }): number => numberAfter("D", used),
 });
 
 // ---- its words

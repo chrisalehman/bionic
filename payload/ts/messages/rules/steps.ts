@@ -133,7 +133,7 @@ export const wordings: Wordings<Facts> = {
   "approval-is-asked": ({ of, amends, documents }) =>
     said(`Do you approve ${amends ? `this change to ${called(of)}` : ASKED[of] ?? of}?`, ifAny(documents, (names) => `Your answer is for what stands now in ${names}.`)),
   "document-is-sound-before-it-is-approved": ({ of, faults }) =>
-    `Nothing was put to the principal and nothing recorded: the checks of ${called(of)} find ${faultsOf(faults)}, told with this. Correct each, then ask again.`,
+    `Nothing was put to the principal and nothing recorded: the checks of ${called(of)} find ${faultsOf(faults.length)}. Correct each, then ask again.\n\n${faults.map((one) => `- ${one}`).join("\n")}`,
   "approval-answers-a-request": ({ of }) => `${NOTHING} No question about ${called(of)} was put to the principal, so nothing waits for it. Put it to them first and record what they answer.`,
   "approval-is-of-what-was-put": ({ of }) => `${NOTHING} What the principal was asked about ${called(of)} changed since, or can no longer be read, so their yes is not to what stands now. Put it to the principal again.`,
   "changed-plan-is-approved-as-an-amendment": () =>

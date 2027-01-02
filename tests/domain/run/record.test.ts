@@ -42,7 +42,7 @@ const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
   run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
-  halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
+  halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
@@ -68,13 +68,13 @@ const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "r
 const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
 const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], commit: null, early, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
-const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null });
-const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, direction });
+const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null, whole: null });
+const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
-const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, direction });
+const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
 const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
-const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
+const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how, home: null, direction: null });
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
 const forbids: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "never touch the ledger", direction: yes };
 const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
@@ -82,9 +82,9 @@ const permission = (object: string): Entry => ({ kind: "standing-permission-give
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
-const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, direction: yes });
-const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?` });
-const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered" });
+const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction: yes });
+const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
+const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
@@ -93,7 +93,8 @@ const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests f
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
-const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "it is", file: null };
+const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "objects", reason: "it builds what is there", file: null };
+const opinionKept = (reason: string): Entry => ({ kind: "opinion-kept", opinion: idOf("opinion", "O1"), reason });
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
@@ -110,7 +111,9 @@ interface Case {
   readonly not?: Readonly<Record<number, NotCounted["why"]>>;
 }
 const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
-const decided = (decision: Held | undefined, by: Held | null | undefined): Gives => ({ decisions: new Map([[D1, { ...decision, ruled: by }]]) });
+/** A decision as it was put last, with each time before. */
+const decided = (decision: Held | undefined, by: Held | null | undefined, ...earlier: readonly (readonly [Held | undefined, Held | null | undefined])[]): Gives =>
+  ({ decisions: new Map([[D1, { ...decision, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
 const nothing = (): Gives => ({});
@@ -156,7 +159,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "decision-put": [
     { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
-    { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (_, __, again) => decided(again, null) },
+    { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (one, by, again) => decided(again, null, [one, by]) },
+    { does: "each time it was put is kept, in their order", entries: [put("a?"), put("b?"), ruled("b", yes), put("c?")], gives: (one, two, by, again) => decided(again, null, [one, null], [two, by]) },
   ],
   "decision-ruled": [
     { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
@@ -188,15 +192,18 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "instruction-given": [
     { does: "it binds, and the orchestrator's own has no direction", entries: [order("I1"), order("I2", null)], gives: (one, own) => ({ instructions: [bound(one), { ...bound(own), direction: null }] }) },
-    { does: "given anew, nobody has it yet", entries: [order("I1"), orderShown("I1", "a1"), order("I1")], gives: (_, __, again) => ({ instructions: [bound(again)] }) },
+    { does: "of two given one number the first stands, and who has it keeps it", entries: [order("I1"), orderShown("I1", "a1"), order("I1", null)], gives: (one) => ({ instructions: [bound(one, ["a1"])] }), not: { 2: "stands-already" } },
+    { does: "the number of one taken back stays its own", entries: [order("I1"), orderEnds("I1", "withdrawn"), order("I1")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "stands-already" } },
   ],
   "instruction-shown": [
     { does: "each agent it was shown to has it, once", entries: [order("I1"), orderShown("I1", "a1"), orderShown("I1", "a2"), orderShown("I1", "a1")], gives: (one) => ({ instructions: [bound(one, ["a1", "a2"])] }) },
     { does: "one that is gone is shown to nobody", entries: [orderShown("I1", "a1")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "instruction-ended": [
-    { does: "one taken back is gone", entries: [order("I1"), orderEnds("I1", "withdrawn")], gives: nothing },
+    { does: "one taken back binds no more, and is held as it was", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "withdrawn")], gives: (one, settled, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one, [], settled), withdrawn }] }) },
+    { does: "taken back a second time there is nothing to end", entries: [order("I1"), orderEnds("I1", "withdrawn"), orderEnds("I1", "withdrawn")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "names-nothing" } },
     { does: "a settled one still binds", entries: [order("I1"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }) },
+    { does: "of two homes the first stands", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }), not: { 2: "stands-already" } },
     { does: "with no instruction there is nothing to end", entries: [orderEnds("I1", "settled")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "override-given": [{ does: "each one is held with its commit", entries: [overridden(C1), overridden(C2)], gives: (...all) => ({ overrides: all }) }],
@@ -259,12 +266,17 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     },
   ],
   "opinion-asked": [
-    { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null }] }) },
-    { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null }] }) },
+    { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null, kept: null }] }) },
+    { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null, kept: null }] }) },
   ],
   "opinion-given": [
-    { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given }] }) },
+    { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given, kept: null }] }) },
     { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "opinion-kept": [
+    { does: "the last reason why the text was kept stands beside the answer", entries: [opinion("one?"), opinionGiven, opinionKept("a"), opinionKept("b")], gives: (asked, given, _, kept) => ({ opinions: [{ asked, given, kept }] }) },
+    { does: "nothing is kept over an answer that did not come", entries: [opinion("one?"), opinionKept("a")], gives: (asked) => ({ opinions: [{ asked, given: null, kept: null }] }), not: { 1: "names-nothing" } },
+    { does: "nor over a question nobody asked", entries: [opinionKept("a")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "manual-action": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool" }], gives: (one) => ({ halt: one }) }],
   "entry-corrected": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "entry-corrected", of: "an entry", reads: "another", reason: "wrong" }], gives: (one) => ({ halt: one }) }],

@@ -296,7 +296,7 @@ rule(restingRunGoesOn, wordings["resting-run-goes-on"], [
 
 const EMPTY: RunState = {
   run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, step: 4, settings: [],
-  halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
+  halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
@@ -461,7 +461,7 @@ describe("the last change of a run", () => {
   const moment = (run: Partial<RunState>, agents: readonly SeenAgent[] = []) => movedAt({ ...EMPTY, ...run }, agents);
   const decision = (ruled: number | null) => {
     const name = idOf("decision", "D1");
-    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", direction: null } }]]);
+    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, whole: null, earlier: [], ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", settled: null, direction: null } }]]);
   };
   test("is its beginning, or the latest of what was recorded of its plan, its tasks, its decisions and its agents", () => {
     const dropped: TaskState = { is: "dropped", dropped: { at: ago(33), task: T1, reason: "not needed", direction: null } };
