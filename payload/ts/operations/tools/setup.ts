@@ -2,24 +2,23 @@
 // written. A program is never installed here: its command is given, and whoever types it is judged as for any other.
 import { consult } from "../../core/consult.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
-import { digestOf, digestOfValue } from "../../core/text/digest.ts";
+import { digestOf } from "../../core/text/digest.ts";
 import { typedIn } from "../../core/text/typed-command.ts";
 import { BIONIC_VERSION } from "../../core/version.ts";
-import type { Question, Refusal } from "../../domain/declared.ts";
+import type { Refusal } from "../../domain/declared.ts";
 import { dependencyNames } from "../../domain/install/dependencies.ts";
 import { doctorReport, factIsKnown, type Health, programIsNewEnough } from "../../domain/install/health-rules.ts";
 import { digestOfTopicAndWord, TOPIC_NAME } from "../../domain/install/offers.ts";
 import {
-  changedFileIsText, changedFunctionStays, claudeSettingsCanBeRead, copiesOfOthersAreNotChosenBetween, fileIsAsItWasShown, marksPairUp, missingPluginComesBackWithBionic,
-  notificationsHaveATopic, pluginListCanBeRead, readOnlyFileStays, setupItemIsKnown, setupOffers, shellStartFileIsKnown, typedWordIsTheOneSent,
+  changedFunctionStays, claudeSettingsCanBeRead, copiesOfOthersAreNotChosenBetween, missingPluginComesBackWithBionic, notificationsHaveATopic, pluginListCanBeRead,
+  setupItemIsKnown, setupOffers, shellStartFileIsKnown, typedWordIsTheOneSent,
 } from "../../domain/install/rules.ts";
-import { type ChangedPlaces, comesNow, machineChangeIsAsked, placeOf, shownChanges } from "../../domain/install/shown.ts";
+import { type ChangedPlaces, comesNow, shownChanges } from "../../domain/install/shown.ts";
 import type { Hindrance, SetupChange, SetupOffer } from "../../domain/install/types.ts";
 import { neededVersions } from "../../domain/install/versions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { MachineSettings } from "../../formats/home-store/machine-settings.ts";
 import { wordingOfMessage } from "../../messages/message.ts";
-import { isAskedIn } from "../../messages/rule.ts";
 import { checkBun } from "../../system/bun.ts";
 import type { Environment, NoFolder } from "../../system/environment.ts";
 import { COMMANDS } from "../../system/git.ts";
@@ -29,7 +28,7 @@ import type { Working } from "../apply.ts";
 import { type BeforeAsking, type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { ask } from "../git-answers.ts";
 import { tried } from "../kept.ts";
-import { changeFiles, isFileChange } from "../machine-changed.ts";
+import { changeFiles, hinderedByFile, isFileChange, notAsShown, questionOn } from "../machine-changed.ts";
 import { changedPlaces, earlierFolders, type Harness, healthFound, machineFound, type Places, placesOf } from "../machine-found.ts";
 import { notGone } from "../notifications.ts";
 import { keepSettings, settingsKept } from "./machine.ts";
@@ -72,9 +71,8 @@ function hindered(item: string, by: Hindrance, { places, machine }: Found): read
   const name = item.slice(item.indexOf(":") + 1);
   const { notifications: { kept: _, ...topic } } = machine;
   const file = item === "working-principles" ? machine.instructions : machine.shellStart;
-  const ofFile = [changedFileIsText, marksPairUp, readOnlyFileStays] as const;
   switch (by) {
-    case "changed-file-is-text": case "marks-pair-up": case "read-only-file-stays": return file === null ? [] : consult(ofFile, file, [], "at-first-refusal");
+    case "changed-file-is-text": case "marks-pair-up": case "read-only-file-stays": return file === null ? [] : hinderedByFile(file);
     case "changed-function-stays": return file === null ? [] : consult([changedFunctionStays] as const, { ...file, to: "write" }, [], "never");
     case "shell-start-file-is-known": return consult([shellStartFileIsKnown] as const, places, [], "never");
     case "claude-settings-can-be-read": return consult([claudeSettingsCanBeRead] as const, { path: places.settings, read: machine.settings !== null }, [], "never");
@@ -137,7 +135,6 @@ function judged({ item }: Wanted, now: Found): Judged {
   const toDo = chosen.flatMap((one) => (one.state === "to-do" || one.state === "not-known" ? [one] : []));
   return item === null ? { refusals, toDo, waits } : { refusals: [...refusals, ...waits], toDo, waits: [] };
 }
-const questionOn = ({ item, changes }: ToDo, { places }: Found): readonly Question[] => consult([machineChangeIsAsked] as const, { item, changes, places }, [], "never");
 
 const NOTIFY = "notify";
 /** What a call says before the principal is asked: why it would do nothing, and each change whole. */
@@ -147,7 +144,7 @@ export async function beforeSetup(wanted: Wanted | null, environment: Environmen
   if (!now.ok) return { refusals: [], shows: [] };
   const { refusals, toDo } = judged(wanted, now.value);
   if (refusals.length > 0) return { refusals, shows: [] };
-  if (wanted.word === null) return { refusals, shows: toDo.flatMap((one) => questionOn(one, now.value)) };
+  if (wanted.word === null) return { refusals, shows: toDo.flatMap((one) => questionOn(one, now.value.places)) };
   const word = await wordJudged(wanted.word, now.value.machine.notifications.kept);
   return { refusals: word.ok ? [] : word.error.filter((one): one is Refusal => "rule" in one && one.says === "refuse"), shows: [] };
 }
@@ -183,11 +180,8 @@ async function done(one: ToDo, now: Found, called: Omit<SetupCalled, "harness" |
   if (typed.length > 0) return did({ message: "setup-command-to-type", facts: { item, command: typedIn(typed), more } });
   const [first] = written;
   if (first === undefined) return did({ message: "setup-item-done-before", facts: { item } });
-  const [shown, questions] = [called.asked?.question ?? "", questionOn(one, now)];
-  if (!questions.every((question) => isAskedIn(shown, question))) {
-    // The words that were shown do not hold this change, so the digest of the change is another one.
-    return not(...consult([fileIsAsItWasShown] as const, { path: placeOf(first, now.places), shown: digestOf(shown), now: digestOfValue(questions.map(({ facts }) => facts)) }, [], "never"));
-  }
+  const changed = notAsShown(one, called.asked?.question ?? "", now.places);
+  if (changed.length > 0) return not(...changed);
   if (first.changes === "notifications") return testSent(first, called);
   const files = await changeFiles(written.filter(isFileChange), now.places, called.clock);
   return files.ok ? did({ message: "setup-item-written", facts: { item, files: files.value } }) : not({ message: "setup-item-not-written", facts: { item, ...files.error } });

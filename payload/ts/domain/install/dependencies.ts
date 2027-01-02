@@ -78,6 +78,8 @@ export interface InstalledPlugin {
   readonly enabled: boolean;
 }
 const nameOf = (id: string): string => id.split("@")[0] ?? "";
+/** What bionic's own plugin is called in any catalog. */
+export const BIONIC_NAME = nameOf(BIONIC);
 const isOfOurCatalog = (id: string): boolean => id.endsWith(`@${CATALOG}`);
 const idOf = (name: Plugin): string => `${name}@${DEPENDENCIES[name].source.catalog}`;
 /**
