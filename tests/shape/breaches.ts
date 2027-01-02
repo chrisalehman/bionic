@@ -9,7 +9,7 @@ const SHAPE = import.meta.dir;
 const PLANTED = ".txt";
 
 /** What the sections share has tests of its own and is no section. */
-const SHARED = ["breaches", "known"];
+const SHARED = ["breaches", "flow", "known"];
 /** The sections, by the names of their files. */
 export const sections = (): readonly string[] => readdirSync(SHAPE).filter((name) => name.endsWith(".test.ts")).map((name) => name.slice(0, -".test.ts".length)).filter((name) => !SHARED.includes(name)).sort();
 /** Whether a section has a rule that can be held to any tree, and so to a planted one. */
