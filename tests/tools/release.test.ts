@@ -10,16 +10,17 @@ import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { CODE_HOST } from "../../payload/ts/system/gh.ts";
 import { idOf } from "../formats/samples.ts";
 import { session as sessionWith, SHIPPED, WITH_BUN, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
-import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
+import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
 import { type Answer as GhAnswer, type Asked, ghStandIn, type StandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { baseOf, changes, FAILURE, hosted, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, readyWorld, releaseWorld, VERSION } from "../support/release-world.ts";
+import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, readyWorld, RELEASE_TASKS, releaseWorld, VERSION } from "../support/release-world.ts";
 import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { twoRuns } from "../support/two-runs.ts";
 
@@ -394,6 +395,178 @@ describe("PUBLISH", () => {
     expect(await answer(claude, TOOL, { version: VERSION })).toEqual(again);
     expect([gh.asked().length, requests(one).length]).toEqual([before, 1]);
   }, LIMIT);
+
+  const TESTED = `regression-command: ${TESTS}\n`;
+  test("where the project wants a draft it is opened as one, and how it is made ready is said", async () => {
+    const one = readyWorld({ configuration: `${TESTED}pr-draft: true\n`, then: page });
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "opened-as-a-draft", ...carried(one) })));
+    expect(gh.asked().at(-1)?.words).toContain("--draft");
+  }, LIMIT);
+
+  test("a pull request that is open for the branch already carries the version, and no page is asked for", async () => {
+    const one = readyWorld();
+    const gh = ghStandIn([{ to: ["pr", "list"], out: JSON.stringify([{ url: PULL }]) }]);
+    await using claude = withGh(one, gh);
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "carried", ...carried(one) })));
+    expect([gh.asked().length, pushedTo(one), requests(one)]).toEqual([1, `work ${headOf(one.project)}`, [{ kind: "pull-request-recorded", ...carried(one), byHand: false }]]);
+  }, LIMIT);
+
+  /** The record of a pull request that carried an earlier commit of the branch. */
+  const carriedBefore = (one: World): void => { keepInRun(one, at(4), [{ kind: "pull-request-recorded", ...carried(one, `${HOSTED}/pull/3`), commit: idOf("commit", baseOf(one)), byHand: false }]); };
+  const stateOf = (one: World, state: "OPEN" | "MERGED"): GhAnswer => ({ to: ["pr", "view", "3"], out: JSON.stringify({ state, isDraft: false, headRefOid: baseOf(one), mergeCommit: state === "MERGED" ? { oid: baseOf(one) } : null }) });
+  test("the recorded pull request takes the new commits while it is open, and once it is merged another is opened", async () => {
+    for (const state of ["OPEN", "MERGED"] as const) {
+      const one = readyWorld({ then: (it) => { page(it); carriedBefore(it); } });
+      const gh = ghStandIn([stateOf(one, state), ...NONE_OPEN]);
+      await using claude = withGh(one, gh);
+      const [how, address] = state === "OPEN" ? ["carried", `${HOSTED}/pull/3`] as const : ["opened", PULL] as const;
+      expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how, ...carried(one, address) })));
+      expect(gh.asked().map(({ words }) => words[1])).toEqual(state === "OPEN" ? ["view"] : ["view", "list", "create"]);
+      expect(requests(one).at(-1)).toEqual({ kind: "pull-request-recorded", ...carried(one, address), byHand: false });
+    }
+  }, LIMIT);
+
+  test("one that was opened by hand is recorded, once, and nothing is sent or asked of the host", async () => {
+    const one = readyWorld();
+    const gh = ghStandIn([]);
+    await using claude = withGh(one, gh);
+    const says = done(message("release-request-recorded", carried(one)), message("release-entry-lacks-its-reviews", { version: VERSION, branch: "work" }));
+    expect(await answer(claude, TOOL, { version: VERSION, pullRequest: PULL })).toEqual(says);
+    await claude.endCore();
+    expect(await answer(claude, TOOL, { version: VERSION, pullRequest: PULL })).toEqual(says);
+    expect([gh.asked(), pushedTo(one), requests(one)]).toEqual([[], "", [{ kind: "pull-request-recorded", ...carried(one), byHand: true }]]);
+  }, LIMIT);
+
+  test("the page follows the project's template, and its proof is filled from what the run shows", async () => {
+    const one = readyWorld({ configuration: `${TESTED}pr-template: docs/pr.md\n`, then: (it) => { page(it, "# A pond\n\n## Why\n\nIt is hot.\n"); put(join(it.project, "docs/pr.md"), "## Why\n\n## Proof\n\n| What | How |\n| --- | --- |\n"); } });
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    expect((await answer(claude, TOOL, { version: VERSION }))[1]).toBe(false);
+    const create = gh.asked().at(-1);
+    expect(create === undefined ? "" : named(create, "--body")).toContain("## Why\n\nIt is hot.\n\n## Proof\n\n| What | How |\n| --- | --- |\n| Testing");
+  }, LIMIT);
+
+  test("a push the host refuses opens nothing and records no pull request, and is told with git's own words", async () => {
+    const one = readyWorld({ then: (it) => {
+      page(it);
+      git(it.project, "push", "-q", bareOf(it), `${git(it.project, "commit-tree", "-m", "of another", "HEAD^{tree}")}:refs/heads/work`);
+    } });
+    const before = pushedTo(one);
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    const [text, failed] = await answer(claude, TOOL, { version: VERSION });
+    expect([failed, text.startsWith(reviewsIn(one)), text.includes(`work at ${short(headOf(one.project))} was not pushed`), text.includes("git refused: ")]).toEqual([true, true, true, true]);
+    expect([pushedTo(one), requests(one), gh.asked().map(({ words }) => words[1])]).toEqual([before, [], ["list"]]);
+  }, LIMIT);
+  test("a pull request the host does not open is none in the record, and the same call goes on from there", async () => {
+    const one = readyWorld({ then: page });
+    const gh = ghStandIn([{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], err: "no more today", code: 1 }]);
+    const failing = withGh(one, gh);
+    expect(await answer(failing, TOOL, { version: VERSION })).toEqual(not(reviewsIn(one), message("release-not-opened", { branch: "work", commit: headOf(one.project), why: "refused", said: "no more today", account: "" })));
+    expect([pushedTo(one), requests(one)]).toEqual([`work ${headOf(one.project)}`, []]);
+    await failing[Symbol.asyncDispose]();
+    await using claude = withGh(one, ghStandIn(NONE_OPEN));
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(ruled("part-needs-no-writing", { part: "reviews", version: VERSION, why: "as-it-is" }), message("release-published", { version: VERSION, how: "opened", ...carried(one) })));
+  }, LIMIT);
+
+  test("the token of the project's account is asked of gh for the push alone, and is in no answer, no file and no word of a command", async () => {
+    const token = ["gho", "4711".repeat(9)].join("_");
+    const address = ["https:", "", CODE_HOST, "shop", "app.git"].join("/");
+    const one = readyWorld({ configuration: `${TESTED}host-account: shop-bot\n`, then: (it) => {
+      page(it);
+      git(it.project, "config", "remote.origin.url", address);
+      git(it.project, "config", "remote.origin.pushurl", address);
+      // Nothing listens there, so the push ends before it reaches any host.
+      git(it.project, "config", "http.proxy", "http://127.0.0.1:9");
+    } });
+    const gh = ghStandIn([{ to: ["auth", "token"], out: `${token}\n` }, ...NONE_OPEN]);
+    await using claude = withGh(one, gh);
+    const [text, failed] = await answer(claude, TOOL, { version: VERSION });
+    expect([failed, text.includes("was not pushed"), text.includes(token)]).toEqual([true, true, false]);
+    expect(gh.asked().map(({ words }) => words.slice(0, 2).join(" "))).toEqual(["auth token", "auth token", "pr list"]);
+    await claude.endCore();
+    const holding = (word: string): string => spawnSync("grep", ["-rlF", "-e", word, one.project, one.git, one.claudeHome, dirname(gh.program)], { encoding: "utf8" }).stdout;
+    expect(holding("host-account: shop-bot")).toContain(".bionic/config.yaml");
+    // The stand-in gives the token from its file of answers, and that is the one place it stands in.
+    expect(holding(token).trimEnd()).toBe(join(dirname(gh.program), "answers.json"));
+    expect(holding(Buffer.from(`x-access-token:${token}`).toString("base64"))).toBe("");
+  }, LIMIT);
+
+  const AS_ACCOUNT = `${TESTED}host-account: shop-bot\n`;
+  const unreadAt = (question: string) => (one: World): string => ruled("release-holds-nothing-unread", { question, after: "", head: headOf(one.project) });
+  const approvalOf = (one: World, why: "absent" | "changed-since", approved = ""): string => ruled("version-is-approved-for-release", { head: headOf(one.project), approved, why });
+  const pageAt = (one: World): string => join(one.project, ".bionic/docs/record/pr-summary.md");
+  const SECTIONS = ["Summary", "What changed", "Upgrade notes"];
+  interface Refused { readonly world: () => World; readonly given?: Record<string, string>; readonly says: (one: World) => string; readonly gh?: readonly GhAnswer[] }
+  const REFUSED: Readonly<Record<string, Refused>> = {
+    "another version than the plan's": { world: () => readyWorld({ then: page }), given: { version: "1.3.0" }, says: () => ruled("version-is-the-plans", { asked: "1.3.0", planned: VERSION, byHand: false, approved: "" }) },
+    "a version other than the one that was put to the principal": {
+      world: () => readyWorld({ then: (one) => { page(one); keepInRun(one, at(19), [{ kind: "release-proposed", version: "1.1.9", commit: headOf(one.project), against: [] }]); } }),
+      says: () => ruled("version-is-the-plans", { asked: VERSION, planned: VERSION, byHand: false, approved: "1.1.9" }),
+    },
+    "a setting that says neither yes nor no to a draft": { world: () => readyWorld({ configuration: `${TESTED}pr-draft: perhaps\n`, then: page }), says: () => message("release-setting-not-read", { setting: "pr-draft", line: 2 }) },
+    "a version no full test run was made of": { world: () => readyWorld({ then: page }, "tests"), says: (one) => ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "never-run", ran: "", changed: "" }) },
+    "a version whose newest full test run failed": {
+      world: () => readyWorld({ then: (one) => { page(one); keepFullTestRun(one, "failed", 15); } }), says: (one) => ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" }),
+    },
+    "a question nobody read": { world: () => readyWorld({ then: page }, "structure"), says: unreadAt("structure") },
+    "a release opened by hand with a question nobody read": { world: () => readyWorld({}, "structure"), given: { version: VERSION, pullRequest: PULL }, says: unreadAt("structure") },
+    "a version the principal did not approve": { world: () => readyWorld({ then: page }, "approval"), says: (one) => approvalOf(one, "absent") },
+    "an entry that was written over after the approval": {
+      world: () => readyWorld({ then: (one) => { page(one); committed(one.project, { "CHANGELOG.md": changes("More.\n\n") }); } }), says: (one) => approvalOf(one, "changed-since", git(one.project, "rev-parse", "HEAD~1")),
+    },
+    "a project without a remote": {
+      world: () => readyWorld({ then: (one) => { page(one); git(one.project, "config", "--remove-section", "remote.origin"); } }), says: () => message("release-has-no-host", { remote: "origin", address: "" }),
+    },
+    "a remote that is no code host's": {
+      world: () => readyWorld({ then: (one) => { page(one); git(one.project, "config", "remote.origin.url", "/shop/app.git"); } }), says: (one) => message("release-has-no-host", { remote: "origin", address: bareOf(one) }),
+    },
+    "an account where the remote can be reached as none": { world: () => readyWorld({ configuration: AS_ACCOUNT, then: page }), says: (one) => ruled("push-can-be-made-as-the-account", { account: "shop-bot", address: bareOf(one) }) },
+    "an account gh has no token for": {
+      world: () => readyWorld({ configuration: AS_ACCOUNT, then: (one) => { page(one); git(one.project, "config", "remote.origin.pushurl", ["https:", "", CODE_HOST, "shop", "app.git"].join("/")); } }),
+      gh: [{ to: ["auth", "token"], err: "no such account", code: 1 }], says: () => message("release-host-not-answered", { asked: "token", why: "no-token", said: "no such account", account: "shop-bot" }),
+    },
+    "a host that does not say which pull requests are open": {
+      world: () => readyWorld({ then: page }), gh: [{ to: ["pr", "list"], err: "sign in first", code: 4 }], says: () => message("release-host-not-answered", { asked: "open-request", why: "refused", said: "sign in first", account: "" }),
+    },
+    "a recorded pull request at an address that is none": {
+      world: () => readyWorld({ then: (one) => { page(one); keepInRun(one, at(4), [{ kind: "pull-request-recorded", ...carried(one, `${HOSTED}/issues/3`), commit: idOf("commit", baseOf(one)), byHand: true }]); } }),
+      says: () => message("release-host-not-answered", { asked: "state", why: "no-request", said: `${HOSTED}/issues/3`, account: "" }),
+    },
+    "no page for the pull request": { world: () => readyWorld(), says: (one) => ruled("pull-request-page-is-whole", { file: pageAt(one), fault: "no-page", of: [], sections: SECTIONS }) },
+    "a page with no title": { world: () => readyWorld({ then: (one) => { page(one, PAGE.replace("# A pond to swim in\n\n", "")); } }), says: (one) => ruled("pull-request-has-a-title", { file: pageAt(one), length: 0, atMost: 72 }) },
+    "a count that the run does not show": { world: () => readyWorld({ then: (one) => { page(one, PAGE.replace("It holds", "4 of 9 hold")); } }), says: (one) => ruled("pull-request-counts-what-the-run-shows", { file: pageAt(one), counts: ["4 of 9"] }) },
+    "a template that is not there": { world: () => readyWorld({ configuration: `${TESTED}pr-template: docs/pr.md\n`, then: page }), says: () => ruled("template-has-its-sections", { template: "docs/pr.md", isRead: false }) },
+    "a list of changes somebody is writing in": {
+      world: () => readyWorld({ then: (one) => { page(one); put(join(one.project, "CHANGELOG.md"), "mine\n"); } }), says: ({ project }) => ruled("branch-can-take-a-part", { branch: "work", folders: [project], why: "uncommitted" }),
+    },
+  };
+  for (const [what, { world, given = { version: VERSION }, says, gh = NONE_OPEN }] of Object.entries(REFUSED)) {
+    test(`refused, with nothing committed, pushed, opened or recorded: ${what}`, async () => {
+      const one = world();
+      const [before, of] = [headOf(one.project), requests(one)];
+      const bare = what === "a project without a remote" || what === "an account gh has no token for" ? null : bareOf(one);
+      const host = ghStandIn(gh);
+      await using claude = withGh(one, host);
+      expect(await answer(claude, TOOL, given)).toEqual(not(says(one)));
+      expect([headOf(one.project), requests(one), host.asked().filter(({ words }) => words[1] === "create"), bare === null ? "" : git(bare, "for-each-ref")]).toEqual([before, of, [], ""]);
+    }, LIMIT);
+  }
+  test("a plan with a fault publishes nothing, and each fault is told", async () => {
+    const one = readyWorld({ tasks: [...RELEASE_TASKS, "| T8 | 8 | integrate | Once more | T7 | 30 | - | record/T9.md | - |"], then: page });
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    const [text, failed] = await answer(claude, TOOL, { version: VERSION });
+    expect([failed, text.split("\n\n")[0], text.split("\n\n").length, gh.asked()]).toEqual([true, ruled("commit-is-judged-by-a-sound-plan", { step: 8, faults: 1 }), 2, []]);
+  }, LIMIT);
+  test("without gh on the machine nothing is pushed", async () => {
+    const one = readyWorld({ then: page });
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(not(message("release-host-not-answered", { asked: "open-request", why: "no-program", said: "", account: "" })));
+    expect([pushedTo(one), requests(one)]).toEqual(["", []]);
+  }, LIMIT);
 });
 
 // ---- what is said of it
@@ -465,4 +638,4 @@ describe("SHOW", () => {
   }, LIMIT);
 });
 
-test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); }, LIMIT);
+test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_publish", { version: VERSION }); }, LIMIT);

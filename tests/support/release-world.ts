@@ -103,13 +103,13 @@ export function hosted({ project }: World, fetched = `${HOSTED}.git`): string {
 }
 /** The questions a plan with two reviewers has answered before its release. */
 export const QUESTIONS = ["evidence", "adversarial", "structure"] as const satisfies readonly ReviewQuestion[];
-/** A release at which nothing is missing: its tests passed, each question was read without a cause and the principal approved it. */
-export const readyWorld = ({ then, entries = [], ...setting }: Setting = {}): World => releaseWorld({
+/** A release at which nothing is missing but what is named: its tests passed, each question was read without a cause and the principal approved it. */
+export const readyWorld = ({ then, entries = [], ...setting }: Setting = {}, without?: "tests" | "approval" | (typeof QUESTIONS)[number]): World => releaseWorld({
   ...setting, entries: [FAILURE, ...entries],
   then: (one) => {
-    keepFullTestRun(one);
-    QUESTIONS.forEach((question, i) => { keepReading(one, question, { seconds: 10 + i }); });
-    keepApproval(one);
+    if (without !== "tests") keepFullTestRun(one);
+    QUESTIONS.forEach((question, i) => { if (question !== without) keepReading(one, question, { seconds: 10 + i }); });
+    if (without !== "approval") keepApproval(one);
     hosted(one);
     then?.(one);
   },

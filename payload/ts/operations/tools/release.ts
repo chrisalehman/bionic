@@ -317,7 +317,8 @@ const REVIEWED = [releaseLeavesNoCauseOpen, releaseHoldsNothingUnread, releaseFo
 const APPROVED = [versionIsApprovedForRelease] as const;
 const AS_THE_ACCOUNT = [pushCanBeMadeAsTheAccount] as const;
 const TEMPLATE = [templateHasItsSections] as const;
-const WRITTEN = [pullRequestPageIsWhole, pullRequestHasATitle] as const;
+const WRITTEN = [pullRequestPageIsWhole] as const;
+const TITLED = [pullRequestHasATitle] as const;
 const COUNTS = [pullRequestCountsWhatTheRunShows] as const;
 /** The name of the one remote a release goes to. */
 const REMOTE = "origin";
@@ -468,7 +469,9 @@ async function textToOpen(shown: ShownRelease, called: Called): Promise<PullRequ
   const noTemplate = named === null ? [] : consult(TEMPLATE, { template: named, text }, openedIn(TEMPLATE, called), "never");
   if (noTemplate.length > 0) return { answer: not(...noTemplate) };
   const template = text === null ? null : requestTemplateIn(text);
-  const unwritten = consult(WRITTEN, { file, page, template }, openedIn(WRITTEN, called), "never");
+  const asked = { file, page, template };
+  // A page that is not there has no title either, which goes without saying.
+  const unwritten = [...consult(WRITTEN, asked, openedIn(WRITTEN, called), "never"), ...(page === null ? [] : consult(TITLED, asked, openedIn(TITLED, called), "never"))];
   if (unwritten.length > 0 || page === null) return { answer: not(...unwritten) };
   const request = { file, page, template, told: sectionsOfThePullRequest(await factsToTell(shown)) };
   const miscounted = consult(COUNTS, request, openedIn(COUNTS, called), "never");
