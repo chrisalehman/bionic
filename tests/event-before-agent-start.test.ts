@@ -166,6 +166,10 @@ const CASES: Readonly<Record<string, Case>> = {
   "as many as the principal allows, with its own task begun": { head: ["parallel-budget: source=user writers=1"], run: [begun("T1")] },
   "a read-only agent beside as many as are allowed": { head: ["parallel-budget: source=user writers=1"], entries: [agent("digger-T2")], start: LOOKS },
 
+  "an agent starts one that only reads for a task of one that writes, beside as many as are allowed": {
+    head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], entries: [agent("digger-T2", { task: task("T2") })], start: { type: "Explore", name: "looker-T1", by: WRITER },
+  },
+
   // its name and its task
   "a name in use": { entries: [agent("digger-T1")], refused: [["no-name-in-use", { name: "digger-T1", state: "starting" }]] },
   "the name of an agent whose entry is closed": { entries: [agent("digger-T1"), closed("digger-T1")] },
@@ -178,6 +182,7 @@ const CASES: Readonly<Record<string, Case>> = {
 
   // what the brief says
   "an artifact outside the project": { start: { brief: ["Expected duration: 30 min", "Expected artifact: ../T1.md", "Row: T1", REUSE] }, refused: [["no-start-with-artifact-outside", { artifact: "../T1.md", leadsTo: "<top>/T1.md", project: "<project>" }]] },
+  "the project itself as the artifact": { start: { brief: [...without("Expected artifact"), "Expected artifact: ./"] }, refused: [["no-start-with-artifact-outside", { artifact: "./", leadsTo: "<project>", project: "<project>" }]] },
   "no artifact": { start: { brief: without("Expected artifact") }, refused: [["no-start-without-artifact", { task: "T1" }]] },
   "a reason for no artifact": { start: { brief: [...without("Expected artifact"), "Deliverable-waiver: it reports by message"] } },
   "no duration": { start: { brief: without("Expected duration") }, refused: [["no-start-without-duration", { stated: "" }]] },
@@ -196,6 +201,11 @@ const CASES: Readonly<Record<string, Case>> = {
     start: { says: `brief: ${pathOf("digger-T1")}` }, then: (one) => { render(one, "digger-T1", ["Row: T1"]); keepBrief(one, "digger-T1", ...without("Reuse")); },
     refused: [["no-start-with-changed-brief", { named: pathOf("digger-T1") }]],
   },
+  "a brief that was made a second time": { then: (one) => { render(one, "digger-T1", ["Row: T1"]); } },
+  "a brief of the same name, made in another run": {
+    then: (one) => { render(one, "digger-T1", OF_T1); put(join(one.project, pathOf("digger-T1").replace(RUN, "a-hedge")), readFileSync(join(one.project, pathOf("digger-T1")), "utf8")); },
+    start: { says: `brief: ${pathOf("digger-T1").replace(RUN, "a-hedge")}` }, refused: [["no-start-without-its-brief", { task: "T1", named: pathOf("digger-T1").replace(RUN, "a-hedge"), why: "not-made-by-bionic" }]],
+  },
   "the brief of another": {
     start: { says: `brief: ${pathOf("other-T1")}` }, then: (one) => { render(one, "other-T1", OF_T1); },
     refused: [["no-start-with-brief-of-another", { named: pathOf("other-T1"), madeFor: "other-T1", ofTask: "T1", name: "digger-T1", task: "T1" }]],
@@ -208,6 +218,10 @@ const CASES: Readonly<Record<string, Case>> = {
     worktrees: { w1: { agent: "other" } }, start: tries("Throwaway tree: .worktrees/w1"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1", name: "trier", madeFor: "other", isWorktree: true }]],
   },
   "a prototype in a folder that is no worktree": { start: tries("Throwaway tree: .worktrees/w1"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1", name: "trier", madeFor: "", isWorktree: false }]] },
+  "a prototype that writes the folder of the records, a plan, and a folder git has files of": {
+    then: ({ project }) => { committed(project, { "src/a.ts": "a" }); }, start: tries("Files: .bionic/docs/record, .bionic/docs/plans/a.md, src, .bionic/docs/record/a.md"),
+    refused: [["no-prototype-write-where-it-ships", { tracked: ["src"], outside: [".bionic/docs/record", ".bionic/docs/plans/a.md"] }]],
+  },
   "a prototype in a folder inside its worktree": {
     worktrees: { w1: { agent: "trier" } }, start: tries("Throwaway tree: .worktrees/w1/src"), refused: [["no-prototype-without-its-worktree", { given: ".worktrees/w1/src", name: "trier", madeFor: "", isWorktree: false }]],
   },
@@ -298,6 +312,24 @@ describe("THE ENTRY", () => {
     const [first, last, ...others] = ownersOf(one, "w1");
     expect([first?.agentName, last?.agentName, last?.call, last?.task, last?.path, others.length]).toEqual(["digger-T1", "digger-T1-r2", idOf("tool-call", "toolu_1"), task("T1"), join(one.project, ".worktrees/w1"), 0]);
   }, LIMIT);
+  test("where the brief cannot be kept, or the worktree not be handed over, the start is refused and leaves neither an open entry nor a slot", async () => {
+    const written: Start = { says: OWES.join("\n"), name: "digger", type: WRITER };
+    const again: Start = { name: "digger-T1-r2" };
+    const [brief, worktree] = [ready({ start: written }), ready({ worktrees: { w1: { agent: "digger-T1", task: "T1" } }, run: [begun("T1", "w1")], start: again })];
+    for (const [one, start, shut, mode] of [
+      [brief, written, join(brief.project, ".bionic/state/runs"), 0o500], [worktree, again, keptAt(worktree, worktreeOwner.place, { worktree: "w1" }), 0o400],
+    ] as const) {
+      await using claude = open(one);
+      if (one === brief) put(join(shut, "kept"), "");
+      chmodSync(shut, mode);
+      const { decision, reasons } = await heardOf(claude, one, start);
+      chmodSync(shut, 0o700);
+      expect([decision, reasons.length]).toEqual(["refused", 1]);
+      expect(reasons[0]).toContain("could not be kept: EACCES");
+      expect(admissionOf(one)).toMatchObject({ entries: [{ kind: "slot-requested" }, { kind: "slot-given-back" }], standing: [] });
+      expect(kept(one, "agent-entry-closed").map(({ how }) => how)).toEqual(["not-started"]);
+    }
+  }, LIMIT);
   test("one that only reads is handed no worktree", async () => {
     const start: Start = { name: "reader-T1", type: "bionic:critic" };
     const one = ready({ worktrees: { w1: { agent: "digger-T1", task: "T1" } }, run: [begun("T1", "w1")], start });
@@ -359,6 +391,14 @@ describe("THE MACHINE", () => {
     expect(() => requestsIn(beside)).toThrow("ENOENT");
     await using other = open(alone);
     expect((await heardOf(other, alone)).decision).toBe("none");
+    // Nor is it held back by what other sessions have at work.
+    const crowded = ready({ tasks });
+    idle(crowded, 500);
+    const [session, call] = [idOf("session", OTHER), idOf("tool-call", "toolu_old")];
+    keepInAdmission(crowded, [lineIn(now(), { kind: "slot-requested", request: idOf("slot-request", "theirs"), harness: requestsIn(alone)[0]?.harness ?? CORE, cores: 500, room: { inUse: 0, capacity: 8 }, work: { kind: "agent-message", session, call, agent: idOf("agent", "a5") } })]);
+    await using third = open(crowded);
+    expect((await heardOf(third, crowded)).decision).toBe("none");
+    expect(admissionOf(crowded).standing).toEqual(["theirs", "toolu_1"]);
   }, LIMIT);
   test("a start whose entry cannot be kept is refused, says why, and leaves no slot", async () => {
     const one = ready({ entries: [{ kind: "readiness-probed", canWrite: { project: true, stateFolder: true }, branch: "work", commit: null, uncommitted: 0, otherSessions: 0, cores: 8, memoryKb: 1, freeDiskKb: 1 }] });
@@ -385,6 +425,15 @@ describe("THE PROBE", () => {
     expect((await heardOf(claude, one)).decision).toBe("none");
     expect((await heardOf(claude, one, { ...LOOKS, call: "toolu_2" })).decision).toBe("none");
     expect(kept(one, "readiness-probed").map(({ canWrite: { project, stateFolder } }) => [project, stateFolder])).toEqual([[false, true], [true, true]]);
+  }, LIMIT);
+  test("one that cannot be kept lets no agent start, and nothing else is judged", async () => {
+    const one = ready({});
+    await using claude = open(one);
+    chmodSync(keptAt(one, sessionRecord.place, { session: SESSION }), 0o400);
+    const { decision, reasons } = await heardOf(claude, one, { foreground: true });
+    expect([decision, reasons.length]).toEqual(["refused", 1]);
+    expect(reasons[0]).toContain("could not be kept: EACCES");
+    expect(reasons[0]).not.toContain("foreground");
   }, LIMIT);
 });
 
@@ -436,6 +485,10 @@ describe("SEVERAL STARTS AT ONE MOMENT", () => {
   });
   test("of those for which the principal allows one, one stands", async () => {
     const one = ready({ tasks, head: ["parallel-budget: source=user writers=1"] });
+    oneAlone(one, (await together(one, ofTasks(one))).letIn);
+  }, LIMIT);
+  test("of those for which the principal allows two, beside one of another session, one stands", async () => {
+    const one = ready({ tasks: [...tasks, row("T20")], head: ["parallel-budget: source=user writers=2"], then: ofAnother(agent("theirs", { task: task("T20") })) });
     oneAlone(one, (await together(one, ofTasks(one))).letIn);
   }, LIMIT);
   test("of those for which the machine has room for one beside the one at work, one stands", async () => {
@@ -534,12 +587,20 @@ describe("THE SHELL", () => {
     "a brief that was changed, which says nothing of what was searched for": { world: `echo more >> "$repo/$brief"`, brief: without("Reuse") },
     "a prototype of a task": { call: [...PROTOTYPE, "Row: T1"], name: "trier" },
     "a prototype in a folder that is no worktree": { call: [...PROTOTYPE, "Throwaway tree: .worktrees/w1"], name: "trier" },
+    "the project itself as the artifact": { brief: [...without("Expected artifact"), "Expected artifact: ./"] },
+    "a prototype that writes the folder of the records, a plan, and a folder git has files of": {
+      world: `mkdir "$repo/src"; echo a > "$repo/src/a.ts"; git -C "$repo" add src; git -C "$repo" commit -q -m a`,
+      call: [...PROTOTYPE, "Files: .bionic/docs/record, .bionic/docs/plans/a.md, src, .bionic/docs/record/a.md"], name: "trier",
+    },
     "a prototype that writes where it ships": { call: [...PROTOTYPE, "Files: README.md, src/a.ts"], name: "trier" },
     "the brief of another": { world: `brief="$(as_brief "$repo" - other-T1 "$(cat "$CASE/brief")")"` },
     "the same for a task that builds nothing": { rows: [line("T1"), line("T2", "—", "verify")], brief: [...OWES, "Row: T2"], name: "walker-T2" },
     "a role of bionic's in the foreground": { event: ".tool_input.run_in_background = false" },
     "an agent starts one that writes": { event: `.agent_id = "a1" | .agent_type = "${WRITER}"` },
     "an agent starts one that only reads": { ...LOOK, event: `.agent_id = "a1" | .agent_type = "${WRITER}"` },
+    "an agent starts one that only reads for a task of one that writes, beside as many as are allowed": {
+      world: `${header("parallel-budget: source=user writers=1")}; ${held("digger-T2", "row=T2")}`, type: "Explore", name: "looker-T1", event: `.agent_id = "a1" | .agent_type = "${WRITER}"`,
+    },
     "a start from inside a worktree": { world: `git -C "$repo" worktree add -q "$repo/.worktrees/w1"`, event: `.cwd += "/.worktrees/w1"` },
     "a full test run that is due": { world: `${BRANCH}; ${header("regression: 1")}; ${LANDED}`, ...LOOK },
     "a task that would land past the next full test run": { world: `${BRANCH}; ${header("regression: 2")}; ${event("ev=dispatch|at=2026-10-04T01:00:00Z|row=T2|name=digger-T2")}; ${held("digger-T2", "row=T2")}; ${LANDED}` },
