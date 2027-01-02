@@ -5,7 +5,7 @@ import { maskCommand } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { short } from "../../core/text/commit.ts";
 import { pathIn } from "../../core/text/paths.ts";
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { meets, type Target } from "../evidence/figures.ts";
 import type { HeadState } from "../evidence/test-runs.ts";
@@ -66,7 +66,8 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 // ---- the commands, and where each writes its output
 
-const TIMED = `${RUNNER} --timed`;
+const ALONE = "--timed";
+const TIMED = `${RUNNER} ${ALONE}`;
 const PAIRED = "--pairs";
 /**
  * Which limits were missed is told by the output alone, and the harness reports only that a run failed. So each run of a commit has a file
@@ -74,10 +75,10 @@ const PAIRED = "--pairs";
  */
 export const outputOfTheTimedTests = (outputs: string, commit: Commit, isAgain: boolean): string => pathIn(outputs, `timed-tests-${isAgain ? "again" : "first"}-${short(commit)}.log`);
 /** `>|`, since the file of an earlier try may be there and a shell can be set to write over none. */
-const intoOutput = (words: readonly string[], file: string): string => `${words.join(" ")} >| ${shellWord(file)} 2>&1`;
-const firstCommand = (outputs: string, commit: Commit): string => intoOutput([TIMED], outputOfTheTimedTests(outputs, commit, false));
+const intoOutput = (words: readonly string[], file: string): string => `${typedIn([words])} >| ${typedIn([[file]])} 2>&1`;
+const firstCommand = (outputs: string, commit: Commit): string => intoOutput([RUNNER, ALONE], outputOfTheTimedTests(outputs, commit, false));
 const againCommand = (outputs: string, commit: Commit, release: string, missed: readonly string[]): string =>
-  intoOutput([TIMED, PAIRED, short(release), ...missed], outputOfTheTimedTests(outputs, commit, true));
+  intoOutput([RUNNER, ALONE, PAIRED, short(release), ...missed], outputOfTheTimedTests(outputs, commit, true));
 
 /** Whether a command that was kept is one of the timed tests. Only one that a tool names is kept. */
 export const isOfTheTimedTests = (kept: string): boolean => kept.startsWith(`${TIMED} `);

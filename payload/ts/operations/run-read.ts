@@ -13,7 +13,7 @@ import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunEvidence, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type NamedTestRun, type SaidOfHead, shownFailure, testRunEvidence, testRunsOf } from "../domain/evidence/test-runs.ts";
 import type { TestRun, TestRunEvidence } from "../domain/evidence/types.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
@@ -189,34 +189,42 @@ const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "tur
   session.turn !== null && one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt;
 /** Why the newest of these runs is evidence of nothing. Null where it shows something, or none was made. */
 export type ShowsNothing = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];
-function whyNothing({ configuration }: Pick<RunUnderWay, "configuration">, made: readonly MadeTestRun[]): ShowsNothing | null {
+function whyNothing({ configuration, made }: MadeRuns): ShowsNothing | null {
   const last = made.at(-1);
   if (last === undefined) return null;
-  if (last.run.intended.configuration !== digestOf(configuration.bytes)) return "other-configuration";
+  if (last.run.intended.configuration !== configuration) return "other-configuration";
   const showed = testRunEvidence(last.run, last.shown);
   return showed.shows === "nothing" ? showed.why : null;
 }
-/** The runs of the commands that are asked for, in the order of their results, each with what its session has shown. They are read from every worktree, for a run is typed wherever its commit is checked out. */
-async function madeRunsOf({ session, store }: Pick<RunUnderWay, "session" | "store">, isAskedFor: (typed: string) => boolean): Promise<readonly MadeTestRun[]> {
-  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
-  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
-  return own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
-}
 export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
-  const { run, configuration } = under;
+  const { run } = under;
   if (command === null) return { said: [], underWay: false, nothing: null };
-  const made = await madeRunsOf(under, (typed) => typed === command);
+  const ofCommand = await madeRunsOf(under, command);
+  const { configuration, made } = ofCommand;
   const [first] = made;
-  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.run.intended.command, configuration: digestOf(configuration.bytes) }, made);
+  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.run.intended.command, configuration }, made);
   const said = [
     ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
   ];
   return {
     said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
-    underWay: made.some((one) => isUnderWay(under, one.run)), nothing: whyNothing(under, made),
+    underWay: made.some((one) => isUnderWay(under, one.run)), nothing: whyNothing(ofCommand),
   };
+}
+
+/** The runs that were made of a named command, and the configuration a run has to have been made under to count now. */
+export interface MadeRuns extends Pick<NamedTestRun, "configuration"> {
+  /** In the order of their results, those that showed nothing among them. */
+  readonly made: readonly MadeTestRun[];
+}
+/** They are read from every worktree, for a run is typed wherever its commit is checked out. With no command named they are those of every one. */
+export async function madeRunsOf({ session, configuration, store }: Pick<RunUnderWay, "session" | "configuration" | "store">, command: string | null): Promise<MadeRuns> {
+  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
+  const own = all.filter(({ intended }) => command === null || intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
+  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
+  const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
+  return { configuration: digestOf(configuration.bytes), made };
 }
 
 // ---- the working branch a run follows
@@ -258,10 +266,11 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
   };
   const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));
-  const made = await madeRunsOf(under, isOfTheTimedTests);
+  const every = await madeRunsOf(under, null);
+  const made = every.made.filter(({ run: one }) => isOfTheTimedTests(one.intended.command));
   const { timed, reported } = head === null ? { timed: { is: "none" } as const, reported: null } : await timedTestsOf({
-    under, header, head, state: headState(said), isQuiet: isBuilding(followed) && !followed.buildIsOpen && begunTasks.length === 0,
-    made, underWay: made.findLast((one) => isUnderWay(under, one.run)) ?? null, commandAt: (commit) => commandOf(begun.project, commit, configuration.values),
+    run, project: begun.project, header, head, state: headState(said), isQuiet: isBuilding(followed) && !followed.buildIsOpen && begunTasks.length === 0,
+    configuration: every.configuration, made, underWay: made.findLast((one) => isUnderWay(under, one.run)) ?? null, commandAt: (commit) => commandOf(begun.project, commit, configuration.values),
   });
-  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: whyNothing(under, made) }, begunTasks };
+  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: whyNothing({ ...every, made }) }, begunTasks };
 }

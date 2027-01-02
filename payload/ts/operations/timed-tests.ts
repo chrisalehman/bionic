@@ -1,34 +1,37 @@
 // What is known of the timed tests of a version: whether it owes them, which command is to be typed for them, and what was reported of it.
 // Which time limits a run missed is told by no report of the harness, so each command writes what it prints to a file of the project's
 // state folder, and whoever records the result reads it there.
+import type { OwningFolder } from "../core/ids.ts";
 import { maskCommand } from "../core/mask.ts";
-import { digestOf } from "../core/text/digest.ts";
 import type { Timestamp } from "../core/time.ts";
 import { startOfTheReleaseRange } from "../domain/close-out/release-check.ts";
-import { type HeadState, type MadeTestRun, testRunAt } from "../domain/evidence/test-runs.ts";
+import { type HeadState, type MadeTestRun, type NamedTestRun, testRunAt } from "../domain/evidence/test-runs.ts";
 import { outputOfTheTimedTests, stateOfTheTimedTests, TIMED_TEST, type TimedTests, timedTestRunsOf, versionOwingTimedTests } from "../domain/landing/timed-tests.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";
+import type { RunState } from "../domain/run/types.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { stateFolder } from "../system/owned.ts";
 import { ask } from "./git-answers.ts";
 import { releaseHistoryOf } from "./release-checks.ts";
-import type { RunUnderWay } from "./run-read.ts";
 
 /** The folder a project's timed tests write their output in, which the core makes as it starts. */
-export function outputsOf(main: string): string {
+export function folderOfOutputs(main: string): OwningFolder<"state-folder"> {
   const folder = stateFolder(main);
   if (!folder.ok) throw new Error(`the state folder of ${main} cannot be told`);
-  return folder.value.path;
+  return folder.value;
 }
 
-interface AskedVersion {
-  readonly under: Pick<RunUnderWay, "run" | "begun" | "configuration">;
+/** `configuration` is the one a run has to have been made under to count now. */
+interface AskedVersion extends Pick<NamedTestRun, "configuration"> {
+  readonly run: RunState;
+  /** The main checkout's folder. */
+  readonly project: string;
   readonly header: Pick<PlanHeader, "integrationBranch" | "base">;
   readonly head: Commit;
   readonly state: HeadState;
   readonly isQuiet: boolean;
-  /** The runs of those commands, in the order of their results, those without one among them. */
+  /** The runs of those commands, in the order of their results, those that showed nothing among them. */
   readonly made: readonly MadeTestRun[];
   /** The newest of them that goes on. */
   readonly underWay: MadeTestRun | null;
@@ -49,8 +52,8 @@ export interface SeenTimedTests {
   /** Null where none is to be read. */
   readonly reported: ReportedTimedRun | null;
 }
-export async function timedTestsOf({ under: { run, begun, configuration }, header, head, state, isQuiet, made, underWay, commandAt }: AskedVersion): Promise<SeenTimedTests> {
-  const outputs = outputsOf(begun.project);
+export async function timedTestsOf({ run, project, configuration, header, head, state, isQuiet, made, underWay, commandAt }: AskedVersion): Promise<SeenTimedTests> {
+  const outputs = folderOfOutputs(project).path;
   const commit = versionOwingTimedTests(state);
   const runs = timedTestRunsOf(run);
   const settled = commit === null ? [] : made.filter((one) => hasPassed(one, commit) !== null);
@@ -63,15 +66,15 @@ export async function timedTestsOf({ under: { run, begun, configuration }, heade
 
   /** Null where the run shows nothing of that commit. */
   function hasPassed(one: MadeTestRun, at: Commit): boolean | null {
-    const found = testRunAt({ command: one.run.intended.command, configuration: digestOf(configuration.bytes) }, at, [one]);
+    const found = testRunAt({ command: one.run.intended.command, configuration }, at, [one]);
     return found === null || found.shows === "nothing" ? null : found.shows === "passed";
   }
   async function hasTimedTests(at: Commit): Promise<boolean | null> {
     const command = await commandAt(at);
-    return command === RUNNER ? ask(COMMANDS.holdsLine(begun.project, { commit: at, ...TIMED_TEST })) : command === null ? null : false;
+    return command === RUNNER ? ask(COMMANDS.holdsLine(project, { commit: at, ...TIMED_TEST })) : command === null ? null : false;
   }
   async function lastRelease(at: Commit): Promise<Commit | null | "not-read"> {
-    const history = await releaseHistoryOf({ project: begun.project, header, settings: run.settings, head: at });
+    const history = await releaseHistoryOf({ project, header, settings: run.settings, head: at });
     return history.ok ? startOfTheReleaseRange.decide(history.value)?.release ?? null : "not-read";
   }
   function reportOf({ commit: at, command, again }: Extract<TimedTests, { readonly is: "not-read" }>): ReportedTimedRun {

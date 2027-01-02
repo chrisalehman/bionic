@@ -299,7 +299,7 @@ describe("test measure-again", () => {
     expect(evidenceIn(other)).toHaveLength(1);
     expect(evidenceIn(one)).toEqual([]);
   }, LIMIT);
-  test("missed limits wait while a task is open, or an agent is at work", async () => {
+  test("missed limits wait while a task is open, and while an agent is at work", async () => {
     const one = project();
     await using claude = open(one);
     await timed(claude, one, { passed: false, prints: slow("start") });
@@ -309,6 +309,14 @@ describe("test measure-again", () => {
     put(planAt(one), `${plan}| T9 | 4 | build | One more | - | 30 | - | c.ts | - |\n`);
     await using second = open(one);
     expect(await measureAgain(second)).toEqual(not(nothingThere(one, "again", { missed: ["start"], release: git(one.project, "rev-parse", "v1") })));
+    await second[Symbol.asyncDispose]();
+
+    const busy = project({ setting: { by: { type: "bionic:implementor", joined: {} } } });
+    await using third = open(busy);
+    await timed(third, busy, { passed: false, prints: slow("start") });
+    await measureAgain(third);
+    const [words, failed] = await measureAgain(third);
+    expect([failed, words.includes("digger"), words.includes("--pairs")]).toEqual([true, true, false]);
   }, LIMIT);
   test("the way to the file through a link is not taken", async () => {
     const one = project();

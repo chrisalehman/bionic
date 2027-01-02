@@ -15,7 +15,7 @@ import { resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
 import { commandOf } from "./run-read.ts";
-import { outputsOf } from "./timed-tests.ts";
+import { folderOfOutputs } from "./timed-tests.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {
@@ -61,7 +61,7 @@ export async function namedTestRun({ command: { raw }, folder, checkout, setting
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || isNamedForTheTimedTests(raw, { outputs: outputsOf(checkout.main), commit }) || raw === (await commandOf(at, commit, settings));
+  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
 }
 
