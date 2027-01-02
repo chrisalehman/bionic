@@ -1,6 +1,7 @@
 // The rules on places that are not a session's to change: the protected store, Claude Code's memory folders, the protected branches of the
 // code host, and git's stash. Where a path leads is the disk's to say, so each path comes with that answer.
 import { refuses } from "../../core/rule.ts";
+import { isUnder } from "../../core/text/paths.ts";
 import type { FileAccess, GitCommand } from "../shell-command/types.ts";
 import { typed } from "./hidden-actions.ts";
 import { branchesPushed, type FoundPush, isFilledIn, type PushPlace, takesInProtected } from "./pushes.ts";
@@ -42,7 +43,7 @@ interface Written {
 type InMemory = { readonly path: string };
 function inMemory({ written, projects }: Written): InMemory | null {
   const over = `${projects.replace(/(?<!\/)\/+$/, "")}/`;
-  const path = written.find((one) => one.startsWith(over) && one.slice(over.length).split("/").indexOf("memory", 1) > 0);
+  const path = written.find((one) => isUnder(over, one) && one.slice(over.length).split("/").indexOf("memory", 1) > 0);
   return path === undefined ? null : { path };
 }
 const MEMORY = "what it learns is kept where the run and its reviews can see it";

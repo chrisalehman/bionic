@@ -5,13 +5,13 @@ import type { Json } from "../core/text/json.ts";
 import type { HandoffHeading } from "../domain/close-out/types.ts";
 import type { EvidenceName } from "../domain/evidence/types.ts";
 import { ROLE_NAMES } from "../domain/agents/roles.ts";
-import type { MayCall } from "../domain/permissions/types.ts";
 import { ALLOWANCES, GROWTH_LIMITS } from "../formats/documents/head.ts";
 import { RIGORS } from "../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { decision, task } from "../formats/parts.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { absolutePath, flag, id, listOf, members, oneOf, type Shape, timestamp, variants, wholeNumber, wordedText } from "../formats/shape.ts";
+import { MAY_CALL } from "../messages/rules/permissions.ts";
 import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, spanOfTime, step, type Unread, webAddress, YES_OR_NO } from "./arguments.ts";
 import { atOnce, directs, gives, type Line, type ProjectCommand, reads, writes } from "./line.ts";
 
@@ -142,11 +142,11 @@ export const TABLE = {
   }),
   machine_probe: reads("Says what the machine has free at this moment.", {}),
 
-  run_bind: directs("orchestrator", ["orchestrator-named"], "Begins a run, or takes up an open one, in this session.", {
+  run_bind: directs("main-thread", ["orchestrator-named"], "Begins a run, or takes up an open one, in this session.", {
     plan: needed(wordedText, "The plan, by its path."),
     beginAgain: maybe(mark, "Begin again with a run that was closed."),
   }),
-  run_resume: directs("orchestrator", ["orchestrator-named"], "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
+  run_resume: directs("main-thread", ["orchestrator-named"], "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
   run_advance: writes("orchestrator", "Takes the run to a step, where everything the step needs is there.", {
     steps: needed(listOf(step), "The step, by its number. More than one is taken only together with dryRun."),
     dryRun,
@@ -172,7 +172,7 @@ export const TABLE = {
       dryRun,
     },
   ),
-  run_promote: writes("anyone", "Puts a document of the run into the project's lasting documents.", {
+  run_promote: writes("orchestrator-or-any-agent", "Puts a document of the run into the project's lasting documents.", {
     as: needed(oneOf("adr", "design", "requirement"), "What the document is to be: a record of a decision, a design or a requirement."),
     path: needed(wordedText, "The document, by its path."),
   }),
@@ -275,7 +275,7 @@ export const TABLE = {
     { fromReview: needed(wordedText, "Register one task for each cause this review found that is to be fixed: the review's file.") },
   ),
   task_drop: directs("orchestrator", ["task-dropped"], "Records that a task's work is no longer needed.", { task: ofTask, why }),
-  task_brief: writes("anyone", "Writes the brief of a task for its agent.", { task: ofTask, agent: maybeAgent }),
+  task_brief: writes("orchestrator-or-any-agent", "Writes the brief of a task for its agent.", { task: ofTask, agent: maybeAgent }),
   task_show: gives(reads("Shows one task: its line in the plan, its state, and what it waits for.", { run, task: ofTask }), "task-test-run", "landing-check"),
   task_list: reads("Lists the tasks of a run, each with its state.", { run, landed: maybe(mark, "Only those that have landed."), ordered: maybe(mark, "In the order they can be done in.") }),
 
@@ -288,7 +288,7 @@ export const TABLE = {
   worktree_assign: writes("orchestrator", "Gives a worktree to an agent.", { path: worktreePath, agent: ofAgent }),
   worktree_remove: writes("orchestrator", "Removes a worktree and keeps its branch.", { path: worktreePath }),
 
-  landing_submit: writes("anyone", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
+  landing_submit: writes("orchestrator-or-any-agent", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
     task: maybe(task, "The task, by its id in the plan. Left out, it is the one of the worktree the call is made in."),
   }),
   landing_withdraw: directs("orchestrator", [], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
@@ -376,7 +376,7 @@ export const TABLE = {
     sections: needed(listOf(members({ heading, text: wordedText })), "What only this session knows, section by section."),
   }),
 
-  release_propose: writes("anyone", "Puts the release to the principal, with its facts.", {
+  release_propose: writes("orchestrator-or-any-agent", "Puts the release to the principal, with its facts.", {
     dryRun,
     against: maybe(listOf(wordedText), "What the orchestrator recommends against, by the key the page gives it."),
   }),
@@ -437,11 +437,6 @@ export function readCall(name: ToolName, given: Arguments): Result<Arguments, Un
   return readArguments(TABLE[name].forms, given);
 }
 
-const ONLY: Readonly<Record<MayCall, string>> = {
-  "anyone": "",
-  "orchestrator": "Only the orchestrator of the run may call it.",
-  "orchestrator-or-own-agent": "Only the orchestrator, or the agent it is about, may call it.",
-};
 export const COMMAND_NAMES: Readonly<Record<ProjectCommand, string>> = {
   "task-test-run": "the task's own test run", "landing-check": "the landing check", "full-test-run": "the full test run", "release-check": "the release check",
 };
@@ -452,9 +447,9 @@ function descriptionOf({ says, forms, mayCall, onlyReads, carriesDirection, give
     ...(forms.length > 1 ? [`It is called in one of these ways, where what stands in brackets may be left out: ${formsText(forms)}.`] : []),
     ...(commands.length > 0 ? [`It gives the exact command for ${commands.map((command) => COMMAND_NAMES[command]).join(" and ")}.`] : []),
     ...(onlyReads ? ["It changes nothing."] : []),
-    ONLY[mayCall],
+    ...(mayCall === "anyone" ? [] : [`Only ${MAY_CALL[mayCall]} may call it.`]),
     ...(carriesDirection ? ["What it records can stand under the principal's name, and then they are asked first."] : []),
-  ].filter((sentence) => sentence !== "").join(" ");
+  ].join(" ");
 }
 
 interface OfferedTool {

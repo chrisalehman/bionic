@@ -1,7 +1,7 @@
 // What the rules of `domain/close-out/` say, and the words in which a release tells of what its run shows.
 import type { MaskedText } from "../../core/mask.ts";
 import { short } from "../../core/text/commit.ts";
-import { nameIn } from "../../core/text/paths.ts";
+import { isUnder, nameIn } from "../../core/text/paths.ts";
 import type { ArchivedFile } from "../../domain/close-out/archive.ts";
 import type { Deferral, SectionToHold, WaveRow } from "../../domain/close-out/continuation.ts";
 import type { HandoffItem } from "../../domain/close-out/handoff.ts";
@@ -285,7 +285,7 @@ const KEPT: { readonly [Why in NonNullable<ArchivedFile["stays"]>["why"]]: (by: 
 };
 /** What became of each file of a run. Those of its record that went are told in one line, and so are those of an archive nobody wants. */
 export function archiveLines(files: readonly ArchivedFile[], { record, archive }: { readonly record: string; readonly archive: string }): readonly string[] {
-  const isOfTheRecord = ({ path }: ArchivedFile): boolean => path.startsWith(`${record}/`);
+  const isOfTheRecord = ({ path }: ArchivedFile): boolean => isUnder(record, path);
   const moved = files.filter((file) => isOfTheRecord(file) && file.stays === null);
   const unwanted = files.find((file) => isOfTheRecord(file) && file.stays?.why === "not-wanted");
   return [
