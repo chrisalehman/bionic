@@ -14,6 +14,7 @@ import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { clearLandings, joinedBy } from "../../payload/ts/operations/landings.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
@@ -746,5 +747,44 @@ describe("MANUAL", () => {
     const one = worldOf({ by: DIGGER });
     await using claude = open(one);
     expect(await asDigger(claude, MANUAL, { path: PATH, why: WHY }, "toolu_1")).toEqual([turnedAway(MANUAL, "agent")]);
+  }, LIMIT);
+});
+
+describe("WHAT GIT DOES NOT SAY", () => {
+  const kept = ({ project }: World): void => { git(project, "config", "core.editor", "an-editor"); };
+
+  test("that a commit is no landing's merge, or is gone, is an answer, and that git could not be asked is none", async () => {
+    const one = worldOf({ noRun: true });
+    const { project } = one;
+    const base = headOf(project);
+    const commit = idOf("commit", committed(project, { "a.ts": "1\n" }));
+    git(project, "checkout", "-q", "-b", "side", base);
+    const joins = idOf("commit", committed(project, { "b.ts": "1\n" }));
+    git(project, "checkout", "-q", "work");
+    git(project, "merge", "-q", "--no-ff", "-m", "both", "side");
+    const merge = headOf(project);
+    expect(await joinedBy(project, { commit: merge, base: commit })).toEqual({ ok: true, value: joins });
+    expect(await joinedBy(project, { commit, base })).toEqual({ ok: true, value: null });
+    expect(await joinedBy(project, { commit: idOf("commit", "f".repeat(40)), base })).toEqual({ ok: true, value: null });
+    expect(await clearLandings(project, [joins], null)).toEqual([]);
+    kept(one);
+    expect(await joinedBy(project, { commit: merge, base: commit })).toMatchObject({ ok: false });
+    expect(await clearLandings(project, [joins], null)).toBe(null);
+  }, LIMIT);
+
+  test("a landing that passed its check is neither lost nor landed while git cannot be asked, and lands by the same call after", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T1" });
+    await typed(claude, one, "passed");
+    const before = landingsOf(one);
+    kept(one);
+    for (const [tool, given] of [[SUBMIT, { task: "T1" }], ["landing_withdraw", { task: "T1" }], ["landing_manual", { path: ".worktrees/T1-pond", why: "its agent is gone" }]] as const) {
+      const { failed, text } = (await call(claude, tool, given)).result;
+      expect([tool, failed, text]).toEqual([tool, true, expect.stringMatching(/^bionic: nothing was landed or changed, because .*core\.editor in /)]);
+    }
+    expect(landingsOf(one)).toEqual(before);
+    git(one.project, "config", "--unset", "core.editor");
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(preparedOf(one).commit)));
   }, LIMIT);
 });

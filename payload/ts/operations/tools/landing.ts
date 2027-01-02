@@ -17,7 +17,7 @@ import {
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, passingTestRunNeedsAShownFailure, testRunIsOfCommittedCode, testRunRanToItsEnd,
 } from "../../domain/evidence/rules.ts";
 import { testRunAt, typedAs } from "../../domain/evidence/test-runs.ts";
-import { landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
+import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
 import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
@@ -57,7 +57,7 @@ import { ask, askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
   answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, recordsAmong, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
-  stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord,
+  stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
   askOfKept, changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, CODE_HOST, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
@@ -207,7 +207,7 @@ async function clearedFor(task: TaskId, { under: { run, begun, store } }: AtWork
 
 type Says = readonly Said[];
 /** The lists of rules are asked one after another, and what one is asked about is gathered only once none before it refused. */
-async function firstRefusal(...lists: readonly (() => Says | Promise<Says>)[]): Promise<Says> {
+async function firstRefusal(...lists: readonly (() => Promise<Says>)[]): Promise<Says> {
   for (const asked of lists) {
     const says = await asked();
     if (says.length > 0) return says;
@@ -247,8 +247,7 @@ export async function submit({ given: { task: named }, ...called }: Called & { r
 
   const state = stateOfTask(run, task.id);
   const worktree = "started" in state ? state.started.worktree : null;
-  const work = worktree === null ? (from?.task === task.id ? from : null) : await worktreeOfRecord(worktree, store);
-  if (worktree !== null && work === null) throw new Error(`no record says where the worktree ${worktree} is`);
+  const work = worktree === null ? (from?.task === task.id ? from : null) : await worktreeStarted(worktree, store);
   const refused = atWorkIn(work, run, task.id, { is: state.is, leaves: work !== null || writesCode(task) ? "commits" : "record" }, called);
   if (refused.length > 0) return not(...refused);
   return work === null ? landAsRecord({ at, task, how: "queue" }, called) : landFrom({ at, task, how: "queue", work, byHand: null }, called);
@@ -280,17 +279,17 @@ async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing,
 }
 /** What the task's own record and the plan owe before it lands. */
 const owedByItsRecord = ({ at, task, how }: Landing, called: Called): readonly (() => Promise<Says>)[] => [
-  async () => {
+  async (): Promise<Says> => {
     const { under: { run } } = at;
     const own = { task: task.id, ...await recordOf(task.id, at) };
     const given = [...run.instructions, ...run.instructionsTakenBack].map(({ instruction }) => instruction);
     return firstRefusal(
-      () => (how === "by-hand" ? [] : consult(OPEN, { ...own, instructions: given }, openedIn(OPEN, called), "at-first-refusal")),
-      () => consult(CLASS, { ...own, answersAFinding: tasksOfCauses(run).has(task.id) }, openedIn(CLASS, called), "at-first-refusal"),
+      async (): Promise<Says> => (how === "by-hand" ? [] : consult(OPEN, { ...own, instructions: given }, openedIn(OPEN, called), "at-first-refusal")),
+      async (): Promise<Says> => consult(CLASS, { ...own, answersAFinding: tasksOfCauses(run).has(task.id) }, openedIn(CLASS, called), "at-first-refusal"),
     );
   },
-  async () => firstRefusal(...(await goalsReadFrom(task, at)).map((one) => () => consult(GOAL, { ...one, task: task.id }, openedIn(GOAL, called), "at-first-refusal"))),
-  async () => consult(PLAN, { task: task.id, plan: at.under.begun.plan, broken: await rulesOnPlanBroken(at) }, openedIn(PLAN, called), "at-first-refusal"),
+  async (): Promise<Says> => firstRefusal(...(await goalsReadFrom(task, at)).map((one) => async (): Promise<Says> => consult(GOAL, { ...one, task: task.id }, openedIn(GOAL, called), "at-first-refusal"))),
+  async (): Promise<Says> => consult(PLAN, { task: task.id, plan: at.under.begun.plan, broken: await rulesOnPlanBroken(at) }, openedIn(PLAN, called), "at-first-refusal"),
 ];
 
 // ---- from a worktree
@@ -308,10 +307,10 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   if (!head.ok) return byGit(head.error);
   const standing = await standingOf(at);
   const before = await firstRefusal(
-    async () => consult(STEP, { task, kind, step: run.step, answersAFailedReview: answersAFailedReview(task, run, standing), isMerged: await isMerged(at, head.value) }, openedIn(STEP, called), "at-first-refusal"),
-    () => (how === "by-hand" ? [] : unreadBy(landing, standing, called)),
+    async (): Promise<Says> => consult(STEP, { task, kind, step: run.step, answersAFailedReview: answersAFailedReview(task, run, standing), isMerged: await isMerged(at, head.value) }, openedIn(STEP, called), "at-first-refusal"),
+    async (): Promise<Says> => (how === "by-hand" ? [] : unreadBy(landing, standing, called)),
     ...owedByItsRecord(landing, called),
-    () => consult(ONTO, { task, branch: workingBranch, commit: head.value }, openedIn(ONTO, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(ONTO, { task, branch: workingBranch, commit: head.value }, openedIn(ONTO, called), "at-first-refusal"),
   );
   if (before.length > 0 || workingBranch === null || head.value === null) return not(...before);
 
@@ -321,9 +320,9 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   const brought = branch === null || commit === null ? null : await broughtBy(project, { branch, commit, head: head.value });
   if (brought?.ok === false) return byGit(brought.error);
   const refused = await firstRefusal(
-    async () => consult(WHERE, { branch: workingBranch, checkouts: await checkoutsOf(project, workingBranch), isProtected: takesInProtected(workingBranch) }, openedIn(WHERE, called), "at-first-refusal"),
-    () => consult(WORK, { worktree: work.path, branch, changed }, openedIn(WORK, called), "at-first-refusal"),
-    () => consult(CHANGE, { branch: branch ?? "", onto: workingBranch, commits, brought: brought?.value ?? [] }, openedIn(CHANGE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WHERE, { branch: workingBranch, checkouts: await checkoutsOf(project, workingBranch), isProtected: takesInProtected(workingBranch) }, openedIn(WHERE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WORK, { worktree: work.path, branch, changed }, openedIn(WORK, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(CHANGE, { branch: branch ?? "", onto: workingBranch, commits, brought: brought?.value ?? [] }, openedIn(CHANGE, called), "at-first-refusal"),
   );
   if (refused.length > 0 || commit === null) return not(...refused);
 
@@ -373,8 +372,8 @@ async function goOn(landing: ReadyToLand, called: Called): Promise<ToolAnswer> {
 
   const { prepared, ready } = own;
   const refused = await firstRefusal(
-    async () => consult(LEVEL, { task, branch: onto, copy: await copyAtTheCodeHost(project, { branch: onto, here: head.value ?? ready.commit, readAt: called.clock.now() }) }, openedIn(LEVEL, called), "at-first-refusal"),
-    () => consult(HALT, { task, halt: run.halt, command: checkIsSet(under.configuration) }, openedIn(HALT, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(LEVEL, { task, branch: onto, copy: await copyAtTheCodeHost(project, { branch: onto, here: head.value ?? ready.commit, readAt: called.clock.now() }) }, openedIn(LEVEL, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(HALT, { task, halt: run.halt, command: checkIsSet(under.configuration) }, openedIn(HALT, called), "at-first-refusal"),
   );
   if (refused.length > 0) return not(...refused);
 
@@ -414,9 +413,8 @@ async function prepare(landing: ReadyToLand, { place, head, ready }: ToMerge, ca
 
 const MERGED = [landingMergeIsMade] as const;
 const TO_MAKE = [generatedFilesAreToBeMadeAgain] as const;
-/** Why the record says a task left the queue, for a reader to put into words. */
-const CONFLICT = "merge conflict";
-const NOT_MERGED = "merge refused";
+/** Why the record says a task left the queue, for a reader to put into words: the files in conflict, or that git refused. */
+const notMerged = (files: readonly string[]): string => (files.length === 0 ? "merge refused" : `merge conflict: ${files.join(", ")}`);
 
 async function merge(landing: ReadyToLand, { place, head, ready }: ToMerge, called: Called): Promise<{ readonly commit: Commit } | { readonly answer: ToolAnswer }> {
   const { at: { under: { run, begun: { project }, configuration } }, task: { id: task }, work, onto } = landing;
@@ -455,7 +453,7 @@ async function merge(landing: ReadyToLand, { place, head, ready }: ToMerge, call
   if (left.underWay) await ask(COMMANDS.abandonMerge(project, { at }));
   await ask(COMMANDS.removeWorktree(project, { at }));
   const files = left.underWay ? left.conflicts.map(({ path }) => path) : [];
-  const fault = await added(run, { kind: "landing-returned", task, reason: files.length === 0 ? NOT_MERGED : `${CONFLICT}: ${files.join(", ")}`, direction: null }, called);
+  const fault = await added(run, { kind: "landing-returned", task, reason: notMerged(files), direction: null }, called);
   return { answer: after(refused, fault ?? NOTHING_MORE) };
 }
 const NOTHING_MORE: ToolAnswer = { did: false, says: [] };
@@ -466,8 +464,8 @@ const MADE_AGAIN = [generatedFileIsMadeAgain] as const;
 async function finish({ at: { under: { begun: { project } } }, task: { id: task } }: ReadyToLand, left: MergeStatus, { place: { folder }, head, ready }: ToMerge, called: Called): Promise<{ readonly commit: Commit } | { readonly answer: ToolAnswer }> {
   const conflicts = left.underWay ? left.conflicts : [];
   const refused = await firstRefusal(
-    async () => consult(THOSE_ALONE, { task, folder, conflicts, changed: await changedSince(folder) }, openedIn(THOSE_ALONE, called), "at-first-refusal"),
-    async () => consult(MADE_AGAIN, { task, folder, files: await Promise.all(conflicts.map(async ({ path, madeBy }) => ({ path, madeBy: madeBy ?? "", text: await textAt(pathIn(folder, path)) }))) }, openedIn(MADE_AGAIN, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(THOSE_ALONE, { task, folder, conflicts, changed: await changedSince(folder) }, openedIn(THOSE_ALONE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(MADE_AGAIN, { task, folder, files: await Promise.all(conflicts.map(async ({ path, madeBy }) => ({ path, madeBy: madeBy ?? "", text: await textAt(pathIn(folder, path)) }))) }, openedIn(MADE_AGAIN, called), "at-first-refusal"),
   );
   const [first, ...others] = conflicts.map(({ path }) => path);
   if (refused.length > 0 || first === undefined) return { answer: not(...refused) };
@@ -601,8 +599,8 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
   const head = await headOfBranch(project, workingBranch);
   if (!head.ok) return byGit(head.error);
   const unfit = await firstRefusal(
-    () => consult(EVIDENCE, evidence, openedIn(EVIDENCE, called), "at-first-refusal"),
-    () => consult(ONTO, { task: id, branch: workingBranch, commit: head.value }, openedIn(ONTO, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(EVIDENCE, evidence, openedIn(EVIDENCE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(ONTO, { task: id, branch: workingBranch, commit: head.value }, openedIn(ONTO, called), "at-first-refusal"),
   );
   if (unfit.length > 0 || head.value === null || workingBranch === null) return not(...unfit);
 
@@ -613,11 +611,11 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
   const entry = kind === "integrate" ? await reviewsLeftOut(at, commit) : succeeded({ release: "", missing: 0 });
   if (!entry.ok) return byGit(entry.error);
   const refused = await firstRefusal(
-    () => consult(REVIEW, { task: id, kind, record: named, head: commit, notCovered, isRecorded: run.reviews.some((one) => one.file === file) }, openedIn(REVIEW, called), "at-first-refusal"),
-    async () => consult(WALK, { task: id, isTheWalk, record: named, isRecorded: run.walks.some((one) => one.file === file), ...(isTheWalk ? await criteriaShown(at) : { criteria: 0, shown: 0 }) }, openedIn(WALK, called), "at-first-refusal"),
-    () => consult(WHOLE, { task: id, kind, head: commit, state: stateOfTheHead(standing) }, openedIn(WHOLE, called), "at-first-refusal"),
-    () => consult(REVIEWS, { task: id, kind, branch: workingBranch, ...entry.value }, openedIn(REVIEWS, called), "at-first-refusal"),
-    () => unreadBy(landing, standing, called),
+    async (): Promise<Says> => consult(REVIEW, { task: id, kind, record: named, head: commit, notCovered, isRecorded: run.reviews.some((one) => one.file === file) }, openedIn(REVIEW, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WALK, { task: id, isTheWalk, record: named, isRecorded: run.walks.some((one) => one.file === file), ...(isTheWalk ? await criteriaShown(at) : { criteria: 0, shown: 0 }) }, openedIn(WALK, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WHOLE, { task: id, kind, head: commit, state: stateOfTheHead(standing) }, openedIn(WHOLE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(REVIEWS, { task: id, kind, branch: workingBranch, ...entry.value }, openedIn(REVIEWS, called), "at-first-refusal"),
+    async (): Promise<Says> => unreadBy(landing, standing, called),
     ...owedByItsRecord(landing, called),
   );
   if (refused.length > 0) return not(...refused);
@@ -649,9 +647,9 @@ export async function manual({ given: { path, why, tests = [], greenAt, log }, .
   const work = found.found === "worktree" ? found.own : null;
   const id = work?.task ?? null;
   const unfit = await firstRefusal(
-    () => consult(WORKTREE, { given: path, found: found.found }, openedIn(WORKTREE, called), "at-first-refusal"),
-    () => consult(NAMED, { ...(work === null ? madeForThis(run) : madeFor(work)), run: run.run, named: id, tasks: [...plan.tasks.keys()] }, openedIn(NAMED, called), "at-first-refusal"),
-    () => consult(WHY, { action: `land ${id ?? ""}`, reason: why }, openedIn(WHY, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WORKTREE, { given: path, found: found.found }, openedIn(WORKTREE, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(NAMED, { ...(work === null ? madeForThis(run) : madeFor(work)), run: run.run, named: id, tasks: [...plan.tasks.keys()] }, openedIn(NAMED, called), "at-first-refusal"),
+    async (): Promise<Says> => consult(WHY, { action: actionByHand(id), reason: why }, openedIn(WHY, called), "at-first-refusal"),
   );
   const task = taskOf(plan, id);
   if (unfit.length > 0 || work === null || task === null) return not(...unfit);
@@ -664,8 +662,8 @@ export async function manual({ given: { path, why, tests = [], greenAt, log }, .
   if (!isHeld.ok) return byGit(isHeld.error);
   // A task nobody was started for is started by this very landing.
   const refused = await firstRefusal(
-    () => atWorkIn(work, run, task.id, { is: state.is === "pending" ? "working" : state.is, leaves: "commits" }, called),
-    () => (greenAt === undefined ? [] : consult(TESTED, { task: task.id, branch: work.branch, passedAt: greenAt, isHeld: isHeld.value }, openedIn(TESTED, called), "at-first-refusal")),
+    async (): Promise<Says> => atWorkIn(work, run, task.id, { is: state.is === "pending" ? "working" : state.is, leaves: "commits" }, called),
+    async (): Promise<Says> => (greenAt === undefined ? [] : consult(TESTED, { task: task.id, branch: work.branch, passedAt: greenAt, isHeld: isHeld.value }, openedIn(TESTED, called), "at-first-refusal")),
   );
   return refused.length > 0 ? not(...refused) : landFrom({ at, task, how: "by-hand", work, byHand }, called);
 }

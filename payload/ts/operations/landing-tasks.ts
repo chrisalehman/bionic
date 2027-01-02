@@ -47,6 +47,12 @@ export async function worktreeOfRecord(id: WorktreeId, store: Store): Promise<Ow
   const last = (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1);
   return last === undefined ? null : { ...last, id };
 }
+/** That of a task that was started in one, which cannot be without a record. */
+export async function worktreeStarted(id: WorktreeId, store: Store): Promise<OwnWorktree> {
+  const own = await worktreeOfRecord(id, store);
+  if (own === null) throw new Error(`no record says where the worktree ${id} is`);
+  return own;
+}
 export type WorktreeFound = { readonly found: "nothing" | "no-worktree" } | { readonly found: "worktree"; readonly own: OwnWorktree };
 /** The worktree a path lies in. One that bionic has no record of is none: nobody can say what it was made for. */
 export async function worktreeAt(path: string, { under: { begun: { project }, store } }: AtWork): Promise<WorktreeFound> {
