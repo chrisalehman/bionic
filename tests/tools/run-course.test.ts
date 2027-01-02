@@ -3,6 +3,7 @@ import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FAILING_COMMAND } from "../../payload/ts/domain/evidence/test-runs.ts";
 import { directionFoundIn } from "../../payload/ts/domain/steps/direction.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
@@ -481,14 +482,12 @@ describe("run advance", () => {
 
     // A later run of a session whose shell loses a failure changes nothing of what is said of this one's.
     await runTheTests(other);
-    // Written here, since bionic keeps no such entry of a shell call yet.
-    const reported = (as: "passed" | "failed"): void => keepLines(one, [lineOf(at(9), { kind: "failing-command-reported", shellCall: idOf("tool-call", "toolu_false"), as }, ALONE)], ALONE);
-    reported("passed");
+    await other.call("Bash", { command: FAILING_COMMAND }, { runs: () => shell.passed("") });
     const counts = "passed and does not count";
     expect((await answer(claude, "run_advance", { steps: [5] }))[0]).toContain(`${counts} yet, because the shell of this session has not shown`);
     expect((await answer(claude, "run_advance", { steps: [6] }))[0]).toContain(counts);
     // Once that other run counts the head passes, and what still stands against a step is no test run.
-    reported("failed");
+    await other.call("Bash", { command: FAILING_COMMAND }, { runs: () => shell.failed(1) });
     const [words, failed] = await answer(claude, "run_advance", { steps: [6] });
     expect([failed, words.includes(counts)]).toEqual([true, false]);
   }, LIMIT);

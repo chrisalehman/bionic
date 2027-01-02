@@ -10,7 +10,7 @@ import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { type CriterionHistory, criterionState, type SaidOfCriterion, testInForce } from "../../../payload/ts/domain/evidence/criterion.ts";
 import { type Bound, figureIn, meets, targetIn } from "../../../payload/ts/domain/evidence/figures.ts";
 import {
-  type CutLine, type EarlierFailure, type EvidenceFile, type GivenEvidence, type Measurement, rules, type TestAtTheStart, type TestCorrection, type WalkPage,
+  type CutLine, type EarlierFailure, type EvidenceFile, type GivenEvidence, type LogOfARun, type Measurement, rules, type TestAtTheStart, type TestCorrection, type WalkPage,
 } from "../../../payload/ts/domain/evidence/rules.ts";
 import type { Criterion, CriterionState, Evidence, EvidenceName, Review, Walk } from "../../../payload/ts/domain/evidence/types.ts";
 import { releaseCheckIsTakenFromTheWorkingBranch } from "../../../payload/ts/domain/landing/check.ts";
@@ -110,6 +110,13 @@ cases(ruleOf("evidence-says-that-it-passed"), wordings["evidence-says-that-it-pa
   ["a task's run that failed", { ...given, passed: false }, { file: "T1.log", ended: "failed" }],
   ["a task's run that does not say", { ...given, passed: null }, { file: "T1.log", ended: "not-told" }],
 ], [["a task's run that passed", given], ["a walk, whose page says it of each criterion", { ...given, of: "walk", passed: null }]]);
+
+const logged: LogOfARun = { file: "all.log", commit: A, ran: A, passed: false };
+cases(ruleOf("log-is-of-the-full-test-run"), wordings["log-is-of-the-full-test-run"], "allowed", [
+  ["the log of a run at another commit", { ...logged, commit: B }, { file: "all.log", commit: B, ran: A }],
+  ["such a log for a run that passed", { ...logged, commit: B, passed: true }, { file: "all.log", commit: B, ran: A }],
+  ["a log of a failed run that names no commit", { ...logged, commit: null }, { file: "all.log", commit: "", ran: A }],
+], [["the log of that run", logged], ["a log that names no commit, of a run that passed", { ...logged, commit: null, passed: true }]]);
 
 // ---- earlier failures
 

@@ -118,6 +118,8 @@ export interface SessionState {
   /** The latest of each. A test run that passed is evidence only where the shell was seen to report one that failed. */
   readonly failureShown: EntryOf<SessionEntry, "failure-shown"> | null;
   readonly failingCommandReported: EntryOf<SessionEntry, "failing-command-reported"> | null;
+  /** The calls of the command that must fail of which no report was kept: one that runs still, or whose end nobody reported. */
+  readonly failingCommandsUnreported: readonly ToolCallId[];
 }
 
 /** A session in which the guardrails apply. */

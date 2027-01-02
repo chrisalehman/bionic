@@ -87,7 +87,7 @@ describe("STATE", () => {
     const none = sessionState(OWN, { records: new Map(), joins: new Map(), used: new Map() });
     expect(none).toEqual({
       session: OWN, activated: null, plan: null, turn: null, agents: { entries: new Map(), notToldApart: [], startedWithoutId: null },
-      stopRequests: [], questions: [], failureShown: null, failingCommandReported: null,
+      stopRequests: [], questions: [], failureShown: null, failingCommandReported: null, failingCommandsUnreported: [],
     });
     expect(isActive(none)).toBe(false);
   });
@@ -117,11 +117,13 @@ describe("STATE", () => {
     const own: Entries = [
       [1, { kind: "failure-shown", shellCall: call("c1"), exitLine: "Exit code 1" }], [2, { kind: "failure-shown", shellCall: call("c2"), exitLine: "Exit code 2" }],
       [3, { kind: "failing-command-reported", shellCall: call("c3"), as: "passed" }], [4, { kind: "failing-command-reported", shellCall: call("c4"), as: "failed" }],
+      ...["c3", "c6", "c7"].map((one) => [4, { kind: "failing-command-intended", shellCall: call(one) }] as const),
       [5, { kind: "stop-requested", request, agent: agent("a1"), listed: false, reason: "done" }],
     ];
     const state = stateOf({ own });
     expect(state.failureShown).toEqual({ at: at(2), shellCall: call("c2"), exitLine: "Exit code 2" });
     expect(state.failingCommandReported).toEqual({ at: at(4), shellCall: call("c4"), as: "failed" });
+    expect(state.failingCommandsUnreported).toEqual([call("c6"), call("c7")]);
     expect(state.stopRequests).toEqual([{ at: at(5), request, agent: agent("a1"), listed: false, reason: "done", used: null }]);
     const use = { at: at(6), core: core(7), session: OWN, call: call("c5"), agent: agent("a1") };
     expect(sessionState(OWN, { ...kept({ own }), used: new Map([[request, use]]) }).stopRequests.map(({ used }) => used)).toEqual([use]);

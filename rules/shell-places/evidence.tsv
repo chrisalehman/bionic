@@ -303,7 +303,7 @@ payload/scripts/lib/proof.sh	1286	proof_attested	cc0b3dc56d6a	refuses	evidence-o
 payload/scripts/lib/proof.sh	1292	_proof_read_elsewhere	5787be095bb5	refuses	evidence-is-of-the-commit-it-is-given-for
 payload/scripts/lib/proof.sh	1296	_proof_read_dirty	b46b9273e98a	refuses	evidence-is-of-committed-work
 payload/scripts/lib/proof.sh	1424	_proof_floor_log	3cf0c21e597f	refuses	difference 19
-payload/scripts/lib/proof.sh	1425	_proof_floor_log	2e72d077b69e	refuses	difference 19
+payload/scripts/lib/proof.sh	1425	_proof_floor_log	2e72d077b69e	refuses	log-is-of-the-full-test-run
 payload/scripts/lib/proof.sh	1426	_proof_floor_log	db5d1675e283	refuses	difference 19
 payload/scripts/lib/proof.sh	1429	_proof_floor_log	d35ce4e61d94	refuses	test-run-is-of-committed-code
 payload/scripts/lib/proof.sh	1432	_proof_floor_log	e44e14fe0b2c	refuses	test-run-ran-to-its-end

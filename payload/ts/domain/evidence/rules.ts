@@ -143,7 +143,7 @@ export const evidenceIsOfCommittedWork = refuses({
   appliesTo: "tool",
   override: "allowed",
   measuredAfresh: [],
-  decide: ({ file, uncommitted }: GivenEvidence): { readonly file: string } | null => (uncommitted ? { file } : null),
+  decide: ({ file, uncommitted }: Pick<GivenEvidence, "file" | "uncommitted">): { readonly file: string } | null => (uncommitted ? { file } : null),
 });
 
 /** What a measurement and a walk came to stands in their own pages, criterion by criterion, and is decided there. */
@@ -155,6 +155,26 @@ export const evidenceSaysThatItPassed = refuses({
   measuredAfresh: [],
   decide: ({ of, file, passed }: GivenEvidence): { readonly file: string; readonly ended: "failed" | "not-told" } | null =>
     of !== "task" || passed === true ? null : { file, ended: passed === null ? "not-told" : "failed" },
+});
+
+/** A log that is given for the full test run of a commit. */
+export interface LogOfARun {
+  readonly file: string;
+  /** The commit it says it began at. Null where it names none. */
+  readonly commit: string | null;
+  /** The commit the full test run was made at, as the harness's report of it stands. */
+  readonly ran: Id<"commit">;
+  readonly passed: boolean;
+}
+/** That a run passed is told by the harness alone, so its log need not name a commit. What failed is known from the log and from nothing else. */
+export const logIsOfTheFullTestRun = refuses({
+  name: "log-is-of-the-full-test-run",
+  decides: "A log is given for the full test run it was written by: one that names another commit is the log of another run, and would hide what failed in this one.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, commit, ran, passed }: LogOfARun): { readonly file: string; readonly commit: string; readonly ran: string } | null =>
+    commit === ran || (commit === null && passed) ? null : { file, commit: commit ?? "", ran },
 });
 
 // ---- a test that failed before the run began
@@ -1230,7 +1250,7 @@ const correctionConfirmedByAReview = chooses({
 
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
-  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
+  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed, logIsOfTheFullTestRun,
   earlierFailureFollowsAFullTestRun, earlierFailureFailedInTheFullTestRun, commitTheRunBeganFromIsKnown,
   earlierFailureWasThereAtTheStart, earlierFailureFailedAtTheStart,
   criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered, reasonIsGiven, measurementShowsItsCriterion,

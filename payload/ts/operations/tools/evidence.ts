@@ -10,7 +10,7 @@ import { type CriterionResult, criterionResultIn } from "../../domain/evidence/c
 import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
   commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, type CutLine, cutTestNamesWhatTakesItsPlace, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
-  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
+  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, logIsOfTheFullTestRun,
   type TestAtTheStart, testThatTakesItsPlaceWasSeenToFail, walkKeepsWhatItShowed, walkRecordHasItsForm,
 } from "../../domain/evidence/rules.ts";
 import { failedFirstIn, failedTestsIn, headState, latestFullTestRun, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
@@ -39,7 +39,7 @@ import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.
 import { documentsOf } from "../plan-written.ts";
 import { landedOf, reviewGiven } from "../reviews.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
-import { TEST_RUN } from "../shell-call-ended.ts";
+import { SHOWS_NOTHING } from "../shell-call-ended.ts";
 import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
 
 // ---- what a call is judged by
@@ -60,8 +60,7 @@ async function standingOf(called: Called): Judging<Standing> {
 }
 
 /** Why a test run that was made shows nothing. It is empty where the run shows something, or was made under another configuration. */
-const TELLING = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;
-const whyNothing = (made: MadeTestRun | null | undefined): readonly Said[] => (made == null ? [] : consult(TELLING, made, [], "never"));
+const whyNothing = (made: MadeTestRun | null | undefined): readonly Said[] => (made == null ? [] : consult(SHOWS_NOTHING, made, [], "never"));
 
 /** What is to be recorded, and what the tool says once it is. */
 interface Ready {
@@ -102,8 +101,9 @@ export function add(kind: KindOfEvidence, files: readonly string[], environments
 }
 
 const TESTED = [headPassesItsFullTestRun] as const;
+const ITS_LOG = [logIsOfTheFullTestRun, evidenceIsOfCommittedWork] as const;
 /** The run stands by the harness's report alone. What failed in it only its log says. */
-async function fullTestRun({ under, all: { said, command }, head }: Standing, files: readonly FoundEvidence[]): ReturnType<Kinds["full-test-run"]> {
+async function fullTestRun({ under, all: { said, command }, head }: Standing, files: readonly FoundEvidence[], _: readonly string[], called: Called): ReturnType<Kinds["full-test-run"]> {
   // That the principal releases over a failure changes nothing of what the run was.
   const state = headState(said.filter(({ kind }) => kind === "full-test-run"));
   const refused = consult(TESTED, { head, state }, [], "never");
@@ -113,9 +113,12 @@ async function fullTestRun({ under, all: { said, command }, head }: Standing, fi
     return failed(not(...(why.length > 0 && state.is === "never-run" ? [] : refused), ...why));
   }
   const { commit, passed } = state.run;
-  const names = passed ? [] : failedTestsIn(files.map(({ text }) => failuresIn(text ?? "")));
+  const logs = files.map(({ at: file, text }) => ({ file, ...failuresIn(text ?? "") }));
+  const names = passed ? [] : failedTestsIn(logs);
   const paths = files.map(({ at }) => at);
   if (names === null) return failed(not(...refused, { message: "full-test-run-names-no-failures", facts: { files: paths } }));
+  const ofAnother = logs.flatMap((one) => consult(ITS_LOG, { ...one, ran: commit, passed }, openedIn(ITS_LOG, called), "at-first-refusal"));
+  if (ofAnother.length > 0) return failed(not(...ofAnother));
   return succeeded({
     of: paths.join(", "), says: [{ message: "full-test-run-was-recorded", facts: { commit, passed, failed: names, files: paths } }],
     entries: paths.map((file) => ({ kind: "evidence-recorded", step: under.run.step, name: "full-test-run", value: passed ? "passed" : "failed", failed: names, commit, file })),
