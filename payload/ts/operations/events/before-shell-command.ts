@@ -270,7 +270,9 @@ async function testIntended(found: Found, working: Working): Promise<boolean> {
   if (background) return false;
   if (command.raw === FAILING_COMMAND) await recordedFirst(found, { kind: "failing-command-intended", shellCall: toolCall }, working);
   if (place === null) return false;
-  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state: await stateOfAWorktree(place.folder, place.commit) } as const;
+  const entry = {
+    kind: "test-run-intended", command: maskCommand(command), typed: digestOf(command.raw), configuration: digestOf(bytes), state: await stateOfAWorktree(place.folder, place.commit),
+  } as const;
   must(await byThisCore(working, (by) => addEntry(testRuns, { worktree: place.worktree }, { ...by, session, call: toolCall, override: null, entry })));
   return true;
 }

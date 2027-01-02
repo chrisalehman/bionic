@@ -305,9 +305,9 @@ describe("a commit none of bionic's rules was asked about", () => {
     expect(kept(one, "refused").map(({ key }) => key?.rules)).toEqual([["no-commit-over-an-unadmitted-one"]]);
     // Nothing else waits for it.
     expect((await heardOf(claude, one, "git status", {}, { folder, call: "toolu_2" })).decision).toBe("none");
-    keepInRun(one, at(6), [{ kind: "manual-action", action: `unjudged commit ${commit.slice(0, 12)}`, reason: "cut short" }]);
+    keepInRun(one, at(6), [{ kind: "manual-action", action: `unjudged commit ${commit.slice(0, 12)}`, reason: "cut short", direction: null }]);
     expect((await next("toolu_3")).decision).toBe("refused");
-    keepInRun(one, at(7), [{ kind: "manual-action", action: `unjudged commit ${commit}`, reason: "read by hand" }]);
+    keepInRun(one, at(7), [{ kind: "manual-action", action: `unjudged commit ${commit}`, reason: "read by hand", direction: null }]);
     expect((await next("toolu_4")).decision).toBe("none");
   }, LIMIT);
 

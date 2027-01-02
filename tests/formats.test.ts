@@ -179,9 +179,10 @@ describe("ADDED-LATER", () => {
       "run-record.entry<approval-given>.commit", "run-record.entry<approval-given>.number", "run-record.entry<decision-put>.whole", "run-record.entry<decision-ruled>.settled", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own",
       "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
       "run-record.entry<standing-permission-given>.words", "run-record.entry<allowance-raised>.adds", "run-record.entry<criterion-test-changed>.why",
-      "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction",
-      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason",
-      "session-record.entry<refused>.action", "session-record.entry<refused>.said", "monitor-pass.failed",
+      "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction", "run-record.entry<landing-returned>.direction",
+      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason", "run-record.entry<manual-action>.direction",
+      "session-record.entry<refused>.action", "session-record.entry<refused>.said",
+      "test-runs.entry<test-run-intended>.typed", "monitor-pass.failed",
     ]);
   });
 });
@@ -243,7 +244,7 @@ describe("ROUND", () => {
   test("text comes back as it was, whatever characters it holds", () => {
     const said = ["", "a|b\tc", "one\ntwo\r\nthree", "“quoted” \"plain\" \\ 日本 🏦", "\u0000\u001f\u2028\u2029", "\ud83c", "{\"format\":\"run-record\"}"];
     for (const words of said) {
-      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words } };
+      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words, direction: null } };
       const line = write(runRecord, entry);
       expect([line.indexOf("\n"), line.includes("\r")]).toEqual([line.length - 1, false]);
       expect(read(runRecord, succeeded(bytesOf(line)))).toEqual({ ok: true, value: { found: true, entries: [entry], damaged: [] } });
