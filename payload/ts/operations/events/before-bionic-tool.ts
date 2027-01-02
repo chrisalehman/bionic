@@ -48,7 +48,7 @@ export async function beforeTool(call: BeforeTool, working: Working): Promise<An
   // A call that does not direct takes no run up, one whose arguments cannot be read among them.
   const takenUp = turnedAway.length > 0 || !called.directs
     ? NOTHING_TAKEN_UP
-    : await takenUpBy({ folder, plan: textOf(called.arguments["plan"]), handoff: textOf(called.arguments["handoff"]) }, working.store);
+    : await takenUpBy({ folder, plan: textOf(called.arguments["plan"]), beginAgain: called.arguments["beginAgain"] === true, handoff: textOf(called.arguments["handoff"]) }, working.store);
   const mayNot = [...turnedAway, ...about.refusals, ...takenUp.refusals];
   const refusals = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
   const moving = movingOf(session, takenUp.run);
