@@ -3,6 +3,7 @@
 // out here too, for it does what the tools do.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId, ToolCallId } from "../../core/ids.ts";
+import { type Result, succeeded } from "../../core/result.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { BIONIC_VERSION } from "../../core/version.ts";
 import { noWorkInInactiveSession } from "../../domain/agents/rules.ts";
@@ -33,6 +34,7 @@ import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
+import { questionsNow } from "../questions.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf, toldOfUnread } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -102,11 +104,17 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
   if (now.is !== "read") throw new Error(`the run ${run.run} could not be read once it was taken up`);
   const taken = await mayTakeUp(now.run, { ...by, put: null });
   if (taken.mayNot.length > 0) return not(...taken.mayNot);
-  return did(takenUp(now.run, plan, page), ...toldOfUnread(taken.unread));
+  const waiting = await waitingIn(now.run, by);
+  return did(takenUp(now.run, { plan, page, waiting: waiting.ok ? waiting.value : [] }), ...(waiting.ok ? [] : [{ message: "waiting-not-known", facts: { fault: waiting.error } } as const]), ...toldOfUnread(taken.unread));
+}
+/** The questions that wait for the principal and for nothing else, or in words why that is not known. A run that is closed waits for nobody. */
+async function waitingIn(run: RunState, { session, store }: TakingUp): Promise<Result<readonly string[], string>> {
+  if (run.closed !== null) return succeeded([]);
+  const open = await tried(questionsNow(run, session, store));
+  return open.ok ? succeeded(open.value.flatMap(({ wait: { waitsOn, question: { question, words } } }) => (waitsOn === "principal" ? [`${question}: ${words}`] : []))) : open;
 }
 /** What stands on the run and waits in it, as the record has it. Where it stands in full is for the report to say. */
-function takenUp({ run, step, closed, halt, instructions, questions, decisions }: RunState, plan: string, page: string): Says[number] {
-  const waiting = [...[...decisions.values()].filter(({ ruled }) => ruled === null).map(({ decision, question }) => `${decision}: ${question}`), ...questions.map(({ words }) => words)];
+function takenUp({ run, step, closed, halt, instructions }: RunState, { plan, page, waiting }: { readonly plan: string; readonly page: string; readonly waiting: readonly string[] }): Says[number] {
   return {
     message: "run-taken-up",
     facts: { run, plan, step, isFinished: closed !== null, halt: halt?.words ?? "", instructions: instructions.map((one) => `${one.instruction}: ${one.words}`), waiting, page },

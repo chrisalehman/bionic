@@ -1,7 +1,7 @@
 // The tools that begin a run and take it through its course, each called as Claude calls it and read back from what it recorded.
 import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
@@ -129,10 +129,20 @@ describe("run bind", () => {
       { kind: "step-taken", step: 4 }, { kind: "halt-given", words: "wait for the audit", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } },
       { kind: "instruction-given", instruction: idOf("instruction", "I1"), words: "no new package", task: null, agent: null, direction: null, own: null },
       { kind: "open-question-asked", question: idOf("open-question", "Q1"), words: "Which colour?", about: null },
+      { kind: "open-question-asked", question: idOf("open-question", "Q2"), words: "Is the delivery in order?", about: { is: "delivery" } },
     ]);
     await using claude = inSession(where, ALONE);
-    expect(await call(claude, "run_bind", { plan: OWN_PLAN })).toEqual(takenUp(where, PAYMENTS, OWN_PLAN, { step: 4, halt: "wait for the audit", instructions: ["I1: no new package"], waiting: ["Which colour?"] }));
+    expect(await call(claude, "run_bind", { plan: OWN_PLAN })).toEqual(takenUp(where, PAYMENTS, OWN_PLAN, { step: 4, halt: "wait for the audit", instructions: ["I1: no new package"], waiting: ["Q1: Which colour?"] }));
     expect(lastOf(where)).toMatchObject({ session: ALONE, entry: { kind: "orchestrator-named", session: ALONE, direction: { how: "permission-prompt" } } });
+  });
+
+  test("where it cannot be told what waits for the principal, the run is taken up and the answer says so", async () => {
+    const { where } = setOut([{ kind: "open-question-asked", question: idOf("open-question", "Q1"), words: "Which colour?", about: null }]);
+    await using claude = inSession(where, ALONE);
+    unlinkSync(join(where.project, OWN_PLAN));
+    const { text, failed } = await call(claude, "run_bind", { plan: OWN_PLAN });
+    expect([failed, text]).toEqual([false, says(takenUp(where, PAYMENTS, OWN_PLAN).text, String(wordingOfMessage({ message: "waiting-not-known", facts: { fault: "the plan of the run payments was taken away while it was read" } })))]);
+    expect(lastOf(where)?.entry).toMatchObject({ kind: "orchestrator-named", session: ALONE });
   });
 
   test("the session's own run is taken up with nothing to record", async () => {

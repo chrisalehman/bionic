@@ -10,11 +10,12 @@ export type Facts = {
     readonly halt: string;
     /** Each with its name. */
     readonly instructions: readonly string[];
-    /** The questions that wait for the principal, each with the name of its decision where it is one. */
+    /** The questions that wait for the principal, each with its name. */
     readonly waiting: readonly string[];
     /** The handoff page it is gone on with from. */
     readonly page: string;
   };
+  readonly "waiting-not-known": { readonly fault: string };
   /** `part` is what could not be recorded. What stood before it is recorded, and the same call again does the rest. */
   readonly "run-not-taken-up": { readonly run: string; readonly part: "beginning" | "activation" | "orchestrator" | "session"; readonly fault: string };
 
@@ -52,6 +53,7 @@ export const wordings: Wordings<Facts> = {
     ...(page === "" ? [] : [`Read the page ${page} whole, then do what its section Next says first.`]),
     "The tool report status says in full where the run stands.",
   ]),
+  "waiting-not-known": ({ fault }) => `What waits for the principal's answer in it is not known: ${fault}.`,
   "run-not-taken-up": ({ run, part, fault }) => `bionic: the run ${run} was not taken up, because it could not be recorded ${PART[part]}: ${fault}. Mend that, then call the tool again: what was recorded before it stands.`,
 
   "setting-recorded": ({ run, setting, value, document, lines }) =>
