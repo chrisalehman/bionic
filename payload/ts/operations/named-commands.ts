@@ -3,18 +3,18 @@
 import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
 import { nameIn } from "../core/text/paths.ts";
-import { isBlank } from "../core/text/blanks.ts";
-import { commandOfALandingCheck, OF_A_LANDING } from "../domain/landing/check.ts";
+import { OF_A_LANDING } from "../domain/landing/check.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
 import { TIMED } from "../domain/landing/timed-tests.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
-import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
-import { commandOf } from "./run-read.ts";
+import { checkOfALanding } from "./landings.ts";
+import { commandOf, type RunUnderWay } from "./run-read.ts";
+import { planUnderWay } from "./step-facts.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {
@@ -38,6 +38,7 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
 
 /** What the named commands begin with that are made of more than one of the project's own. */
 const COMPOSED = ["sh -c ", OF_A_LANDING];
+const isComposed = (raw: string): boolean => COMPOSED.some((start) => raw.startsWith(start));
 
 interface Typed {
   readonly command: RawText;
@@ -46,27 +47,29 @@ interface Typed {
   readonly checkout: Checkout;
   readonly settings: Partial<ConfigurationValues>;
   /** The open run the call is made in. It is asked for only where the command could be the check of a landing. */
-  readonly run: () => Promise<RunState | null>;
+  readonly run: () => Promise<RunUnderWay | null>;
 }
 /**
  * Where the tests run that a typed command was named for. Null for every other command, and for a named one that is typed elsewhere than at
  * the top of a checkout. Where git does not say, it is none: it runs, how it ended is kept nowhere, and no condition is met by it. git is asked only about a text that could be one, since this is asked before each shell call.
  */
 export async function namedTestRun({ command: { raw }, folder, checkout, settings, run }: Typed): Promise<PlaceOfARun | null> {
-  if (raw !== RUNNER && raw !== TIMED && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start))) return null;
+  if (raw !== RUNNER && raw !== TIMED && raw !== settings["regression-command"] && !isComposed(raw)) return null;
   const at = known(resolved(folder));
   const worktree = worktreeOf(at, checkout);
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings)));
+  const isNamed = (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings))) || (isComposed(raw) && (await landingChecks(await run(), at)).includes(raw));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
 }
 const hasRunner = async (folder: string, commit: Commit): Promise<boolean> => (await ask(COMMANDS.filesAt(folder, { commit })))?.includes(RUNNER) === true;
 
-/** That of each landing that was prepared. Where the project has a release check it is a part of the command, and the one that names the command says which. */
-function landingChecks(run: RunState | null, settings: Typed["settings"]): readonly string[] {
-  const [releaseCheck, command] = [settings["release-check"] ?? null, settings["landing-command"] ?? null];
-  if (run === null || (releaseCheck !== null && !isBlank(releaseCheck))) return [];
-  return landingQueueOf(run).flatMap(({ prepared }) => (prepared === null ? [] : commandOfALandingCheck.decide({ base: prepared.base, commit: prepared.commit, releaseCheck: null, command }) ?? []));
+/** That of each landing that was prepared, typed in this folder. The tool that names one has it from the same place, since it is known again by its text alone. */
+async function landingChecks(under: RunUnderWay | null, folder: string): Promise<readonly string[]> {
+  const prepared = under === null ? [] : landingQueueOf(under.run).flatMap((one) => one.prepared ?? []);
+  if (under === null || prepared.length === 0) return [];
+  const { plan: { header } } = await planUnderWay(under);
+  const checks = await Promise.all(prepared.map((joined) => checkOfALanding({ ...under, header, joined, folder })));
+  return checks.flatMap((one) => (one.ok ? one.value.command ?? [] : []));
 }

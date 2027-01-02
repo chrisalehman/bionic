@@ -171,7 +171,7 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
   const configuration = mustBeRead(await configurationOf(checkout.main));
-  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
+  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run });
   return {
     ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
