@@ -73,14 +73,14 @@ rule(documentHasAHead, wordings["document-has-a-head"], [
 ], [["a document with a head", { file: FILE, document: headed([]) }], ["one whose head says a thing twice", { file: FILE, document: headed(["intent: build", "intent: tune"]) }]]);
 
 const ASKED = ["governing-skill: planning", "intent: build", "rigor: single", "scale: task"];
-const OF_A_PLAN = ["surface_type: cli", "language: none", "has_ui:", "multi_agent: true", "deploy_target: none", "model_plan: -"];
+const OF_THE_PROJECT = ["surface_type: cli", "language: none", "has_ui:", "multi_agent: true", "deploy_target: none", "model_plan: -"];
 rule(headHasItsSettings, wordings["head-has-its-settings"], [
-  ["a head without the four every document has, one of them with nothing after it", { file: FILE, isPlan: false, document: headed(["intent:"]) }, { file: FILE, missing: ["governing-skill", "intent", "rigor", "scale"] }, ["governing-skill", "rigor", "scale"]],
-  ["a plan without the six a plan has beside them", { file: FILE, isPlan: true, document: headed([...ASKED, ...OF_A_PLAN.slice(0, 4)]) }, { file: FILE, missing: ["deploy_target", "model_plan"] }, ["deploy_target, model_plan"]],
+  ["a head without the four of the run, one of them with nothing after it", { file: FILE, andTheProjects: false, document: headed(["intent:"]) }, { file: FILE, missing: ["governing-skill", "intent", "rigor", "scale"] }, ["governing-skill", "rigor", "scale"]],
+  ["one without the six of the project beside them", { file: FILE, andTheProjects: true, document: headed([...ASKED, ...OF_THE_PROJECT.slice(0, 4)]) }, { file: FILE, missing: ["deploy_target", "model_plan"] }, ["deploy_target, model_plan"]],
 ], [
-  ["a plan with all of them, one of a plan's with nothing after it", { file: FILE, isPlan: true, document: headed([...ASKED, ...OF_A_PLAN]) }],
-  ["a design with the four", { file: FILE, isPlan: false, document: headed(ASKED) }],
-  ["a setting whose words are not understood, which is there", { file: FILE, isPlan: false, document: headed([...ASKED.slice(0, 3), "scale: waves"]) }],
+  ["one with all of them, one of the project's with nothing after it", { file: FILE, andTheProjects: true, document: headed([...ASKED, ...OF_THE_PROJECT]) }],
+  ["one with the four, where those alone are asked", { file: FILE, andTheProjects: false, document: headed(ASKED) }],
+  ["a setting whose words are not understood, which is there", { file: FILE, andTheProjects: false, document: headed([...ASKED.slice(0, 3), "scale: waves"]) }],
 ]);
 
 const WRONG_HEAD = ["intent: built", "rigor: Double", "scale: waves", "review-cadence: twice", "walk: no", "architecture: maybe", "regression: never"];

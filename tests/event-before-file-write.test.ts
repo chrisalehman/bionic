@@ -202,6 +202,17 @@ const CASES: Readonly<Record<string, Case>> = {
   "an agent changes another setting": { path: CONFIG, change: "pr-draft: false\n", files: { [CONFIG]: "pr-draft: true\n" }, by: { type: "general-purpose" }, shell: null },
   "a command in the list without a class": { path: CONFIG, change: "screen-commands: fly deploy\n", files: { [CONFIG]: "pr-draft: true\n" }, refused: { rule: "no-misstated-asked-command-written", says: "refuse", facts: { command: "fly deploy" } }, shell: "no-misstated-asked-command-written" },
   "another setting beside a command that stood there without a class": { path: CONFIG, change: "# a remark\npr-draft: false\nscreen-commands: fly deploy\n", files: { [CONFIG]: "pr-draft: true\nscreen-commands: fly deploy\n" }, shell: null },
+  "a command that stood there without a class, which has one that is none": {
+    path: CONFIG, change: "screen-commands: fly deploy | paid\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: "no-misstated-asked-command-written",
+    refused: { rule: "no-misstated-asked-command-written", says: "refuse", facts: { command: "fly deploy" } },
+  },
+  "a command that stood there without a question, whose class is another": {
+    path: CONFIG, change: { from: "paid", to: "public" }, files: { [CONFIG]: "screen-commands: a b | public | Ship?; fly deploy | paid\n" }, shell: "no-misstated-asked-command-written",
+    refused: { rule: "no-misstated-asked-command-written", says: "refuse", facts: { command: "fly deploy" } },
+  },
+  "a command that stood there without a class, with a second blank before it": { path: CONFIG, change: "screen-commands:  fly deploy\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
+  "a command that stood there without a class, in quotation marks": { path: CONFIG, change: "screen-commands: \"fly deploy\"\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
+  "a command that stood there without a class, on a line put further down": { path: CONFIG, change: "\n  screen-commands: fly deploy\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
   "the configuration in a session that is not active": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, inactive: true, shell: null },
 
   // the protected store, in every session
@@ -270,7 +281,11 @@ const CASES: Readonly<Record<string, Case>> = {
   "a plan whose head says neither intent nor scale": { path: PLAN, change: plan({ intent: "", scale: "" }), refused: missing(PLAN, "intent", "scale"), shell: "head-has-its-settings" },
   "a plan whose head says an intent there is not": { path: PLAN, change: plan({ intent: "dig" }), refused: { rule: "head-is-understood", says: "refuse", facts: { file: PLAN, settings: ["intent"], found: ["dig"] } }, shell: "head-is-understood" },
   "a plan whose head leaves out the language": { path: PLAN, change: plan({ language: "" }), refused: missing(PLAN, "language"), shell: "head-has-its-settings" },
-  "a design whose head leaves out the language": { path: SPEC, change: spec({ language: "" }), shell: "head-has-its-settings" },
+  "a design whose head leaves out the language": { path: SPEC, change: spec({ language: "" }), refused: missing(SPEC, "language"), shell: "head-has-its-settings" },
+  "requirements whose head leaves out the plan of models": { path: REQUIREMENTS, change: head({ model_plan: "" }), refused: missing(REQUIREMENTS, "model_plan"), shell: "head-has-its-settings" },
+  "a decision record whose head leaves out whether it has an interface": { path: `${DOCS}/adrs/adr-<k>.md`, change: head({ has_ui: "" }), refused: missing(`${DOCS}/adrs/adr-<k>.md`, "has_ui"), shell: "head-has-its-settings" },
+  "a decision record whose head says nothing of whether it has an interface": { path: `${DOCS}/adrs/adr-<k>.md`, change: head({ has_ui: " " }), shell: null },
+  "an edit that takes the language out of a design": { path: SPEC, change: { from: "language: none\n", to: "" }, files: { [SPEC]: spec() }, refused: missing(SPEC, "language"), shell: "head-has-its-settings" },
   "a plan of an earlier version that stands": { path: PLAN, change: plan({ canonical_sdlc_version: "14" }, "## Handoff\n\nx\n"), files: { [PLAN]: plan({ canonical_sdlc_version: "14" }) }, refused: { rule: "plan-holds-no-state", says: "refuse", facts: { file: PLAN, sections: ["Handoff"], columns: [], settings: [] } }, shell: null },
 
   // from where a plan is written
@@ -385,7 +400,6 @@ const DIFFERENT: Readonly<Record<string, string>> = {
   "a page of a worktree's copy through a link of another name": SAME_PLACE,
   "a page of a worktree's copy that is not there yet, in another case": SAME_PLACE,
   "a plan that stands, by its name in another case": SAME_PLACE,
-  "a design whose head leaves out the language": "only a plan owes the settings of the project",
   "the same where the plan names a design of another name": "the design is the page the plan names, and the shell looked for one by the plan's own name",
   "a plan of an earlier version that stands": "no rule asks for a plan's version, so an older one is judged as any is",
 };

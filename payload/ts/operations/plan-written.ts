@@ -45,14 +45,14 @@ export async function documentAt(path: string): Promise<WrittenDocument | null> 
 
 type Stop = Parameters<typeof consult>[3];
 /** A document by its head. */
-export interface DocumentWritten extends InputOf<typeof documentHasContent>, Omit<InputOf<typeof headIsUnderstood>, "isPlan"> {}
+export interface DocumentWritten extends InputOf<typeof documentHasContent>, Omit<InputOf<typeof headIsUnderstood>, "andTheProjects"> {}
 export interface PlanWritten extends InputOf<typeof planHoldsNoState>, InputOf<typeof tasksKeepTheirOrder> {
   readonly criteria: InputOf<typeof criterionNamesATaskOfThePlan>;
   readonly choices: InputOf<typeof settingChoiceIsRecorded>;
 }
 
 const HEAD = [documentHasContent, documentHasAHead, headHasItsSettings, headIsUnderstood] as const;
-const SETTINGS_OF_A_PLAN = [headHasItsSettings] as const;
+const SETTINGS = [headHasItsSettings] as const;
 const STATE = [planHoldsNoState] as const;
 const CRITERIA = [criterionNamesATaskOfThePlan] as const;
 const TASKS = [
@@ -61,9 +61,9 @@ const TASKS = [
 ] as const;
 const CHOICES = [settingChoiceIsRecorded] as const;
 
-export const onItsHead = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(HEAD, { ...written, isPlan: false }, [], stop);
-/** What a plan's head owes beside what any document's does. */
-export const onItsSettings = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(SETTINGS_OF_A_PLAN, { ...written, isPlan: true }, [], stop);
+export const onItsHead = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(HEAD, { ...written, andTheProjects: false }, [], stop);
+/** The settings of the project that a head names beside those of the run. */
+export const onItsSettings = (written: DocumentWritten, stop: Stop): readonly Refusal[] => consult(SETTINGS, { ...written, andTheProjects: true }, [], stop);
 /** In the order they are asked, each only where none before it refused. */
 export const listsOnPlan = (plan: PlanWritten, stop: Stop): readonly (() => readonly Refusal[])[] => [
   () => consult(STATE, plan, [], stop), () => consult(CRITERIA, plan.criteria, [], stop), ...(owesSoundTasks(plan.document) ? [() => consult(TASKS, plan, [], stop)] : []), () => consult(CHOICES, plan.choices, [], stop),
