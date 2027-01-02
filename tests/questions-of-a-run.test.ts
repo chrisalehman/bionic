@@ -2,7 +2,7 @@
 // project is a repository of git's with the run's plan and the pages in it. A case says what the record holds.
 import "./preload.ts";
 import { beforeAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { waitingReviewOf } from "../payload/ts/domain/report/open-questions.ts";
@@ -12,7 +12,7 @@ import type { RunState } from "../payload/ts/domain/run/types.ts";
 import { TASK_COLUMNS } from "../payload/ts/formats/documents/tasks-table.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
-import { failsOnUnread, valueAt } from "../payload/ts/operations/kept.ts";
+import { failsOnUnread, tried, valueAt } from "../payload/ts/operations/kept.ts";
 import { questionsNow } from "../payload/ts/operations/questions.ts";
 import { questionsReviewed } from "../payload/ts/operations/reviews.ts";
 import { runUnderWay } from "../payload/ts/operations/run-read.ts";
@@ -23,7 +23,7 @@ import { idOf } from "./formats/samples.ts";
 import { storeOf } from "./start/planted.ts";
 import { CORE, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { beginRun, committed, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
+import { beginRun, committed, planAt, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
 
 type Entry = RunEntry["entry"];
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
@@ -170,6 +170,16 @@ test("only one that holds something and waits for the principal keeps the run fr
   const all = await open(asks({ is: "task", task: T2 }, "late"), asks({ is: "delivery" }, "early"), asks(null, "other"), asks({ is: "approval", approval: "step1", changes: null }, "step"));
   expect(all.map(({ wait, blocks }) => [String(wait.question.question), blocks])).toEqual([["late", true], ["early", false], ["other", false], ["step", true]]);
   expect(await open()).toEqual([]);
+});
+
+test("where the plan is gone it is not known what a question waits on or holds, and none is given as one that holds nothing", async () => {
+  const run = await runWith([asks({ is: "decision", decision: idOf("decision", "D1") })]);
+  const gone = repositoryWorld();
+  beginRun(gone, at(0), "");
+  unlinkSync(planAt(gone));
+  const ofThat = await storeOf(gone);
+  expect((await questionsNow(run, idOf("session", SESSION), store)).map(back)).toEqual(["T1"]);
+  expect(await tried(questionsNow(run, idOf("session", SESSION), ofThat))).toEqual({ ok: false, error: `the plan of the run ${RUN} was taken away while it was read` });
 });
 
 // ---- the next reading of a review

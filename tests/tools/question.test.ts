@@ -93,17 +93,21 @@ describe("question list", () => {
       expect(await answer(claude, "question_list", { run: PAYMENTS })).toEqual(none);
     }
   });
-  test("anyone may ask, of any run of the project, and an agent of its own, also while its plan is gone", async () => {
+  test("anyone may ask, of any run of the project, and an agent of its own, and while its plan is gone they are told so and not that nothing is held back", async () => {
     const { where, agents: [agent] } = twoRuns([asked("from-before", "And this?")]);
     await using alone = inSession(where, ALONE);
     await using other = inSession(where, OF_REFUNDS);
     for (const claude of [alone, other]) expect(ageless(await answer(claude, "question_list", { run: PAYMENTS }))).toEqual(done(line("from-before", "And this?")));
     expect(await answer(other, "question_list")).toEqual(done(message("no-questions", { run: REFUNDS, others: 0 })));
     await using own = inSession(where, OF_PAYMENTS);
+    const byTheAgent = async (given: Readonly<Record<string, unknown>>): Promise<Answer> => {
+      const { id: of } = await before(own, "question_list", given, agent);
+      const { text, failed } = await own.send("question_list", given, of);
+      return ageless([text, failed]);
+    };
+    expect(await byTheAgent({})).toEqual(done(line("from-before", "And this?")));
     unlinkSync(join(where.project, `${PAYMENTS}.plan.md`));
-    const { id: of } = await before(own, "question_list", {}, agent);
-    const { text, failed } = await own.send("question_list", {}, of);
-    expect(ageless([text, failed])).toEqual(done(line("from-before", "And this?")));
+    for (const given of [{}, { holding: true }]) expect(await byTheAgent(given)).toEqual(not(ruled("run-can-be-read", { run: PAYMENTS, record: "read", plan: "absent" })));
   });
   test("where the call is in no run it says which are open, and a run whose record cannot be read is not one without questions", async () => {
     const { where } = twoRuns([asked("from-before", "And this?")]);

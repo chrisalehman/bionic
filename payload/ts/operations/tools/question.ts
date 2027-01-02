@@ -15,12 +15,14 @@ const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
 
 // ---- those of a run
 
-/** A run that is closed waits for nobody. */
+/** A run that is closed waits for nobody. What a question of an open one holds back is said by its plan, so without that the run is none to go by. */
 export async function list(onlyThoseThatBlock: boolean, called: Called): Promise<ToolAnswer> {
   const found = await runAskedAbout(called);
   if (!found.ok) return found.error;
+  const open = found.value.run.closed === null ? await openRunOf(called) : null;
+  if (open?.ok === false) return open.error;
   const { run } = found.value;
-  const all = run.closed === null ? await questionsNow(run, called.caller.session, called.store) : [];
+  const all = open === null ? [] : await questionsNow(open.value.run, called.caller.session, called.store);
   const chosen = onlyThoseThatBlock ? all.filter(({ blocks }) => blocks) : all;
   if (chosen.length === 0) return did({ message: "no-questions", facts: { run: run.run, others: all.length } });
   return did(...chosen.map((one) => told(one, called)));
