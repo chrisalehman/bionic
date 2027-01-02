@@ -10,11 +10,12 @@ import { noOpinionWasGiven, objectionIsAnsweredBeforeACall, onlyAnObjectionIsKep
 import { opinionsOn } from "../domain/steps/recorded-decisions.ts";
 import { notKept } from "../formats/change.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
+import { NOBODY_TO_ASK } from "../messages/phrases.ts";
 import type { Called } from "./caller.ts";
 import { addToRun } from "./runs.ts";
 
 /** Nobody can be asked with this one, and it says so. What waits for an opinion goes on without one. */
-export const noAsker: AskForOpinion = () => Promise.resolve({ result: "no-answer", reason: "bionic has no way yet to start the agent that would be asked" });
+export const noAsker: AskForOpinion = () => Promise.resolve({ result: "no-answer", reason: NOBODY_TO_ASK });
 
 export interface TextToAskAbout extends Omit<OpinionWanted, "given"> {
   readonly of: OpinionQuestion["of"];
