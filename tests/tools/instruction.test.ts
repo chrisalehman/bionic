@@ -190,10 +190,10 @@ describe("instruction list", () => {
     const standing = done(TWO, THREE, FOUR, FIVE);
     expect(await twice(where, OF_PAYMENTS, "instruction_list")).toEqual([standing, standing]);
   });
-  test("asked for those without a home it gives no settled one, and asked for all it gives the withdrawn ones in their place", async () => {
+  test("asked for those without a home it gives no settled one and none for a single agent, which needs no home, and asked for all it gives the withdrawn ones in their place", async () => {
     const { where } = twoRuns(RUN);
     await using claude = inSession(where, OF_PAYMENTS);
-    expect(await answer(claude, "instruction_list", { unsettled: true })).toEqual(done(THREE, FOUR));
+    expect(await answer(claude, "instruction_list", { unsettled: true })).toEqual(done(THREE));
     expect(await answer(claude, "instruction_list", { all: true })).toEqual(done(ONE, TWO, THREE, FOUR, FIVE, SIX));
   });
   test("where there are none it says of which there are none", async () => {
@@ -236,6 +236,9 @@ test("the answers say it in these words", () => {
   expect(message("instruction-was-given", { instruction: "I1", byPrincipal: false })).toStartWith("bionic: I1 is recorded as the orchestrator's instruction. ");
   expect(message("instruction-was-withdrawn", { instruction: "I1" })).toStartWith("bionic: I1 is withdrawn, and no agent is told it from here on. ");
   expect(message("instruction-was-settled", { instruction: "I1", home: "file", at: "" })).toBe("bionic: I1 is settled and lives on in the project's own file of instructions. It binds every agent of this run as before.");
+  const OF_RUN = { instruction: "I1", words: "dig on", byPrincipal: false, home: "none", at: "", withdrawn: false } as const;
+  expect(message("instruction-of-run", { ...OF_RUN, to: "agent", of: "a1" })).toBe("I1, given by the orchestrator to the agent a1: dig on\nIt needs no home, for it ends with the work of that agent.");
+  expect(message("instruction-of-run", { ...OF_RUN, to: "task", of: "T1" })).toEndWith("dig on\nIt has no home yet.");
   expect(message("instruction-not-recorded", { what: "given", instruction: "", fault: "EACCES" })).toStartWith("bionic: it could not be made sure that the instruction was given: EACCES.");
   expect(message("instruction-not-recorded", { what: "settled", instruction: "I1", fault: "EACCES" })).toStartWith("bionic: it could not be made sure that I1 was settled: EACCES.");
   expect((["standing", "unsettled", "all"] as const).map((which) => message("no-instructions", { run: "a", which }))).toEqual([
