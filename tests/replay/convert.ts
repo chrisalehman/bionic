@@ -10,6 +10,7 @@ import type { Result } from "../../payload/ts/core/result.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
+import type { ListedName } from "../../payload/ts/domain/permissions/actions.ts";
 import { readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
 import { SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import type { ParsedCommand, ShellCommand } from "../../payload/ts/domain/shell-command/types.ts";
@@ -280,7 +281,8 @@ function toolCall({ forms }: Jobs, script: string, words: readonly string[]): { 
       }
     }
   }
-  return { tool: best.form.tool, given };
+  const action = given["action"];
+  return { tool: best.form.tool, given: typeof action === "string" ? { ...given, action: actionNamed(action) } : given };
 }
 /** The words a script is started with, where the whole command line starts this script and does nothing else. */
 function onlyScript({ commands }: ParsedCommand): { readonly script: string; readonly words: readonly string[] } | null {
@@ -381,6 +383,13 @@ const UNSAID = "2.x kept no words for this";
 const NOT_KEPT = "not-kept-by-2x";
 /** The allowances that have another name in 2.x. Those of the growth limits are theirs with `overrun-` in front. */
 const LIMITS: Readonly<Record<string, string>> = { passes: "review-passes", "size-room": "landing-size" };
+/** What the list of actions calls each action that 2.x let the principal permit. */
+const ACTIONS: Readonly<Record<string, ListedName>> = {
+  "gh pr merge": "merge", "pushes to the integration branch": "push-to-integration-branch", "rewrites or deletes": "rewrite-or-delete", "leaves the machine": "change-code-host",
+  "pushes a tag": "push-tag", "publishes": "publish", "changes protection": "change-protection", "changes the screen": "change-permission-settings",
+};
+/** What is not in that list, as a command of the project's own, keeps its name. */
+const actionNamed = (act: string): string => ACTIONS[act] ?? act;
 /** The words by which 2.x closes a question whose cause is gone, and not because somebody answered. */
 const CAUSE_GONE = /^(?:withdrawn|drawn again|passing reading|witness|no longer failing|control|asks close|close-out refused|put |finding-move fixed)/;
 const STAGES: Readonly<Record<string, string>> = { regression: "full-test-run", check: "release-check", inherited: "earlier-failure", timed: "timed-test-run", task: "task" };
@@ -451,7 +460,7 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   const early = /^approval:([^,*]+)$/.exec(scope)?.[1];
   const kind = act !== null ? "standing-permission-given" : scope === "ruling" ? "standing-ruling-given" : "approval-given";
   run.so.standing.set(number, kind);
-  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", words: line.get("said"), direction });
+  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: actionNamed(act[1] ?? ""), object: act[2] ?? "", words: line.get("said"), direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
   run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, number: idOf(parseId("early-approval", `standing-${number}`), NO_ID), direction });
 }
