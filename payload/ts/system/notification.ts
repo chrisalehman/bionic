@@ -3,6 +3,7 @@
 // the runtime says of a send that failed may name the address, and the address is the topic.
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { bytesOf, readAnyText } from "./files.ts";
+import { deadlineIn } from "./signals.ts";
 
 /** The file of settings that holds the topic, and the topic's name in it. */
 export interface TopicPlace {
@@ -50,17 +51,24 @@ function headerOf(title: string): string {
 export async function sendToPhone(place: TopicPlace, { title, text, priority }: PhoneMessage, over: AbortSignal, service = SERVICE): Promise<Result<"sent", NotSent>> {
   const topic = await topicAt(place);
   if (!topic.ok) return topic;
-  const late = AbortSignal.timeout(SEND_MS);
+  const late = deadlineIn(SEND_MS);
+  const stop = new AbortController();
+  const end = (): void => stop.abort();
+  void late.passed.then(end);
+  over.addEventListener("abort", end);
+  if (over.aborted) end();
   try {
     const answer = await fetch(`${service}/${topic.value}`, {
-      method: "POST", body: text, redirect: "manual", signal: AbortSignal.any([over, late]),
+      method: "POST", body: text, redirect: "manual", signal: stop.signal,
       headers: { Title: headerOf(title), ...(priority === "normal" ? {} : { Priority: priority }) },
     });
     return answer.ok ? succeeded("sent") : failed({ why: "refused", status: answer.status });
   } catch (fault) {
     if (over.aborted) return failed({ why: "no-longer-wanted" });
-    if (late.aborted) return failed({ why: "late" });
+    if (late.isPast()) return failed({ why: "late" });
     const code = fault instanceof Error && "code" in fault ? fault.code : null;
     return failed({ why: "no-connection", code: typeof code === "string" && /^\w+$/.test(code) ? code : null });
+  } finally {
+    over.removeEventListener("abort", end);
   }
 }

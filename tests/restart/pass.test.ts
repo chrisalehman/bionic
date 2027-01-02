@@ -74,7 +74,8 @@ describe("PASS", () => {
     heard("main-thread");
     clock.move(599);
     clock.move(1);
-    expect(await passOf(one, 1200)).toMatchObject({ pendingActions: expect.arrayContaining([LATE_ACTION]), failed: null });
+    const made = await passOf(one, 1200);
+    expect([made?.pendingActions.includes(LATE_ACTION), made?.failed]).toEqual([true, null]);
     expect(await requestedIn(one)).toBe(at(1200));
     clock.move(600);
     expect(await passOf(one, 1800)).toMatchObject({ failed: null });
@@ -161,7 +162,8 @@ describe("PASS", () => {
     put(settings(one), "{");
     expect([await next(), await next(), await asked()]).toEqual([1, 2, null]);
     expect([await next(), await asked()]).toEqual([3, at(900)]);
-    expect((await lastPassOf(one))?.failed).toMatchObject({ why: "fault", fault: expect.stringContaining("settings.json") });
+    const failure = (await lastPassOf(one))?.failed;
+    expect([failure?.why, failure?.fault.includes("settings.json")]).toEqual(["fault", true]);
     await takeAway();
     expect([await next(), await asked()]).toEqual([4, null]);
     put(settings(one), whole);

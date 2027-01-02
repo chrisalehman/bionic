@@ -125,9 +125,9 @@ describe("NOTIFY", () => {
   test("one that did not go says why in words, which never hold the topic", async () => {
     const good = placeOf(`TOPIC=${TOPIC}`);
     const why = (notice: Notice, status: number) => withService(status, (host) => notify(notice, never(), host));
-    expect(await why(question(good), 429)).toBe("the notification service answered 429");
+    expect<string | null>(await why(question(good), 429)).toBe("the notification service answered 429");
     const lacking = placeOf("");
-    expect(await why(question(lacking), 200)).toBe(`${lacking.topicFile} names no TOPIC`);
+    expect<string | null>(await why(question(lacking), 200)).toBe(`${lacking.topicFile} names no TOPIC`);
     const wrong = placeOf("TOPIC=a/b");
     const said = await why(question(wrong), 200);
     expect(said).toContain("TOPIC");

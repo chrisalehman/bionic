@@ -116,7 +116,7 @@ function endingWith(over: AbortSignal, clock: Clock): Clock {
 function givenUpAt(until: number, { clock, over }: Working): { readonly over: AbortSignal; readonly reached: Promise<never>; readonly callOff: () => void } {
   const limit = new AbortController();
   const stop = (): void => limit.abort();
-  const reached = new Promise<never>((_, fail) => { limit.signal.addEventListener("abort", () => fail(new Error("the pass was given up"))); });
+  const reached = new Promise<void>((resolve) => { limit.signal.addEventListener("abort", () => resolve()); }).then((): never => { throw new Error("the pass was given up"); });
   const callOff = clock.after(until - clock.passed(), stop);
   over.addEventListener("abort", stop);
   return { over: limit.signal, reached, callOff: () => { callOff(); over.removeEventListener("abort", stop); } };

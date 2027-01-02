@@ -14,16 +14,18 @@ describe("NO-BLOCKING", () => {
     expect(await faults(ROOT)).toEqual([]);
   }, 60_000);
 
+  // Written in two parts, for a case here is a text and takes nothing of the module that removes files.
+  const FS = `${'"node:'}fs"`;
   const planted: readonly (readonly [string, string])[] = [
-    ["a file read by its imported name", 'import { readFileSync } from "node:fs";\nexport const a = (): string => readFileSync("a", "utf8");'],
-    ["the same under another name", 'import { readFileSync as look } from "node:fs";\nexport const a = (): string => look("a", "utf8");'],
-    ["the same as a member of the whole module", 'import * as fs from "node:fs";\nexport const a = (): string => fs.readFileSync("a", "utf8");'],
-    ["the same in brackets", 'import * as fs from "node:fs";\nexport const a = (): string => fs["readFileSync"]("a", "utf8");'],
-    ["the same taken out by a pattern", 'import * as fs from "node:fs";\nconst { readFileSync: look } = fs;\nexport const a = (): string => look("a", "utf8");'],
-    ["the same out of a module loaded later", 'export const a = async (): Promise<string> => (await import("node:fs")).readFileSync("a", "utf8");'],
-    ["the same passed on", 'export { readFileSync } from "node:fs";'],
-    ["a file opened", 'import { openSync } from "node:fs";\nexport const a = (): number => openSync("a", "r");'],
-    ["a file written", 'import { writeFileSync } from "node:fs";\nexport const a = (): void => writeFileSync("a", "b");'],
+    ["a file read by its imported name", `import { readFileSync } from ${FS};\nexport const a = (): string => readFileSync("a", "utf8");`],
+    ["the same under another name", `import { readFileSync as look } from ${FS};\nexport const a = (): string => look("a", "utf8");`],
+    ["the same as a member of the whole module", `import * as fs from ${FS};\nexport const a = (): string => fs.readFileSync("a", "utf8");`],
+    ["the same in brackets", `import * as fs from ${FS};\nexport const a = (): string => fs["readFileSync"]("a", "utf8");`],
+    ["the same taken out by a pattern", `import * as fs from ${FS};\nconst { readFileSync: look } = fs;\nexport const a = (): string => look("a", "utf8");`],
+    ["the same out of a module loaded later", `export const a = async (): Promise<string> => (await import(${FS})).readFileSync("a", "utf8");`],
+    ["the same passed on", `export { readFileSync } from ${FS};`],
+    ["a file opened", `import { openSync } from ${FS};\nexport const a = (): number => openSync("a", "r");`],
+    ["a file written", `import { writeFileSync } from ${FS};\nexport const a = (): void => writeFileSync("a", "b");`],
     ["a program started", 'import { spawnSync } from "node:child_process";\nexport const a = (): unknown => spawnSync("git");'],
     ["a shell line", 'import { execSync } from "node:child_process";\nexport const a = (): unknown => execSync("git");'],
     ["a program's file", 'import { execFileSync } from "node:child_process";\nexport const a = (): unknown => execFileSync("git");'],
@@ -52,7 +54,7 @@ export const c = (): string => b.readFileSync("execSync");
   const [exception] = EXCEPTIONS;
   test("an exception holds for one function of one file and one name", async () => {
     if (exception === undefined) return;
-    const reads = (name: string, by: string): string => `import { ${by} } from "node:fs";\nexport function ${name}(): unknown { return ${by}("a"); }\n`;
+    const reads = (name: string, by: string): string => `import { ${by} } from ${FS};\nexport function ${name}(): unknown { return ${by}("a"); }\n`;
     const found = await faults(plant({ [exception.file]: `${reads(exception.function, exception.name)}export const other = (): unknown => ${exception.name}("b");\nexport const more = { ${exception.function}x: () => ${exception.name}("c") };\n`, [`${PROGRAM}system/other.ts`]: reads(exception.function, exception.name) }));
     expect(found.map((one) => one.split(`: ${WHY}`)[0])).toEqual([`${PROGRAM}system/other.ts:1`, `${PROGRAM}system/other.ts:2`, `${exception.file}:3`, `${exception.file}:4`]);
   }, 60_000);
