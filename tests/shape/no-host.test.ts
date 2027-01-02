@@ -21,6 +21,7 @@ const WHY: Readonly<Record<Kind, string>> = {
 /** What may do one of these things, by its path or its folder's, and why. Nothing else may. */
 const MAY: readonly (readonly [string, readonly Kind[], string])[] = [
   ["tests/shape/no-host.test.ts", ["host", "remote", "gh", "home"], "its planted cases are these very things"],
+  ["tests/tools/release-account.test.ts", ["host", "remote"], "a token is asked for one host alone, so the remote has its address, and every push goes to a proxy at which nothing listens"],
   ["tests/fixtures/replay/", ["host"], "the documents of a past run, which no program reads for an address"],
 ];
 

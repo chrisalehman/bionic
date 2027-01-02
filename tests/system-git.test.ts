@@ -532,9 +532,12 @@ describe("PUSH", () => {
     await ask(COMMANDS.status(clone));
     expect(gave).toEqual(failed({ why: "refused", code: 1, said: { raw: "refused" } }));
     const pushes = all().filter(({ words }) => words.includes(" push "));
+    const [, header = ""] = /^GIT_CONFIG_KEY_2=http\.(.+)\.extraHeader$/m.exec(pushes[0]?.names.join("\n") ?? "") ?? [];
+    const { protocol, host, pathname } = new URL(header);
+    expect([protocol, host, pathname]).toEqual(["https:", CODE_HOST, "/"]);
     expect(pushes.map(({ names }) => ofGit(names))).toEqual([[
       // The list of helpers is emptied for it, or one of the person's own would answer for another account.
-      "GIT_ALLOW_PROTOCOL=file:git:http:https:ssh", "GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=push.pushOption", "GIT_CONFIG_KEY_1=credential.helper", `GIT_CONFIG_KEY_2=http.${["https:", "", CODE_HOST, ".extraHeader"].join("/")}`,
+      "GIT_ALLOW_PROTOCOL=file:git:http:https:ssh", "GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=push.pushOption", "GIT_CONFIG_KEY_1=credential.helper", `GIT_CONFIG_KEY_2=http.${header}.extraHeader`,
       "GIT_CONFIG_VALUE_0=", "GIT_CONFIG_VALUE_1=", `GIT_CONFIG_VALUE_2=${HEADER}`, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0",
     ]]);
     for (const { words } of all()) for (const secret of [TOKEN, HEADER, HEADER.slice(-20)]) expect(words).not.toContain(secret);

@@ -15,17 +15,16 @@ import { wordingOfSaid } from "../../payload/ts/messages/said.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
 import { knownLimitsAnew } from "../../payload/ts/operations/releases.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
-import { CODE_HOST } from "../../payload/ts/system/gh.ts";
 import { idOf } from "../formats/samples.ts";
-import { session as sessionWith, SHIPPED, storeOf, WITH_BUN, type World } from "../start/planted.ts";
+import { session as sessionWith, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
-import { type Answer as GhAnswer, type Asked, ghStandIn, type StandIn } from "../support/gh-stand-in.ts";
+import { type Answer as GhAnswer, type Asked, ghStandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, QUESTIONS, readyWorld, RELEASE_TASKS, releaseWorld, VERSION } from "../support/release-world.ts";
+import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, NONE_OPEN, PAGE, page, pageOf, PULL, QUESTIONS, readyWorld, RELEASE_TASKS, releaseWorld, VERSION, withGh } from "../support/release-world.ts";
 import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, keepAgent, OF_PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
 
@@ -346,14 +345,9 @@ describe("CORRECT", () => {
 
 describe("PUBLISH", () => {
   const TOOL = "release_publish";
-  const PULL = `${HOSTED}/pull/7`;
-  const PAGE = "# A pond to swim in\n\n## Summary\n\nIt holds water.\n\n## What changed\n\nA pond was dug.\n\n## Upgrade notes\n\nNone.\n";
-  const page = (one: World, text = PAGE): void => { put(join(one.project, ".bionic/docs/record/pr-summary.md"), text); };
-  /** A host at which no pull request is open and one can be opened. */
-  const NONE_OPEN: readonly GhAnswer[] = [{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], out: `${PULL}\n` }];
-  const withGh = (one: World, gh: StandIn): ClaudeCode => open(one, { env: { PATH: `${dirname(gh.program)}:${WITH_BUN}` } });
-  const bareOf = ({ project }: World): string => git(project, "config", "remote.origin.pushurl");
-  const pushedTo = (one: World): string => git(bareOf(one), "for-each-ref", "--format=%(refname:short) %(objectname)");
+  const bareOf = ({ project }: World): string => git(project, "remote", "get-url", "--push", "origin");
+  /** What the host holds beside the branch it began with. */
+  const pushedTo = (one: World): string => git(bareOf(one), "for-each-ref", "--format=%(refname:short) %(objectname)").split("\n").filter((ref) => !ref.startsWith("main ")).join("\n");
   const requests = (one: World): readonly Entry[] => entriesOf(one, "pull-request-recorded");
   const named = ({ words }: Asked, option: string): string | undefined => words[words.indexOf(option) + 1];
   const carried = (one: World, address = PULL) => ({ address, branch: "work", commit: headOf(one.project), into: "trunk" });
@@ -366,7 +360,7 @@ describe("PUBLISH", () => {
     await using claude = withGh(one, gh);
     const made = await call(claude, TOOL, { version: VERSION });
     expect(made.before.decision).toBe("none");
-    expect(answerOf(made)).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "opened", ...carried(one) })));
+    expect(answerOf(made)).toEqual(done(reviewsIn(one), message("release-pushed", { version: VERSION, how: "opened", ...carried(one) })));
     expect([git(one.project, "rev-parse", "HEAD~1"), pushedTo(one)]).toEqual([approved, `work ${headOf(one.project)}`]);
     expect(requests(one)).toEqual([{ kind: "pull-request-recorded", ...carried(one), byHand: false }]);
     const create = gh.asked().at(-1);
@@ -406,7 +400,7 @@ describe("PUBLISH", () => {
     const one = readyWorld({ configuration: `${TESTED}pr-draft: true\n`, then: page });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
-    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "opened-as-a-draft", ...carried(one) })));
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-pushed", { version: VERSION, how: "opened-as-a-draft", ...carried(one) })));
     expect(gh.asked().at(-1)?.words).toContain("--draft");
   }, LIMIT);
 
@@ -414,7 +408,7 @@ describe("PUBLISH", () => {
     const one = readyWorld();
     const gh = ghStandIn([{ to: ["pr", "list"], out: JSON.stringify([{ url: PULL }]) }]);
     await using claude = withGh(one, gh);
-    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "carried", ...carried(one) })));
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-pushed", { version: VERSION, how: "carried", ...carried(one) })));
     expect([gh.asked().length, pushedTo(one), requests(one)]).toEqual([1, `work ${headOf(one.project)}`, [{ kind: "pull-request-recorded", ...carried(one), byHand: false }]]);
   }, LIMIT);
 
@@ -427,7 +421,7 @@ describe("PUBLISH", () => {
       const gh = ghStandIn([stateOf(one, state), ...NONE_OPEN]);
       await using claude = withGh(one, gh);
       const [how, address] = state === "OPEN" ? ["carried", `${HOSTED}/pull/3`] as const : ["opened", PULL] as const;
-      expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how, ...carried(one, address) })));
+      expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(reviewsIn(one), message("release-pushed", { version: VERSION, how, ...carried(one, address) })));
       expect(gh.asked().map(({ words }) => words[1])).toEqual(state === "OPEN" ? ["view"] : ["view", "list", "create"]);
       expect(requests(one).at(-1)).toEqual({ kind: "pull-request-recorded", ...carried(one, address), byHand: false });
     }
@@ -475,30 +469,7 @@ describe("PUBLISH", () => {
     expect([pushedTo(one), requests(one)]).toEqual([`work ${headOf(one.project)}`, []]);
     await failing[Symbol.asyncDispose]();
     await using claude = withGh(one, ghStandIn(NONE_OPEN));
-    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(ruled("part-needs-no-writing", { part: "reviews", version: VERSION, why: "as-it-is" }), message("release-published", { version: VERSION, how: "opened", ...carried(one) })));
-  }, LIMIT);
-
-  test("the token of the project's account is asked of gh for the push alone, and is in no answer, no file and no word of a command", async () => {
-    const token = ["gho", "4711".repeat(9)].join("_");
-    const address = ["https:", "", CODE_HOST, "shop", "app.git"].join("/");
-    const one = readyWorld({ configuration: `${TESTED}host-account: shop-bot\n`, then: (it) => {
-      page(it);
-      git(it.project, "config", "remote.origin.url", address);
-      git(it.project, "config", "remote.origin.pushurl", address);
-      // Nothing listens there, so the push ends before it reaches any host.
-      git(it.project, "config", "http.proxy", "http://127.0.0.1:9");
-    } });
-    const gh = ghStandIn([{ to: ["auth", "token"], out: `${token}\n` }, ...NONE_OPEN]);
-    await using claude = withGh(one, gh);
-    const [text, failed] = await answer(claude, TOOL, { version: VERSION });
-    expect([failed, text.includes("was not pushed"), text.includes(token)]).toEqual([true, true, false]);
-    expect(gh.asked().map(({ words }) => words.slice(0, 2).join(" "))).toEqual(["auth token", "auth token", "pr list"]);
-    await claude.endCore();
-    const holding = (word: string): string => spawnSync("grep", ["-rlF", "-e", word, one.project, one.git, one.claudeHome, dirname(gh.program)], { encoding: "utf8" }).stdout;
-    expect(holding("host-account: shop-bot")).toContain(".bionic/config.yaml");
-    // The stand-in gives the token from its file of answers, and that is the one place it stands in.
-    expect(holding(token).trimEnd()).toBe(join(dirname(gh.program), "answers.json"));
-    expect(holding(Buffer.from(`x-access-token:${token}`).toString("base64"))).toBe("");
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(done(ruled("part-needs-no-writing", { part: "reviews", version: VERSION, why: "as-it-is" }), message("release-pushed", { version: VERSION, how: "opened", ...carried(one) })));
   }, LIMIT);
 
   const AS_ACCOUNT = `${TESTED}host-account: shop-bot\n`;
@@ -528,13 +499,9 @@ describe("PUBLISH", () => {
       world: () => readyWorld({ then: (one) => { page(one); git(one.project, "config", "--remove-section", "remote.origin"); } }), says: () => message("release-has-no-host", { remote: "origin", address: "" }),
     },
     "a remote that is no code host's": {
-      world: () => readyWorld({ then: (one) => { page(one); git(one.project, "config", "remote.origin.url", "/shop/app.git"); } }), says: (one) => message("release-has-no-host", { remote: "origin", address: bareOf(one) }),
+      world: () => readyWorld({ then: (one) => { page(one); const bare = bareOf(one); git(one.project, "config", "remote.origin.url", bare); } }), says: (one) => message("release-has-no-host", { remote: "origin", address: bareOf(one) }),
     },
     "an account where the remote can be reached as none": { world: () => readyWorld({ configuration: AS_ACCOUNT, then: page }), says: (one) => ruled("push-can-be-made-as-the-account", { account: "shop-bot", address: bareOf(one) }) },
-    "an account gh has no token for": {
-      world: () => readyWorld({ configuration: AS_ACCOUNT, then: (one) => { page(one); git(one.project, "config", "remote.origin.pushurl", ["https:", "", CODE_HOST, "shop", "app.git"].join("/")); } }),
-      gh: [{ to: ["auth", "token"], err: "no such account", code: 1 }], says: () => message("release-host-not-answered", { asked: "token", why: "no-token", said: "no such account", account: "shop-bot" }),
-    },
     "a host that does not say which pull requests are open": {
       world: () => readyWorld({ then: page }), gh: [{ to: ["pr", "list"], err: "sign in first", code: 4 }], says: () => message("release-host-not-answered", { asked: "open-request", why: "refused", said: "sign in first", account: "" }),
     },
@@ -555,11 +522,10 @@ describe("PUBLISH", () => {
     test(`refused, with nothing committed, pushed, opened or recorded: ${what}`, async () => {
       const one = world();
       const [before, of] = [headOf(one.project), requests(one)];
-      const bare = what === "a project without a remote" || what === "an account gh has no token for" ? null : bareOf(one);
       const host = ghStandIn(gh);
       await using claude = withGh(one, host);
       expect(await answer(claude, TOOL, given)).toEqual(not(says(one)));
-      expect([headOf(one.project), requests(one), host.asked().filter(({ words }) => words[1] === "create"), bare === null ? "" : git(bare, "for-each-ref")]).toEqual([before, of, [], ""]);
+      expect([headOf(one.project), requests(one), host.asked().filter(({ words }) => words[1] === "create"), what === "a project without a remote" ? "" : pushedTo(one)]).toEqual([before, of, [], ""]);
     }, LIMIT);
   }
   test("a plan with a fault publishes nothing, and each fault is told", async () => {

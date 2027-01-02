@@ -1,12 +1,11 @@
 // What the tools on a release do. Each gathers what the rules ask, lets them decide, and only then changes anything. bionic starts no
 // command of the project's: the orchestrator types the release check, and what the harness reported of it is read here.
-import { isDeepStrictEqual } from "node:util";
 import type { RawText } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { TaskId } from "../../core/ids.ts";
 import { maskCommand, maskPage } from "../../core/mask.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
-import { digestOf } from "../../core/text/digest.ts";
+import { digestOf, digestOfValue } from "../../core/text/digest.ts";
 import { type EntryPart, partIsWrittenForItsTask, partOfAnEntry, reviewsPartFollowsTheApproval } from "../../domain/close-out/list-of-changes.ts";
 import { correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry } from "../../domain/close-out/correction.ts";
 import {
@@ -282,7 +281,7 @@ interface ToPutNow {
 /** Records what is put and then the question, which stands last in the answer. */
 async function putIt({ run, page, head, version, against, words, sentence }: ToPutNow, called: Called): Promise<ToolAnswer> {
   const last = run.releasesProposed.at(-1);
-  const isThere = last?.version === version && last.commit === head && isDeepStrictEqual(last.against, against);
+  const isThere = last?.version === version && last.commit === head && digestOfValue(last.against) === digestOfValue(against);
   const fault = isThere ? null : await added(run, { kind: "release-proposed", version, commit: head, against }, called);
   if (fault !== null) return not(fault);
   const question = await putToPrincipal({
@@ -398,7 +397,7 @@ async function sentOut(to: VersionToPublish & { readonly recorded: RunState["pul
   const address = opened?.value.url ?? standing;
   if (address === null) throw new Error("a release was pushed and no pull request carries it");
 
-  const says = [...put.says, { message: "release-published", facts: { version: version ?? "", address, branch, commit, into, how: opened === null ? "carried" : draft ? "opened-as-a-draft" : "opened" } }] as const;
+  const says = [...put.says, { message: "release-pushed", facts: { version: version ?? "", address, branch, commit, into, how: opened === null ? "carried" : draft ? "opened-as-a-draft" : "opened" } }] as const;
   const fault = await added(run, { kind: "pull-request-recorded", address, commit, branch, into, byHand: false }, called);
   return fault === null ? did(...says) : not(...says, fault);
 }
@@ -411,8 +410,8 @@ interface HostOfARelease {
   /** The pull request that stands open for the two branches. Null where one is to be opened. */
   readonly address: string | null;
 }
-type AskedOfTheHost = FactsByMessage["release-host-not-answered"]["asked"];
-const byHost = (asked: AskedOfTheHost, error: HostNotAnswered): { readonly answer: ToolAnswer } => ({ answer: not({ message: "release-host-not-answered", facts: { asked, ...faultOfHost(error) } }) });
+type AskedOfTheCodeHost = FactsByMessage["release-host-not-answered"]["asked"];
+const byHost = (asked: AskedOfTheCodeHost, error: HostNotAnswered): { readonly answer: ToolAnswer } => ({ answer: not({ message: "release-host-not-answered", facts: { asked, ...faultOfHost(error) } }) });
 /** Where the version goes and as whom, and what the host says of its pull request. */
 async function codeHostOf({ at: { under }, head: commit, branch, into, recorded }: VersionToPublish & { readonly recorded: RunState["pullRequests"][number] | null }, called: Called): Promise<HostOfARelease | { readonly answer: ToolAnswer }> {
   const { begun: { project } } = under;

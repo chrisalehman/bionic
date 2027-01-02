@@ -1,7 +1,6 @@
 // A run that comes to its release, for the tests of the tools on one: a plan with a version and the tasks that write and make the
 // release, a list of changes with an entry for it, and the readings of its reviews.
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
@@ -9,9 +8,11 @@ import type { ReviewQuestion } from "../../payload/ts/domain/plan/types.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
-import type { World } from "../start/planted.ts";
-import { type Entry, headOf, PROMPT, type Setting, TESTS, worldOf } from "./guarded-command.ts";
-import { git } from "./host.ts";
+import { WITH_BUN, type World } from "../start/planted.ts";
+import type { ClaudeCode } from "../stub/claude-code.ts";
+import type { Answer, StandIn } from "./gh-stand-in.ts";
+import { type Entry, headOf, open, PROMPT, type Setting, TESTS, worldOf } from "./guarded-command.ts";
+import { codeHost, git } from "./host.ts";
 import { CORE, keptAt, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
 import { committed, keepInRun, put } from "./run-on-disk.ts";
@@ -93,14 +94,21 @@ export function keepFullTestRun(one: World, as: "passed" | "failed" = "passed", 
 
 /** The address of the project's repository on its host, which is on no network. */
 export const HOSTED = "https://code.invalid/shop/app";
-/** Gives the project its remote, by that address and with its pushes going to a bare repository on the disk, and gives that one's folder. */
-export function hosted({ project }: World, fetched = `${HOSTED}.git`): string {
-  const bare = join(realpathSync(mkdtempSync(join(tmpdir(), "host-"))), "host.git");
-  git(dirname(bare), "init", "-q", "--bare", "--initial-branch=trunk", bare);
-  git(project, "config", "remote.origin.url", fetched);
+/** Gives the project its remote, by that address and with its pushes going to a bare repository on the disk. */
+function hosted({ project }: World): void {
+  const { bare } = codeHost();
+  git(project, "config", "remote.origin.url", "https://code.invalid/shop/app.git");
   git(project, "config", "remote.origin.pushurl", bare);
-  return bare;
 }
+/** The address the host gives the release's pull request. */
+export const PULL = `${HOSTED}/pull/7`;
+/** A host at which no pull request is open and one can be opened. */
+export const NONE_OPEN: readonly Answer[] = [{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], out: `${PULL}\n` }];
+/** The session, with that stand-in for the gh it finds. */
+export const withGh = (one: World, gh: StandIn): ClaudeCode => open(one, { env: { PATH: `${dirname(gh.program)}:${WITH_BUN}` } });
+/** The page of a release's pull request. */
+export const PAGE = "# A pond to swim in\n\n## Summary\n\nIt holds water.\n\n## What changed\n\nA pond was dug.\n\n## Upgrade notes\n\nNone.\n";
+export const page = (one: World, text = PAGE): void => { put(join(one.project, ".bionic/docs/record/pr-summary.md"), text); };
 /** The questions a plan with two reviewers has answered before its release. */
 export const QUESTIONS = ["evidence", "adversarial", "structure"] as const satisfies readonly ReviewQuestion[];
 /** A release at which nothing is missing but what is named: its tests passed, each question was read without a cause and the principal approved it. */
