@@ -1,8 +1,9 @@
 // Where a value comes from, through the functions that hand it on.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import * as is from "typescript/ast/is";
 import { Flow } from "./flow.ts";
-import { plant, reading } from "./program.ts";
+import { isPlainText, nodesOf, plant, reading } from "./program.ts";
 import { textsOf } from "./texts.ts";
 
 /** The texts a program of one file puts together. */
@@ -26,5 +27,18 @@ describe("what a function hands on", () => {
       "export const all = [`is ${asked(() => \"first\")}`, `is ${asked(() => \"second\")}`, `is ${around(\"third\")}`, `is ${around(\"fourth\")}`, `is ${either(\"a\")}`, `is ${either(\"a\", \"fifth\")}`];",
     ].join("\n"));
     expect(found.filter((text) => text.startsWith("is "))).toEqual(["is first", "is second", "is third", "is fourth", "is none", "is fifth"]);
+  });
+
+  test("is every value of one expression, where the calls in it hand over functions that differ", async () => {
+    const root = plant({ "payload/ts/case.ts": [
+      "const asked = (by: () => string): string => by();",
+      "const either = (isFirst: boolean): string => (isFirst ? asked(() => \"first\") : asked(() => \"second\"));",
+      "export const one = `is ${either(true)}`;",
+    ].join("\n") });
+    const found = await reading(root, async (tree) => {
+      const put = tree.program.flatMap(nodesOf).filter(is.isTemplateExpression).flatMap((one) => one.templateSpans.map(({ expression }) => expression));
+      return (await Promise.all(put.map((one) => Flow.over(tree).of(one)))).flat().map(({ node }) => node).filter(isPlainText).map(({ text }) => text);
+    });
+    expect(found).toEqual(["first", "second"]);
   });
 });
