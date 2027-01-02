@@ -50,6 +50,13 @@ export interface Setting {
   readonly scope: "repository" | "unknown";
 }
 
+export interface SizedFile {
+  readonly path: string;
+  readonly bytes: number;
+}
+/** One of the settings a push goes by. */
+export interface PushSetting extends Pick<Setting, "name" | "value"> {}
+
 // ---- the settings that name a program
 
 /** What a setting names a program for. */
@@ -170,6 +177,14 @@ export const COMMANDS = {
   filesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
     command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", pathOr)),
 
+  /** The files a commit holds, each with its bytes there, from the top of the worktree. A nested repository has none. */
+  sizesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
+    command(folder, ["ls-tree", "-r", "-l", "-z", "--full-tree", "--end-of-options", commit], (out) => sizesIn(out, /^\d{6} (?:blob|commit) [0-9a-f]{40,64} +(\d+|-)\t(.+)$/s)),
+
+  /** The files as the next commit would hold them, from the folder. One that a merge left in conflict is not among them. */
+  sizesInIndex: (folder: string) =>
+    command(folder, ["ls-files", "-z", "--format=%(stage) %(objectsize) %(path)"], (out) => sizesIn(out, /^(?:0 (\d+|-)|[123] (?:\d+|-)) (.+)$/s)),
+
   /** What a file held at a commit, by its path from the top of the worktree. git refuses where the commit holds no such file. */
   fileAt: (folder: string, { commit, path }: { readonly commit: Commit; readonly path: string }) =>
     command(folder, ["cat-file", "blob", "--end-of-options", `${commit}:${path}`], (out) => succeeded(out)),
@@ -181,6 +196,17 @@ export const COMMANDS = {
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
+
+  /** The branch checked out in a worktree, whether it holds a commit yet or not. Null where none is. */
+  branchAt: (folder: string) => command<string | null>(folder, ["symbolic-ref", "--quiet", "HEAD"], (out) => only(out, branchOf), { codes: new Map([[1, null]]) }),
+
+  /** Every branch and every tag, by its whole name. */
+  branchesAndTags: (folder: string) =>
+    command(folder, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags"], (out) => each(out, "\n", (line) => (/^refs\/(?:heads|tags)\/./.test(line) ? line : undefined))),
+
+  /** The settings by which a push sends more than it names, or elsewhere, from every file git reads for the folder, the person's own among them. */
+  pushSettings: (folder: string) =>
+    command<readonly PushSetting[]>(folder, ["config", "--includes", "--show-scope", "-z", "--get-regexp", "^(push\\..*|submodule\\.recurse|remote\\..*\\.(push|mirror))$"], pushSettingsIn, { codes: new Map([[1, []]]) }),
 
   /** The commits that an older one does not hold, by first parents from one of them, newest first: what each was made from, and the files it holds as one tree. */
   lineage: (folder: string, { from, since }: { readonly from: Commit; readonly since: Commit }) =>
@@ -249,12 +275,23 @@ function commitOf(text: string): Commit | undefined {
   return id.ok ? id.value : undefined;
 }
 
+/** The short name of a branch, from its whole one. */
+const branchOf = (text: string): string | undefined => /^refs\/heads\/(.+)$/s.exec(text)?.[1];
 const treeOf = (text: string): string | undefined => (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(text) ? text : undefined);
 function madeOf(line: string): MadeCommit | undefined {
   const [commit = "", tree = "", ...parents] = line.split(" ");
   // The first commit of all was made from none, and its line ends on a blank.
   const [id, files, all] = [commitOf(commit), treeOf(tree), (parents.length === 1 && parents[0] === "" ? [] : parents).map(commitOf)];
   return id === undefined || files === undefined || parents.length === 0 || all.includes(undefined) ? undefined : { commit: id, tree: files, parents: all.flatMap((one) => one ?? []) };
+}
+
+/** The bytes are the first thing the form holds, and the path the second. What has no bytes of its own is left out. */
+function sizesIn(out: RawText, form: RegExp): Result<readonly SizedFile[], RawText> {
+  const all = each(out, "\0", (line) => {
+    const [, bytes = "-", path] = form.exec(line) ?? [];
+    return path === undefined ? undefined : { path, bytes: bytes === "-" ? null : Number(bytes) };
+  });
+  return all.ok ? succeeded(all.value.flatMap(({ path, bytes }) => (bytes === null ? [] : [{ path, bytes }]))) : all;
 }
 
 /** For each commit an empty piece, its id, and its paths, of which the first has a line feed before it. */
@@ -288,6 +325,7 @@ function changeOf(line: string): Change | undefined {
   return state === undefined || !isWhole(path) ? undefined : { path, state };
 }
 
+const SCOPE = /^(?:system|global|local|worktree|command|unknown)$/;
 /** Three pieces for each setting: its scope, its file, and its name and value with a line's end between them. */
 function settingsIn(out: RawText): Result<readonly Setting[], RawText> {
   const pieces = each(out, "\0", (piece) => piece);
@@ -295,12 +333,27 @@ function settingsIn(out: RawText): Result<readonly Setting[], RawText> {
   const found: Setting[] = [];
   for (let i = 0; i < pieces.value.length; i += 3) {
     const [scope = "", origin = "", setting = ""] = pieces.value.slice(i, i + 3);
-    if (!/^(?:system|global|local|worktree|command|unknown)$/.test(scope)) return failed({ raw: scope });
+    if (!SCOPE.test(scope)) return failed({ raw: scope });
     if (scope !== "local" && scope !== "worktree" && scope !== "unknown") continue;
     const [, name, value = ""] = /^([a-z0-9-]+\.(?:[^\n]*\.)?[a-z0-9-]+)(?:\n(.*))?$/s.exec(setting) ?? [];
     if (!origin.startsWith("file:")) return failed({ raw: origin });
     if (name === undefined) return failed({ raw: setting });
     found.push({ name, value, file: origin.slice("file:".length), scope: scope === "unknown" ? "unknown" : "repository" });
+  }
+  return succeeded(found);
+}
+
+/** Two pieces for each setting: its scope, and its name and value with a line's end between them. What is given on git's own command line is this program's. */
+function pushSettingsIn(out: RawText): Result<readonly PushSetting[], RawText> {
+  const pieces = each(out, "\0", (piece) => piece);
+  if (!pieces.ok) return pieces;
+  const found: PushSetting[] = [];
+  for (let i = 0; i < pieces.value.length; i += 2) {
+    const [scope = "", setting = ""] = pieces.value.slice(i, i + 2);
+    if (!SCOPE.test(scope)) return failed({ raw: scope });
+    const [, name, value = ""] = /^((?:push|submodule|remote)\.(?:[^\n]*\.)?[a-z0-9-]+)(?:\n(.*))?$/s.exec(setting) ?? [];
+    if (name === undefined) return failed({ raw: setting });
+    if (scope !== "command") found.push({ name, value });
   }
   return succeeded(found);
 }
@@ -314,7 +367,7 @@ function worktreesIn(out: RawText): Result<readonly Worktree[], RawText> {
   for (const line of lines.value) {
     const [, word = "", value = ""] = /^([A-Za-z]+)(?: (.+))?$/s.exec(line) ?? [];
     const commit = word === "HEAD" ? commitOf(value) : undefined;
-    const branch = word === "branch" ? /^refs\/heads\/(.+)$/s.exec(value)?.[1] : undefined;
+    const branch = word === "branch" ? branchOf(value) : undefined;
     if (open === null) {
       if (word !== "worktree" || !isAbsolute(value) || !isWhole(value)) return failed({ raw: line });
       open = { path: value, commit: null, branch: null };
