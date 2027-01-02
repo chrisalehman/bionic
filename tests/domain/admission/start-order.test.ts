@@ -6,8 +6,8 @@ import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import { type QuestionNow, type RunAtAStart, startOrderOf } from "../../../payload/ts/domain/admission/start-order.ts";
 import {
-  noCorrectionBeforeTheMerge, noMoreWritersThanAllowed, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, orderOfTaskStarts,
-  roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writersAllowed,
+  noCorrectionBeforeTheMerge, noMoreWritingAgentsThanAllowed, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, orderOfTaskStarts,
+  roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writingAgentsAllowed,
 } from "../../../payload/ts/domain/admission/start-rules.ts";
 import type { TaskStart, TaskWait } from "../../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
@@ -314,12 +314,12 @@ describe("the tasks that start now", () => {
     expect(writersFree({ allowed: { atMost: 9, by: "scale" }, atWork: 2, beforeTheTestRun: 0 })).toBe(0);
   });
   test("a number the principal set stands over the scale's, and a scale may set none", () => {
-    expect(writersAllowed.decide({ set: null, scale: "task" })).toEqual({ atMost: 3, by: "scale" });
-    expect(writersAllowed.decide({ set: 5, scale: "task" })).toEqual({ atMost: 5, by: "principal" });
-    expect(writersAllowed.decide({ set: null, scale: "wave" })).toBeNull();
-    expect(writersAllowed.decide({ set: null, scale: null })).toBeNull();
+    expect(writingAgentsAllowed.decide({ set: null, scale: "task" })).toEqual({ atMost: 3, by: "scale" });
+    expect(writingAgentsAllowed.decide({ set: 5, scale: "task" })).toEqual({ atMost: 5, by: "principal" });
+    expect(writingAgentsAllowed.decide({ set: null, scale: "wave" })).toBeNull();
+    expect(writingAgentsAllowed.decide({ set: null, scale: null })).toBeNull();
   });
-  tried.add("writers-allowed");
+  tried.add("writing-agents-allowed");
 });
 
 // ---- the role of a task
@@ -374,7 +374,7 @@ rule(noStartBeforeItsWaitsAreMet, wordings["no-start-before-its-waits-are-met"],
 
 rule(noStartUnderAHalt, wordings["no-start-under-a-halt"], [["a start while the principal's halt stands", { halt: HALT }, { words: "stop for now", at: HALT.at }, ["stop for now", HALT.at]]], [["a start with no halt", { halt: null }]]);
 
-rule(noMoreWritersThanAllowed, wordings["no-more-writers-than-allowed"], [
+rule(noMoreWritingAgentsThanAllowed, wordings["no-more-writing-agents-than-allowed"], [
   ["one more than the scale allows", { writes: true, allowed: { atMost: 2, by: "scale" }, atWork: ["ada", "bob"] }, { atMost: 2, by: "scale", atWork: ["ada", "bob"] }, ["2 writing agents", "the plan's scale", "ada, bob"]],
   ["one more than the principal allows", { writes: true, allowed: { atMost: 1, by: "principal" }, atWork: ["ada"] }, { atMost: 1, by: "principal", atWork: ["ada"] }, ["1 writing agent ", "the principal"]],
 ], [

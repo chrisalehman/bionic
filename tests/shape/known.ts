@@ -13,10 +13,6 @@ export interface Known {
 const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/claude-code/events-in.ts", name: "Read", times: 1, why: "the type is the event as it was read, to be named by that" },
   { section: "GLOSSARY", path: "payload/ts/core/command-words.ts", name: "Read", times: 1, why: "the type is a command's words as they were taken apart, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/domain/admission/start-rules.ts", name: "no-more-writers-than-allowed", times: 1, why: "to say the writing agents" },
-  { section: "GLOSSARY", path: "payload/ts/domain/admission/start-rules.ts", name: "writers-allowed", times: 1, why: "to say the writing agents" },
-  { section: "GLOSSARY", path: "payload/ts/domain/admission/who-starts.ts", name: "Writers", times: 1, why: "to say the writing agents" },
-  { section: "GLOSSARY", path: "payload/ts/domain/admission/who-starts.ts", name: "WritersAllowed", times: 1, why: "to say the writing agents" },
   { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "no-writer-started-by-agent", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "WriterOfTask", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "one-writer-for-task", times: 1, why: "to say the writing agent" },
@@ -41,7 +37,6 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/domain/steps/replies.ts", name: "replies", times: 1, why: "the file's own name, to say the principal's directions" },
   { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "Outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
   { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
-  { section: "GLOSSARY", path: "payload/ts/messages/rules/admission.ts", name: "no-more-writers-than-allowed", times: 1, why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "no-writer-started-by-agent", times: 1, why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "one-writer-for-task", times: 1, why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/close-out.ts", name: "spec", times: 1, why: "the heading of a column in the table of an epic's ended waves, to be design, or a lasting exception where tables that stand are read by it" },

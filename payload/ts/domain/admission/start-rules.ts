@@ -8,7 +8,7 @@ import type { ReviewQuestion, Rigor, Task } from "../plan/types.ts";
 import type { Halt } from "../run/types.ts";
 import { type RunAtAStart, startOrderOf } from "./start-order.ts";
 import type { TaskStart } from "./types.ts";
-import { allowedWriters, leftOf, rolesOf, tasksToStartNow, type WritersAllowed } from "./who-starts.ts";
+import { allowedWriters, leftOf, rolesOf, tasksToStartNow, type WritingAgentsAllowed } from "./who-starts.ts";
 
 // ---- what is chosen
 
@@ -24,8 +24,8 @@ export const tasksThatStartNow = chooses({
   appliesTo: "tool",
   decide: (asked: Parameters<typeof tasksToStartNow>[0]) => tasksToStartNow(asked),
 });
-export const writersAllowed = chooses({
-  name: "writers-allowed",
+export const writingAgentsAllowed = chooses({
+  name: "writing-agents-allowed",
   decides: "As many agents that write work at once as the principal set, and where they set no number, as the plan's scale sets.",
   appliesTo: "tool",
   decide: (asked: Parameters<typeof allowedWriters>[0]) => allowedWriters(asked),
@@ -92,13 +92,13 @@ export const noStartUnderAHalt = refuses({
   decide: ({ halt }: { readonly halt: Halt | null }): Halted | null => (halt === null ? null : { words: halt.words, at: halt.at }),
 });
 
-type TooMany = WritersAllowed & { readonly atWork: readonly string[] };
-export const noMoreWritersThanAllowed = refuses({
-  name: "no-more-writers-than-allowed",
+type TooMany = WritingAgentsAllowed & { readonly atWork: readonly string[] };
+export const noMoreWritingAgentsThanAllowed = refuses({
+  name: "no-more-writing-agents-than-allowed",
   decides: "No more agents that write work at once than the principal or the plan's scale allows. One that only reads is not counted.",
   appliesTo: "agent-start", override: "allowed", measuredAfresh: ["atWork"],
   /** `atWork` are the other agents that write, by their names. */
-  decide: ({ writes, allowed, atWork }: { readonly writes: boolean; readonly allowed: WritersAllowed | null; readonly atWork: readonly string[] }): TooMany | null =>
+  decide: ({ writes, allowed, atWork }: { readonly writes: boolean; readonly allowed: WritingAgentsAllowed | null; readonly atWork: readonly string[] }): TooMany | null =>
     (!writes || allowed === null || leftOf(allowed, atWork.length) > 0 ? null : { atMost: allowed.atMost, by: allowed.by, atWork }),
 });
 
@@ -138,6 +138,6 @@ export const noCorrectionBeforeTheMerge = refuses({
 });
 
 export const startRules = [
-  orderOfTaskStarts, tasksThatStartNow, writersAllowed, roleOfATask, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, noMoreWritersThanAllowed,
+  orderOfTaskStarts, tasksThatStartNow, writingAgentsAllowed, roleOfATask, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, noMoreWritingAgentsThanAllowed,
   noSecondReaderOfAnUnrecordedReview, taskTellsItsRole, noCorrectionBeforeTheMerge,
 ] as const;
