@@ -205,6 +205,23 @@ describe("BRANCH", () => {
     const code = idOf("commit", committed(one.project, { "a.ts": "1" }));
     expect(await factsOf(one)).toMatchObject({ approvedAt: approved, head: code, since: [{ commit: prose, changes: "prose" }, { commit: code, changes: "code" }] });
   }, LIMIT);
+  test("after the approval of a release neither a correction of its entry nor the reviews bionic wrote into it last count as a change, and a later change of it does", async () => {
+    const one = atWork(MERGED);
+    const approved = head(one);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "release", documents: [], commit: approved, early: false, direction: PROMPT }]);
+    const entry = (text: string) => idOf("commit", committed(one.project, { "CHANGELOG.md": text }));
+    const changes = async (): Promise<readonly string[]> => { const { since } = await factsOf(one); return typeof since === "string" ? [since] : since.map((each) => each.changes); };
+    const corrected = entry("1");
+    expect(await changes()).toEqual(["release-documents"]);
+    keepInRun(one, at(3), [{ kind: "release-corrected", approved, corrected, files: ["CHANGELOG.md"], direction: PROMPT }]);
+    expect(await changes()).toEqual(["prose"]);
+    const part = entry("2");
+    expect(await changes()).toEqual(["prose", "release-documents"]);
+    keepInRun(one, at(4), [{ kind: "release-part-written", part: "reviews", task: null, commit: part, branch: "main" }]);
+    expect(await changes()).toEqual(["prose", "prose"]);
+    entry("3");
+    expect(await changes()).toEqual(["prose", "release-documents", "release-documents"]);
+  }, LIMIT);
 });
 
 // ---- test runs, criteria and reviews

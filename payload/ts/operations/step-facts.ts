@@ -5,15 +5,17 @@ import type { TaskId } from "../core/ids.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
 import { type CriterionResult, criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, type TestInForce, testInForce } from "../domain/evidence/criterion.ts";
+import { changesSinceAnApproval } from "../domain/close-out/correction.ts";
 import { confirmsTheTest, questionState, type Reading, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
 import type { Criterion, CriterionState, Evidence, FullTestRun } from "../domain/evidence/types.ts";
+import { changedOfARelease, isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
-import type { Plan, Step, Task } from "../domain/plan/types.ts";
+import type { Plan, PlanHeader, Step, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
@@ -89,7 +91,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
     standing: await standingWorktrees(asked, plan),
     evidence: run.evidence.flatMap((one) => evidenceIn(one) ?? []), deployTarget: header.deployTarget,
     evident: judged, judged,
-    approvedAt, head, since: approvedAt === null ? [] : branch.since(approvedAt),
+    approvedAt, head, since: approvedAt === null ? [] : await sinceAnApproval(approvedAt, asked, header, branch),
   };
 }
 
@@ -123,7 +125,7 @@ function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAS
 }
 
 /** A plan that tests the whole before it is reviewed has a task that does, and writes the release's documents after the reviews. */
-function testsBeforeItsReviews(tasks: readonly Task[], run: RunState): boolean {
+export function testsBeforeItsReviews(tasks: readonly Task[], run: RunState): boolean {
   const open = tasks.filter(({ id }) => stateOfTask(run, id).is !== "dropped");
   return open.some(({ kind, step }) => kind === "test" && step <= STEP_OF_THE_EVIDENCE) && open.some(({ kind, step }) => kind === "document" && step >= STEP_OF_THE_DOCUMENTS);
 }
@@ -161,6 +163,25 @@ async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): 
     if (last?.run !== run.run || !isThere(last.path)) return [];
     return [{ worktree, kind: (last.task === null ? undefined : tasks.get(last.task))?.kind ?? "build" }];
   });
+}
+
+// ---- what came after an approval of the release
+
+/** What was committed since, as an approval of the release takes it: neither what the principal said of the entry as a correction ends it, nor the reviews bionic wrote there. */
+export async function sinceAnApproval(approved: Commit, { run, begun: { project }, configuration: { values } }: Pick<RunUnderWay, "run" | "begun" | "configuration">, { workingBranch: branch }: Pick<PlanHeader, "workingBranch">, seen: Pick<SeenBranch, "since">): Promise<CommitsSince> {
+  const since = seen.since(approved);
+  const changes = branch === null || typeof since === "string" ? null : await ask(COMMANDS.changesSince(project, { branch, since: approved }));
+  if (typeof since === "string") return since;
+  const paths = new Map(changes?.map((one) => [one.commit, one.paths]));
+  const prose = proseOf(project, values);
+  const parts = new Set(run.releaseParts.flatMap(({ part, commit }) => (part === "reviews" ? [commit] : [])));
+  const all = since.flatMap(({ commit }) => {
+    const own = paths.get(commit);
+    return own === undefined ? [] : [{
+      commit, changes: changedOfARelease(own, prose), isReviewsPart: parts.has(commit), files: own.map((path) => ({ path, isProse: isProse(path, prose), isOfTheRelease: isOfTheRelease(path) })),
+    }];
+  });
+  return all.length < since.length ? "not-read" : changesSinceAnApproval.decide({ approved, correction: run.corrections.at(-1) ?? null, since: all });
 }
 
 // ---- the branch the release goes to

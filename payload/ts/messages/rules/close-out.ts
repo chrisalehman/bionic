@@ -49,7 +49,8 @@ const FOUND: { readonly [Found in Facts["release-check-passed"]["found"]]: strin
   "failing-command-passed": "this session's shell reported a command that must fail as passed, so its pass says nothing",
 };
 
-const PART: { readonly [Part in Facts["part-has-its-entry"]["part"]]: string } = { "reviews": "the reviews", "known-limits": "the known limits" };
+/** What each part of the entry is called in a sentence. */
+export const PART: { readonly [Part in Facts["part-has-its-entry"]["part"]]: string } = { "reviews": "the reviews", "known-limits": "the known limits" };
 const WRITTEN_FOR: { readonly [Part in Facts["part-is-written-for-its-task"]["part"]]: string } = {
   "reviews": "the task that brings the release together", "known-limits": "the task that writes the release's entry or the one that brings the release together",
 };

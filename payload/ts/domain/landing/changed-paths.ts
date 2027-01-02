@@ -33,5 +33,9 @@ export const commitsSinceOf = (commits: readonly { readonly commit: Id<"commit">
     changes: paths.every((path) => isProse(path, prose)) ? "prose" : paths.every((path) => isOfTheRelease(path) || isProse(path, prose)) ? "release-documents" : "code",
   }));
 
+/** What these files are to an approval of the release: a document the release writes is one there though it is prose, for the approval was of its words. */
+export const changedOfARelease = (paths: readonly string[], prose: ProseOfProject): "prose" | "release-documents" | "code" =>
+  (!paths.every((path) => isOfTheRelease(path) || isProse(path, prose)) ? "code" : paths.some(isOfTheRelease) ? "release-documents" : "prose");
+
 /** Whether a task writes prose and nothing else, as its plan names the files. */
 export const writesProseAlone = ({ files }: Pick<Task, "files">, prose: ProseOfProject): boolean => files.length > 0 && files.every(({ path }) => isProse(path, prose));

@@ -12,7 +12,7 @@ import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { type QuestionAsRead, questionNow } from "../domain/evidence/reviews.ts";
+import { questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type NamedTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";

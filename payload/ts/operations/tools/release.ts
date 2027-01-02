@@ -1,24 +1,36 @@
 // What the tools on a release do. Each gathers what the rules ask, lets them decide, and only then changes anything. bionic starts no
 // command of the project's: the orchestrator types the release check, and what the harness reported of it is read here.
 import { consult } from "../../core/consult.ts";
-import { succeeded } from "../../core/result.ts";
+import { parseId, type TaskId } from "../../core/ids.ts";
+import { maskPage, type MaskedText } from "../../core/mask.ts";
+import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOf } from "../../core/text/digest.ts";
+import { pathIn } from "../../core/text/paths.ts";
+import {
+  branchCanTakeAPart, branchOfAPart, CHANGELOG, type EntryPart, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, reviewsPartFollowsTheApproval,
+} from "../../domain/close-out/list-of-changes.ts";
+import { knownLimitsOfARelease, releaseSaysWhatGoesWrong } from "../../domain/close-out/release.ts";
 import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits } from "../../domain/close-out/release-check.ts";
+import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
+import { approvalIn, RELEASE } from "../../domain/steps/approvals.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
-import { COMMANDS, type NotAnswered } from "../../system/git.ts";
-import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { OPENINGS, reviewItems } from "../../messages/rules/close-out.ts";
+import { replaceFile } from "../../system/files.ts";
+import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
+import { locate, worktreesFolder } from "../../system/owned.ts";
+import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { testRunsMadeIn } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { copyOfChecks } from "../release-checks.ts";
-import { checkOfTheVersion, filesOfTheCheck, hasReleaseCheck, type RunToRelease, toRelease, versionOf } from "../releases.ts";
+import { checkOfTheVersion, filesOfTheCheck, hasReleaseCheck, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
+import { testsBeforeItsReviews } from "../step-facts.ts";
 
-const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
 const byGit = (error: NotAnswered): ToolAnswer => not({ message: "release-git-not-answered", facts: faultOfGit(error) });
 
 // ---- the run of a call
@@ -83,4 +95,112 @@ export async function check(called: Called): Promise<ToolAnswer> {
   const weaker = consult(CHANGES, { base: range.base, changed: filesOfTheCheck(at, changed.value) }, [], "never");
   if (value !== "passed") return not(...notPassed, ...left, ...weaker, { message: "release-check-to-run", facts: { folder, copy: copy.value.folder } });
   return { did: true, says: [{ message: "release-check-counts", facts: { commit: head, base: range.base, from: range.from.is, tag: range.from.is === "tag" ? range.from.tag : "" } }, ...weaker] };
+}
+
+// ---- a part of its entry
+
+const FOR_ITS_TASK = [partIsWrittenForItsTask] as const;
+const AFTER_THE_APPROVAL = [reviewsPartFollowsTheApproval] as const;
+const SAYS_WHAT = [releaseSaysWhatGoesWrong] as const;
+const TAKES_IT = [branchCanTakeAPart] as const;
+const HAS_ITS_ENTRY = [partHasItsEntry] as const;
+const NEEDS_NONE = [partNeedsNoWriting] as const;
+
+export async function writePart(called: Called & { readonly given: { readonly task: TaskId; readonly part: EntryPart } }): Promise<ToolAnswer> {
+  const { given: { task: name, part } } = called;
+  const own = await runOfTheCall(called);
+  if ("answer" in own) return own.answer;
+  const { at } = own;
+  const { under, plan: { tasks } } = at;
+  const shown = await shownRelease(under);
+  const release = approvalIn(shown.approvals, RELEASE);
+  const ofAnother = consult(FOR_ITS_TASK, { part, task: name, kind: tasks.get(name)?.kind ?? null, is: stateOfTask(under.run, name).is }, openedIn(FOR_ITS_TASK, called), "never");
+  if (ofAnother.length > 0) return not(...ofAnother);
+  const refused = consult(AFTER_THE_APPROVAL, {
+    part, task: name, releaseComesLast: testsBeforeItsReviews([...tasks.values()], under.run), approvedAt: release.is === "absent" ? null : release.given.commit,
+  }, openedIn(AFTER_THE_APPROVAL, called), "never");
+  return refused.length > 0 ? not(...refused) : putIntoTheEntry({ at, shown, part, task: name }, called);
+}
+
+interface PartOfTheEntry {
+  readonly at: RunToRelease;
+  readonly shown: Pick<ShownRelease, "causes" | "told" | "questions">;
+  readonly part: EntryPart;
+  /** The task it is written for. Null where it is written with the release's pull request, and then on the working branch. */
+  readonly task: TaskId | null;
+}
+/** Commits one part of the version's entry, by itself, where the entry is written. */
+async function putIntoTheEntry({ at, shown: { causes, told, questions }, part, task }: PartOfTheEntry, called: Called): Promise<ToolAnswer> {
+  const { under: { run, begun: { project } }, plan: { header: { release: version } } } = at;
+  const unread = questions.filter(({ isUnread }) => isUnread).map(({ question }) => question);
+  if (part === "known-limits" && unread.length > 0) return not({ message: "release-reviews-unread", facts: { questions: unread } });
+  const unsaid = part === "known-limits" ? consult(SAYS_WHAT, { causes, asked: [] }, openedIn(SAYS_WHAT, called), "never") : [];
+  if (unsaid.length > 0) return not(...unsaid);
+
+  const worktrees = await askInTime(COMMANDS.worktrees(project));
+  if (!worktrees.ok) return byGit(worktrees.error);
+  const places = await placesOfAPart({ at, worktrees: worktrees.value, task: task === null ? { is: "pending" } : stateOfTask(run, task), folder: called.folder });
+  if (!places.ok) return byGit(places.error);
+  const place = branchOfAPart.decide(task === null ? { ...places.value, ofTheCall: null } : places.value);
+  const checkouts = worktrees.value.filter(({ branch }) => branch === place?.branch).map(({ path }) => path);
+  const [only] = checkouts;
+  const waiting = only === undefined ? succeeded([]) : await askInTime(COMMANDS.status(only));
+  if (!waiting.ok) return byGit(waiting.error);
+  const noPlace = consult(TAKES_IT, { place, checkouts, isChanged: waiting.value.some(({ path }) => path === CHANGELOG) }, openedIn(TAKES_IT, called), "never");
+  if (noPlace.length > 0 || place === null || place.commit === null) return not(...noPlace);
+
+  const before = await askInTime(COMMANDS.fileAt(project, { commit: place.commit, path: CHANGELOG }));
+  if (!before.ok && before.error.why !== "refused") return byGit(before.error);
+  // The entry goes to the host with the branch, where others read it.
+  const items = (part === "reviews" ? reviewItems(told) : knownLimitsOfARelease.decide(causes)).map(maskPage);
+  const asked = { changelog: before.ok ? before.value.raw : null, version, part, opening: OPENINGS[part], items };
+  const noEntry = consult(HAS_ITS_ENTRY, asked, openedIn(HAS_ITS_ENTRY, called), "never");
+  if (noEntry.length > 0) return not(...noEntry);
+  const written = partOfAnEntry.decide(asked);
+  if (written.is !== "to-write") return did(...consult(NEEDS_NONE, asked, [], "never"));
+
+  const made = await commitAlone({ project, commit: place.commit, content: written.changelog, message: maskPage(`The entry for ${version ?? ""}: its ${part === "reviews" ? "reviews" : "known limits"}`) });
+  if (!made.ok) return byGit(made.error);
+  const { commit, left } = made.value;
+  // It is recorded before the branch moves. An entry of a commit that is in no branch does no harm, and a part that no entry names would count as a change after the approval.
+  const fault = await added(run, { kind: "release-part-written", part, task, commit, branch: place.branch }, called);
+  if (fault !== null) return not(fault, ...left);
+  const moved = await askInTime(only === undefined ? COMMANDS.moveBranch(project, { branch: place.branch, from: place.commit, to: commit }) : COMMANDS.fastForward(only, { to: commit }));
+  return moved.ok ? did({ message: "release-part-in-entry", facts: { part, version: version ?? "", branch: place.branch, commit, items: items.length } }, ...left) : byGit(moved.error);
+}
+
+interface MadeAlone {
+  readonly commit: Commit;
+  /** What is said where the folder it was made in could not be taken away. */
+  readonly left: readonly Said[];
+}
+/** Commits the list of changes, and nothing else, on top of a commit, in a worktree of its own. No branch moves, and what waits in anybody's folder is not touched. */
+async function commitAlone({ project, commit, content, message }: { readonly project: string; readonly commit: Commit; readonly content: string; readonly message: MaskedText }): Promise<Result<MadeAlone, NotAnswered>> {
+  // The name says what is made there, so a call that was cut off is gone on with.
+  const [owner, id] = [worktreesFolder(project), parseId("worktree", `entry-${commit.slice(0, 16)}-${digestOf(content).slice(0, 16)}`)];
+  if (!owner.ok) return owner;
+  if (!id.ok) throw new Error(`no name for a folder can be made from the commit ${commit}`);
+  const at = { owner: owner.value, names: [id.value] };
+  const place = locate(at);
+  if (!place.ok) return place;
+  const { path, facts } = place.value;
+  const there = facts === null ? await askInTime(COMMANDS.addWorktree(project, { at, branch: null, commit })) : succeeded(null);
+  if (!there.ok) return there;
+  const headThere = async (): Promise<Result<Commit, NotAnswered>> => {
+    const [top, head] = await Promise.all([askInTime(COMMANDS.top(path)), askInTime(COMMANDS.commitAt(path, { name: "HEAD" }))]);
+    if (!top.ok) return top;
+    if (!head.ok) return head;
+    return top.value !== path || head.value === null ? failed({ why: "not-the-worktree", path }) : succeeded(head.value);
+  };
+  let made = await headThere();
+  if (made.ok && made.value === commit) {
+    const wrote = await replaceFile(pathIn(path, CHANGELOG), content);
+    if (!wrote.ok) throw new Error(`the list of changes could not be written in ${path}: ${wrote.error.code}`);
+    const done = await askInTime(COMMANDS.commitFile(path, { file: CHANGELOG, message }));
+    if (!done.ok) return done;
+    made = await headThere();
+  }
+  if (!made.ok) return made;
+  const removed = await askInTime(COMMANDS.removeWorktree(project, { at }));
+  return succeeded({ commit: made.value, left: removed.ok ? [] : [{ message: "release-folder-left", facts: { folder: path } }] });
 }

@@ -4,23 +4,28 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { short } from "../../payload/ts/core/text/commit.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
-import type { World } from "../start/planted.ts";
+import { session as sessionWith, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, put, runEntriesOf } from "../support/run-on-disk.ts";
+import { baseOf, changes, keepApproval, keepReading, pageOf, releaseWorld, VERSION } from "../support/release-world.ts";
 import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
 /** The entries of these kinds, as the record has them. */
 const entriesOf = (one: World, ...kinds: readonly Entry["kind"][]): readonly Entry[] => runEntriesOf(one).filter(({ kind }) => kinds.includes(kind));
+
+/** The session, at work in another folder than the project's. */
+const openIn = (one: World, cwd: string): ClaudeCode => sessionWith(SHIPPED, { session: SESSION, members: { cwd } }, one);
 
 // ---- a release check
 
@@ -29,7 +34,6 @@ const FAILURE = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_0")
 const CHECK = "release-check: sh check.sh\n";
 /** A run with a release check and one commit of code since it began. */
 const CHECKED: Setting = { configuration: CHECK, entries: [FAILURE], then: ({ project }) => { committed(project, { "a.ts": "1\n" }); } };
-const baseOf = (one: World): string => git(one.project, "rev-list", "--max-parents=0", "HEAD");
 const copyOf = (one: World, commit = baseOf(one)): string => join(one.project, ".worktrees", `checks-${commit}`);
 /** The command of the check from one commit to the head, as the person's shell is to read it. */
 const commandOf = (one: World, { base = baseOf(one), release = base, folder = one.project }: { readonly base?: string; readonly release?: string; readonly folder?: string } = {}): string =>
@@ -181,6 +185,101 @@ describe("CHECK", () => {
     const [text, failed] = await answer(claude, TOOL);
     expect([text.includes("core.editor"), failed, results(one)]).toEqual([true, true, []]);
   }, LIMIT);
+});
+
+// ---- a part of the entry
+
+describe("WRITE-PART", () => {
+  const TOOL = "release_write-part";
+  const entryOf = (folder: string, commit = "HEAD"): string => `${git(folder, "show", `${commit}:CHANGELOG.md`)}\n`;
+  const partsOf = (one: World): readonly unknown[] => entriesOf(one, "release-part-written").map((entry) => (entry.kind === "release-part-written" ? [entry.part, entry.task, entry.commit, entry.branch] : entry));
+  const LIMITS = "### Known limits\n\nWritten by bionic from what the reviews found and the release leaves as it is, in the order it was recorded.\n\n";
+  const leaky = (one: World): void => { keepReading(one, "adversarial", { result: "flag", causes: [{ title: "The bank gives way", becomes: "defer" }, { title: "Frogs", becomes: "defer" }] }); };
+  const written = (one: World, part: "reviews" | "known-limits", items: number, branch = "work", folder = one.project) =>
+    done(message("release-part-in-entry", { part, version: VERSION, branch, commit: headOf(folder), items }));
+  const reviewed = (one: World, seconds: number): string => `- The review of evidence (whole) passed at ${baseOfHead(one)}, ${at(seconds)} (\`evidence.md\`)\n`;
+  const baseOfHead = (one: World): string => short(git(one.project, "rev-parse", "HEAD~1"));
+
+  test("the known limits are committed alone into the version's entry on the working branch, and the record names the commit", async () => {
+    const one = releaseWorld({ then: (it) => { leaky(it); put(join(it.project, "b.ts"), "not yet\n"); } });
+    const before = headOf(one.project);
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { task: "T7", part: "known-limits" })).toEqual(written(one, "known-limits", 2));
+    expect(entryOf(one.project)).toBe(changes(`${LIMITS}- The bank gives way.\n- Frogs.\n\n`));
+    expect([git(one.project, "rev-parse", "HEAD~1"), git(one.project, "show", "--name-only", "--format=", "HEAD"), git(one.project, "status", "--porcelain")]).toEqual([before, "CHANGELOG.md", "?? b.ts"]);
+    expect(git(one.project, "worktree", "list").split("\n")).toHaveLength(1);
+    expect(partsOf(one)).toEqual([["known-limits", "T7", headOf(one.project), "work"]]);
+    await claude.endCore();
+    expect(await answer(claude, TOOL, { task: "T7", part: "known-limits" })).toEqual(done(ruled("part-needs-no-writing", { part: "known-limits", version: VERSION, why: "as-it-is" })));
+    expect(partsOf(one)).toHaveLength(1);
+  }, LIMIT);
+
+  test("the reviews are written after the approval, and the approval holds over them", async () => {
+    const one = releaseWorld({ then: (it) => { keepReading(it, "evidence"); } });
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { task: "T8", part: "reviews" })).toEqual(not(ruled("reviews-part-follows-the-approval", { task: "T8" })));
+    keepApproval(one);
+    expect(await answer(claude, TOOL, { task: "T8", part: "reviews" })).toEqual(written(one, "reviews", 1));
+    expect(entryOf(one.project)).toContain(reviewed(one, 10));
+    expect(partsOf(one)).toEqual([["reviews", "T8", headOf(one.project), "work"]]);
+  }, LIMIT);
+
+  test("what a task of its own writes goes on that task's branch, and what is asked from another branch's folder on that one", async () => {
+    const one = releaseWorld({
+      worktrees: { entry: { agent: "writer", task: "T7" }, beside: { agent: "other", task: "T1" } },
+      run: [{ kind: "task-started", task: idOf("task", "T7"), worktree: idOf("worktree", "entry") }],
+      then: (it) => { leaky(it); for (const name of ["entry", "beside"]) git(join(it.project, ".worktrees", name), "merge", "-q", "work"); },
+    });
+    const [main, entry, beside] = [one.project, join(one.project, ".worktrees/entry"), join(one.project, ".worktrees/beside")];
+    const before = headOf(main);
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { task: "T7", part: "known-limits" })).toEqual(written(one, "known-limits", 2, "wt/entry", entry));
+    expect([headOf(main), headOf(beside)]).toEqual([before, before]);
+    await using there = openIn(one, beside);
+    expect(await answer(there, TOOL, { task: "T8", part: "known-limits" })).toEqual(written(one, "known-limits", 2, "wt/beside", beside));
+    expect(headOf(main)).toBe(before);
+  }, LIMIT);
+
+  test("a branch that no folder has is moved all the same, and a limit that is fixed leaves the entry", async () => {
+    const one = releaseWorld({ then: ({ project }) => {
+      committed(project, { "CHANGELOG.md": changes(`${LIMITS}- By hand.\n\n`) });
+      git(project, "checkout", "-q", "trunk");
+    } });
+    await using claude = open(one);
+    const said = await answer(claude, TOOL, { task: "T7", part: "known-limits" });
+    expect(said).toEqual(done(message("release-part-in-entry", { part: "known-limits", version: VERSION, branch: "work", commit: git(one.project, "rev-parse", "work"), items: 0 })));
+    expect([entryOf(one.project, "work"), git(one.project, "symbolic-ref", "--short", "HEAD")]).toEqual([changes(), "trunk"]);
+  }, LIMIT);
+
+  const REFUSED: Readonly<Record<string, { readonly setting: Setting; readonly given: { readonly task: string; readonly part: string }; readonly says: (one: World) => string }>> = {
+    "a task the plan has not": { setting: {}, given: { task: "T99", part: "reviews" }, says: () => ruled("part-is-written-for-its-task", { part: "reviews", task: "T99", kind: "", why: "no-task" }) },
+    "the reviews for the task that writes the entry": { setting: {}, given: { task: "T7", part: "reviews" }, says: () => ruled("part-is-written-for-its-task", { part: "reviews", task: "T7", kind: "document", why: "other-kind" }) },
+    "a task that is over": {
+      setting: { run: [{ kind: "task-dropped", task: idOf("task", "T7"), reason: "no need", direction: null }] }, given: { task: "T7", part: "known-limits" },
+      says: () => ruled("part-is-written-for-its-task", { part: "known-limits", task: "T7", kind: "document", why: "over" }),
+    },
+    "known limits where the page of a review is no longer the one that was recorded": {
+      setting: { then: (one) => { leaky(one); put(pageOf(one, "adversarial"), "gone\n"); } }, given: { task: "T7", part: "known-limits" },
+      says: () => message("release-reviews-unread", { questions: ["adversarial"] }),
+    },
+    "a known limit with no entry to stand in": {
+      setting: { then: (one) => { committed(one.project, { "CHANGELOG.md": "# Changes\n" }); leaky(one); } }, given: { task: "T7", part: "known-limits" },
+      says: () => ruled("part-has-its-entry", { part: "known-limits", version: VERSION, items: 2 }),
+    },
+    "a list of changes somebody is writing in": {
+      setting: { then: (one) => { leaky(one); put(join(one.project, "CHANGELOG.md"), "mine\n"); } }, given: { task: "T7", part: "known-limits" },
+      says: ({ project }) => ruled("branch-can-take-a-part", { branch: "work", folders: [project], why: "uncommitted" }),
+    },
+  };
+  for (const [what, { setting, given, says }] of Object.entries(REFUSED)) {
+    test(`refused, with nothing committed and nothing recorded: ${what}`, async () => {
+      const one = releaseWorld(setting);
+      const before = headOf(one.project);
+      await using claude = open(one);
+      expect(await answer(claude, TOOL, given)).toEqual(not(says(one)));
+      expect([headOf(one.project), partsOf(one), git(one.project, "worktree", "list").split("\n").length]).toEqual([before, [], 1]);
+    }, LIMIT);
+  }
 });
 
 test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); }, LIMIT);
