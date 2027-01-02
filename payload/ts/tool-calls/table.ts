@@ -292,8 +292,8 @@ export const TABLE = {
   landing_submit: writes("orchestrator-or-any-agent", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
     task: maybe(task, "The task, by its id in the plan. Left out, it is the one of the worktree the call is made in."),
   }),
-  landing_withdraw: directs("orchestrator", [], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
-  landing_manual: onlyWith(directs("orchestrator", [], "Lands a worktree's work by hand, without the landing queue.",
+  landing_withdraw: directs("orchestrator", ["landing-returned"], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
+  landing_manual: onlyWith(directs("orchestrator", ["manual-action"], "Lands a worktree's work by hand, without the landing queue.",
     { path: worktreePath, why, byPrincipal },
     {
       path: worktreePath, why, byPrincipal,
@@ -302,7 +302,7 @@ export const TABLE = {
       log: needed(wordedText, "The file with what they printed, by its path."),
     },
   ), "byPrincipal"),
-  "landing_set-check": directs("orchestrator", [], "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
+  "landing_set-check": directs("orchestrator", ["setting-chosen"], "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
 
   "agent_check-readiness": writes("anyone", "Looks whether the machine is ready for an agent to be started, and records what it found.", { dryRun }),
   agent_adopt: writes("anyone", "Takes over the agents that an earlier session of this project left.", { dryRun, why: maybe(wordedText, "The reason, which is recorded.") }),

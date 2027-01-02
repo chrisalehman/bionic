@@ -2,9 +2,8 @@
 // missed measured again. Neither starts a command of the project: each names it, and it is typed through the shell tool.
 import { consult } from "../../core/consult.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
-import { agentsHeld } from "../../domain/agents/entries.ts";
 import { failedTestsAt, headState } from "../../domain/evidence/test-runs.ts";
-import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, placesBeforeTheNextFullTestRun } from "../../domain/landing/full-test-runs.ts";
+import { placesBeforeTheNextFullTestRun } from "../../domain/landing/full-test-runs.ts";
 import {
   limitsMeasured, missedLimitsAreThereToMeasure, missedTimeLimitIsCleared, NO_RESULT, printedByTheRun, resultOfTheTimedTests, standOfTheTimedTests, timedTestsHaveAResult, type TimedTests,
 } from "../../domain/landing/timed-tests.ts";
@@ -13,9 +12,9 @@ import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { readAnyText } from "../../system/files.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { type BranchFollowed, changeOf, followedBranchOf, runUnderWay } from "../run-read.ts";
+import { branchNow, nextCommand } from "../full-test-runs.ts";
+import { type BranchFollowed, changeOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout, runOf } from "../runs.ts";
-import { otherSessionsOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
 import type { ReportedTimedRun } from "../timed-tests.ts";
 
@@ -27,27 +26,13 @@ type Known = Pick<Called, "caller" | "store">;
  * project's configuration cannot be read it may name another command than the one that would be told, and where git cannot be asked a run may
  * be under way already, so none is.
  */
-async function branchNow(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
+async function branchOfRun(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
   const under = await runUnderWay(run, run.orchestrator ?? caller.session, store);
   const notKnown = (why: string) => failed(not({ message: "test-commands-not-known", facts: { run: run.run, why } }));
   if (!under.configuration.isRead) return notKnown("the configuration of the project, .bionic/config.yaml, cannot be read");
-  let isWhole = true;
-  const others = await otherSessionsOf(under.session.session, store, () => { isWhole = false; });
   const { plan } = await planUnderWay(under);
-  const seen = await followedBranchOf(under, plan, agentsHeld([under.session, ...others]).map(({ entry }) => entry));
-  const { underWay } = seen.followed;
-  if (typeof underWay !== "boolean") return notKnown(underWay.unread);
-  // An agent of a session that cannot be read may be at work.
-  const followed = isWhole ? seen.followed : { ...seen.followed, work: null };
-  return succeeded({ ...seen, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) }, branch: plan.header.workingBranch });
-}
-
-const WAITS = [fullTestRunWaitsForWorkUnderWay] as const;
-const TOLD = [fullTestRunIsTold] as const;
-/** The command that is to be typed now, or what it waits for. Nothing where none is due. */
-function nextCommand({ runs, followed: { work } }: BranchFollowed, called: Pick<Called, "opened">): { readonly waits: boolean; readonly says: Says } {
-  const waits = consult(WAITS, { ...runs, work }, openedIn(WAITS, called), "never");
-  return waits.length > 0 ? { waits: true, says: waits } : { waits: false, says: consult(TOLD, runs, [], "never") };
+  const now = await branchNow(under, plan);
+  return now.ok ? succeeded({ ...now.value, branch: plan.header.workingBranch }) : notKnown(now.error);
 }
 
 // ---- whether the full test run is due
@@ -59,7 +44,7 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
   if (run.closed !== null) return did({ message: "regression-of-closed-run", facts: { run: run.run } });
   if (plan === null) return not(...consult(UNREAD, { run: run.run, record: "read", plan: "absent" }, openedIn(UNREAD, called), "never"));
 
-  const seen = await branchNow(run, called);
+  const seen = await branchOfRun(run, called);
   if (!seen.ok) return seen.error;
   const now = seen.value;
   const { followed, runs: { due, timed }, nothing } = now;
@@ -97,7 +82,7 @@ export async function measureAgain(called: Called): Promise<ToolAnswer> {
   const open = await openRunOf(called);
   if (!open.ok) return open.error;
   const { run } = open.value;
-  const seen = await branchNow(run, called);
+  const seen = await branchOfRun(run, called);
   if (!seen.ok) return seen.error;
   const now = seen.value;
   const nothingToMeasure = consult(MEASURED, { timed: now.runs.timed, setting: now.followed.setting }, openedIn(MEASURED, called), "never");
@@ -136,7 +121,7 @@ async function resultRead(run: RunState, { timed: { commit, command, again }, ti
     { message: "timed-tests-read", facts: { commit, result: read.result, limits, file } },
     ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
   ];
-  const seen = await branchNow(after, called);
+  const seen = await branchOfRun(after, called);
   if (!seen.ok) return did(...measured, ...seen.error.says);
   const next = seen.value;
   const { says } = nextCommand(next, called);

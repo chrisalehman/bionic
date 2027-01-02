@@ -51,7 +51,7 @@ export function keepTestRun(where: World, worktree: string, { session = SESSION,
   const state = { commit: idOf("commit", commit), clean: true };
   const command = maskCommand({ raw: typed });
   const entries: readonly TestRunEntry[] = [
-    { ...head, at: from, entry: { kind: "test-run-intended", command, configuration: digestOf(bytesOf(configuration)), state } },
+    { ...head, at: from, entry: { kind: "test-run-intended", command, typed: digestOf(typed), configuration: digestOf(bytesOf(configuration)), state } },
     { ...head, at: to, entry: { kind: "test-run-reported", report: hasFailed ? { as: "failed", exitLine: "Exit code 1" } : { as: "passed" }, ran: command, state } },
   ];
   const record = keptAt(where, testRuns.place, { worktree });

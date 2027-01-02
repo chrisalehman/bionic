@@ -115,7 +115,7 @@ describe("a run at work", () => {
   }, LIMIT);
 
   test("the report gives each figure with what it measures", async () => {
-    const one = atWork({ head: ["forecast: 90m", "goals: Landing is fast · median under 30 min (landing-report)"], run: [ASKED, { kind: "manual-action", action: "pump", reason: "dry" }] });
+    const one = atWork({ head: ["forecast: 90m", "goals: Landing is fast · median under 30 min (landing-report)"], run: [ASKED, { kind: "manual-action", action: "pump", reason: "dry", direction: null }] });
     keepInRun(one, at(52), [{ kind: "walk-recorded", criteria: ["AC-1"], environments: [], commit: headOf(one), passed: true, file: join(one.project, ".bionic/docs/record/walk.md") }]);
     const text = await statusOf(one);
     expect(told(text, "Steps (")).toContain("  - 4 · under way · 4 tasks");
@@ -220,6 +220,20 @@ test("an approval in advance is told apart from the approval itself, and so are 
     `${how(2)}the approval of deploy in advance is taken back. Undone by giving again what it took back.`,
     `${how(3)}the approval of design is taken back. Undone by giving again what it took back.`,
   ]);
+}, LIMIT);
+
+test("a task the principal took out of the landing queue and what was done by hand on their word stand there, and what nobody had their word for does not", async () => {
+  const one = atWork();
+  const byHand = (action: string, direction: typeof PROMPT | null): Entry => ({ kind: "manual-action", action, reason: "its agent is gone", direction });
+  keepInRun(one, at(59), [{ kind: "task-ready", task: T("T2"), commit: headOf(one) }]);
+  keepDirected(one, [byHand("land T1", null), byHand("land T2", PROMPT), { kind: "landing-returned", task: T("T2"), reason: "withdrawn", direction: PROMPT }]);
+  const how = (i: number): string => `  - ${inWords(at(60 + i))}, by a yes at the permission prompt: `;
+  const lines = told(await statusOf(one), "Recorded under the principal's name");
+  expect(lines.slice(-2)).toEqual([
+    `${how(1)}land T2, by hand, because its agent is gone. Undone by nothing: what was done by hand is undone by hand.`,
+    `${how(2)}T2 is out of the landing queue, because withdrawn. Undone by bionic's tool landing_submit, once its work is to land.`,
+  ]);
+  expect(lines.join()).not.toContain("land T1");
 }, LIMIT);
 
 // ---- who the agents are

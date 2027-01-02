@@ -53,12 +53,14 @@ export const testsNamedByHandPassedInTheWork = refuses({
   decide: ({ task, branch, passedAt, isHeld }: NamedTests): NotThere | null => (isHeld === true ? null : { task, branch, passedAt, isThere: isHeld !== null }),
 });
 
+/** What was done by hand, as its entry says it. The task is null where none is named yet. */
+export const actionByHand = (task: TaskId | null): string => `land ${task ?? ""}`;
 export const landingByHandLeavesItsReason = chooses({
   name: "landing-by-hand-leaves-its-reason",
   decides: "A landing by hand leaves beside its entry what was done and why, as every action made by hand does, and only once the task landed.",
   appliesTo: "tool",
-  decide: ({ landed, why }: { /** Null where the working branch did not move. */ readonly landed: Entry<"landed"> | null; readonly why: string }): Entry<"manual-action"> | null =>
-    (landed === null ? null : { kind: "manual-action", action: `land ${landed.task}`, reason: why }),
+  decide: ({ landed, why, direction }: { /** Null where the working branch did not move. */ readonly landed: Entry<"landed"> | null; readonly why: string; /** The principal's. Null where the orchestrator decided on it alone. */ readonly direction: Entry<"manual-action">["direction"] }): Entry<"manual-action"> | null =>
+    (landed === null ? null : { kind: "manual-action", action: actionByHand(landed.task), reason: why, direction }),
 });
 
 interface TaskOfTheMerge extends OfTask {

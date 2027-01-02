@@ -11,12 +11,12 @@ import type { Refusal } from "../../domain/declared.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
-import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { askGit, COMMANDS } from "../../system/git.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import { admissionEntries, endSlots } from "../admission.ts";
 import type { Working } from "../apply.ts";
+import { lastOfWorktree } from "../asked.ts";
 import { failsOnUnread, recordAt, tried, valueAt } from "../kept.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -75,7 +75,7 @@ const GIT_MS = 4000;
 /** The files the agent's branch changed since the worktree was made for it. Null where it has no worktree by now, or git could not be asked. */
 async function changedBy({ worktree, name }: AgentEntry, store: Store): Promise<readonly string[] | null> {
   if (worktree === null) return null;
-  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  const made = await lastOfWorktree(worktree, store);
   if (made === undefined || made.agentName !== name) return null;
   const changed = await askGit(COMMANDS.filesAhead(made.path, { of: made.base }), deadlineIn(GIT_MS));
   return changed.ok ? changed.value : null;

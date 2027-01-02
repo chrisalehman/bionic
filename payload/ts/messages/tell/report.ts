@@ -160,6 +160,8 @@ const DIRECTED: SaidAs = {
   "action-permitted": ({ action, object }) => [`${action} on ${object} is permitted`, "nothing, once it is done: what was done is undone by hand"],
   "criterion-test-changed": ({ criterion, from, to }) => [`${criterion} is shown by ${to} and not by ${from}`, "bionic's tool criterion_set-test, with the test before it"],
   "task-dropped": ({ task, reason }) => [`${task} is dropped, because ${reason}`, "starting the task again, with bionic's tool task_start"],
+  "landing-returned": ({ task, reason }) => [`${task} is out of the landing queue, because ${reason}`, "bionic's tool landing_submit, once its work is to land"],
+  "manual-action": ({ action, reason }) => [`${action}, by hand, because ${reason}`, "nothing: what was done by hand is undone by hand"],
   "cause-resolved": ({ cause, resolution, reason }) => [`finding ${cause} of a review: ${resolution}, because ${reason}`, "another word on it, with bionic's tool finding_resolve"],
 };
 const isDirected = (entry: RunEntry["entry"]): entry is Directed => "direction" in entry;
