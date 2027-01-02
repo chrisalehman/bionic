@@ -325,7 +325,7 @@ describe("TWO-WAYS", () => {
   const STORE = "payload/ts/system/store.ts";
   const FILES = "payload/ts/system/files.ts";
   /** What a file may take of the system's calls for files: what only looks. */
-  const LOOKS = ["access", "accessSync", "constants", "existsSync", "lstat", "lstatSync", "readFile", "readFileSync", "readdir", "readdirSync", "readlink", "readlinkSync", "realpath", "realpathSync", "stat", "statSync"];
+  const LOOKS = ["access", "accessSync", "constants", "existsSync", "lstat", "lstatSync", "readFile", "readFileSync", "readdir", "readdirSync", "readlink", "readlinkSync", "realpath", "realpathSync", "stat", "statSync", "statfs"];
   /** And the two files that change what is on the disk. A lock would need a call that is not here. */
   const CHANGES: Readonly<Record<string, readonly string[]>> = { [STORE]: ["link", "open"], [FILES]: "chmod mkdir rename rm unlink writeFile".split(" ") };
   /** The module, for the planted cases: its name is written nowhere else here, since a test that looks for removals reads this file too. */

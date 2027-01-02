@@ -3,9 +3,10 @@ import "./preload.ts";
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import type { ToolCallId } from "../payload/ts/core/ids.ts";
+import { numberAfter } from "../payload/ts/core/numbers.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { Called } from "../payload/ts/operations/caller.ts";
-import { giveInstruction } from "../payload/ts/operations/numbered.ts";
+import { addNumbered, giveInstruction } from "../payload/ts/operations/numbered.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import type { Store } from "../payload/ts/system/store.ts";
@@ -58,6 +59,16 @@ test("where the record cannot be read no number is given, for the highest one is
   writeFileSync(record, "\n{}\n");
   const store = await storeOf(where);
   const none = await give("keep it", calledAs("toolu_1", "s-1", store));
-  expect([none.ok, !none.ok && none.error.includes("is damaged at line")]).toEqual([false, true]);
+  expect(none.ok ? String(none.value) : none.error).toContain("is damaged at line");
   expect(await Bun.file(record).text()).toBe("\n{}\n");
+});
+
+test("a name that is given away outside the run's record is given to nothing else", async () => {
+  const where = holding({ kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
+  const store = await storeOf(where);
+  const put = (elsewhere: readonly string[]) => addNumbered({
+    kind: "decision", letter: "D", next: (used) => numberAfter("D", used), named: (entry) => (entry.kind === "decision-put" ? entry.decision : null), elsewhere: elsewhere.map((name) => idOf("decision", name)),
+    entry: (decision) => ({ kind: "decision-put", decision, question: "And?", options: ["a", "b"], recommended: null, whole: null }),
+  }, RUN, calledAs(`toolu_${String(elsewhere.length)}`, "s-1", store));
+  expect([await put([]), await put(["D7"])]).toEqual([{ ok: true, value: idOf("decision", "D3") }, { ok: true, value: idOf("decision", "D8") }]);
 });

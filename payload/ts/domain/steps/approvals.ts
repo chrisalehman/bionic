@@ -12,6 +12,8 @@ export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as co
 export { PLAN, RELEASE };
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
+/** The approval of this name as it was given last, whether or not it still stands. An early one is another. */
+export const latestApproval = (given: readonly GivenApproval[], of: string): GivenApproval | null => given.findLast((one) => one.of === of && !isEarly(one)) ?? null;
 
 /** What may be asked of the approvals of a run. */
 export interface ApprovalInRun {
@@ -27,8 +29,8 @@ export interface ApprovalInRun {
  * taken away or came new is a change as much as one that was written over, so each digest that only one side has is one.
  */
 export function approvalOf({ of, given, now }: ApprovalInRun): Approval {
-  const latest = given.findLast((one) => one.of === of && !isEarly(one));
-  if (latest === undefined) return { is: "absent", of };
+  const latest = latestApproval(given, of);
+  if (latest === null) return { is: "absent", of };
   const changed = [...latest.documents.filter((one) => !now.includes(one)), ...now.filter((one) => !latest.documents.includes(one))];
   return changed.length === 0 ? { is: "standing", of, given: latest } : { is: "out-of-date", of, given: latest, changed };
 }

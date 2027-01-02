@@ -4,8 +4,9 @@ import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
 import { nameIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
-import { commandOfALandingCheck } from "../domain/landing/check.ts";
+import { commandOfALandingCheck, OF_A_LANDING } from "../domain/landing/check.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
+import { isNamedForTheTimedTests, isOfTheTimedTests } from "../domain/landing/timed-tests.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
@@ -14,6 +15,7 @@ import { resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
 import { commandOf } from "./run-read.ts";
+import { folderOfOutputs } from "./timed-tests.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {
@@ -35,9 +37,7 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
   return id.value;
 }
 
-const TIMED = `${RUNNER} --timed`;
 /** What the named commands begin with that are made of more than one of the project's own. */
-const OF_A_LANDING = "BIONIC_LANDING_BASE=";
 const COMPOSED = ["sh -c ", OF_A_LANDING];
 
 interface Typed {
@@ -51,19 +51,18 @@ interface Typed {
 }
 /**
  * Where the tests run that a typed command was named for. Null for every other command, and for a named one that is typed elsewhere than at
- * the top of a checkout. git is asked only about a text that could be one, since this is asked before each shell call.
+ * the top of a checkout. Where git does not say, it is none: it runs, how it ended is kept nowhere, and no condition is met by it. git is asked only about a text that could be one, since this is asked before each shell call.
  */
 export async function namedTestRun({ command: { raw }, folder, checkout, settings, run }: Typed): Promise<PlaceOfARun | null> {
-  if (raw !== RUNNER && raw !== TIMED && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start))) return null;
+  if (raw !== RUNNER && !isOfTheTimedTests(raw) && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start))) return null;
   const at = known(resolved(folder));
   const worktree = worktreeOf(at, checkout);
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings)));
+  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
 }
-const hasRunner = async (folder: string, commit: Commit): Promise<boolean> => (await ask(COMMANDS.filesAt(folder, { commit })))?.includes(RUNNER) === true;
 
 /** That of each landing that was prepared. Where the project has a release check it is a part of the command, and the one that names the command says which. */
 function landingChecks(run: RunState | null, settings: Typed["settings"]): readonly string[] {

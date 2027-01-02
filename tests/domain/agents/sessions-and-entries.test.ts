@@ -4,7 +4,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import { agentOfMessage, agentsHeld, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
+import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
 import * as declared from "../../../payload/ts/domain/agents/rules.ts";
 import { isActive, type KeptOfSessions, recordsToRead, sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -170,6 +170,20 @@ describe("ENTRIES", () => {
       expect(entryOf(state, "one").state).toEqual({ is: how, at: at(5) });
       expect([isOpen(entryOf(state, "one")), isOpen(entryOf(state, "two"))]).toEqual([false, true]);
     }
+  });
+
+  test("an entry whose start was refused after it was made is no agent's, in this session and for every other", () => {
+    const own: Entries = [...two, [3, closed("two", "not-started")]];
+    expect(entriesOf({ own: two }).map(({ agentCall }) => agentCall)).toEqual([call("call-one"), call("call-two")]);
+    expect(entriesOf({ own }).map(({ agentCall }) => agentCall)).toEqual([call("call-one")]);
+    expect(agentsHeld([stateOf({ own: [] }), stateOf({ first: own }, FIRST)]).map(({ entry }) => entry.agentCall)).toEqual([call("call-one")]);
+  });
+
+  test("before a start stand the entries the record held until then, by its order and whatever their seconds", () => {
+    const state = stateOf({ own: [[9, started("one")], [1, started("two")], [1, started("three")]] });
+    const before = (name: string) => [...beforeTheStart(call(`call-${name}`), state).agents.entries.keys()];
+    expect([before("one"), before("two"), before("three")]).toEqual([[], [call("call-one")], [call("call-one"), call("call-two")]]);
+    expect(() => before("four")).toThrow("the record of the session holds no start under call-four");
   });
 
   test("more time and more files are each kept in their order, and the files they add up to are named once", () => {

@@ -20,15 +20,16 @@ import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../payload/ts/formats/records/session-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
+import { coresInUseKept } from "../payload/ts/operations/admission.ts";
 import { apply, type Working } from "../payload/ts/operations/apply.ts";
 import { failsOnUnread, valueAt } from "../payload/ts/operations/kept.ts";
-import { coresInUseKept, keepCoresInUse, pass, type Send } from "../payload/ts/operations/monitor.ts";
+import { keepCoresInUse, pass, type Send } from "../payload/ts/operations/monitor.ts";
 import { briefOf, deliveryNow, whatIsSeen } from "../payload/ts/operations/seen.ts";
 import { sessionOf } from "../payload/ts/operations/sessions.ts";
 import type { Clock } from "../payload/ts/system/clock.ts";
 import { type Look, measureCoresInUse, ofAll, onLinux, type Worked } from "../payload/ts/system/load.ts";
 import { changedAt, filesUnder, standing } from "../payload/ts/system/paths.ts";
-import { runsWith } from "../payload/ts/system/processes.ts";
+import { ownIdentity, runsWith } from "../payload/ts/system/processes.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import type { Store } from "../payload/ts/system/store.ts";
 import { idOf } from "./formats/samples.ts";
@@ -421,6 +422,26 @@ describe("SEEN", () => {
     expect((await readAt(one, 30)).work?.testRuns.due).toMatchObject({ due: true });
     keepInRun(one, at(2), [{ kind: "setting-chosen", setting: "regression", value: "no", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "no" } }]);
     expect((await readAt(one, 30)).work?.testRuns.due).toEqual({ due: false, why: "never" });
+  });
+  test("a place is taken by each agent that writes and is at work, and by a task that was begun and has no agent yet", async () => {
+    const free = async (setting: Setting, then: (one: World) => void = () => {}) => {
+      const one = runUnderWay({ head: ["parallel-budget: source=user writers=2"], ...setting });
+      then(one);
+      return (await readAt(one, 30)).work?.free;
+    };
+    const atIt: Setting = { run: [taskStarted("T1")], session: [started("c1", "T1")] };
+    expect(await free({})).toBe(2);
+    expect(await free(atIt)).toBe(1);
+    expect(await free({ run: [taskStarted("T1")] })).toBe(1);
+    // Its entry stays until it is closed, and it has ended once its slot was given back.
+    const harness = valueOf(await ownIdentity(deadlineIn(20_000)));
+    const slot = (holder: typeof harness, ...ends: readonly string[]) => (one: World): void => {
+      keepJoin(one, "c1", "a1", at(2));
+      keepInAdmission(one, [...slotOf("a1", "message").map((entry) => lineIn(at(2), entry.kind === "slot-requested" ? { ...entry, harness: holder } : entry)), ...ends.map((request) => lineIn(at(3), { kind: "slot-given-back", request: idOf("slot-request", request) }))]);
+    };
+    expect(await free(atIt, slot(harness))).toBe(1);
+    expect(await free(atIt, slot(harness, "slot-a1"))).toBe(2);
+    expect(await free(atIt, slot(CORE))).toBe(2);
   });
   test("a worktree of a task is compared with the head of the branch", async () => {
     const one = runUnderWay({ run: [taskStarted("T1", "w1")] });

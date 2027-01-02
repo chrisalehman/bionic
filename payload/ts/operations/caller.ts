@@ -70,6 +70,11 @@ export interface ToolAnswer {
 }
 export const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
 export const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
+/** The principal's yes, for what a tool records under their name. Such a tool asks at each call, so one that comes with none was let through by a fault of bionic's. */
+export function directed({ direction }: Pick<Called, "direction">): NonNullable<Called["direction"]> {
+  if (direction === null) throw new Error("something is to be recorded under the principal's name and they were not asked");
+  return direction;
+}
 
 const RULES = [noToolWithoutCaller] as const;
 type Input = Parameters<typeof noToolWithoutCaller.decide>[0];

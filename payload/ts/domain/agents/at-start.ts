@@ -6,7 +6,7 @@ import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import type { Instruction, RunState } from "../run/types.ts";
 import { entryOfAgent, isJoined, isOpen } from "./entries.ts";
-import { bindsTask } from "./instructions.ts";
+import { binds } from "./instructions.ts";
 import { isReadOnly, roleOf } from "./roles.ts";
 import type { AgentEntry } from "./types.ts";
 
@@ -108,16 +108,18 @@ interface Instructed {
 }
 /**
  * None that may bind the agent is left out, since an agent that is not told of one works against it and learns so when its work is to land.
- * So every entry it may be of counts here, the unlikely ones too. With none found nothing says what its task is, and any may bind it.
+ * So every entry it may be of counts here, the unlikely ones too. With none found nothing says what its task is, and one for any task may
+ * bind it. The report of its start says which agent it is, so one for another agent never does.
  */
 function instructionsFor({ run, start }: Instructed): readonly Instruction[] {
   if (run === null || run.closed !== null) return [];
   const of = mayBeOf(start);
-  return of.length === 0 ? run.instructions : run.instructions.filter((one) => of.some(({ task }) => bindsTask(one, task)));
+  const tasks = of.length === 0 ? null : of.map(({ task }) => task);
+  return run.instructions.filter((one) => (tasks ?? [one.task]).some((task) => binds(one, { task, agent: start.agent })));
 }
 export const instructionsAtStart = chooses({
   name: "instructions-at-start",
-  decides: "Every agent is told the instructions that stand on the session's open run, and of those for one task each that binds an entry its start may be of, however old, or every one where no entry is found.",
+  decides: "Every agent is told the instructions that stand on the session's open run, and of those for one task each that binds an entry its start may be of, however old, or every one where no entry is found. One for another agent is not told.",
   appliesTo: "agent-started", decide: instructionsFor,
 });
 

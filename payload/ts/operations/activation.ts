@@ -14,13 +14,11 @@ import type { ChangeResult } from "../formats/change.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { readEnvironment } from "../system/environment.ts";
-import { isRunning, readProcesses } from "../system/processes.ts";
-import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import type { Means, Working } from "./apply.ts";
 import { recordAt, tried } from "./kept.ts";
 import { runsOf } from "./runs.ts";
-import { addToSession, sessionOf } from "./sessions.ts";
+import { addToSession, livingAmong, sessionOf } from "./sessions.ts";
 import { runningVersion } from "./tools/setup.ts";
 
 export type FoundSession = Result<SessionState, string>;
@@ -83,14 +81,4 @@ export async function runsSeen(of: Pick<RunsSeen, "session" | "active">, { clock
   const directing = runs.flatMap(({ orchestrator, closed }) => (orchestrator === null || closed !== null ? [] : [orchestrator]));
   const seen = { ...of, runs, living: await livingAmong(directing, store), now: clock.now() };
   return { seen, messages: unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } }] };
-}
-
-/** The longest the system is waited for when it is asked which processes run. */
-const PROCESSES_MS = 2000;
-/** Those of these sessions whose core still runs, by the last entry of each one's record. One of which that cannot be told is not among them. */
-async function livingAmong(sessions: readonly SessionId[], store: Store): Promise<ReadonlySet<SessionId>> {
-  const last = await Promise.all(sessions.map(async (session) => ({ session, core: (await recordAt(sessionRecord, { session }, store, () => {})).at(-1)?.core })));
-  const cores = last.flatMap(({ session, core }) => (core === undefined ? [] : [{ session, core }]));
-  const running = await readProcesses(cores.map(({ core }) => core.pid), deadlineIn(PROCESSES_MS));
-  return new Set(running.ok ? cores.filter(({ core }) => isRunning(core, running.value)).map(({ session }) => session) : []);
 }
