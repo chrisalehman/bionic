@@ -657,6 +657,14 @@ describe("SUBMIT A RECORD", () => {
     }, LIMIT);
   }
 
+  test("where the plan names no artifact, the record is the one among its files, and neither its progress nor the judgment calls are one", async () => {
+    const one = ofARecord("doc", { artifact: "-", files: `record/T1.progress.md, ${POND_PAGE}, record/assumptions.md` });
+    const { answer, entry } = landedAt(one);
+    await using claude = open(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(answer);
+    expect(entriesOf(one, ...NO_LANDING)).toEqual([entry]);
+  }, LIMIT);
+
   test("a review at the step of the reviews lands once every question it is dealt is answered for the head, and a link is no record", async () => {
     const one = ofARecord("review", { step: 6 });
     const { project } = one;
@@ -738,11 +746,12 @@ describe("MANUAL", () => {
   }, LIMIT);
 
   const OWNER = { at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", "wave-1"), task: T1, agentName: null, branch: "wt/T1-pond" } as const;
-  const madeFor = (one: World, more: { readonly run?: typeof OWNER.run; readonly task?: null }): void => put(keptAt(one, worktreeOwner.place, { worktree: "T1-pond" }), write(worktreeOwner, { ...OWNER, path: treeOf(one), base: headOf(one.project), ...more }));
+  const madeFor = (one: World, more: { readonly run?: typeof OWNER.run; readonly task?: null; readonly path?: string }): void => put(keptAt(one, worktreeOwner.place, { worktree: "T1-pond" }), write(worktreeOwner, { ...OWNER, path: treeOf(one), base: headOf(one.project), ...more }));
   const CASES: Readonly<Record<string, NonNullable<Parameters<typeof atWork>[0]> & { readonly given?: Given; readonly says: (one: World) => Said }>> = {
     "the main checkout": { given: { path: "." }, says: () => ["no-change-to-what-is-no-worktree", { given: ".", found: "no-worktree" }] },
     "a folder there is not": { given: { path: ".worktrees/none" }, says: () => ["no-change-to-what-is-no-worktree", { given: ".worktrees/none", found: "nothing" }] },
     "a worktree of another run": { then: (one) => madeFor(one, { run: idOf("run", "wave-2") }), says: (one) => ["no-landing-into-another-run", { worktree: treeOf(one), madeFor: "wave-2", run: "wave-1" }] },
+    "a worktree whose record is of another place": { then: (one) => madeFor(one, { path: join(one.project, ".worktrees/elsewhere") }), says: () => ["no-change-to-what-is-no-worktree", { given: PATH, found: "no-worktree" }] },
     "a worktree that was made for no task": { then: (one) => madeFor(one, { task: null }), says: () => ["landing-names-a-task-of-the-plan", { named: "", tasks: ["T1", "T2"] }] },
     "a hyphen for a reason": { given: { why: "-" }, says: () => ["manual-action-says-why", { missing: "reason", action: "land T1" }] },
     "a task that was dropped": { then: (one) => keep(one, { kind: "task-dropped", task: T1, reason: "no pond", direction: null }), says: () => ["no-landing-of-task-not-at-work", { task: "T1", is: "dropped" }] },
