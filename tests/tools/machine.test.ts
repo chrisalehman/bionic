@@ -5,29 +5,19 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { coresForWork, counted } from "../../payload/ts/domain/admission/capacity.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
-import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { asRead } from "../../payload/ts/operations/tools/machine.ts";
 import { coresOfTheMachine } from "../../payload/ts/system/load.ts";
 import type { World } from "../start/planted.ts";
-import type { ClaudeCode } from "../stub/claude-code.ts";
-import type { Arguments } from "../support/sample-calls.ts";
-import { ALONE, before, inSession, OF_PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
+import { type Answer, answer, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
+import { ALONE, inSession, OF_PAYMENTS, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const CORES = await coresOfTheMachine();
-const message = <Name extends keyof FactsByMessage>(name: Name, facts: FactsByMessage[Name]): string => wordingOfMessage<Name>({ message: name, facts });
-
-type Answer = readonly [words: string, failed: boolean];
-async function answer(claude: ClaudeCode, tool: string, given: Arguments = {}): Promise<Answer> {
-  const { result: { text, failed } } = await claude.call(`${OWN_TOOL}${tool}`, given);
-  return [text, failed];
-}
 const settingsAt = ({ claudeHome }: World): string => join(claudeHome, "bionic-3/settings.json");
 const settingsOf = (one: World): MachineSettings | null => {
   const file = valueOf(read(machineSettings, { ok: true, value: existsSync(settingsAt(one)) ? new Uint8Array(readFileSync(settingsAt(one))) : null }));
@@ -76,8 +66,7 @@ describe("machine share", () => {
   test("more cores kept back than there are is refused, and the share that came with it is not set either", async () => {
     const { where } = twoRuns();
     await using claude = inSession(where, OF_PAYMENTS);
-    const refused = wordingOfRule({ rule: "cores-kept-back-are-there", facts: { keptBack: CORES + 1, cores: CORES } });
-    expect(await answer(claude, "machine_share", { share: 50, reserve: CORES + 1 })).toEqual([refused, true]);
+    expect(await answer(claude, "machine_share", { share: 50, reserve: CORES + 1 })).toEqual(not(ruled("cores-kept-back-are-there", { keptBack: CORES + 1, cores: CORES })));
     expect(settingsOf(where)).toBeNull();
   });
   test("a share outside 1 to 100 or that is no whole number is none of the arguments it takes", async () => {
@@ -105,12 +94,7 @@ describe("machine share", () => {
     expect(settingsOf(where)?.sharePercent).toBe(70);
   });
   test("another session and an agent may not, even to ask", async () => {
-    const { where, agents: [agent] } = twoRuns();
-    await using alone = inSession(where, ALONE);
-    await using own = inSession(where, OF_PAYMENTS);
-    for (const [claude, by, who] of [[alone, "another-session", null], [own, "agent", agent ?? null]] as const) {
-      expect((await before(claude, "machine_share", { share: 50 }, who)).heard).toMatchObject({ decision: "refused", reasons: [turnedAway("machine_share", by)] });
-    }
+    await expectOnlyTheOrchestrator(twoRuns(), "machine_share", {});
   });
 });
 

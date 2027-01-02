@@ -9,7 +9,7 @@ import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../../system/
 import type { Store } from "../../system/store.ts";
 import { costsMeasured, machineNow, settledEntries } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
-import type { Called, ToolAnswer } from "../caller.ts";
+import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { projectOf } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 
@@ -32,18 +32,19 @@ interface Share {
   readonly share: number | null;
   readonly keptBack: number | null;
 }
+const SHARE = [coresKeptBackAreThere] as const;
 /** Both are judged before either is written, so a call that is refused changes nothing. */
-export async function shareOfTheMachine({ share, keptBack }: Share, working: Called): Promise<ToolAnswer> {
+export async function shareOfTheMachine({ share, keptBack }: Share, called: Called): Promise<ToolAnswer> {
   const cores = await coresOfTheMachine();
-  const refusals = consult([coresKeptBackAreThere] as const, { keptBack, cores }, [], "never");
+  const refusals = consult(SHARE, { keptBack, cores }, openedIn(SHARE, called), "never");
   if (refusals.length > 0) return { did: false, says: refusals };
   const isSet = share !== null || keptBack !== null;
   if (isSet) {
-    const kept = await tried(keepSettings({ ...(share === null ? {} : { sharePercent: share }), ...(keptBack === null ? {} : { coresKeptBack: keptBack }) }, working));
+    const kept = await tried(keepSettings({ ...(share === null ? {} : { sharePercent: share }), ...(keptBack === null ? {} : { coresKeptBack: keptBack }) }, called));
     const fault = kept.ok ? notKept(kept.value) : kept.error;
     if (fault !== null) return { did: false, says: [{ message: "machine-share-not-set", facts: { fault } }] };
   }
-  const now: Machine = { cores, settings: await settingsKept(working.store) };
+  const now: Machine = { cores, settings: await settingsKept(called.store) };
   return { did: true, says: [{ message: "machine-share", facts: { isSet, share: shareOf(now), keptBack: keptBackOf(now), cores, forWork: counted(coresForWork(now)) } }] };
 }
 

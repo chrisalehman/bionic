@@ -5,10 +5,8 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import type { SessionId } from "../../payload/ts/core/ids.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
-import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { factsOf } from "../../payload/ts/domain/monitor/news-and-actions.ts";
 import { clearFolder } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
@@ -16,8 +14,7 @@ import { liveSession } from "../../payload/ts/formats/home-store/live-session.ts
 import { turnRequest } from "../../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
-import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
@@ -31,29 +28,14 @@ import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.
 import { at } from "../support/rule-cases.ts";
 import { beginRun, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { ALONE, before, inSession, OF_PAYMENTS, OF_REFUNDS, PAYMENTS, REFUNDS, turnedAway, twoRuns } from "../support/two-runs.ts";
+import { type Answer, answer, call, done, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
+import { ALONE, before, inSession, OF_PAYMENTS, OF_REFUNDS, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 /** Milliseconds for one test: a case starts git some dozens of times. */
 const LIMIT = 60_000;
 const MINUTE = 60;
 const ago = (seconds: number): Timestamp => valueOf(timestampAt(Date.now() / 1000 - seconds));
-const message = <Name extends keyof FactsByMessage>(name: Name, facts: FactsByMessage[Name]): string => wordingOfMessage<Name>({ message: name, facts });
-const ruled = <Name extends keyof FactsByRule>(rule: Name, facts: FactsByRule[Name]): string => wordingOfRule({ rule, facts });
-
-/** What a tool answers, and whether that is a failure: its words, one part after the other. */
-type Answer = readonly [words: string, failed: boolean];
-const done = (...words: readonly string[]): Answer => [words.join("\n\n"), false];
-const not = (...words: readonly string[]): Answer => [words.join("\n\n"), true];
-async function answer(claude: ClaudeCode, tool: string, given: Arguments = {}): Promise<Answer> {
-  const { result: { text, failed } } = await claude.call(`${OWN_TOOL}${tool}`, given);
-  return [text, failed];
-}
-/** The same call in two cores, one started after the other was ended. */
-async function twice(where: World, of: string, tool: string, given: Arguments = {}): Promise<readonly [Answer, Answer]> {
-  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return await answer(claude, tool, given); };
-  return [await once(), await once()];
-}
 
 // ---- the sessions of a run
 
@@ -88,7 +70,7 @@ describe("session list", () => {
   test("a run that is none of the project is refused, and so is one whose record cannot be read, which is not taken for one without sessions", async () => {
     const { where } = twoRuns();
     await using claude = inSession(where, ALONE);
-    const other = await claude.call(`${OWN_TOOL}session_list`, { run: "elsewhere" });
+    const other = await call(claude, "session_list", { run: "elsewhere" });
     expect([other.ran, other.before.reasons]).toEqual([false, [ruled("named-run-is-of-the-project", { named: "elsewhere", open: [PAYMENTS, REFUNDS] })]]);
     const record = keptAt(where, runRecord.place, { run: PAYMENTS });
     writeFileSync(record, `${readFileSync(record, "utf8")}\n{}\n`);
@@ -131,7 +113,7 @@ describe("session pending", () => {
     const one = underWay(LATE);
     keepLines(one, ["{}"]);
     await using claude = inWorld(one);
-    for (const tool of ["session_pending", "session_notice"]) {
+    for (const tool of ["session_pending", "session_notice"] as const) {
       const [words, failed] = await answer(claude, tool);
       expect([tool, failed, words.includes("damaged at line") ? "" : words]).toEqual([tool, true, ""]);
     }
@@ -203,13 +185,7 @@ describe("session acknowledge", () => {
     expect(kept(one)).toHaveLength(1);
   }, LIMIT);
   test("another session and an agent may not", async () => {
-    const { where, agents: [agent] } = twoRuns();
-    await using alone = inSession(where, ALONE);
-    await using own = inSession(where, OF_PAYMENTS);
-    for (const [claude, by, who] of [[alone, "another-session", null], [own, "agent", agent ?? null]] as const) {
-      const { heard } = await before(claude, "session_acknowledge", given([]), who);
-      expect([heard.decision, heard.reasons]).toEqual(["refused", [turnedAway("session_acknowledge", by)]]);
-    }
+    await expectOnlyTheOrchestrator(twoRuns(), "session_acknowledge", given([]));
   });
   test("nothing is recorded in a run that cannot be read, nor where its record cannot be written, which is said", async () => {
     const one = underWay(LATE);
