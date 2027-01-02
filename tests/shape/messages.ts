@@ -68,6 +68,9 @@ const KEEPS = /^(?:\w*Array\.(?:concat|fill|push|splice|unshift|with)|String\.co
 /** A type a text may have that is put together: one that is a word and no other is not. */
 const ANY_TEXT = TypeFlags.String | TypeFlags.TemplateLiteral;
 
+/** A type that is given, and the one that is asked for where it is given. */
+type Pair = readonly [given: Type, asked: Type];
+
 /** What the messages are to the rule: what a wording is, and where each value in the program comes from. */
 class Wordings {
   private readonly tree: Tree;
@@ -77,6 +80,10 @@ class Wordings {
   private readonly forms: Set<number>;
   /** Which types hold a wording. The same few stand at most places, and an answer holds for as long as no form is added. */
   private held: { readonly at: number; readonly answers: Map<number, Promise<boolean>> } = { at: 0, answers: new Map() };
+  /** The pairs of types of which the second asks for no text where the first gives a wording, as they are found once every form is known. */
+  private readonly strict = new Set<string>();
+  /** The last question of two types that was asked. */
+  private asked: Promise<boolean> = Promise.resolve(false);
   /** What each parameter of the adapter's functions is called with. */
   private readonly givenTo = once(() => this.calledWith());
   constructor(flow: Flow, wording: Type) {
@@ -213,44 +220,69 @@ class Wordings {
     const wanted = await this.checker.getContextualType(node);
     return wanted !== undefined && this.loosens(type, wanted);
   }
-  private async loosens(from: Type, to: Type, met: ReadonlySet<string> = new Set()): Promise<boolean> {
-    const key = `${from.id}>${to.id}`;
-    if (from.id === to.id || met.has(key)) return false;
-    const beyond = new Set([...met, key]);
+  /** Asked one after the other, for the same few pairs of types stand behind most questions, and each then finds what the ones before it were answered. */
+  private loosens(from: Type, to: Type): Promise<boolean> {
+    return (this.asked = this.asked.then(() => this.isLooser([from, to])));
+  }
+  /**
+   * Whether any pair that is met on the way from this one asks for any text where a wording is given. Each pair is looked at once, as types
+   * hold each other in rounds and by many ways. Where none does, none that was met does, whatever asks for it; where one does, the others are not known.
+   */
+  private async isLooser(first: Pair): Promise<boolean> {
+    const met = new Set<string>();
+    const open: Pair[] = [];
+    const meet = (own: Type, asked: Type): void => {
+      const key = `${own.id}>${asked.id}`;
+      if (met.has(key) || this.strict.has(key)) return;
+      met.add(key);
+      open.push([own, asked]);
+    };
+    // A type asks for nothing else than it gives.
+    const beside = (pairs: readonly Pair[]): void => pairs.filter(([one, other]) => one.id !== other.id).forEach((pair) => meet(...pair));
+    beside([first]);
     const text = await this.checker.getStringType();
-    for (const own of await partsOf(from)) {
-      for (const asked of await partsOf(to)) {
-        if ((asked.flags & (TypeFlags.Any | TypeFlags.Unknown)) !== 0) {
-          if (await this.has(own)) return true;
-          continue;
-        }
-        if (this.forms.has(own.id)) {
-          if (await this.checker.isTypeAssignableTo(text, asked)) return true;
-          continue;
-        }
-        if (await this.isLooserWithin(own, asked, beyond)) return true;
+    // What is met is put behind the others, and the loop comes to it.
+    for (const [from, to] of open) {
+      const owns = await partsOf(from);
+      const wanted = await partsOf(to);
+      if (from.isUnionType() || to.isUnionType()) {
+        // A part that both have is a pair like any other: beside the wording in one of them any text may be asked for.
+        for (const own of owns) for (const asked of wanted) meet(own, asked);
+        continue;
+      }
+      const [own] = owns;
+      const [asked] = wanted;
+      if (own === undefined || asked === undefined) continue;
+      if ((asked.flags & (TypeFlags.Any | TypeFlags.Unknown)) !== 0) {
+        if (await this.has(own)) return true;
+      } else if (this.forms.has(own.id)) {
+        if (await this.checker.isTypeAssignableTo(text, asked)) return true;
+      } else {
+        beside(await this.within(own, asked));
       }
     }
+    for (const key of met) this.strict.add(key);
     return false;
   }
-  /** The same question of what two types hold, each part beside the one that stands in its place. */
-  private async isLooserWithin(own: Type, asked: Type, met: ReadonlySet<string>): Promise<boolean> {
+  /** What two types hold, each part beside the one that stands in its place. */
+  private async within(own: Type, asked: Type): Promise<readonly Pair[]> {
+    const found: Pair[] = [];
     const held = own.isTypeReference() ? await this.checker.getTypeArguments(own) : [];
     const wanted = asked.isTypeReference() ? await this.checker.getTypeArguments(asked) : [];
     for (const [i, one] of held.entries()) {
       const beside = wanted[i] ?? wanted[0];
-      if (beside !== undefined && (await this.loosens(one, beside, met))) return true;
+      if (beside !== undefined) found.push([one, beside]);
     }
     for (const mine of await own.getCallSignatures()) {
       for (const theirs of await asked.getCallSignatures()) {
         if (this.standsInOneThatCarries(mine)) continue;
-        if (await this.loosens(await mine.getReturnType(), await theirs.getReturnType(), met)) return true;
+        found.push([await mine.getReturnType(), await theirs.getReturnType()]);
         const taken = await mine.getParameters();
         const given = await theirs.getParameters();
         for (const [i, one] of taken.entries()) {
           const beside = given[i];
           // What the other is called with is what this one takes.
-          if (beside !== undefined && (await this.loosens(await this.checker.getTypeOfSymbol(beside), await this.checker.getTypeOfSymbol(one), met))) return true;
+          if (beside !== undefined) found.push([await this.checker.getTypeOfSymbol(beside), await this.checker.getTypeOfSymbol(one)]);
         }
       }
     }
@@ -258,9 +290,9 @@ class Wordings {
     for (const member of await ownMembers(own)) {
       const beside = await this.checker.getPropertyOfType(asked, member.name);
       const type = beside === undefined ? any : await this.checker.getTypeOfSymbol(beside);
-      if (type !== undefined && (await this.loosens(await this.checker.getTypeOfSymbol(member), type, met))) return true;
+      if (type !== undefined) found.push([await this.checker.getTypeOfSymbol(member), type]);
     }
-    return false;
+    return found;
   }
   private standsInOneThatCarries({ declaration }: Signature): boolean {
     const source = fileAt(this.tree, declaration?.path);
