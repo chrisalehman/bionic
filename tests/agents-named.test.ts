@@ -57,4 +57,7 @@ test("another session's damaged record is named and what it holds is given, and 
   expect([...(await agentsHeldBy(OWN_ID, store)).notRead]).toEqual([idOf("session", DAMAGED)]);
   expect((await allSessions(OWN_ID, store)).others.map(({ session }) => session)).toEqual([idOf("session", DAMAGED)]);
   await expect(allSessions(idOf("session", DAMAGED), store)).rejects.toThrow();
+  // What a session holds of an agent it took from the damaged one is as little known.
+  keep(one, OTHER, { kind: "agent-adopted", agentCall: call("b"), from: idOf("session", DAMAGED), reason: null });
+  expect([...(await allSessions(OWN_ID, store)).notRead].toSorted()).toEqual([OTHER_ID, idOf("session", DAMAGED)]);
 });

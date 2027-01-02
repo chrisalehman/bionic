@@ -1,6 +1,7 @@
 // What the tools on an agent's start and its work say, beside what a rule says.
 import { counted } from "../../core/text/count.ts";
 import type { Delivery, NotDelivered } from "../../domain/agents/types.ts";
+import { inGigabytes } from "../gigabytes.ts";
 import type { Wordings } from "../wording.ts";
 
 /** Whether an agent did what its brief asks, or why that is not known: it was started with no brief, or the brief cannot be read. */
@@ -59,15 +60,13 @@ const known = (agent: string, role: string, task: string): string => [agent, ...
 
 // ---- the readiness
 
-const BYTES_OF_A_KB = 1024;
-const MB_OF_A_GB = 1024;
-const gigabytes = (kb: Found<number>): string => (typeof kb === "string" ? kb : `${Math.round(kb / BYTES_OF_A_KB / MB_OF_A_GB)} GB`);
+const size = (kb: Found<number>): string => (typeof kb === "string" ? kb : inGigabytes(kb));
 function readiness({ isRecorded, branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb }: Facts["readiness-seen"]): string {
   return [
     `bionic: files can be written in the project's folder and in bionic's own, so an agent can be started${isRecorded ? "; this is recorded" : ". Nothing was recorded"}.`,
     `The project: branch ${branch}, commit ${commit}, files not committed: ${uncommitted}.`,
     `Other sessions of this project at work: ${otherSessions}.`,
-    `The machine: cores: ${cores}, memory: ${gigabytes(memoryKb)}, free on the disk: ${gigabytes(freeDiskKb)}.`,
+    `The machine: cores: ${cores}, memory: ${size(memoryKb)}, free on the disk: ${size(freeDiskKb)}.`,
   ].join(" ");
 }
 

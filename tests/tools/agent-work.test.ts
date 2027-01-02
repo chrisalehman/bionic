@@ -450,6 +450,13 @@ describe("agent add-files", () => {
     expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "absent" })));
     expect(await answer(claude, "agent_add-files", given("digger", "b.ts"))).toEqual(gave("digger", ["b.ts"], ["b.ts"]));
   }, LIMIT);
+  test("in a run that is closed no task of the plan waits for an agent, so an agent that is on no list is said to be that", async () => {
+    const one = underWay();
+    keepInRun(one, ago(20 * MINUTE), [{ kind: "run-closed", how: "finished", reason: null }]);
+    unlinkSync(planAt(one));
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "T2" })));
+  }, LIMIT);
   test("where another session's record is damaged it may have taken the agent over, which is said", async () => {
     const one = underWay();
     start(one, "digger");
