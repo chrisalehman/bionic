@@ -22,8 +22,8 @@ export const SERVER = "core";
 export const OWN_TOOL = `mcp__plugin_bionic_${SERVER}__`;
 
 /** A failure says nothing of what it could not read, which comes from outside and may hold anything. */
-type Read<Value> = Result<Value, unknown>;
-const DAMAGED: Read<never> = failed("damaged");
+type AsRead<Value> = Result<Value, unknown>;
+const DAMAGED: AsRead<never> = failed("damaged");
 type Members = Readonly<Record<string, unknown>>;
 
 const textOrNull = (found: unknown): string | null => (typeof found === "string" && found !== "" ? found : null);
@@ -36,28 +36,28 @@ function objectIn(text: string): Members | null {
 
 type CallOf<Kind extends Call["kind"]> = Extract<Call, { readonly kind: Kind }>;
 
-function shellCommand(command: unknown, background: boolean, limit: unknown): Read<CallOf<"shell-command">> {
+function shellCommand(command: unknown, background: boolean, limit: unknown): AsRead<CallOf<"shell-command">> {
   const text = textOrNull(command);
   return text === null ? DAMAGED : succeeded({ kind: "shell-command", command: { raw: text }, background, timeLimitMs: typeof limit === "number" ? limit : null });
 }
-function fileWrite(place: unknown, change: CallOf<"file-write">["change"] | null): Read<CallOf<"file-write">> {
+function fileWrite(place: unknown, change: CallOf<"file-write">["change"] | null): AsRead<CallOf<"file-write">> {
   const path = textOrNull(place);
   return path === null || change === null ? DAMAGED : succeeded({ kind: "file-write", path, change });
 }
-function newAgent({ prompt, subagent_type: type, name, model, run_in_background: background }: Members): Read<AgentStartCall> {
+function newAgent({ prompt, subagent_type: type, name, model, run_in_background: background }: Members): AsRead<AgentStartCall> {
   if (typeof prompt !== "string") return DAMAGED;
   return succeeded({
     kind: "agent-start", how: "new", agentType: textOrNull(type), name: textOrNull(name), model: textOrNull(model), brief: { raw: prompt }, background: background === true,
   });
 }
 /** A message is text, or an object of Claude Code's own protocol between agents, which is handed on as its JSON. */
-function messageToAgent({ to, message }: Members): Read<AgentStartCall> {
+function messageToAgent({ to, message }: Members): AsRead<AgentStartCall> {
   if (message === undefined) return DAMAGED;
   return succeeded({ kind: "agent-start", how: "message", recipient: textOrNull(to), message: { raw: typeof message === "string" ? message : JSON.stringify(message) } });
 }
 
 /** The tools of each of the five kinds of call, each with the reading of its arguments. Any other tool makes none of the five. */
-const TOOLS: { readonly [Kind in Call["kind"]]: Readonly<Record<string, (input: Members) => Read<CallOf<Kind>>>> } = {
+const TOOLS: { readonly [Kind in Call["kind"]]: Readonly<Record<string, (input: Members) => AsRead<CallOf<Kind>>>> } = {
   "shell-command": {
     Bash: ({ command, run_in_background: background, [TIME_LIMIT_FIELD.Bash]: limit }) => shellCommand(command, background === true, limit),
     // It always runs beside the turn.
@@ -84,13 +84,13 @@ export const toolsOf = (kind: Call["kind"]): readonly string[] => Object.keys(TO
 const kindOf = (tool: string): Call["kind"] | null => KINDS.find((kind) => Object.hasOwn(TOOLS[kind], tool)) ?? null;
 
 /** A call of one kind. It is damaged where the tool makes no such call. */
-function callOf<Kind extends Call["kind"]>(kind: Kind, tool: string, input: string): Read<CallOf<Kind>> {
+function callOf<Kind extends Call["kind"]>(kind: Kind, tool: string, input: string): AsRead<CallOf<Kind>> {
   const tools = TOOLS[kind];
   const read = Object.hasOwn(tools, tool) ? tools[tool] : undefined;
   const given = objectIn(input);
   return read === undefined || given === null ? DAMAGED : read(given);
 }
-function bionicCall(tool: string, input: string): Read<BionicToolCall> {
+function bionicCall(tool: string, input: string): AsRead<BionicToolCall> {
   const given = objectIn(input);
   return given === null || !tool.startsWith(OWN_TOOL) || tool === OWN_TOOL ? DAMAGED : succeeded({ tool: tool.slice(OWN_TOOL.length), arguments: given });
 }
@@ -105,7 +105,7 @@ function shellReport(report: Members | null): ShellReport {
   const known = typeof stdout === "string" && typeof stderr === "string" && interrupted === false && (beside === undefined || beside === null);
   return known ? "completed" : "unknown";
 }
-function endedCall(tool: string, input: string, response: string): Read<EndedCall> {
+function endedCall(tool: string, input: string, response: string): AsRead<EndedCall> {
   const report = objectIn(response);
   const kind = kindOf(tool);
   if (kind === "shell-command") {
@@ -128,7 +128,7 @@ function endedCall(tool: string, input: string, response: string): Read<EndedCal
 
 /** The tools that put something to the person themselves. */
 const QUESTIONS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
-function requested(tool: string, input: string): Read<Requested> {
+function requested(tool: string, input: string): AsRead<Requested> {
   if (tool === "") return DAMAGED;
   if (QUESTIONS.includes(tool)) return succeeded({ of: "question" });
   if (tool === "Read") {
@@ -159,18 +159,18 @@ function idsIn(text: string): readonly string[] | null {
 interface Reading<Value> {
   /** The fields of Claude Code's it is read from. An entry hands over these and no other. */
   readonly names: readonly string[];
-  readonly read: (given: Members) => Read<Value>;
+  readonly read: (given: Members) => AsRead<Value>;
 }
-function from<const Name extends string, Value>(names: readonly Name[], read: (given: Readonly<Record<Name, string>>) => Read<Value>): Reading<Value> {
+function from<const Name extends string, Value>(names: readonly Name[], read: (given: Readonly<Record<Name, string>>) => AsRead<Value>): Reading<Value> {
   const holdsAll = (given: Members): given is Readonly<Record<Name, string>> => names.every((name) => typeof given[name] === "string");
   return { names, read: (given) => (holdsAll(given) ? read(given) : DAMAGED) };
 }
 /** What one of a few words of Claude Code's means here. */
-function meaning<Value>(words: Readonly<Record<string, Value>>, text: string): Read<Value> {
+function meaning<Value>(words: Readonly<Record<string, Value>>, text: string): AsRead<Value> {
   const meant = Object.hasOwn(words, text) ? words[text] : undefined;
   return meant === undefined ? DAMAGED : succeeded(meant);
 }
-const pathOrNone = (text: string): Read<string | null> => fitted(orNull(absolutePath), text === "" ? null : text);
+const pathOrNone = (text: string): AsRead<string | null> => fitted(orNull(absolutePath), text === "" ? null : text);
 /** An agent's type is free text, and some of it is shown: one line, and no longer than a name. */
 const isTypeName = (text: string): boolean => text.length <= 200 && !/\p{Cc}/u.test(text);
 const ofCall = <Kind extends Call["kind"]>(kind: Kind): Reading<CallOf<Kind>> =>
