@@ -1103,6 +1103,21 @@ describe("WHAT GIT DOES NOT SAY", () => {
     expect(entriesOf(one, ...NO_LANDING)).toEqual([]);
   }, LIMIT);
 
+  test("nor that a review leaves a question out, and a record that rests on no test run lands all the same", async () => {
+    for (const [kind, step, lands] of [["review", 6, false], ["review", 4, true], ["doc", 4, true]] as const) {
+      const one = worldOf({ configuration: "", entries: [], tasks: [TASK("T1", kind, "-", { artifact: "record/pond.md", step })] });
+      const page = join(one.project, ".bionic/docs/record/pond.md");
+      put(page, "# What was seen\n");
+      const head = headOf(one.project);
+      keep(one, { kind: "review-recorded", question: "evidence", commit: head, reviewer: null, file: page, digest: digestOf(new Uint8Array(readFileSync(page))), result: "pass" });
+      losesTheFilesOf(one.project, head);
+      await using claude = open(one);
+      const { failed, text } = (await call(claude, SUBMIT, { task: "T1" })).result;
+      expect([kind, step, !failed, text.includes("because git refused")]).toEqual([kind, step, lands, !lands]);
+      expect(entriesOf(one, "landed")).toHaveLength(lands ? 1 : 0);
+    }
+  }, LIMIT);
+
   test("a landing that git moved and did not say what it holds is told as landed, and that no test run can be named for it", async () => {
     const one = await prepared();
     await using claude = open(one);

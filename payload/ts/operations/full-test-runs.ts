@@ -10,22 +10,24 @@ import { type Called, openedIn, type ToolAnswer } from "./caller.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "./run-read.ts";
 import { otherSessionsOf } from "./sessions.ts";
 
-export interface BranchNow extends BranchFollowed {
+export interface BranchNow {
   /** The agents of the run, each once, whoever holds them. */
   readonly agents: readonly AgentEntry[];
+  /** Or why git could not be asked of it: what has landed, and whether a full test run goes on, is then not known. */
+  readonly branch: Result<BranchFollowed, string>;
 }
-/** The working branch as the session that is asked about follows it, or why git could not be asked of it: what has landed, and whether a full test run goes on, is then not known. */
-export async function branchNow(under: RunUnderWay, plan: Plan): Promise<Result<BranchNow, string>> {
+/** The working branch as the session that is asked about follows it. */
+export async function branchNow(under: RunUnderWay, plan: Plan): Promise<BranchNow> {
   const { run, session, store } = under;
   let isWhole = true;
   const others = await otherSessionsOf(session.session, store, () => { isWhole = false; });
   const agents = agentsHeld([session, ...others]).flatMap(({ entry }) => (entry.run === run.run ? [entry] : []));
   const seen = await followedBranchOf(under, plan, agents);
   const { underWay } = seen.followed;
-  if (typeof underWay !== "boolean") return failed(underWay.unread);
+  if (typeof underWay !== "boolean") return { agents, branch: failed(underWay.unread) };
   // An agent of a session that cannot be read may be at work.
   const followed = isWhole ? seen.followed : { ...seen.followed, work: null };
-  return succeeded({ ...seen, agents, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) } });
+  return { agents, branch: succeeded({ ...seen, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) } }) };
 }
 
 const WAITS = [fullTestRunWaitsForWorkUnderWay] as const;

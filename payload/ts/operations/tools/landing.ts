@@ -278,7 +278,7 @@ const GOAL = [goalHasItsResult] as const;
 const PLAN = [noLandingOnInvalidPlan] as const;
 
 /** What the instructions of the run owe a task before it lands. Those its agent is told of in the answer are shown to it by that. */
-async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing, { agents }: BranchNow, called: Called): Promise<Says> {
+async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing, { agents }: Pick<BranchNow, "agents">, called: Called): Promise<Says> {
   const joined = agents.findLast((one) => one.task === task && one.joined !== null)?.joined;
   const agent: AgentId | null = called.caller.agent?.id ?? joined?.agent ?? null;
   const { instructions } = run;
@@ -316,11 +316,11 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   const head = await headOfBranch(project, workingBranch);
   if (!head.ok) return byGit(head.error);
   const now = await branchNow(at.under, at.read.plan);
-  if (!now.ok) return notAnswered(now.error);
-  const standing = now.value;
+  if (!now.branch.ok) return notAnswered(now.branch.error);
+  const standing = now.branch.value;
   const before = await firstRefusal(
     async (): Promise<Says> => consult(STEP, { task, kind, step: run.step, answersAFailedReview: answersAFailedReview(task, run, standing), isMerged: await isMerged(at, head.value) }, openedIn(STEP, called), "at-first-refusal"),
-    async (): Promise<Says> => (how === "by-hand" ? [] : unreadBy(landing, standing, called)),
+    async (): Promise<Says> => (how === "by-hand" ? [] : unreadBy(landing, now, called)),
     ...owedByItsRecord(landing, called),
     async (): Promise<Says> => consult(ONTO, { task, branch: workingBranch, commit: head.value }, openedIn(ONTO, called), "at-first-refusal"),
   );
@@ -603,7 +603,7 @@ async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, c
   const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch } } } } = at;
   const branch = workingBranch ?? "";
   const left = await clearedFor(task, at, null);
-  const standing = await branchNow(at.under, at.read.plan);
+  const { branch: standing } = await branchNow(at.under, at.read.plan);
   const head = standing.ok ? standing.value.followed.head : null;
   const copy = head === null ? null : await copyAtTheCodeHost(project, { branch, here: head, readAt: called.clock.now() });
   return did(
@@ -640,17 +640,19 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
 
   const { value: commit } = head;
   const now = await branchNow(at.under, at.read.plan);
-  if (!now.ok) return notAnswered(now.error);
-  const standing = now.value;
-  const notCovered = task.kind === "review" && step >= STEP_OF_THE_REVIEWS ? notCoveredOf(questionsOf(task), standing) : [];
+  const isDealtQuestions = kind === "review" && step >= STEP_OF_THE_REVIEWS;
+  // Of these two alone it is asked what was shown of the head. Any other record lands by what it holds itself.
+  if (!now.branch.ok && (isDealtQuestions || kind === "test")) return notAnswered(now.branch.error);
+  const standing = now.branch.ok ? now.branch.value : null;
+  const notCovered = isDealtQuestions && standing !== null ? notCoveredOf(questionsOf(task), standing) : [];
   const isTheWalk = kind === "walk";
   const entry = kind === "integrate" ? await reviewsLeftOut(at, commit) : { release: "", missing: 0 };
   const refused = await firstRefusal(
     async (): Promise<Says> => consult(REVIEW, { task: id, kind, record: named, head: commit, notCovered, isRecorded: run.reviews.some((one) => one.file === file) }, openedIn(REVIEW, called), "at-first-refusal"),
     async (): Promise<Says> => consult(WALK, { task: id, isTheWalk, record: named, isRecorded: run.walks.some((one) => one.file === file), ...(isTheWalk ? await criteriaShown(at) : { criteria: 0, shown: 0 }) }, openedIn(WALK, called), "at-first-refusal"),
-    async (): Promise<Says> => consult(WHOLE, { task: id, kind, head: commit, state: stateOfTheHead(standing) }, openedIn(WHOLE, called), "at-first-refusal"),
+    async (): Promise<Says> => (standing === null ? [] : consult(WHOLE, { task: id, kind, head: commit, state: stateOfTheHead(standing) }, openedIn(WHOLE, called), "at-first-refusal")),
     async (): Promise<Says> => consult(REVIEWS, { task: id, kind, branch: workingBranch, ...entry }, openedIn(REVIEWS, called), "at-first-refusal"),
-    async (): Promise<Says> => unreadBy(landing, standing, called),
+    async (): Promise<Says> => unreadBy(landing, now, called),
     ...owedByItsRecord(landing, called),
   );
   if (refused.length > 0) return not(...refused);

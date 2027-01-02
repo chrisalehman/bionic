@@ -31,8 +31,8 @@ async function branchOfRun(run: RunState, { caller, store }: Known): Promise<Res
   const notKnown = (why: string) => failed(not({ message: "test-commands-not-known", facts: { run: run.run, why } }));
   if (!under.configuration.isRead) return notKnown("the configuration of the project, .bionic/config.yaml, cannot be read");
   const { plan } = await planUnderWay(under);
-  const now = await branchNow(under, plan);
-  return now.ok ? succeeded({ ...now.value, branch: plan.header.workingBranch }) : notKnown(now.error);
+  const { branch } = await branchNow(under, plan);
+  return branch.ok ? succeeded({ ...branch.value, branch: plan.header.workingBranch }) : notKnown(branch.error);
 }
 
 // ---- whether the full test run is due
