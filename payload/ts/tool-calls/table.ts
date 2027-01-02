@@ -144,7 +144,7 @@ export const TABLE = {
 
   run_bind: directs("main-thread", ["orchestrator-named"], "Begins a run, or takes up an open one, in this session.", {
     plan: needed(wordedText, "The plan, by its path."),
-    beginAgain: maybe(mark, "Begin again with a run that was closed."),
+    beginAgain: maybe(mark, "Begin it here although bionic 2.x left a run of this plan open."),
   }),
   run_resume: directs("main-thread", ["orchestrator-named"], "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
   run_advance: writes("orchestrator", "Takes the run to a step, where everything the step needs is there.", {

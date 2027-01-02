@@ -437,7 +437,9 @@ describe("the places of the shell", () => {
     "run-of-a-typed-command": "AC-22.3",
     "name-of-a-run": "AC-2.1",
     "run-name-is-free": "AC-2.4",
+    "no-run-beside-an-open-earlier-one": "AC-5.1",
     "several-steps-are-only-tried": "AC-2.1",
+    "earlier-runs-are-told": "AC-5.1",
   };
   test("each rule carries a place or comes from a criterion", () => {
     const carrying = new Set(lines.map(carriedBy));
