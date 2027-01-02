@@ -92,10 +92,19 @@ export interface Seen {
 
 // ---- what stands, and since when
 
+interface Moment extends Pick<PendingAction<AnyMessage>, "since"> {
+  /**
+   * The moment that tells this time from an earlier one that had the same facts. It is another only where the thing ended and came about
+   * again, so nothing that goes on by itself may move it. Null where the facts alone tell, or where no moment of its own is known.
+   */
+  readonly came: Timestamp | null;
+}
+const cameAt = (moment: Timestamp): Moment => ({ since: moment, came: moment });
+const toldByItsFacts = (since: Timestamp): Moment => ({ since, came: null });
 /** Something a rule found. What it is about tells it from the same message about something else. */
-type Standing<Says extends AnyMessage> = Pick<PendingAction<Says>, "message" | "about" | "since">;
-const found = <Name extends string, Facts extends FactsShape>(said: Said<Name, Spoken, Facts> | null, about: string, since: Timestamp): readonly Standing<Message<Name, Facts>>[] =>
-  (said === null ? [] : [{ message: messageOf(said), about, since }]);
+type Standing<Says extends AnyMessage> = Pick<PendingAction<Says>, "message" | "about"> & Moment;
+const found = <Name extends string, Facts extends FactsShape>(said: Said<Name, Spoken, Facts> | null, about: string, moment: Moment): readonly Standing<Message<Name, Facts>>[] =>
+  (said === null ? [] : [{ message: messageOf(said), about, ...moment }]);
 
 const latest = (first: Timestamp, ...others: readonly Timestamp[]): Timestamp => others.reduce((last, one) => (one > last ? one : last), first);
 /** When a task came to where it stands. None for one that was never begun. */
@@ -122,16 +131,16 @@ export const movedAt = (run: RunState, agents: readonly SeenAgent[]): Timestamp 
 );
 
 const ofAgents = ({ agents, onNoList, refused, now }: Seen) => [
-  ...refused.flatMap((one) => { const said = refusedActionIsPut.consult(one); return found(said, said?.facts.key ?? "", one.at); }),
-  ...onNoList.flatMap((one) => found(agentOnNoListIsLookedAt.consult(one), one.agent, one.since)),
+  ...refused.flatMap((one) => { const said = refusedActionIsPut.consult(one); return found(said, said?.facts.key ?? "", cameAt(one.at)); }),
+  ...onNoList.flatMap((one) => found(agentOnNoListIsLookedAt.consult(one), one.agent, toldByItsFacts(one.since))),
   ...agents.flatMap((agent) => {
     const name = agentName(agent.entry);
     const { entry: { state }, lastSign } = agent;
     const late = endOfItsTime(agent)?.at ?? now;
     return [
-      ...found(endedAgentOwesItsWork.consult(agent), name, "at" in state ? state.at : lastSign), ...found(goneAgentIsRecorded.consult(agent), name, lastSign),
-      ...found(lateAgentIsLookedAt.consult({ agent, now }), name, latest(late, lastSign)), ...found(lateAgentIsAtWork.consult({ agent, now }), name, late),
-      ...found(finishedAgentIsStopped.consult(agent), name, lastSign),
+      ...found(endedAgentOwesItsWork.consult(agent), name, cameAt("at" in state ? state.at : lastSign)), ...found(goneAgentIsRecorded.consult(agent), name, cameAt(lastSign)),
+      ...found(lateAgentIsLookedAt.consult({ agent, now }), name, { since: latest(late, lastSign), came: late }), ...found(lateAgentIsAtWork.consult({ agent, now }), name, cameAt(late)),
+      ...found(finishedAgentIsStopped.consult(agent), name, cameAt(lastSign)),
     ];
   }),
 ];
@@ -147,9 +156,11 @@ function ofPlannedWork({ run, agents }: Seen, { plan, order, startNow, added, fr
   const places = freePlacesAreTold.consult({ free, startNow, writing });
   const waits = fullTestRunWaitsForWorkUnderWay.consult(testRuns);
   const toRun = waits === null ? fullTestRunIsTold.consult(testRuns) : null;
+  // What a dropped task was to mend is open again.
+  const dropped = [...run.tasks.values()].flatMap((one) => (one.is === "dropped" ? changeOf(one) : []));
   return [
-    ...goals.flatMap((goal) => found(missedGoalIsPut.consult(goal), goal.goal.theme, goal.result?.at ?? moved)),
-    ...found(failedTestRunIsMended.consult({ state, failed, mended: testRuns.mended }), state.is === "failed" ? state.run.commit : "", state.is === "failed" ? state.run.at : moved),
+    ...goals.flatMap((goal) => found(missedGoalIsPut.consult(goal), goal.goal.theme, cameAt(goal.result?.at ?? moved))),
+    ...found(failedTestRunIsMended.consult({ state, failed, mended: testRuns.mended }), state.is === "failed" ? state.run.commit : "", state.is === "failed" ? { since: state.run.at, came: latest(state.run.at, ...dropped) } : cameAt(moved)),
     ...tasks.flatMap((seen) => {
       const { task } = seen;
       const now = run.tasks.get(task) ?? { is: "pending" };
@@ -157,19 +168,21 @@ function ofPlannedWork({ run, agents }: Seen, { plan, order, startNow, added, fr
       const since = latest(run.begunAt, ...changeOf(now));
       const sinceItsAgents = latest(since, ...own.map(({ lastSign }) => lastSign));
       return [
-        ...found(returnedTaskIsMended.consult({ ...seen, state: now, agents }), task, since), ...found(finishedTaskIsLanded.consult({ ...seen, state: now, agents }), task, sinceItsAgents),
-        ...found(startedTaskHasItsAgent.consult({ ...seen, state: now, agents }), task, sinceItsAgents),
+        ...found(returnedTaskIsMended.consult({ ...seen, state: now, agents }), task, cameAt(since)),
+        ...found(finishedTaskIsLanded.consult({ ...seen, state: now, agents }), task, { since: sinceItsAgents, came: since }),
+        ...found(startedTaskHasItsAgent.consult({ ...seen, state: now, agents }), task, cameAt(sinceItsAgents)),
       ];
     }),
-    ...found(waits, waits?.facts.commit ?? "", moved), ...found(toRun, toRun?.facts.commit ?? "", moved),
-    ...added.flatMap((one) => found(addedTaskIsRegistered.consult(one), one.task, moved)),
-    ...startNow.flatMap((start) => found(readyTaskIsStarted.consult({ start, agents }), start.task, moved)),
+    ...found(waits, waits?.facts.commit ?? "", toldByItsFacts(moved)), ...found(toRun, toRun?.facts.commit ?? "", toldByItsFacts(moved)),
+    ...added.flatMap((one) => found(addedTaskIsRegistered.consult(one), one.task, toldByItsFacts(moved))),
+    // A review task may start once more each time it is owed again, and was begun in between.
+    ...startNow.flatMap((start) => found(readyTaskIsStarted.consult({ start, agents }), start.task, { since: moved, came: latest(run.begunAt, ...changeOf(stateOfTask(run, start.task))) })),
     ...reviews.flatMap((review) => {
       const said = reviewWaitsOn.consult(review);
-      return said !== null && reviewIsTheOrchestrators.decide({ next: said.facts.next, isComing: review.isComing }) ? found(said, review.question, moved) : [];
+      return said !== null && reviewIsTheOrchestrators.decide({ next: said.facts.next, isComing: review.isComing }) ? found(said, review.question, { since: moved, came: latest(review.loop.newest?.at ?? run.begunAt, ...dropped) }) : [];
     }),
     // The same places and the same tasks are the same news, whatever else has moved.
-    ...found(places, places === null ? "" : `${places.facts.free}: ${places.facts.waiting.join(" ")}`, run.begunAt),
+    ...found(places, places === null ? "" : `${places.facts.free}: ${places.facts.waiting.join(" ")}`, toldByItsFacts(run.begunAt)),
   ];
 }
 
@@ -180,7 +193,7 @@ function ofARestingRun({ run, agents, questions, work }: Seen, hasActions: boole
   const isMoving = agents.some(({ entry }) => isOpen(entry)) || [...run.tasks.values()].some(({ is }) => is === "ready")
     || (due.due === false && due.why === "under-way") || timed.is === "under-way";
   const rests = restingRunGoesOn.consult({ ...work.step, step: run.step, isMoving, isHeld: run.halt !== null || questions.length > 0, hasActions });
-  return found(rests, String(run.step), movedAt(run, agents));
+  return found(rests, String(run.step), cameAt(movedAt(run, agents)));
 }
 
 /** Everything else a pass finds, whether or not it was told or acknowledged, in the order it is told. */
@@ -190,19 +203,19 @@ function whatIsFound(seen: Seen) {
   const events = [...new Set(late.map(({ event }) => event))];
   const atWork = agents.filter(({ entry }) => isOpen(entry)).map(({ entry }) => agentName(entry));
   return [
-    ...found(runCanBeRead.consult(reading), run.run, movedAt(run, agents)),
-    ...events.flatMap((event) => { const its = late.filter((one) => one.event === event); return found(lateAnswerIsTold.consult(its), event, its.at(-1)?.at ?? run.begunAt); }),
+    ...found(runCanBeRead.consult(reading), run.run, cameAt(movedAt(run, agents))),
+    ...events.flatMap((event) => { const its = late.filter((one) => one.event === event); return found(lateAnswerIsTold.consult(its), event, toldByItsFacts(its.at(-1)?.at ?? run.begunAt)); }),
     ...ofAgents(seen), ...(work === null ? [] : ofPlannedWork(seen, work)),
-    ...[...run.tasks].flatMap(([task, state]) => found(landedTaskIsTold.consult({ task, state, takenUpAt }), task, latest(run.begunAt, ...changeOf(state)))),
+    ...[...run.tasks].flatMap(([task, state]) => found(landedTaskIsTold.consult({ task, state, takenUpAt }), task, cameAt(latest(run.begunAt, ...changeOf(state))))),
     ...run.landingObjections.flatMap((objection) => {
       const to = objection.givenTo === null ? null : stateOfTask(run, objection.givenTo.task);
       const opinion = run.opinions.find(({ asked }) => asked.opinion === objection.opinion);
-      return found(objectionToALandingIsAnswered.consult({ objection, opinion, to }), objection.task, latest(objection.at, ...(to === null ? [] : changeOf(to))));
+      return found(objectionToALandingIsAnswered.consult({ objection, opinion, to }), objection.task, cameAt(latest(objection.at, ...(to === null ? [] : changeOf(to)))));
     }),
     // Starting Claude Code again ends every agent, so it is told of only while none works.
-    ...(changed === null || atWork.length > 0 ? [] : found(sessionHasThePluginAsItIs.consult({ changedSinceStart: changed.files }), changed.files.join(" "), changed.at)),
-    ...found(mergedRunIsClosed.consult({ ...run, merged: merged?.commit ?? null, atWork }), run.run, merged?.at ?? run.begunAt),
-    ...stated.flatMap((one) => found(intervalCanBeTaken.consult(one), one.setting, one.at)),
+    ...(changed === null || atWork.length > 0 ? [] : found(sessionHasThePluginAsItIs.consult({ changedSinceStart: changed.files }), changed.files.join(" "), cameAt(changed.at))),
+    ...found(mergedRunIsClosed.consult({ ...run, merged: merged?.commit ?? null, atWork }), run.run, cameAt(merged?.at ?? run.begunAt)),
+    ...stated.flatMap((one) => found(intervalCanBeTaken.consult(one), one.setting, cameAt(one.at))),
   ];
 }
 
@@ -225,13 +238,11 @@ const whatIsNews = chooses({
   },
 });
 
-/** What comes about again with the same facts: a task's return, the end of an agent that was set to work again, and the rest of a run that moved on. */
-const COMES_AGAIN: ReadonlySet<string> = new Set([returnedTaskIsMended.name, endedAgentOwesItsWork.name, restingRunGoesOn.name]);
 /**
- * What an acknowledgement of it holds to: the facts it was found by, as they are now. Where the same facts can come about again, the moment
- * they did is one of them, for only the time that was seen is acknowledged, and not every later one like it.
+ * What an acknowledgement of it holds to: the facts it was found by, as they are now, and the moment it came about. Only the time that was
+ * seen is acknowledged, and not every later one like it.
  */
-export const factsOf = ({ message: { message, facts }, since }: Pick<Standing<AnyMessage>, "message" | "since">): Digest => digestOfValue(COMES_AGAIN.has(message) ? { ...facts, since } : facts);
+export const factsOf = ({ message: { facts }, came }: Pick<Standing<AnyMessage>, "message" | "came">): Digest => digestOfValue({ facts, came });
 const isAcknowledged = (one: Standing<AnyMessage>, { pendingActionsAcknowledged }: Pick<RunState, "pendingActionsAcknowledged">): boolean =>
   pendingActionsAcknowledged.some(({ action, about, facts }) => action === one.message.message && about === one.about && facts === factsOf(one));
 
@@ -259,7 +270,7 @@ export function newsAndActions(seen: Seen): NewsAndActions {
     standing,
     news: standing.filter((one) => isNews(one) && !told.some(({ what, about, at }) => what === one.message.message && about === one.about && at >= one.since))
       .map(({ message, about, since }) => ({ message, about, at: since })),
-    actions: standing.filter((one) => !isNews(one)).map((action) => ({
+    actions: standing.filter((one) => !isNews(one)).map(({ came: _, ...action }) => ({
       ...action, due: pendingActionHasItsMoment.decide({ action, told: run.pendingActionsTold, interval }), isHeld: questions.some(({ holds }) => holds.includes(action.about)),
     })),
   };

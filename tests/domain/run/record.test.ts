@@ -38,7 +38,7 @@ function heldOf({ at, entry }: RunEntry): Held {
 }
 
 const begun: RunFacts["begun"] = { at: moment(0), core, session, bionic: "3.0.0", plan: "/shop/plan.md", project: "/shop", recordFolder: "/shop/record", beginsAgain: false };
-const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"] = new Map()): RunState => stateOf({ run, begun, entries, replyUses });
+const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"] = new Map(), hasLostLines = false): RunState => stateOf({ run, begun, entries, replyUses, hasLostLines });
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
   run, begunAt: moment(0), orchestrator: null, takenUp: [], step: 0, settings: [],
@@ -357,6 +357,12 @@ describe("each kind of entry", () => {
     });
   }
 
+  test("where lines were lost a session may have taken the run up from one that no line before names, and from no other", () => {
+    const directs = (hasLostLines: boolean, ...entries: readonly Entry[]): string | null => stateFrom(recordOf(entries), new Map(), hasLostLines).orchestrator;
+    const [afterALine, late, back] = [[takesUp("s-1", null), takesUp("s-3", "s-2")], [takesUp("s-1", null), takesUp("s-2", "s-1"), takesUp("s-3", "s-1")], [takesUp("s-3", "s-2"), takesUp("s-2", "s-3")]] as const;
+    expect([directs(true, ...afterALine), directs(true, ...late), directs(true, ...back), directs(true, takesUp("s-1", null), takesUp("s-2", null))]).toEqual(["s-3", "s-2", "s-2", "s-1"]);
+    expect([directs(false, ...afterALine), directs(false, ...late), directs(false, ...back)]).toEqual(["s-1", "s-2", null]);
+  });
   test("the use of a reply that waited is found with it, and another reply's is not", () => {
     const use = { at: moment(9), core, session, call: null, said: "yes" };
     expect(stateFrom(recordOf([waits, shown]), new Map([[R1, use]])).replies.get(R1)?.used).toEqual(use);

@@ -191,10 +191,8 @@ async function unreadRun({ run, session, now }: { readonly run: RunName; readonl
   const begun = await valueAt(runBegun, { run }, store, unread);
   if (begun === null) return { is: isDamaged ? "damaged" : "absent", run, seen: null };
   const entries = (await recordAt(runRecord, { run }, store, unread)).filter(({ entry }) => STILL_COUNTS.has(entry.kind));
-  // A line that cannot be read may be the one by which a session took the run up, and the entry of the next one rests on it.
-  const orchestrator = entriesOfKind(entries, "orchestrator-named").at(-1)?.session ?? null;
-  if (orchestrator !== null && orchestrator !== session) return { is: "none" };
-  const state = { ...stateOf({ run, begun, entries, replyUses: new Map() }), orchestrator };
+  const state = stateOf({ run, begun, entries, replyUses: new Map(), hasLostLines: isDamaged });
+  if (state.orchestrator !== null && state.orchestrator !== session) return { is: "none" };
   return { is: "damaged", run, seen: { ...ofNothing(state, now), reading: { run, record: "not-read", plan: "read" } } };
 }
 

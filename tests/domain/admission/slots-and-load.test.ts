@@ -7,7 +7,7 @@ import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../p
 import type { MachineNow } from "../../../payload/ts/domain/admission/capacity.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
-import { coresHeld, isShortFor, promisedBeside, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
+import { atItsPlace, coresHeld, isShortFor, promisedBeside, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
 import { placesTaken } from "../../../payload/ts/domain/admission/who-starts.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -104,13 +104,34 @@ describe("the slots of a record", () => {
     expect(coresHeld(slotsOf([start("a", { cores: 1.5 }), command("b", { cores: 2 }), command("c", { cores: 4 }), lapsed("b")]))).toBe(5.5);
     expect(coresHeld([])).toBe(0);
   });
+  const TEN = { inUse: 0, capacity: 10 };
+  const coresOf = (entries: readonly AdmissionEntry[]): readonly string[] => slotsOf(entries).map(({ request: { request, cores } }) => `${request} ${cores}`);
   test("one that waits is promised what each look found for it, and as before where a look does not say or comes after its end or its join", () => {
-    const coresOf = (...more: readonly AdmissionEntry[]): readonly number[] => slotsOf([start("a", { cores: 2 }), ...more]).map(({ request: { cores } }) => cores);
-    expect([coresOf(seen("a", 1, THREE, 5)), coresOf(seen("a", 1, THREE, 5), seen("a", 2, null, 3)), coresOf(seen("a", 1, null))]).toEqual([[5], [3], [2]]);
-    expect([coresOf(joined("a", "a1"), seen("a", 3, THREE, 5)), coresOf(givenBack("a"), seen("a", 61, THREE, 5)), coresOf(seen("b", 1, THREE, 5))]).toEqual([[2], [], [2]]);
+    const after = (...more: readonly AdmissionEntry[]): readonly string[] => coresOf([start("a", { cores: 2 }), ...more]);
+    expect([after(seen("a", 1, TEN, 5)), after(seen("a", 1, TEN, 5), seen("a", 2, null, 3)), after(seen("a", 1, null))]).toEqual([["a 5"], ["a 3"], ["a 2"]]);
+    expect([after(joined("a", "a1"), seen("a", 3, TEN, 5)), after(givenBack("a"), seen("a", 61, TEN, 5)), after(seen("b", 1, TEN, 5))]).toEqual([["a 2"], [], ["a 2"]]);
+  });
+  const answers = (entries: readonly AdmissionEntry[], ...names: readonly string[]): readonly string[] => names.map((name) => atItsPlace(entries, id(name)).answer);
+  const FULL = { inUse: 10, capacity: 10 };
+  /** One that waits, and behind it one that came in on the promise it had before the look was kept. */
+  const WAITS = [command("r", { cores: 1, room: FULL }), command("in", { cores: 3, room: TEN })] as const;
+  test.each<readonly [what: string, entries: readonly AdmissionEntry[], cores: readonly string[], answers: readonly string[]]>([
+    ["what is left beside what came in behind it while its look was made", [...WAITS, seen("r", 1, TEN, 10)], ["r 7", "in 3"], ["let-in", "let-in"]],
+    ["all its look found, where the other asks only after the look", [command("r", { cores: 1, room: FULL }), seen("r", 1, TEN, 10), command("in", { cores: 3, room: TEN })], ["r 10", "in 3"], ["let-in", "no-room"]],
+    ["what is left beside the work before it too", [start("a", { cores: 2, room: TEN }), ...WAITS, seen("r", 1, TEN, 10)], ["a 2", "r 5", "in 3"], ["let-in", "let-in"]],
+    ["what is left beside an agent behind it that was the only one of its run, and so works without room", [
+      command("r", { cores: 1, room: { inUse: 9.5, capacity: 10 } }), start("in", { cores: 3, room: { inUse: 9.5, capacity: 10 } }), joined("in", "a1", 1), command("c", { cores: 9, room: TEN }), seen("r", 2, TEN, 10),
+    ], ["r 7", "in 3", "c 9"], ["let-in", "no-room"]],
+    ["nothing less for one behind it that waits too", [...WAITS, command("waits", { cores: 9.5, room: TEN }), seen("r", 1, TEN, 10)], ["r 7", "in 3", "waits 9.5"], ["let-in", "let-in"]],
+    ["no more than the one behind it can spare in the room it came in on", [command("r", { cores: 1, room: FULL }), command("in", { cores: 3, room: { inUse: 5, capacity: 10 } }), seen("r", 1, TEN, 10)], ["r 2", "in 3"], ["let-in", "let-in"]],
+    ["what it had, where nothing more is left", [...WAITS, seen("r", 1, { inUse: 7, capacity: 10 }, 10)], ["r 1", "in 3"], ["let-in", "let-in"]],
+    ["what it had, where nobody could measure the room", [...WAITS, seen("r", 1, null, 10)], ["r 1", "in 3"], ["let-in", "let-in"]],
+    ["less, where a look finds less, whatever came in behind it", [command("r", { cores: 4, room: FULL }), command("in", { cores: 3, room: TEN }), seen("r", 1, TEN, 2)], ["r 2", "in 3"], ["let-in", "let-in"]],
+    ["the same again at a second look, and more once the other has ended", [...WAITS, seen("r", 1, FULL, 10), seen("r", 2, FULL, 10), givenBack("in", 3), seen("r", 4, TEN, 10)], ["r 10"], ["let-in", "over"]],
+  ])("one that waits is promised %s", (_, entries, cores, stand) => {
+    expect([coresOf(entries), answers(entries, "r", "in")]).toEqual([cores, stand]);
   });
   test("what is promised beside one that waits is the work before it and what was let in behind it, and not what waits behind it", () => {
-    const TEN = { inUse: 0, capacity: 10 };
     const entries = [start("a", { cores: 1.5, room: TEN }), command("r", { cores: 1, room: null }), command("in", { cores: 3, room: TEN }), command("waits", { cores: 9.5, room: TEN })];
     expect(promisedBeside(entries, id("r"))).toBe(4.5);
     expect(promisedBeside([...entries, givenBack("a"), givenBack("in")], id("r"))).toBe(0);

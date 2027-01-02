@@ -30,7 +30,7 @@ export function slotsOf(entries: readonly AdmissionEntry[]): readonly Slot[] {
         break;
       }
       case "room-seen":
-        if (slot?.is === "reserved") slots.set(entry.request, { ...slot, request: { ...slot.request, cores: entry.cores ?? slot.request.cores, room: entry.room }, seenAt: at });
+        if (slot?.is === "reserved") slots.set(entry.request, { ...slot, request: { ...slot.request, cores: coresAfterALook(entry, slot.request, [...slots.values()]), room: entry.room }, seenAt: at });
         break;
       case "reservation-joined":
         if (slot?.is === "reserved" && slot.request.work.kind === "agent-start") slots.set(entry.request, { is: "held", request: slot.request, joined: { at, request: entry.request, agent: entry.agent } });
@@ -43,6 +43,22 @@ export function slotsOf(entries: readonly AdmissionEntry[]): readonly Slot[] {
     }
   }
   return [...slots.values()];
+}
+
+/**
+ * What a request is promised from a look on, among the slots as they stood when the look was kept. Between a look and its entry others are
+ * let in on the promise there was. So more is given only as far as it is left beside them, and as each of them can spare in the room it
+ * came in on. The record alone says who was there first, and every reader of it finds the same.
+ */
+function coresAfterALook(look: Pick<SlotRequest, "room"> & { readonly cores: number | null }, { request, cores: had }: SlotRequest, slots: readonly Slot[]): number {
+  const asked = look.cores ?? had;
+  if (asked <= had || look.room === null) return Math.min(asked, had);
+  const left = counted(look.room.capacity - look.room.inUse - besideAmong(slots, request));
+  const spared = behind(slots, request).flatMap((slot) => {
+    const its = placeAmong(slots, slot.request.request);
+    return its.answer === "let-in" && "free" in its ? [counted(had + its.free - its.cores)] : [];
+  });
+  return Math.max(had, Math.min(asked, left, ...spared));
 }
 
 /** The cores promised to these slots. They are counted in full beside the cores in use, for the work may not show there yet. */
@@ -87,12 +103,12 @@ export const isShortFor = (cores: number, now: MachineNow): boolean => !fits(cor
 
 /**
  * Whether a request is let in, by the room it was decided on and the requests before it that have not ended, let in or not. Those after it
- * count for nothing. Those before it only grow fewer, and one that waits is promised more only out of what is left beside those let in,
+ * count for nothing. Those before it only grow fewer, and one that waits is promised more only out of what those let in behind it can spare,
  * so what was let in once stays in.
  */
-export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequest["request"]): AtItsPlace {
-  const slots = slotsOf(entries);
-  const place = slots.findIndex((slot) => slot.request.request === request);
+export const atItsPlace = (entries: readonly AdmissionEntry[], request: SlotRequest["request"]): AtItsPlace => placeAmong(slotsOf(entries), request);
+function placeAmong(slots: readonly Slot[], request: SlotRequest["request"]): AtItsPlace {
+  const place = placeOf(slots, request);
   const own = slots[place];
   if (own === undefined) return { answer: "over" };
   const before = slots.slice(0, place);
@@ -106,14 +122,16 @@ export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequ
 }
 
 /**
- * What a request that waits leaves to other work, in cores: to the requests before it, and to those after it that were let in meanwhile.
+ * What a request that waits leaves to other work, in cores: to the requests before it, and to those after it that went to work meanwhile.
  * One that waits behind it is let in only on what this one leaves.
  */
-export function promisedBeside(entries: readonly AdmissionEntry[], request: SlotRequest["request"]): number {
-  const slots = slotsOf(entries);
-  const place = slots.findIndex((slot) => slot.request.request === request);
-  return coresHeld(slots.filter((slot, at) => at < place || (at > place && atItsPlace(entries, slot.request.request).answer === "let-in")));
-}
+export const promisedBeside = (entries: readonly AdmissionEntry[], request: SlotRequest["request"]): number => besideAmong(slotsOf(entries), request);
+const placeOf = (slots: readonly Slot[], request: SlotRequest["request"]): number => slots.findIndex((slot) => slot.request.request === request);
+const behind = (slots: readonly Slot[], request: SlotRequest["request"]): readonly Slot[] => slots.slice(placeOf(slots, request) + 1);
+/** The one agent that writes in its run is set to work without room too. Its slot is held then, though its place lets it in on nothing. */
+const isAtWork = (slots: readonly Slot[], slot: Slot): boolean => slot.is === "held" || placeAmong(slots, slot.request.request).answer === "let-in";
+const besideAmong = (slots: readonly Slot[], request: SlotRequest["request"]): number =>
+  coresHeld([...slots.slice(0, Math.max(0, placeOf(slots, request))), ...behind(slots, request).filter((slot) => isAtWork(slots, slot))]);
 
 // ---- what is at work
 
