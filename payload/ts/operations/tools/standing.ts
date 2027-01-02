@@ -19,10 +19,9 @@ import { readAnyText } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
 import { askedBy } from "../asked.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { known } from "../checkout.ts";
 import { askEarly } from "../early-approvals.ts";
 import { giveInAdvance } from "../numbered.ts";
-import { runUnderWay } from "../run-read.ts";
+import { CONFIGURATION, runUnderWay } from "../run-read.ts";
 import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
 
 /** A call as it stands before the principal was asked about it. */
@@ -64,7 +63,9 @@ async function mayPermit({ text, action, on }: Permission, called: CallToCome): 
   const own = await openRunOf(called);
   if (!own.ok) return own;
   const { begun } = await runUnderWay(own.value.run, called.caller.session, called.store);
-  const { commands, faults } = askedBy(known(await readAnyText(pathIn(begun.project, ".bionic/config.yaml"))) ?? "");
+  const configuration = await readAnyText(pathIn(begun.project, CONFIGURATION));
+  if (!configuration.ok) return failed(not({ message: "permission-configuration-not-read", facts: { file: CONFIGURATION } }));
+  const { commands, faults } = askedBy(configuration.value ?? "");
   // A secret is covered before any rule sees the text, so the refusal that says it holds one does not show it.
   const object = maskCommand({ raw: on });
   const input = { words: text, text, action, on: object, own: projectActions(commands, faults) };

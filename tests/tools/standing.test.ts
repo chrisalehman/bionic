@@ -154,9 +154,9 @@ describe("standing permit", () => {
     configure(both, "screen-commands: make ship | public | May it ship?\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o000);
-    const [, failed] = await answer(claude, "standing_permit", TAG);
+    const said = await answer(claude, "standing_permit", TAG);
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o600);
-    expect([failed, given(both.where)]).toEqual([true, []]);
+    expect([said, given(both.where)]).toEqual([not(message("permission-configuration-not-read", { file: ".bionic/config.yaml" })), []]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_permit", TAG));
   testRunsThatCannotGoOn({ tool: "standing_permit", given: TAG, standing: [permission(1)], added: given, isSaid: (fault) => message("given-in-advance-not-recorded", { what: "permission", fault }) });
