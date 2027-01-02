@@ -16,7 +16,9 @@ import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
+import { quiet } from "../support/admission-record.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
+import { givenBack } from "../support/held-command.ts";
 import { git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -68,10 +70,14 @@ interface Ends {
   readonly goesOn?: true;
 }
 let calls = 0;
-/** Has the command typed on the main thread, judged, run by a shell, and reported as the harness would. */
+/**
+ * Has the command typed on the main thread, judged, run by a shell, and reported as the harness would. A full test run is promised every
+ * core, and no event gives its slot back before the turn ends, so its end is written here as its result is: the next one would find no room.
+ */
 async function typed(claude: ClaudeCode, one: World, command: string, { passed, prints = "", meanwhile, leavesAChange, goesOn }: Ends): Promise<void> {
   calls += 1;
   const call = `toolu_run_${calls}`;
+  quiet(one);
   const heard = await heardOf(claude, one, command, {}, { call });
   expect([heard.decision, heard.reasons]).not.toEqual(["refused", heard.reasons]);
   writeFileSync(join(one.git, "prints"), prints);
@@ -81,6 +87,7 @@ async function typed(claude: ClaudeCode, one: World, command: string, { passed, 
   const intended = testEntries(one, MAIN).find((entry) => String(entry.call) === call)?.entry;
   expect(intended).toMatchObject({ kind: "test-run-intended", command });
   if (goesOn === true) return;
+  givenBack(one, call);
   const entry: TestRunEntry["entry"] = { kind: "test-run-reported", report: passed ? { as: "passed" } : { as: "failed", exitLine: "Exit code 1" }, ran: maskCommand({ raw: command }), state: { commit: headOf(one.project), clean: leavesAChange !== true } };
   appendFileSync(keptAt(one, testRuns.place, { worktree: MAIN }), `\n${write(testRuns, { at: clock.now(), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", call), override: null, entry })}`);
 }
