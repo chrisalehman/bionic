@@ -61,7 +61,7 @@ import {
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
-  changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
+  changedSince, checkIsSet, checkOfALanding, checkOfThePrepared, checkoutsOf, clearLandings, copyAtTheCodeHost, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
@@ -134,15 +134,11 @@ async function movedFor({ task, prepared }: QueuedTask, branch: string, { under,
   if (!made.ok) return made;
   const since = made.value;
   if (prepared === null || since?.includes(prepared.commit) !== true) return succeeded({ since, passed: false });
-  const joins = await joinedBy(project, prepared);
-  if (!joins.ok) return joins;
-  if (joins.value === null) return succeeded({ since, passed: false });
-  const place = placeOfALanding(project, { base: prepared.base, joins: joins.value });
-  if (!place.ok) return place;
-  const check = await checkOfALanding({ ...under, header, joined: prepared, folder: place.value.folder });
+  const check = await checkOfThePrepared(prepared, { ...under, header });
   if (!check.ok) return check;
-  const { command } = check.value;
-  return succeeded({ since, passed: command === null || landingCheckPassed.decide(await neededCheck({ task, commit: prepared.commit }, place.value, command, under)) === null });
+  if (check.value === null) return succeeded({ since, passed: false });
+  const { place, command } = check.value;
+  return succeeded({ since, passed: command === null || landingCheckPassed.decide(await neededCheck({ task, commit: prepared.commit }, place, command, under)) === null });
 }
 /** The tasks whose work somebody brought to the working branch with git alone. */
 async function mergedByHand({ branch, head }: { readonly branch: string; readonly head: Commit }, { under: { run, begun: { project }, store }, read: { plan: { header } } }: AtWork): Promise<readonly Landed[]> {

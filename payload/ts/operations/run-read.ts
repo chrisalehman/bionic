@@ -168,6 +168,9 @@ export interface SeenBranch {
   readonly head: Commit | null;
   readonly sinceTheBase: CommitsSince;
 }
+/** The commits since the one the run began at, as a review is read by them. Null where git did not list them. */
+export const listedSinceTheBase = ({ base, sinceTheBase }: Pick<SeenBranch, "base" | "sinceTheBase">): { readonly base: Commit; readonly since: Exclude<CommitsSince, string> } | null =>
+  (base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase });
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
   const [head, from] = await Promise.all([headWhereKnown(project, name), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
@@ -271,7 +274,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
   const { said, underWay, nothing } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
   // Which test shows a criterion turns no question, so none is named.
-  const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
+  const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: listedSinceTheBase({ base, sinceTheBase }), tests: [] });
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
     approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: decisionsThatHold(run, plan),
