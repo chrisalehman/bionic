@@ -51,12 +51,12 @@ payload/scripts/lib/acts.sh	18	-	23a1255e07ac	asks	actions-asked
 payload/scripts/lib/acts.sh	19	-	f63226cf6bba	asks	actions-asked
 payload/scripts/lib/acts.sh	20	-	06e410c041dd	asks	actions-asked
 payload/scripts/lib/acts.sh	21	-	c857be4b76f2	asks	actions-asked
-payload/scripts/lib/acts.sh	22	-	55dabe684cf9	asks	difference 6
+payload/scripts/lib/acts.sh	22	-	55dabe684cf9	asks	directing-call-asks
 payload/scripts/lib/acts.sh	56	-	457da45fe44b	asks	override-is-asked
 payload/scripts/lib/acts.sh	124	-	d03c5e8bdb35	refuses	no-rule these words stand in the log's line of a tag or a question and refuse nothing themselves
 payload/scripts/lib/acts.sh	151	_acts_rows	33857fcac1f6	asks	no-misstated-asked-command
 payload/scripts/lib/acts.sh	442	acts_permit	9df8c23e70ef	refuses	standing-words-are-on-one-line
-payload/scripts/lib/acts.sh	445	acts_permit	a233c545bf13	asks	difference 6
+payload/scripts/lib/acts.sh	445	acts_permit	a233c545bf13	asks	directing-call-asks
 payload/scripts/lib/acts.sh	447	acts_permit	2c61182409ae	refuses	permitted-action-is-listed
 payload/scripts/lib/acts.sh	449	acts_permit	d5af6f474714	refuses	permitted-thing-is-one
 payload/scripts/lib/acts.sh	451	acts_permit	65b22843510c	refuses	permitted-thing-is-one

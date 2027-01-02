@@ -30,6 +30,8 @@ export function agentOfMessage(recipient: string, run: RunName | null, entries: 
 
 /** The files an agent was given beside those of its brief, each once. */
 export const filesAdded = ({ moreFiles }: AgentEntry): readonly string[] => [...new Set(moreFiles.flatMap(({ files }) => files))];
+/** Every file an agent may write, each once: those of its brief and those it was given beside them. */
+export const filesHeld = (entry: AgentEntry, briefed: readonly string[]): readonly string[] => [...new Set([...briefed, ...filesAdded(entry)])];
 
 /** An agent, by the entry that says most of it, and the one session that holds it. */
 export interface HeldAgent {

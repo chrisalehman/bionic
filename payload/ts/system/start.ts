@@ -3,13 +3,14 @@
 // of the project: no name of a program comes from its files, from a tool call or from a kept file, and no program that lies in the
 // project or in one of its worktrees is started, wherever the path leads.
 import { spawn } from "node:child_process";
-import { accessSync, constants, stat, statSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { stat } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import type { RawText } from "../core/calls.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { childEnvironment, readEnvironment } from "./environment.ts";
-import { codeOf, gitFolderAt, gitFolderOver, holds, resolved, type Unread } from "./paths.ts";
+import { codeOf, gitFolderAt, gitFolderOver, holds, type Unread } from "./paths.ts";
+import { placesIn, programIn, realOf } from "./programs.ts";
 
 /** gh from where the adapter says it is, so that a test hands in another. */
 export interface GhProgram {
@@ -148,17 +149,14 @@ interface Found {
   readonly env: Readonly<Record<string, string>>;
 }
 
-/**
- * The file a program is, every link followed, or the refusal that names it where it lies in the project. A place on the path that is
- * no whole path is passed over: it would be looked for in the folder a program stands in.
- */
+/** The file a program is, every link followed, or the refusal that names it where it lies in the project. */
 function outsideProject(at: string, env: Readonly<Record<string, string>>, folder: string): Result<Found, NotRun> {
   const unread = ({ path, code }: Unread): Result<never, NotRun> => failed({ why: "project-unread", place: path, code });
   const asked = projectOf(folder);
   if (!asked.ok) return unread(asked.error);
   const isProjects = asked.value;
-  const places = (env["PATH"] ?? "").split(":").filter((place) => isAbsolute(place));
-  const file = isAbsolute(at) ? realOf(at) : places.map((place) => realOf(join(place, at))).find((one) => one !== null && canRun(one)) ?? null;
+  const places = placesIn(env);
+  const file = isAbsolute(at) ? realOf(at) : programIn(places, at);
   if (file === null) return failed({ why: "no-program" });
   const inside = isProjects(dirname(file));
   if (!inside.ok) return unread(inside.error);
@@ -194,20 +192,6 @@ function projectOf(folder: string): Result<(place: string) => Result<boolean, Un
 
 /** A path and every folder above it. */
 const upwards = (path: string): readonly string[] => (path === dirname(path) ? [path] : [path, ...upwards(dirname(path))]);
-
-/** Where a path leads, or null where the system would not say. */
-function realOf(path: string): string | null {
-  const real = resolved(path);
-  return real.ok ? real.value : null;
-}
-function canRun(file: string): boolean {
-  try {
-    accessSync(file, constants.X_OK);
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
-}
 
 /** The system says the same of a program that is not there and of a folder that is not. */
 async function whyNot(error: Error, folder: string): Promise<NotRun> {

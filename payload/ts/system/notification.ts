@@ -1,6 +1,7 @@
 // What leaves the machine for the principal's phone: one message to a topic of ntfy.sh, and nowhere else is anything sent. Whoever knows
 // the topic reads what goes there, so it is read from the principal's own file at each send and kept nowhere, and no failure holds it: what
 // the runtime says of a send that failed may name the address, and the address is the topic.
+import { randomBytes } from "node:crypto";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { bytesOf, readAnyText } from "./files.ts";
 import { deadlineIn } from "./signals.ts";
@@ -25,6 +26,9 @@ export interface PhoneMessage {
   readonly text: string;
   readonly priority: "normal" | "high" | "urgent";
 }
+
+/** A word for a test message, which nobody can guess and no one takes for a yes or a no: six letters from a to p. */
+export const wordToTypeBack = (): string => randomBytes(3).toString("hex").replace(/./g, (one) => String.fromCharCode(97 + Number.parseInt(one, 16)));
 
 /** The longest one send may take, in milliseconds. */
 export const SEND_MS = 5000;

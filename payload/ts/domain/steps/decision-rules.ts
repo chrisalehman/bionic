@@ -12,7 +12,7 @@ import {
   type Answer, type DecisionToPut, type Grant, type HowSaid, isDecisionNumber, isSameQuestion, mayBeTyped, type Moves, needsThePrompt, type NoFit, noFitIn, onceName, type Ruling, type RulingDoes,
   type WaitingForAnAnswer, whatAnAnswerMoves, whatARulingDoes,
 } from "./decisions.ts";
-import { type PromptInRun, readPrompt, type ShownText, wasShown } from "./principal-directions.ts";
+import { isAttendedBy, type PromptInRun, readPrompt, type ShownText, type StartOfProcess, wasShown } from "./principal-directions.ts";
 import type { TypedReply } from "./types.ts";
 
 interface Of {
@@ -27,6 +27,13 @@ export const replyIsShown = chooses({
   decides: "A question counts as put before the principal once the last message of a turn holds its sentence and, after it, its reply line, each whole and to the letter. Until then no reply to it is read.",
   appliesTo: "turn-end",
   decide: (text: ShownText): boolean => wasShown(text),
+});
+
+export const personSitsAtTheProcess = chooses({
+  name: "person-sits-at-the-process",
+  decides: "A person sits at Claude Code's process where an entry for people started it, it does not say that nobody attends it, and no other session started it. Only there is anything typed taken for the principal's.",
+  appliesTo: "prompt",
+  decide: (start: StartOfProcess): boolean => isAttendedBy(start),
 });
 
 export const promptIsReadAsAReply = chooses({
@@ -373,7 +380,7 @@ export const oneAnswerAloneGrantsIt = refuses({
 });
 
 export const decisionRules = [
-  replyIsShown, promptIsReadAsAReply, replyToAQuestionNotShown, decisionWaitsForATypedReply,
+  replyIsShown, personSitsAtTheProcess, promptIsReadAsAReply, replyToAQuestionNotShown, decisionWaitsForATypedReply,
   decisionHasANumber, numberOfTheNextDecision, wordsOfADecisionFitItsFrame, decisionHasItsPrinciple, decisionHasTwoOptions, decisionHasTwoToFourMeasures, optionAnswersEachMeasure,
   decisionSaysWhatChanged, decisionRestsOnThreeFactsAtMost, cleanDesignComesFirst, recommendationIsOneOfTheAnswers, rejectedQuestionComesInNewWords,
   decisionHoldsTasksOfThePlan, decisionSaysWhichWorkItHolds, whatAnAnswerMovesIsTold,

@@ -2,7 +2,7 @@
 import type { Wordings } from "../wording.ts";
 
 /** What a notification is about, as its title names it. */
-export type Titled = "a-question" | "a-prompt" | "an-action" | "the-end";
+export type Titled = "a-question" | "a-prompt" | "an-action" | "the-end" | "a-test";
 
 export type Facts = {
   /** The title goes to the principal's phone, so it names the run and nothing it holds. The run is empty text where none is known. */
@@ -17,7 +17,7 @@ export type Facts = {
 };
 
 const TITLES: { readonly [Of in Titled]: (run: string) => string } = {
-  "a-question": (run) => `${run}: waiting on you`, "a-prompt": () => "waiting on you", "an-action": (run) => `${run}: look at the session`, "the-end": (run) => `${run} is finished`,
+  "a-question": (run) => `${run}: waiting on you`, "a-prompt": () => "waiting on you", "an-action": (run) => `${run}: look at the session`, "the-end": (run) => `${run} is finished`, "a-test": () => "setup test",
 };
 const answered = (answer: string): string => (answer === "" ? "" : ` (${answer})`);
 

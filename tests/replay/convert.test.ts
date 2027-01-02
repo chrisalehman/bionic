@@ -10,10 +10,12 @@ import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { succeeded } from "../../payload/ts/core/result.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { ACTION_TABLE } from "../../payload/ts/domain/permissions/actions.ts";
 import type { Change } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { isToolName, readCall } from "../../payload/ts/tool-calls/table.ts";
 import { contentsOf, lines } from "../record/recordings.ts";
+import { LISTED_AS } from "../support/shell-actions.ts";
 import { valueOf } from "../support/value-of.ts";
 import { checksum, type Converted, type Conversion, converter, listed, type RecordedCall } from "./convert.ts";
 import { type Asked, type Files, makerOf, PROJECT, SESSION, STATE, WORLD } from "./made.ts";
@@ -145,7 +147,7 @@ describe("CONVERT", () => {
       ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, number: null, direction: byPrompt }]],
       ["ev=cancel|of=approval|key=step3|use=toolu_9", [{ kind: "approval-withdrawn", of: "plan", early: false, direction: byPrompt }]],
       ["ev=approval|key=D7|said=the first|use=toolu_9", [{ kind: "decision-ruled", decision: "D7", ruling: "the first", settled: null, direction: byPrompt }]],
-      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|said=merge it|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", words: "merge it", direction: byPrompt }]],
+      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|said=merge it|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "merge", object: "pull request 5", words: "merge it", direction: byPrompt }]],
       ["ev=approval|key=standing.2|scope=ruling|said=go on|use=toolu_9", [{ kind: "standing-ruling-given", ruling: "standing-2", words: "go on", direction: byPrompt }]],
       ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, number: "standing-3", direction: byPrompt }]],
       ["ev=approval|key=size-room|n=1,200|use=toolu_9", [{ kind: "allowance-raised", allowance: "landing-size", to: 1200, adds: null, direction: byPrompt }]],
@@ -306,7 +308,7 @@ describe("CONVERT", () => {
     expect(start("admit", "toolu_1\ntoolu_2\n")).toEqual([{ kind: "action-let-through", action: "commit", object: "" }, { kind: "action-let-through", action: "commit", object: "" }]);
     expect(start("wall-late", "n=2\n")).toHaveLength(2);
     expect(start("owed", `run/v1|ev=asked|key=act:x|act=gh pr merge|object=pull request 5|use=toolu_2|at=${AT}\nrun/v1|ev=ask|key=act:x|title=Merge it?|at=${AT}\n`)).toEqual([
-      { kind: "action-let-through", action: "gh pr merge", object: "pull request 5" }, { kind: "open-question-asked", question: questionOf("act:x", 1), words: "Merge it?" },
+      { kind: "action-let-through", action: "merge", object: "pull request 5" }, { kind: "open-question-asked", question: questionOf("act:x", 1), words: "Merge it?" },
     ]);
     expect(own("stop-orders", `stop-order/v1|at=2026-10-03T00:00:00Z|by=human|target=T1\nstop-unrostered/v1|at=2026-10-03T00:00:00Z|why=unknown|target=a9\n`)).toEqual([
       { kind: "stop-requested", request: digestOf("T1\n2026-10-03T00:00:00Z"), agent: "a1", listed: true, reason: "2.x kept no words for this" }, { kind: "stop-requested", request: digestOf("a9\n2026-10-03T00:00:00Z"), agent: "a9", listed: false, reason: "unknown" },
@@ -428,6 +430,17 @@ describe("CONVERT", () => {
     for (const command of ["cd /w && bash session-poker.sh tick", "session-poker.sh tick > out", "session-poker.sh nosuch", "x=$(bash session-poker.sh tick)", "bash -c 'sh ./session-poker.sh tick'"]) expect(asked({ input: { tool_input: { command } } }).carried, command).toBe(false);
   });
 
+  test("each action 2.x let the principal permit is the one the program lists, by the name it has there, in a command and in the log", () => {
+    const names = Object.keys(LISTED_AS).map((act) => {
+      const typed = carried({ input: { tool_input: { command: `bash "/p/hooks/session-poker.sh" standing permit 'yes' --act '${act}' --on 'x'` } } }).sent["tool_input"];
+      const [kept] = says(carried({ files: log(`ev=approval|key=standing.1|scope=act ${act} on x|said=yes|use=toolu_9`) }), RUN);
+      const inCommand = typed !== null && typeof typed === "object" && "action" in typed ? typed.action : null;
+      expect(kept, act).toMatchObject({ kind: "standing-permission-given", action: inCommand, object: "x" });
+      return inCommand;
+    });
+    expect(names).toEqual(ACTION_TABLE.map(({ name }) => name));
+  });
+
   test("a command line that only starts a script of 2.x is the call of the tool that does its job", () => {
     const cases: readonly (readonly [string, string, Readonly<Record<string, unknown>>])[] = [
       ["approve plan", "approval_record", { name: "plan" }],
@@ -446,7 +459,8 @@ describe("CONVERT", () => {
       ["order lift", "run_continue", {}],
       ["order 'hold all'", "run_halt", { text: "hold all" }],
       ["judge 5 6", "run_advance", { steps: [5, 6], dryRun: true }],
-      ["standing permit 'ship it' --act publishes --on 'npm publish'", "standing_permit", { text: "ship it", action: "publishes", on: "npm publish" }],
+      ["standing permit 'ship it' --act publishes --on 'npm publish'", "standing_permit", { text: "ship it", action: "publish", on: "npm publish" }],
+      ["standing permit 'spend it' --act 'session-poker.sh approve raise live-spend' --on '--to 600'", "standing_permit", { text: "spend it", action: "session-poker.sh approve raise live-spend", on: "--to 600" }],
       ["standing give approval:release,deploy", "standing_approve-early", { names: ["release", "deploy"] }],
       ["release --by-hand https://code.invalid/7", "release_publish", { pullRequest: "https://code.invalid/7" }],
       ["task-add T5 --drop --why gone", "task_drop", { task: "T5", why: "gone" }],

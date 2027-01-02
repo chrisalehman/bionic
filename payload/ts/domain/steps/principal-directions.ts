@@ -4,7 +4,7 @@ import type { AgentId, SessionId } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { secondsOf, type Timestamp } from "../../core/time.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
-import type { WaitingReply } from "../run/types.ts";
+import type { RunQuestion, WaitingReply } from "../run/types.ts";
 import type { TypedReply } from "./types.ts";
 
 // ---- whether the question stood in front of the principal
@@ -35,6 +35,18 @@ export function wasShown({ lastMessage, sentence, replyLine }: ShownText): boole
 
 // ---- whether a prompt is a reply
 
+/** What Claude Code's process says of how it was started, each as it was written and null where it says nothing. */
+export interface StartOfProcess {
+  /** The entry it was started by, such as `cli`. */
+  readonly startedAs: string | null;
+  readonly attended: string | null;
+  /** It was started from a shell of another session, and may then have that session's answers to the other two. */
+  readonly isInsideAnother: boolean;
+}
+/** Each entry a program starts it by begins with `sdk`. Where anything speaks against a person, or nothing for one, there is none: a question is then asked at the prompt of a call. */
+export const isAttendedBy = ({ startedAs, attended, isInsideAnother }: StartOfProcess): boolean =>
+  startedAs !== null && !startedAs.startsWith("sdk") && attended !== "0" && !isInsideAnother;
+
 export interface SubmittedPrompt {
   readonly text: string;
   readonly session: SessionId;
@@ -58,8 +70,8 @@ export interface PromptInRun {
   readonly endedTurn: number | null;
   /** In the order of the run's record. */
   readonly waiting: readonly PutReply[];
-  /** The open questions that wait for the principal and for no typed reply. */
-  readonly otherQuestions: number;
+  /** What each open question that waits for the principal is about, those a waiting reply answers among them. */
+  readonly questions: readonly RunQuestion["about"][];
   /** What a person types to call each page that begins or resumes a run, such as `/bionic:resume`. */
   readonly pages: readonly string[];
 }
@@ -85,13 +97,27 @@ function formOf(reply: string): Form {
   if (decision !== undefined && answer !== undefined) return { long, short: answer, of: decision };
   return /^approve ./s.test(long) ? { long, short: "approve", of: long } : { long, short: long, of: null };
 }
+/** What the principal may approve, by the name they know it by: `step2`, `plan`, `release`. */
+interface Approvable {
+  readonly of: string;
+}
+/** The reply that approves it, in its long form. It is printed, waited for and looked up by this one text. */
+export const replyThatApproves = ({ of }: Approvable): string => `approve ${of}`;
+/** What an open question is about, as the form of a reply to it names that. Null where no form does. */
+function namedBy(about: RunQuestion["about"]): string | null {
+  switch (about?.is) {
+    case "decision": return about.decision.toLowerCase();
+    case "approval": return replyThatApproves({ of: about.approval }).toLowerCase();
+    default: return null;
+  }
+}
 interface Waiting extends PutReply {
   readonly forms: readonly Form[];
 }
 const isAbout = ({ forms }: Waiting, of: string | null): boolean => of !== null && forms.some((form) => form.of === of);
 
 /** The reply a text is, by the one question it answers. Null where it is none, or where it does not say which of several. */
-function replyIn(said: string, { prompt: { session }, endedTurn, waiting, otherQuestions }: PromptInRun): { readonly to: Waiting; readonly answer: string } | null {
+function replyIn(said: string, { prompt: { session }, endedTurn, waiting, questions }: PromptInRun): { readonly to: Waiting; readonly answer: string } | null {
   const all = waiting.map((one) => ({ ...one, forms: one.replies.map(formOf) }));
   // A question that was put again is answered in its last form alone, and once that was answered the earlier one is over too.
   const open = all.filter((one, at) => one.used === null && !all.slice(at + 1).some((later) => one.forms.some(({ of }) => isAbout(later, of))));
@@ -105,7 +131,7 @@ function replyIn(said: string, { prompt: { session }, endedTurn, waiting, otherQ
   if (named !== undefined) return named;
   const [only] = open;
   // A short form names nothing, so it counts only where it can be to one question alone, and that one was the last thing said.
-  if (only === undefined || open.length > 1 || otherQuestions > 0 || only.session !== session || only.turn !== endedTurn) return null;
+  if (only === undefined || open.length > 1 || questions.some((about) => !isAbout(only, namedBy(about))) || only.session !== session || only.turn !== endedTurn) return null;
   return answer(only, ({ short }) => short === typed)[0] ?? null;
 }
 

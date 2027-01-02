@@ -110,7 +110,7 @@ const GIT = `${PROGRAM}system/git.ts`;
 const START = `${PROGRAM}system/start.ts`;
 /** What a git command may begin with that needs no path of bionic's own, and why. Every other one needs it. */
 const HARMLESS: Readonly<Record<string, string>> = {
-  "rev-parse": "it reads", "config --list": "it reads", "ls-files": "it reads", "status": "it reads", "rev-list": "it reads", "remote get-url": "it reads", "worktree list": "it reads",
+  "version": "it reads", "rev-parse": "it reads", "config --list": "it reads", "ls-files": "it reads", "status": "it reads", "rev-list": "it reads", "remote get-url": "it reads", "worktree list": "it reads",
   "symbolic-ref --quiet": "it reads the one name it is given", "for-each-ref": "it reads", "config --includes": "it reads",
   "diff --name-only": "it reads", "log --first-parent": "it reads", "log --walk-reflogs": "it reads", "ls-tree -r": "it reads", "cat-file blob": "it reads", "merge-base --is-ancestor": "it reads", "ls-tree -z": "it reads", "log --no-merges": "it reads", "diff --no-color": "it reads",
   "mktree": "it adds a tree that nothing points to", "commit-tree": "it adds a commit that no branch holds",

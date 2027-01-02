@@ -4,8 +4,8 @@
 // event of the prompt records it.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { ACTION_TABLE } from "../../payload/ts/domain/permissions/actions.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -22,6 +22,8 @@ import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { CORE, keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
+import { put } from "../support/run-on-disk.ts";
+import { configurationAt } from "../support/run-to-approve.ts";
 import type { Arguments } from "../support/sample-calls.ts";
 import { answer, type Answer, answerOf, atPrompt, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, type Of, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS, type TwoRuns, twoRuns } from "../support/two-runs.ts";
@@ -48,11 +50,6 @@ function withPlan(rows: readonly string[] = ROWS, more: Parameters<typeof twoRun
   const both = twoRuns(more);
   planOf(both, rows);
   return both;
-}
-function configure({ where }: TwoRuns, text: string): void {
-  const file = join(where.project, ".bionic", "config.yaml");
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
 }
 
 // ---- a ruling
@@ -121,12 +118,12 @@ describe("standing permit", () => {
   });
   test("a command of the project's own that asks may be permitted, and one that is stated wrong or is not there may not", async () => {
     const both = twoRuns();
-    configure(both, "screen-commands: make ship | public | May it ship?; make more\n");
+    put(configurationAt(both.where), "screen-commands: make ship | public | May it ship?; make more\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
     const ship = { text: "ship it when it is ready", action: "make ship", on: "make ship --to staging" };
     expect(await answer(claude, "standing_permit", ship)).toEqual(stands(1, ship));
     for (const action of ["make more", "make tea"]) expect(await answer(claude, "standing_permit", { ...ship, action })).toEqual(not(ruled("permitted-action-is-listed", { action, listed: [...LISTED, "make ship"] })));
-    configure(both, "watch-interval: 300\n");
+    put(configurationAt(both.where), "watch-interval: 300\n");
     expect(await answer(claude, "standing_permit", ship)).toEqual(not(ruled("permitted-action-is-listed", { action: ship.action, listed: LISTED })));
     expect(given(both.where)).toHaveLength(1);
   });
@@ -154,11 +151,11 @@ describe("standing permit", () => {
   });
   test("where the project's configuration cannot be read nothing is recorded, for which commands ask is not known", async () => {
     const both = twoRuns();
-    configure(both, "screen-commands: make ship | public | May it ship?\n");
+    put(configurationAt(both.where), "screen-commands: make ship | public | May it ship?\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
-    chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o000);
+    chmodSync(configurationAt(both.where), 0o000);
     const said = await answer(claude, "standing_permit", TAG);
-    chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o600);
+    chmodSync(configurationAt(both.where), 0o600);
     expect([said, given(both.where)]).toEqual([not(message("configuration-not-read", { file: ".bionic/config.yaml" })), []]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_permit", TAG));

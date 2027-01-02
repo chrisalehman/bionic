@@ -33,7 +33,7 @@ import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { isPlanOf, recordFolderOf } from "../plan-written.ts";
-import { questionsNow } from "../questions.ts";
+import { questionsForThePrincipal } from "../questions.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf, toldOfUnread } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -109,8 +109,8 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
 /** The questions that wait for the principal and for nothing else, or in words why that is not known. A run that is closed waits for nobody. */
 async function waitingIn(run: RunState, { session, store }: TakingUp): Promise<Result<readonly string[], string>> {
   if (run.closed !== null) return succeeded([]);
-  const open = await tried(questionsNow(run, session, store));
-  return open.ok ? succeeded(open.value.flatMap(({ wait: { waitsOn, question: { question, words } } }) => (waitsOn === "principal" ? [`${question}: ${words}`] : []))) : open;
+  const open = await tried(questionsForThePrincipal(run, session, store));
+  return open.ok ? succeeded(open.value.map(({ question, words }) => `${question}: ${words}`)) : open;
 }
 /** What stands on the run and waits in it, as the record has it. Where it stands in full is for the report to say. */
 function takenUp({ run, step, closed, halt, instructions }: RunState, { plan, page, waiting }: { readonly plan: string; readonly page: string; readonly waiting: readonly string[] }): Says[number] {
