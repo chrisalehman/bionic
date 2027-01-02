@@ -734,10 +734,13 @@ describe("LIST", () => {
     makes("revert", "--no-edit", "HEAD");
     git(own, "reset", "-q", "--hard", "HEAD~1");
     git(own, "checkout", "-q", "-b", "other", first);
+    git(own, "cherry-pick", "--ff", task);
+    git(own, "checkout", "-q", "-b", "another", first);
     makes("cherry-pick", task);
-    git(own, "merge", "-q", "--no-ff", "-m", "both", "side");
-    git(own, "rebase", "-q", "--force-rebase", "--onto", clash, first, "other");
+    git(own, "rebase", "-q", "--force-rebase", "--onto", clash, first, "another");
     made.unshift(at(own, "HEAD"));
+    git(own, "merge", "-q", "--no-commit", "--no-ff", "behind");
+    git(own, "commit", "-q", "-m", "both");
     expect(await ask(COMMANDS.commitsMadeIn(own))).toEqual(succeeded(made));
     expect(made).not.toContain(at(clone, "main"));
     git(clone, "config", "core.logAllRefUpdates", "false");

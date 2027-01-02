@@ -200,6 +200,11 @@ const notChecked = (one: World, found: FactsByRule["landing-check-passed"]["foun
   const { commit, base, task } = preparedOf(one);
   return ["landing-check-passed", { task, commit, folder: madeAt(one, base, joins), command: commandOn(base, commit), found }];
 };
+/** The code host has another commit than the working branch stands at, as the last fetch told. */
+function behind(one: World): void {
+  git(one.project, "remote", "add", "origin", codeHost().bare);
+  git(one.project, "update-ref", "refs/remotes/origin/work", headOf(treeOf(one)));
+}
 const landedWith = (commit: string, more: Partial<FactsByMessage["landing-landed"]> = {}): string =>
   says({ message: "landing-landed", facts: { task: "T1", branch: "work", commit, how: "queue", queue: [], left: [], isLeftKnown: true, ...more } });
 
@@ -543,7 +548,7 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN], worktrees: { ...POND, ...WALK }, then: second });
     await using claude = open(one);
     await call(claude, SUBMIT, { task: "T1" });
-    git(one.project, "remote", "add", "origin", codeHost().bare);
+    behind(one);
     const { result } = await call(claude, SUBMIT, { task: "T2" });
     expect(result).toEqual(did(ruleSays(["landing-waits-its-turn", { task: "T2", behind: ["T1"] }])));
     git(one.project, "remote", "remove", "origin");
@@ -619,12 +624,22 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
       const one = atWork({ worktrees: { ...POND, ...WALK }, then: second });
       const { project } = one;
       git(project, "merge", "-q", "--ff-only", "wt/T1-pond");
-      const head = headOf(project);
+      const head = committed(project, { "c.ts": "1\n" });
       if (isGone) { git(project, "worktree", "remove", treeOf(one)); put(join(treeOf(one), "left.txt"), "1\n"); }
       await using claude = open(one);
       await call(claude, SUBMIT, { task: "T2" });
       expect(entriesOf(one, "landed")).toMatchObject([...isGone ? [] : [{ task: T1, commit: head, how: "by-hand" }], { task: T2, how: "queue" }]);
     }
+  }, LIMIT);
+  test("and a task that was said ready with nothing but another's work does not land by that other's merge", async () => {
+    const one = atWork({ worktrees: { ...POND, ...WALK }, then: (world) => { keep(world, started(T2, "T2-walk")); } });
+    const { project } = one;
+    git(treeOf(one, "T2-walk"), "merge", "-q", "--ff-only", "wt/T1-pond");
+    keep(one, { kind: "task-ready", task: T2, commit: idOf("commit", headOf(treeOf(one, "T2-walk"))) });
+    git(project, "merge", "-q", "--no-ff", "-m", "by hand", "wt/T1-pond");
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T2" });
+    expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T1, commit: headOf(project), how: "by-hand" }]);
   }, LIMIT);
   test("and a worktree that only took the working branch in brought nothing there, so its task stays at work", async () => {
     const one = atWork({ files: {}, worktrees: { ...POND, ...WALK }, then: second });
@@ -873,6 +888,12 @@ describe("MANUAL", () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN], worktrees: { ...POND, "T2-walk": { agent: "walker-T2", task: "T2" } } });
     keep(one, started(T2, "T2-walk"), { kind: "task-ready", task: T2, commit: idOf("commit", committed(treeOf(one, "T2-walk"), { "b.ts": "1\n" })) });
     await using claude = open(one);
+    behind(one);
+    const kept = landingsOf(one);
+    const held = await call(claude, MANUAL, { path: PATH, why: WHY });
+    expect(held.result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here: headOf(one.project), there: headOf(treeOf(one)), isRead: true }]));
+    expect(landingsOf(one)).toEqual(kept);
+    git(one.project, "remote", "remove", "origin");
     const { result } = await call(claude, MANUAL, { path: PATH, why: WHY });
     expect(result).toEqual(did(ruleSays(notChecked(one, "no-run", headOf(treeOf(one))))));
     expect(entriesOf(one, "manual-action")).toEqual([]);
