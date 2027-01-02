@@ -1,28 +1,20 @@
 // What a pass of the monitor sees: the run a session directs, its plan, its agents and what git says of its branch, all read at one
 // moment. It starts nothing and changes nothing. What no record says yet is handed on as not known, and nobody is told of it.
 import type { AgentId, RunName, SessionId, WorktreeId } from "../core/ids.ts";
-import { digestOf } from "../core/text/digest.ts";
-import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
-import { shellWord } from "../core/text/shell-word.ts";
+import { climbs } from "../core/text/paths.ts";
 import { secondsBetween, type Timestamp } from "../core/time.ts";
-import type { RunAtAStart } from "../domain/admission/start-order.ts";
 import { orderOfTaskStarts, tasksThatStartNow, writersAllowed } from "../domain/admission/start-rules.ts";
 import { takesAPlace, writersFree } from "../domain/admission/who-starts.ts";
 import { readBrief } from "../domain/agents/brief-reader.ts";
-import { type AtPath, deliveryOf } from "../domain/agents/delivery.ts";
+import { deliveryOf } from "../domain/agents/delivery.ts";
 import { agentName, agentsHeld, entryOfAgent, type HeldAgent, isOpen } from "../domain/agents/entries.ts";
 import { isReadOnly } from "../domain/agents/roles.ts";
 import type { AgentEntry, Brief, Delivery, Liveness, SessionState } from "../domain/agents/types.ts";
-import { type Branch, questionByTheRecord } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
-import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
-import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun, workUnderWay } from "../domain/landing/full-test-runs.ts";
+import { headState } from "../domain/evidence/test-runs.ts";
+import { fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun } from "../domain/landing/full-test-runs.ts";
 import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-actions.ts";
-import type { SeenAgent, SeenWorktree, StatedInterval } from "../domain/monitor/what-stands.ts";
-import { mendedSince, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
-import { matching, writesCode } from "../domain/plan/files.ts";
+import { mendedSince, type SeenAgent, type SeenWorktree, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { readPlan } from "../domain/plan/reader.ts";
-import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import type { Plan, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
@@ -30,31 +22,25 @@ import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { RUNNER } from "../domain/shell-command/kinds.ts";
-import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
-import { isOver } from "../domain/steps/questions.ts";
-import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
-import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
-import { headSettings } from "../formats/documents/head.ts";
+import { runBegun } from "../formats/claims/run-begun.ts";
 import { renderedDocument } from "../formats/documents/rendered-document.ts";
-import { settled } from "../formats/documents/settings.ts";
-import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { pathOf, read } from "../formats/format.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
-import { testRuns } from "../formats/records/test-runs.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
-import { bytesOf, readBytes } from "../system/files.ts";
-import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
-import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
+import { readBytes } from "../system/files.ts";
+import { type Commit, COMMANDS } from "../system/git.ts";
+import { standing } from "../system/paths.ts";
 import { runsWith } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
 import type { Means } from "./apply.ts";
-import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
+import { failsOnUnread, recordAt, valueAt } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
+import { ask, changeOf, configurationOf, followedBranchOf, type ReadConfiguration, type RunUnderWay, whatStandsAt, withChoices } from "./run-read.ts";
 import { runOf, runsOf } from "./runs.ts";
 import { otherSessionsOf, sessionOf } from "./sessions.ts";
 
@@ -114,21 +100,6 @@ async function livenessOf(words: string): Promise<Liveness> {
   return !found.ok ? "unknown" : found.value ? "alive" : "dead";
 }
 
-/** What cannot be looked at is as what is not there: nobody can read it. */
-export function whatStandsAt(path: string): AtPath {
-  const there = standing(path);
-  if (!there.ok || there.value === null) return { is: "missing" };
-  if (there.value.isSymbolicLink()) return { is: "a-link" };
-  if (!there.value.isDirectory()) return there.value.size === 0 ? { is: "empty" } : { is: "written", at: changedAt(there.value) };
-  const inside = filesUnder(path);
-  return !inside.ok || inside.value.files === 0 ? { is: "empty" } : { is: "written", at: inside.value.newest };
-}
-/** When a file was changed last. Null where there is none or it cannot be told. */
-export function changeOf(path: string): Timestamp | null {
-  const there = standing(path);
-  return there.ok && there.value !== null ? changedAt(there.value) : null;
-}
-
 // ---- the whole
 
 export interface WhoAsks {
@@ -152,11 +123,9 @@ export interface WhatIsSeen {
   /** Every agent of the project's sessions, each once. */
   readonly held: readonly HeldAgent[];
   /** The project's configuration. A setting it does not state is null. */
-  readonly settings: Settings;
+  readonly settings: ReadConfiguration["values"];
   readonly of: RunSeen;
 }
-type Settings = Partial<ConfigurationValues>;
-
 /** All of it, as it stands now. It throws where the session's own record cannot be read, for nothing could be said then. */
 export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, store }: Means): Promise<WhatIsSeen> {
   const session = await sessionOf(id, store);
@@ -217,56 +186,13 @@ async function unreadRun({ run, session, now }: { readonly run: RunName; readonl
   return { is: "damaged", run, seen: { ...ofNothing(state, now), reading: { run, record: "not-read", plan: "read" } } };
 }
 
-// ---- the project's configuration
-
-interface ReadConfiguration {
-  readonly values: Settings;
-  /** What an approval or a test run is bound to. */
-  readonly bytes: Uint8Array;
-  readonly interval: number;
-  readonly stated: readonly StatedInterval[];
-}
-const CONFIGURATION = ".bionic/config.yaml";
-/** One that is not there states nothing, and so does one that cannot be read: each setting then has its usual value. */
-async function configurationOf(project: string): Promise<ReadConfiguration> {
-  const path = pathIn(project, CONFIGURATION);
-  const file = await readBytes(path);
-  const found = readConfiguration(file);
-  const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
-  const values: Settings = configuration.values ?? {};
-  const at = changeOf(path);
-  const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
-  return {
-    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
-    interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
-    stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
-  };
-}
-/** A folder of documents is named from the project, or by its whole path. */
-function proseOf(project: string, settings: Settings): ProseOfProject {
-  const folder = settings["docs-tracked"] ?? null;
-  return { documents: folder !== null && isRooted(folder) ? fromProject(project, folder) : folder, stated: settings.prose ?? [] };
-}
-/** git names a path from the top of the project, so a folder that lies there on the disk is named so, by whatever names it was reached. Any other stays as it is. */
-function fromProject(project: string, folder: string): string {
-  const [top, place] = [resolved(project), resolved(folder)];
-  return top.ok && place.ok && holds(top.value, place.value) ? place.value.split("/").slice(top.value.split("/").length).join("/") : folder;
-}
-
 // ---- the plan, and what is measured against it
 
-interface Asked extends Omit<WhoAsks, "session"> {
-  readonly run: RunState;
-  readonly begun: RunBegun;
-  readonly session: SessionState;
-  /** When its latest turn began. Null where none has. */
-  readonly turnBeganAt: Timestamp | null;
+interface Asked extends RunUnderWay, Pick<WhoAsks, "running"> {
   readonly held: readonly HeldAgent[];
   readonly now: Timestamp;
-  readonly configuration: ReadConfiguration;
   /** Of the run's record. */
   readonly entries: readonly RunEntry[];
-  readonly store: Store;
 }
 interface SeenOfPlan {
   readonly plan: ReadingOfRun["plan"];
@@ -287,11 +213,6 @@ async function seenOfPlan(asked: Asked): Promise<SeenOfPlan> {
   return { plan: "read", work: await plannedWork(asked, { plan: reading.plan, writers: writersSetIn(document) }, agents), agents };
 }
 
-/** The plan with each setting the principal chose since in the place of the one its head states. */
-function withChoices(document: WrittenDocument, choices: RunState["settings"]): WrittenDocument {
-  const stated = [...document.head.stated.filter(({ key }) => !choices.some(({ setting }) => setting === key)), ...choices.map(({ setting, value }) => ({ line: 0, key: setting, words: value }))];
-  return { ...document, head: { stated, values: settled(headSettings, stated).values } };
-}
 /** How many agents that write the principal lets work at once. Null where they set no number: one that bionic worked out itself limits nothing. */
 export function writersSetIn({ head: { values } }: WrittenDocument): number | null {
   const words = (values["parallel-budget"] ?? "").split(/[ \t]+/);
@@ -329,81 +250,23 @@ interface ReadPlan {
   readonly writers: number | null;
 }
 async function plannedWork(asked: Asked, { plan, writers }: ReadPlan, agents: readonly SeenAgent[]): Promise<PlannedWork> {
-  const { run, begun, configuration } = asked;
-  const { header } = plan;
+  const { run } = asked;
   const all = [...plan.tasks.values()];
-  const prose = proseOf(begun.project, configuration.values);
-  const approved = await approvalsThatHold(asked, plan);
-  const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
-  const command = branch.head === null ? null : await commandOf(begun.project, branch.head, configuration.values);
-  const tests = await fullTestRunsIn(asked, command, branch.since);
-  const open = agents.filter(({ entry }) => isOpen(entry));
-  const atStart: RunAtAStart = {
-    plan, run, withAnAgent: new Set(open.flatMap(({ entry }) => entry.task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
-    approved, questions: new Map(REVIEW_QUESTIONS.map((question) => [question, questionByTheRecord({ question, run, branch: branch.commits })])), head: headState(tests.said).is, isHeldByATestRun: false, decisions: [],
-  };
-  const isHeldByNone = orderOfTaskStarts.decide(atStart);
-  const followed: FollowedBranch = {
-    setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head: branch.head, command, underWay: tests.underWay, said: tests.said, sinceTheBase: branch.sinceTheBase,
-    step: run.step, planIsApproved: approved.has(PLAN), buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: isHeldByNone.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents.map(({ entry }) => entry)),
-  };
+  const entries = agents.map(({ entry }) => entry);
+  const { followed, atStart, order: isHeldByNone } = await followedBranchOf(asked, plan, entries);
   const runs = { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } } as const;
   const order = noStartWhileAFullTestRunIsDue.decide(runs) === null ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
   const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));
   const free = writersFree({
-    allowed: writersAllowed.decide({ set: writers, scale: header.scale }), atWork: open.filter(({ entry }) => !isReadOnly(entry.role)).length,
+    allowed: writersAllowed.decide({ set: writers, scale: plan.header.scale }), atWork: entries.filter((entry) => isOpen(entry) && !isReadOnly(entry.role)).length,
     beforeTheTestRun: placesBeforeTheNextFullTestRun({ branch: followed, open: begunTasks.filter(takesAPlace).map(({ id }) => id) })?.free ?? null,
   });
   return {
-    plan, order, free, startNow: tasksThatStartNow.decide({ plan, order, places: free }), tasks: await Promise.all(begunTasks.map((task) => seenTask(task, asked, branch.head))),
-    testRuns: { ...runs, work: followed.work, said: tests.said, mended: mendedSince(headState(tests.said), run, all) },
+    plan, order, free, startNow: tasksThatStartNow.decide({ plan, order, places: free }), tasks: await Promise.all(begunTasks.map((task) => seenTask(task, asked, followed.head))),
+    testRuns: { ...runs, work: followed.work, said: followed.said, mended: mendedSince(headState(followed.said), run, all) },
     // What only a review's own page, a goal's task and the conditions of a step say is not read yet, so nothing is told of them.
     added: [], reviews: [], goals: [], step: { planIsApproved: false, isWritten: false, lacks: [] },
   };
-}
-
-/** The approvals that stand, by their names. One of no document of its own stands once it was given. */
-async function approvalsThatHold({ run, begun, configuration }: Asked, { header }: Plan): Promise<ReadonlySet<string>> {
-  const digestAt = async (path: string | null): Promise<readonly ReturnType<typeof digestOf>[]> => {
-    const file = path === null ? null : await readBytes(path);
-    return file?.ok === true && file.value !== null ? [digestOf(file.value)] : [];
-  };
-  const document = (pointer: string | null): string | null => (pointer === null ? null : pointedFrom(pointer, { main: begun.project }));
-  const now = new Map([
-    [APPROVED_AT[0], [digestOf(configuration.bytes)]], [APPROVED_AT[1], await digestAt(document(header.requirements))], [APPROVED_AT[2], await digestAt(document(header.design))], [APPROVED_AT[3], await digestAt(begun.plan)],
-  ] as const);
-  const of = (name: string) => [...now].find(([one]) => one === name)?.[1] ?? [];
-  const given = [...new Set(run.approvals.map((one) => one.of))];
-  return new Set(given.filter((name) => approvalOf({ of: name, given: run.approvals, now: of(name) }).is === "standing"));
-}
-
-// ---- what git says
-
-/** What git answered. Null where it refused or could not be asked. */
-async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
-  const answer = await askGit(command, deadlineIn(ANSWER_MS));
-  return answer.ok ? answer.value : null;
-}
-
-interface SeenBranch {
-  readonly head: Commit | null;
-  readonly sinceTheBase: CommitsSince;
-  /** As the reviews read it. Which release check passed and who ordered a landing is not read here, so either owes a reading. */
-  readonly commits: Branch;
-  /** What was committed after one commit of the branch. */
-  readonly since: (commit: Commit) => CommitsSince;
-}
-/** The branch is listed once from the commit the run began at, and what came after a later one is a part of that list. */
-async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
-  const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
-  const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
-  if (changes === null || from === null) return { head, sinceTheBase: "not-read", commits: [], since: () => "not-read" };
-  const commits = commitsSinceOf(changes, prose);
-  const since = (commit: Commit): CommitsSince => {
-    const at = commits.findIndex((one) => one.commit === commit);
-    return commit === from ? commits : at < 0 ? "elsewhere" : commits.slice(at + 1);
-  };
-  return { head, sinceTheBase: commits, commits: [{ commit: from, changes: "prose" } as const, ...commits].map((one) => ({ ...one, checked: false, is: null })), since };
 }
 
 /** What a task left where it was begun. */
@@ -422,40 +285,4 @@ async function seenWorktree(worktree: WorktreeId, head: Commit, store: Store): P
   if (made === undefined) return null;
   const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(made.path, { name: "HEAD" })), ask(COMMANDS.status(made.path)), ask(COMMANDS.commitsAhead(made.path, { of: head }))]);
   return own === null || changes === null || ahead === null ? null : { head: own, isClean: changes.every(({ state }) => state === "untracked"), ahead };
-}
-
-// ---- the full test runs
-
-async function commandOf(project: string, head: Commit, settings: Settings): Promise<string | null> {
-  const files = await ask(COMMANDS.filesAt(project, { commit: head }));
-  if (files === null) return null;
-  const named = settings["test-files"] ?? null;
-  const patterns = named?.map(matching);
-  return commandOfAFullTestRun.decide({
-    testCommand: settings["test-command"] ?? null, files: patterns === undefined ? null : files.filter((file) => patterns.some((one) => one.test(file))).map(shellWord),
-    regressionCommand: settings["regression-command"] ?? null, hasRunner: files.includes(RUNNER),
-  })?.command ?? null;
-}
-
-interface FullTestRuns {
-  readonly said: readonly SaidOfHead[];
-  readonly underWay: boolean;
-}
-/** They are read from every worktree, for a run is typed wherever its commit is checked out. One of this session goes on only as long as its turn does. */
-async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store }: Asked, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
-  if (command === null) return { said: [], underWay: false };
-  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
-  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
-  const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
-  const [first] = own;
-  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration: digestOf(configuration.bytes) }, made);
-  const said = [
-    ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
-    ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
-  ];
-  return {
-    said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
-    underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
-  };
 }

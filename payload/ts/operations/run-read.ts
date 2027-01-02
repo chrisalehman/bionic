@@ -5,23 +5,32 @@ import type { SessionId } from "../core/ids.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { isRooted, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
-import { secondsOf, type Timestamp } from "../core/time.ts";
+import { secondsBetween, type Timestamp } from "../core/time.ts";
+import type { RunAtAStart } from "../domain/admission/start-order.ts";
+import { orderOfTaskStarts } from "../domain/admission/start-rules.ts";
+import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
-import type { SessionState } from "../domain/agents/types.ts";
-import { type CommitsSince, fullTestRunsOf, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
-import { commitsSinceOf, type ProseOfProject } from "../domain/landing/changed-paths.ts";
-import { commandOfAFullTestRun } from "../domain/landing/full-test-runs.ts";
+import { isOpen } from "../domain/agents/entries.ts";
+import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
+import { type Branch, questionByTheRecord } from "../domain/evidence/reviews.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
+import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
-import { matching } from "../domain/plan/files.ts";
-import type { PlanHeader } from "../domain/plan/types.ts";
+import { matching, writesCode } from "../domain/plan/files.ts";
+import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
+import type { Plan, PlanHeader } from "../domain/plan/types.ts";
+import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalOf } from "../domain/steps/approvals.ts";
+import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { isOver } from "../domain/steps/questions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
 import { headSettings } from "../formats/documents/head.ts";
 import { settled } from "../formats/documents/settings.ts";
+import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
@@ -179,22 +188,52 @@ export interface FullTestRuns {
 export async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store }: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
   if (command === null) return { said: [], underWay: false };
   const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsOf(one.reported?.at ?? one.intended.at) - secondsOf(other.reported?.at ?? other.intended.at));
+  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
   const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
   const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
   const [first] = own;
   const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration: digestOf(configuration.bytes) }, made);
-  const earlier = (commit: Commit): readonly string[] => run.evidence.filter((one) => one.name === "earlier-failure" && one.commit === commit).map(({ value }) => value);
-  const failedAt = (commit: Commit): readonly string[] => run.evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];
   const said = [
-    ...runs.map((one) => {
-      const [failed, known] = [failedAt(one.commit), earlier(one.commit)];
-      return { at: one.at, kind: "full-test-run", run: one, failedBefore: failed.length > 0 && failed.every((test) => known.includes(test)), since: since(one.commit) } as const;
-    }),
+    ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
   ];
   return {
-    said: said.toSorted((one, other) => secondsOf(one.at) - secondsOf(other.at)),
+    said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
+  };
+}
+
+// ---- the working branch a run follows
+
+export interface BranchFollowed {
+  /** What the rules on a full test run rest on. */
+  readonly followed: FollowedBranch;
+  /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
+  readonly atStart: RunAtAStart;
+  readonly order: readonly TaskStart[];
+}
+/** `agents` are those of the run, each once, whoever holds them. */
+export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<BranchFollowed> {
+  const { run, begun, configuration } = under;
+  const { header } = plan;
+  const all = [...plan.tasks.values()];
+  const prose = proseOf(begun.project, configuration.values);
+  const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
+  const { base, head, sinceTheBase, since } = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
+  const { said, underWay } = await fullTestRunsIn(under, command, since);
+  // Which release check passed and who ordered a landing is not read here, so either owes a reading.
+  const branch: Branch = base === null || typeof sinceTheBase === "string" ? [] : [{ commit: base, changes: "prose" } as const, ...sinceTheBase].map((one) => ({ ...one, checked: false, is: null }));
+  const atStart: RunAtAStart = {
+    plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
+    approved, questions: new Map(REVIEW_QUESTIONS.map((question) => [question, questionByTheRecord({ question, run, branch })])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
+  };
+  const order = orderOfTaskStarts.decide(atStart);
+  return {
+    atStart, order,
+    followed: {
+      setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
+      buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
+    },
   };
 }
