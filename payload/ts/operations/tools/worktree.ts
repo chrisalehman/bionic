@@ -25,7 +25,7 @@ import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
-import { namedPath } from "../asked.ts";
+import { type InputOf, namedPath } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askInTime, faultOfGit, toldByGit } from "../git-answers.ts";
@@ -58,7 +58,6 @@ export interface ToMake {
   /** The name of the agent it is for. */
   readonly agent: string | null;
 }
-type Input<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 const FOR_A_TASK = [noWorktreeBeforeBrief, noWorktreeForIntegration] as const;
 const FROM = [noWorktreeFromUnknownCommit] as const;
@@ -110,7 +109,7 @@ export async function worktreeMade(asked: ToMake, called: Called): Promise<Made>
   return recorded({ id, run: run.run, task: of.task, agentName: agent, path, branch, base: commit }, checkout, called);
 }
 
-interface ForTask extends Pick<Input<typeof noWorktreeBeforeBrief>, "task" | "hasBrief"> {
+interface ForTask extends Pick<InputOf<typeof noWorktreeBeforeBrief>, "task" | "hasBrief"> {
   readonly kind: Task["kind"] | null;
 }
 const NO_TASK: ForTask = { task: null, hasBrief: false, kind: null };
@@ -140,12 +139,12 @@ function placeFor({ branch, parent }: ToMake, { main }: Checkout): Result<PlaceO
   return succeeded({ id: id.value, path: pathIn(owner.value.path, id.value), at: { owner: owner.value, names: [id.value] } });
 }
 /** What stands where it is to be. A worktree of the same name in another folder is in its way too, for the two would have one record. */
-async function takenBy({ id, path }: PlaceOfOne, store: Store): Promise<Input<typeof noWorktreeOverWhatStands>> {
+async function takenBy({ id, path }: PlaceOfOne, store: Store): Promise<InputOf<typeof noWorktreeOverWhatStands>> {
   const other = (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1)?.path ?? path;
   const taken = [path, other].find((one) => known(standing(one)) !== null);
   return { path: taken ?? path, isTaken: taken !== undefined };
 }
-async function branchStanding(branch: string, main: string): Promise<Input<typeof noWorktreeOnExistingBranch>["standing"]> {
+async function branchStanding(branch: string, main: string): Promise<InputOf<typeof noWorktreeOnExistingBranch>["standing"]> {
   const head = await toldByGit(COMMANDS.headOf(main, { branch }));
   return head === null ? null : { head: head.commit, subject: maskCommand(head.subject) };
 }
@@ -153,7 +152,7 @@ async function branchStanding(branch: string, main: string): Promise<Input<typeo
 /** The longest the worktrees that stand are measured. What was counted by then is the least they take. */
 const MEASURING_MS = 10_000;
 /** The room there is, and what the largest worktree beside the main checkout takes. */
-async function roomFor(main: string): Promise<Input<typeof noWorktreeWithoutRoom>> {
+async function roomFor(main: string): Promise<InputOf<typeof noWorktreeWithoutRoom>> {
   const [freeKb, all] = await Promise.all([freeDiskAt(main), toldByGit(COMMANDS.worktrees(main))]);
   const deadline = deadlineIn(MEASURING_MS);
   const taken = freeKb === null ? [] : await Promise.all(all.filter(({ path }) => path !== main).map(({ path }) => roomTakenBy(path, deadline)));

@@ -7,11 +7,10 @@ import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { readBrief } from "../../payload/ts/domain/agents/brief-reader.ts";
-import type { FactsByRule, Refusal } from "../../payload/ts/domain/declared.ts";
+import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { commandOfALandingCheck } from "../../payload/ts/domain/landing/check.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
-import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { DeclaredMessage, FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { Called, Caller } from "../stub/claude-code.ts";
@@ -20,18 +19,21 @@ import { git } from "../support/host.ts";
 import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
+import { message, ruled } from "../support/tool-answers.ts";
 import { ALONE, keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
 type Given = Readonly<Record<string, unknown>>;
+// What stands for a part of a text.
+const containing: (text: string) => unknown = expect.stringContaining;
+const matching: (pattern: RegExp) => unknown = expect.stringMatching;
 /** A call with the principal's yes, which a tool that asks for none never sees. */
 const call = (claude: Caller, tool: string, given: Given = {}): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
 const answerOf = async (claude: Caller, tool: string, given: Given = {}): Promise<Called["result"]> => (await call(claude, tool, given)).result;
 
-type Of<Name extends Refusal["rule"] & keyof FactsByRule> = readonly [Name, FactsByRule[Name]];
-type Said = { readonly [Name in Refusal["rule"] & keyof FactsByRule]: Of<Name> }[Refusal["rule"] & keyof FactsByRule];
-const ruleSays = ([rule, facts]: Said): string => wordingOfRule({ rule, facts } as never);
-const says = (message: DeclaredMessage): string => wordingOfMessage(message as never);
+type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
+const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
+const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
 const refused = (...said: readonly Said[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
 const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
 
@@ -213,7 +215,7 @@ describe("LIST", () => {
     await using claude = open(one);
     const { text } = await answerOf(claude, LIST);
     expect(text).toContain("these rows of the plan are not understood, so nothing is told of them: T1.");
-    expect(linesIn(text)).toMatchObject({ T2: expect.stringContaining("may start"), T8: "T8 · no longer in the plan · at work, with no agent" });
+    expect(linesIn(text)).toMatchObject({ T2: containing("may start"), T8: "T8 · no longer in the plan · at work, with no agent" });
   }, LIMIT);
 
   test("while the principal's halt stands that is told once, and no task is said to wait for it", async () => {
@@ -229,7 +231,7 @@ describe("LIST", () => {
     await using claude = session(SHIPPED, { session: "6a7d1e0f-1111-4222-8333-444455556666" }, one);
     const { failed, text } = await answerOf(claude, LIST, { run: RUN });
     expect(failed).toBe(false);
-    expect(linesIn(text)).toMatchObject({ T1: expect.stringContaining("landed at"), T2: expect.stringMatching(/not started$/) });
+    expect(linesIn(text)).toMatchObject({ T1: containing("landed at"), T2: matching(/not started$/) });
     expect((await answerOf(claude, LIST)).failed).toBe(true);
   }, LIMIT);
 });
@@ -326,7 +328,7 @@ describe("SHOW", () => {
   test("a task the plan no longer has is shown from the record, and one that nobody has is refused, as one whose row is not understood", async () => {
     const one = worldOf({ tasks: [row("T1", { kind: "digging" }), row("T2")], run: [started(idOf("task", "T8"))] });
     await using claude = open(one);
-    expect(await show(claude, "T8")).toMatchObject({ failed: false, text: expect.stringContaining("T8 · no longer in the plan · at work, with no agent") });
+    expect(await show(claude, "T8")).toMatchObject({ failed: false, text: containing("T8 · no longer in the plan · at work, with no agent") });
     expect(await show(claude, "T9")).toEqual(refused(["named-task-is-of-the-plan", { task: "T9", tasks: ["T2", "T1", "T8"] }]));
     expect(await show(claude)).toEqual(refused(["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }]));
   }, LIMIT);
@@ -337,7 +339,7 @@ describe("SHOW", () => {
     await using claude = open(one);
     const { reasons } = await claude.happened("PreToolUse", `${OWN_TOOL}${SHOW}`, { tool_input: { task: "T1" }, tool_use_id: "toolu_agent", ...agent });
     expect(reasons).toEqual([]);
-    expect(await claude.send(SHOW, { task: "T1" }, "toolu_agent")).toMatchObject({ failed: false, text: expect.stringContaining("digger-T1") });
+    expect(await claude.send(SHOW, { task: "T1" }, "toolu_agent")).toMatchObject({ failed: false, text: containing("digger-T1") });
   }, LIMIT);
 });
 
@@ -377,11 +379,11 @@ describe("BRIEF", () => {
       "Your work is read against the checks you are given at your start. Hold it to each of them before you say that it is ready.", "", "## What the plan says of it", "", "Dig where it is wet.", "", REUSE, "",
     ].join("\n"));
     const entry = { kind: "document-rendered", document: idOf("document", "digger-T1"), digest: digestOf(new Uint8Array(readFileSync(briefAt(one, "digger-T1")))) };
-    expect(rendered(one)).toEqual([entry] as never);
+    expect<readonly unknown[]>(rendered(one)).toEqual([entry]);
     await claude.endCore();
     expect(await brief(claude, { task: "T1", agent: "digger-T1" })).toEqual(result);
     expect(briefOf(one, "digger-T1")).toBe(text);
-    expect(rendered(one)).toEqual([entry, entry] as never);
+    expect<readonly unknown[]>(rendered(one)).toEqual([entry, entry]);
   }, LIMIT);
 
   test("the reader of briefs reads in it what the plan says", async () => {
@@ -493,7 +495,7 @@ describe("BRIEF", () => {
     const one = approvedWorld({ tasks: WITH_SECTION });
     git(one.project, "config", "core.editor", "an-editor");
     await using claude = open(one);
-    for (const answer of [await brief(claude), await answerOf(claude, "task_start", { task: "T1" })]) expect(answer).toMatchObject({ failed: true, text: expect.stringMatching(/^bionic: nothing was done for T1, .* core\.editor in /) });
+    for (const answer of [await brief(claude), await answerOf(claude, "task_start", { task: "T1" })]) expect(answer).toMatchObject({ failed: true, text: matching(/^bionic: nothing was done for T1, .* core\.editor in /) });
     expect([rendered(one), entriesOf(one, "task-started")]).toEqual([[], []]);
     git(one.project, "config", "--unset", "core.editor");
     expect((await brief(claude)).failed).toBe(false);
@@ -649,7 +651,7 @@ describe("START", () => {
     await using claude = open(one);
     const { failed, text } = await start(claude);
     expect({ failed, text }).toMatchObject({ failed: false });
-    expect(callIn(text)).toMatchObject({ name: "T1-r2", subagent_type: "bionic:senior-implementor", prompt: expect.stringContaining(`Your worktree is ${join(one.project, ".worktrees/T1-pond")}, on the branch wt/T1-pond`) });
+    expect(callIn(text)).toMatchObject({ name: "T1-r2", subagent_type: "bionic:senior-implementor", prompt: containing(`Your worktree is ${join(one.project, ".worktrees/T1-pond")}, on the branch wt/T1-pond`) });
     expect(branches(one)).toEqual(["wt/T1-pond"]);
   }, LIMIT);
 
@@ -658,7 +660,7 @@ describe("START", () => {
     await using claude = open(one);
     const { failed, text } = await start(claude, { task: "T1", agent: "walker-T1", role: "test-runner" });
     expect({ failed, text }).toMatchObject({ failed: false });
-    expect(callIn(text)).toMatchObject({ name: "walker-T1", subagent_type: "bionic:test-runner", prompt: expect.stringContaining("has no worktree: work from the project root.") });
+    expect(callIn(text)).toMatchObject({ name: "walker-T1", subagent_type: "bionic:test-runner", prompt: containing("has no worktree: work from the project root.") });
     expect(begun(one)).toEqual([started(T1)]);
     expect(branches(one)).toEqual([]);
   }, LIMIT);
@@ -675,7 +677,7 @@ describe("START", () => {
     const merge = headOf(project);
     git(project, "checkout", "-q", "work");
     const { failed, text } = await start(claude);
-    expect({ failed, text }).toMatchObject({ failed: false, text: expect.stringContaining(`made from ${merge}.`) });
+    expect({ failed, text }).toMatchObject({ failed: false, text: containing(`made from ${merge}.`) });
     expect(headOf(join(project, ".worktrees/1-T1"))).toBe(merge);
   }, LIMIT);
 
@@ -738,7 +740,7 @@ describe("START", () => {
     const head = headOf(one.project);
     git(one.project, "branch", "wt/1-T1");
     const { failed, text } = await start(claude);
-    expect({ failed, text }).toMatchObject({ failed: true, text: expect.stringContaining(ruleSays(["no-worktree-on-existing-branch", { branch: "wt/1-T1", head, subject: git(one.project, "log", "-1", "--format=%s").trim() }])) });
+    expect({ failed, text }).toMatchObject({ failed: true, text: containing(ruleSays(["no-worktree-on-existing-branch", { branch: "wt/1-T1", head, subject: git(one.project, "log", "-1", "--format=%s").trim() }])) });
     expect(text).toStartWith(says({ message: "task-not-started", facts: { task: "T1", brief: briefPath("T1") } }));
     expect(begun(one)).toEqual([]);
   }, LIMIT);

@@ -14,8 +14,8 @@ test("where nobody knows at which commit the run began, the range has no beginni
 
 describe("RECORDED", () => {
   const COMMIT = idOf("commit", "ab".repeat(20));
-  const [NOW, BEFORE] = ["now", "before"].map((text) => digestOf(bytesOf(text))) as [PageNow["digest"], PageNow["digest"]];
-  const page = ({ question = "evidence", result = "pass", to = COMMIT as string }): PageNow => ({ digest: NOW, range: { from: "0000000", to }, head: [{ name: "question", says: question }, { name: "result", says: result }] });
+  const [NOW, BEFORE] = [digestOf(bytesOf("now")), digestOf(bytesOf("before"))] as const;
+  const page = ({ question = "evidence", result = "pass", to = COMMIT }: { readonly question?: string; readonly result?: string; readonly to?: string }): PageNow => ({ digest: NOW, range: { from: "0000000", to }, head: [{ name: "question", says: question }, { name: "result", says: result }] });
   const CASES: Readonly<Record<string, readonly [PageNow, Parameters<typeof waitsToBeRecorded>[2], boolean]>> = {
     "a page nobody recorded": [page({}), [], true],
     "a page that is recorded as it stands": [page({ to: "1111111" }), [{ digest: NOW, commit: COMMIT }], false],
@@ -35,7 +35,7 @@ describe("CALLS", () => {
     return [name, { at: at(1), decision: name, question: `How deep is ${id}?`, options: [], recommended: null, ruled: { at: at(second), decision: name, ruling: "deep", direction } }];
   };
   const instruction = (id: string, second: number, direction: typeof PROMPT | null): RunState["instructions"][number] =>
-    ({ at: at(second), instruction: idOf("instruction", id), words: `say ${id}`, task: null, direction }) as RunState["instructions"][number];
+    ({ at: at(second), instruction: idOf("instruction", id), words: `say ${id}`, task: null, direction, shownTo: new Set(), settled: null });
   const run = {
     decisions: new Map([decision("D1", 9, null), decision("D2", 11, null), decision("D3", 12, PROMPT)]), instructions: [instruction("i1", 9, null), instruction("i2", 10, null), instruction("i3", 11, PROMPT)],
   };

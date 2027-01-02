@@ -7,6 +7,7 @@ import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../p
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
+import { placesTaken } from "../../../payload/ts/domain/admission/who-starts.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../../../payload/ts/domain/agents/types.ts";
@@ -260,6 +261,15 @@ describe("the writing agents of a run that are at work", () => {
     expect(writersAtWork(null, [agentA()], [])).toHaveLength(1);
     expect(writersAtWork(idOf("run", "r1"), [agentA()], [])).toEqual([]);
   });
+});
+
+test("a place is taken by each agent at work, by its name, and by each begun task no agent was started for", () => {
+  const [one, two] = [idOf("task", "T1"), idOf("task", "T2")];
+  const taken = (...agents: readonly AgentEntry[]) => placesTaken({ run: null, agents, begun: [one, two], entries: [] });
+  const ended = agentA([10, "closed"]);
+  expect(taken()).toEqual([one, two]);
+  expect(taken({ ...agentA(), name: "digger", task: one }, { ...ended, task: two })).toEqual(["digger"]);
+  expect(taken(ended)).toEqual([one, two]);
 });
 
 describe("the times of heavy commands", () => {

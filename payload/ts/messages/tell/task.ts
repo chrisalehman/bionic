@@ -102,7 +102,7 @@ const LACKS = { minutes: "its minutes, in the column `size`", artifact: "the fil
 const label = (name: string, says: string): readonly string[] => (says === "" ? [] : [`${name}: ${says}`]);
 const at = (list: readonly string[], place: number): string => list[place] ?? "";
 
-const ofABrief: Wordings<PartsOfABrief> = {
+const ofABrief: Table<PartsOfABrief> = {
   "brief-labels": ({ task, minutes, artifact, progress, reportMinutes, files, pinned, pinnedBy, questions }) => [
     ...label("Expected duration", minutes === 0 ? "" : `${minutes} minutes`), ...label("Expected artifact", artifact), ...label("Progress artifact", progress), ...label("Cadence", progress === "" ? "" : `${reportMinutes} min`),
     `Files: ${files.length === 0 ? "none" : files.join(", ")}`, ...pinned.map((path, place) => `${path}  # (pinned by ${at(pinnedBy, place)})`),
@@ -144,7 +144,7 @@ const promptOf = ({ project, worktree, branch, base, ...of }: StartCall): readon
 
 /** The text of a brief as it is kept, for the agent reads it as a file and not as an answer. */
 export const briefToKeep = (parts: readonly PartOfABrief[]): string => `${parts.map(wordsOf).join("\n")}\n`;
-const wordsOf = <Name extends keyof PartsOfABrief>({ message, facts }: Message<Name, PartsOfABrief[Name]>): string => (ofABrief as Table<PartsOfABrief>)[message](facts);
+const wordsOf = <Name extends keyof PartsOfABrief>({ message, facts }: Message<Name, PartsOfABrief[Name]>): string => ofABrief[message](facts);
 
 export const wordings: Wordings<Facts> = {
   ...ofABrief,

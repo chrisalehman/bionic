@@ -6,11 +6,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
-import type { FactsByRule, Refusal } from "../../payload/ts/domain/declared.ts";
+import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
-import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import type { DeclaredMessage } from "../../payload/ts/messages/message.ts";
 import { idOf } from "../formats/samples.ts";
 import { instead, planted, session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode, Result } from "../stub/claude-code.ts";
@@ -19,10 +18,15 @@ import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { keepBrief, planAt, put, RUN } from "../support/run-on-disk.ts";
+import { message, ruled } from "../support/tool-answers.ts";
 import { turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
+// What stands for a part of a text.
+const containing: (text: string) => unknown = expect.stringContaining;
+const any: (kind: StringConstructor | ObjectConstructor) => unknown = expect.any;
+const [ANY_TIME, ANY_CORE] = [any(String), any(Object)];
 type Given = Readonly<Record<string, string>>;
 const called = async (claude: ClaudeCode, tool: string, given: Given): Promise<Result> => (await claude.call(`${OWN_TOOL}${tool}`, given)).result;
 
@@ -38,10 +42,10 @@ const keepOwner = (one: World, worktree: string, more: Partial<WorktreeOwner>): 
 const branchesOf = ({ project }: World): readonly string[] => git(project, "branch", "--format=%(refname:short)").split("\n");
 const worktreesOf = ({ project }: World): readonly string[] => git(project, "worktree", "list", "--porcelain").split("\n").flatMap((line) => (line.startsWith("worktree ") ? [line.slice("worktree ".length)] : [])).slice(1);
 
-type Of<Name extends Refusal["rule"] & keyof FactsByRule> = readonly [Name, FactsByRule[Name]];
-type Said = { readonly [Name in Refusal["rule"] & keyof FactsByRule]: Of<Name> }[Refusal["rule"] & keyof FactsByRule];
-const inWords = (said: readonly Said[]): string => said.map(([rule, facts]) => wordingOfRule({ rule, facts } as never)).join("\n\n");
-const says = (message: DeclaredMessage): string => wordingOfMessage(message as never);
+type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
+const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
+const inWords = (said: readonly Said[]): string => said.map(ruleSays).join("\n\n");
+const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
 
 // ---- create
 
@@ -64,8 +68,8 @@ describe("CREATE", () => {
     expect(result).toEqual({ failed: false, text: says({ message: "worktree-created", facts: { path, branch: BRANCH, base, agent: "digger-T1", task: "T1" } }) });
     expect(result.text).toContain(`the worktree ${path} stands, on the new branch ${BRANCH} from ${base}. It is digger-T1's, for the task T1`);
     expect([git(path, "rev-parse", "HEAD"), git(path, "symbolic-ref", "--short", "HEAD")]).toEqual([base, BRANCH]);
-    expect(ownersOf(one, "T1-pond")).toEqual([{
-      at: expect.any(String), core: expect.any(Object), session: idOf("session", SESSION), call: idOf("tool-call", id), override: null,
+    expect<readonly unknown[]>(ownersOf(one, "T1-pond")).toEqual([{
+      at: ANY_TIME, core: ANY_CORE, session: idOf("session", SESSION), call: idOf("tool-call", id), override: null,
       run: idOf("run", RUN), task: idOf("task", "T1"), agentName: "digger-T1", path, branch: BRANCH, base,
     }]);
     expect(git(project, "status", "--porcelain")).toBe("");
@@ -202,7 +206,7 @@ describe("CREATE", () => {
     writeFileSync(record, "");
     await using claude = open(one);
     const { failed, text } = await called(claude, "worktree_create", { base: "work", branch: "b" });
-    expect({ failed, text }).toEqual({ failed: false, text: expect.stringContaining("stands, on the new branch b") });
+    expect<readonly unknown[]>([failed, text]).toEqual([false, containing("stands, on the new branch b")]);
     chmodSync(dirname(record), 0o500);
     try {
       const { failed: fails, text: why } = await called(claude, "worktree_create", { base: "work", branch: "c" });
@@ -231,7 +235,7 @@ describe("ASSIGN", () => {
     expect(result).toEqual(answer);
     expect(result.text).toContain("is digger-T1-2's now, and digger-T1 may no longer write in it");
     const [, second, ...more] = ownersOf(one, "w1");
-    expect([second, more]).toEqual([{ ...first!, at: expect.any(String), core: expect.any(Object), call: idOf("tool-call", id), agentName: "digger-T1-2" } as never, []]);
+    expect<readonly unknown[]>([second, more]).toEqual([{ ...first, at: ANY_TIME, core: ANY_CORE, call: idOf("tool-call", id), agentName: "digger-T1-2" }, []]);
     await claude.endCore();
     expect((await called(claude, "worktree_assign", { path: ".worktrees/w1", agent: "digger-T1-3" })).failed).toBe(false);
     expect(ownersOf(one, "w1").at(-1)).toMatchObject({ agentName: "digger-T1-3", task: "T1" });
@@ -324,15 +328,14 @@ describe("WHOSE", () => {
 
   test("an agent and the main thread of another session may call none of the three, and nothing is done", async () => {
     const one = worldOf({ ...ONE, by: { type: "bionic:implementor", joined: { worktree: "w1", task: "T1" } } });
-    const calls = { worktree_create: { base: "work", branch: "a" }, worktree_assign: { path: pathOf(one), agent: "me" }, worktree_remove: { path: pathOf(one) } } as const;
+    const calls = [["worktree_create", { base: "work", branch: "a" }], ["worktree_assign", { path: pathOf(one), agent: "me" }], ["worktree_remove", { path: pathOf(one) }]] as const;
     await using claude = open(one);
     await using other = session(SHIPPED, { session: "6a7d1e0f-1111-4222-8333-444455556666" }, one);
-    for (const [tool, given] of Object.entries(calls)) {
-      const name = tool as keyof typeof calls;
-      const before = { tool_input: given, tool_use_id: `toolu_${tool}` };
-      expect((await claude.happened("PreToolUse", `${OWN_TOOL}${tool}`, { ...before, agent_id: "a1", agent_type: "bionic:implementor" })).reasons).toEqual([turnedAway(name, "agent")]);
-      expect((await claude.send(tool, given, `toolu_${tool}`)).failed).toBe(true);
-      const { ran, before: heard } = await other.call(`${OWN_TOOL}${tool}`, given);
+    for (const [name, given] of calls) {
+      const before = { tool_input: given, tool_use_id: `toolu_${name}` };
+      expect((await claude.happened("PreToolUse", `${OWN_TOOL}${name}`, { ...before, agent_id: "a1", agent_type: "bionic:implementor" })).reasons).toEqual([turnedAway(name, "agent")]);
+      expect((await claude.send(name, given, `toolu_${name}`)).failed).toBe(true);
+      const { ran, before: heard } = await other.call(`${OWN_TOOL}${name}`, given);
       expect([ran, heard.reasons]).toEqual([false, [turnedAway(name, "another-session")]]);
     }
     expect([worktreesOf(one), ownersOf(one, "w1").length, branchesOf(one).includes("a")]).toEqual([[pathOf(one)], 1, false]);

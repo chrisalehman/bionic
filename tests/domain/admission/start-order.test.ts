@@ -10,7 +10,7 @@ import {
   roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writingAgentsAllowed,
 } from "../../../payload/ts/domain/admission/start-rules.ts";
 import type { TaskStart, TaskWait } from "../../../payload/ts/domain/admission/types.ts";
-import { tasksToStartNow, withoutAgentYet, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
+import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import type { Plan, ReviewQuestion, Task } from "../../../payload/ts/domain/plan/types.ts";
@@ -452,10 +452,4 @@ describe("the places of the shell", () => {
     if (place === undefined) throw new Error("no place");
     for (const carriedBy of WRONG_CARRIERS) expect(faultsIn([{ ...place, carriedBy }], allRules)).toHaveLength(1);
   });
-});
-
-test("a task that was begun waits for its agent until one was started for it, and another task's agent does not count", () => {
-  const [one, two, three] = [idOf("task", "T1"), idOf("task", "T2"), idOf("task", "T3")];
-  expect(withoutAgentYet([one, two], [{ task: two }, { task: three }, { task: null }])).toEqual([one]);
-  expect(withoutAgentYet([], [{ task: one }])).toEqual([]);
 });
