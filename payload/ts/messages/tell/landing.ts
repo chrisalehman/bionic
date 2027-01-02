@@ -4,14 +4,13 @@ import { faultInWords, type FaultOfGit } from "../fault-of-git.ts";
 import type { Wordings } from "../wording.ts";
 
 /** The kinds of entry these tools add. */
-type RecordedByALanding = "task-started" | "task-ready" | "landing-prepared" | "landed" | "landing-returned" | "instruction-shown" | "manual-action" | "setting-chosen";
+type RecordedByALanding = "task-started" | "task-ready" | "landing-prepared" | "landed" | "landing-returned" | "manual-action" | "setting-chosen";
 const RECORDED: { readonly [Kind in RecordedByALanding]: (task: string) => string } = {
   "task-started": (task) => `that the work on ${task} was begun`,
   "task-ready": (task) => `that ${task} is ready to land`,
   "landing-prepared": (task) => `which commit ${task} is to land with`,
   "landed": (task) => `that ${task} landed`,
   "landing-returned": (task) => `that ${task} left the landing queue`,
-  "instruction-shown": () => "that an agent was shown these instructions",
   "manual-action": () => "why the task was landed by hand",
   "setting-chosen": () => "the commit the checks are read from",
 };

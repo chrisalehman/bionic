@@ -31,6 +31,7 @@ const isNumber = (from: number, to = Number.MAX_SAFE_INTEGER) => (found: unknown
 /** One that begins with `-` would be read as an option of git. */
 const NAME_FOR_GIT = /^[^-\s]\S*$/;
 const WEB_ADDRESS = /^https?:\/\/\S+$/;
+const REQUIREMENT = /^REQ-[0-9]+$/;
 const one = <T>(of: keyof typeof KINDS, accepts: (found: unknown) => boolean): Shape<T> => ({ is: "one", of, accepts });
 
 /** The answers to a decision that has no options. */
@@ -54,6 +55,7 @@ const KINDS = {
   "web address": { type: "string", pattern: WEB_ADDRESS.source },
   "finding": { type: "string", description: "`<review file>#<number>`, or `<review file>#<criterion>` for a criterion the review found not met." },
   "criterion's test": { type: "string", description: "`<test file> § <title>`." },
+  "requirement": { type: "string", pattern: REQUIREMENT.source },
 } as const satisfies Readonly<Record<string, Json>>;
 
 /** True, or left out: that something is not so is said by saying nothing. */
@@ -70,6 +72,8 @@ export const nameForGit: Shape<string> = one("name for git", (found) => isText(f
 export const webAddress: Shape<string> = one("web address", (found) => isText(found) && WEB_ADDRESS.test(found));
 export const findingName: Shape<string> = one("finding", (found) => isText(found) && /^[^#]*[^#\s]#[^#\s]+$/.test(found));
 export const criterionTest: Shape<string> = one("criterion's test", (found) => isText(found) && /^\S.* § .*\S$/.test(found));
+/** A requirement, by its id. */
+export const requirement: Shape<string> = one("requirement", (found) => isText(found) && REQUIREMENT.test(found));
 
 // ---- a call read
 

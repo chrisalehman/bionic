@@ -42,7 +42,6 @@ import { stateOfTask, tasksOfCauses } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { manualActionSaysWhy } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { unreadInstructions } from "../../domain/steps/instructions.ts";
 import { notKept } from "../../formats/change.ts";
 import { readConfiguration } from "../../formats/documents/configuration.ts";
 import { type RunEntry, runRecord } from "../../formats/records/run-record.ts";
@@ -54,6 +53,7 @@ import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
 import { ask, askInTime, askOrFault, faultOfGit } from "../git-answers.ts";
+import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
   answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, recordsAmong, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
@@ -276,12 +276,9 @@ const PLAN = [noLandingOnInvalidPlan] as const;
 async function unreadBy({ at: { under: { run } }, task: { id: task } }: Landing, { agents }: Standing, called: Called): Promise<Says> {
   const joined = agents.findLast((one) => one.task === task && one.joined !== null)?.joined;
   const agent: AgentId | null = called.caller.agent?.id ?? joined?.agent ?? null;
-  const refused = consult(READ, { task, agent, instructions: run.instructions }, openedIn(READ, called), "at-first-refusal");
-  if (refused.length === 0 || agent === null) return refused;
-  for (const { instruction } of unreadInstructions(run.instructions, task, agent)) {
-    const fault = await added(run, { kind: "instruction-shown", instruction, agent }, called);
-    if (fault !== null) return [...refused, ...fault.says];
-  }
+  const { instructions } = run;
+  const refused = consult(READ, { task, agent, instructions }, openedIn(READ, called), "at-first-refusal");
+  if (refused.length > 0 && agent !== null) await markShown({ instructions, task, agent }, { run: run.run, session: called.caller.session, call: called.call }, called);
   return refused;
 }
 /** What the task's own record and the plan owe before it lands. */

@@ -310,6 +310,22 @@ describe("message-takes-a-slot", () => {
   test("one to nobody the run has joined takes nothing", () => expect(takes([], null)).toBeNull());
 });
 
+describe("start-joins-its-reservation", () => {
+  tried.add(declared.startJoinsItsReservation.name);
+  const joins = (entries: readonly AdmissionEntry[], inBackground = true) => declared.startJoinsItsReservation.decide({ entries, call: call("call-a"), agent: agent("a1"), inBackground });
+  test("the reservation of an agent's start becomes its slot, whatever else stands", () => {
+    expect(joins([start("b"), start("a"), command("c")])).toEqual({ kind: "reservation-joined", request: id("a"), agent: agent("a1") });
+  });
+  for (const [what, entries, inBackground] of [
+    ["an agent that was waited for, which has ended by then", [start("a")], false],
+    ["one whose reservation has lapsed", [start("a"), lapsed("a")], true],
+    ["one whose reservation was given back", [start("a"), givenBack("a")], true],
+    ["one that is joined already", [start("a"), joined("a", "a1")], true],
+    ["one that asked for no slot", [start("b"), message("m", "a1")], true],
+    ["a heavy command of the same call", [asks("a", { kind: "heavy-command", session: SESSION, call: call("call-a") })], true],
+  ] as const) test(`${what}: nothing is added`, () => expect(joins(entries, inBackground)).toBeNull());
+});
+
 describe("slots-of-closed-agents-given-back", () => {
   tried.add(slotsOfClosedAgentsGivenBack.name);
   const back = (entries: readonly AdmissionEntry[], ...agents: readonly AgentEntry[]) => slotsOfClosedAgentsGivenBack.decide({ entries, agents });
