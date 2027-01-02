@@ -12,7 +12,7 @@ import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { ago, ATTENDED, between, inWorld, keep, message, MINUTE, NOTHING, prompted, requestAt, saidIn, saying } from "../support/submitted-prompt.ts";
+import { ago, ATTENDED, between, inWorld, keep, message, MINUTE, NOTHING, PRINT, prompted, requestAt, saidIn, saying } from "../support/submitted-prompt.ts";
 
 const LIMIT = 60_000;
 type OfRun = ReturnType<typeof runEntriesOf>[number];
@@ -140,7 +140,7 @@ describe("PRINCIPAL-NAME", () => {
           return one;
         },
       },
-      "in a process started in print mode": { said: LONG, how: () => ({ env: { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" } }) },
+      "in a process started in print mode": { said: LONG, how: () => ({ env: PRINT }) },
       "in a process another session started": { said: LONG, how: () => ({ env: { ...ATTENDED, CLAUDE_PID: "4711" } }) },
       "for a prompt that carries an agent's id": { said: LONG, how: () => ({ more: { agent_id: "a-1" } }) },
       "for the sentence by which the hooks module starts a turn": { said: "The run is waiting for its next action. Take up the pending actions that came with this prompt." },

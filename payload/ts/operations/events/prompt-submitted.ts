@@ -14,9 +14,10 @@ import { clearValue, notKept } from "../../formats/change.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
+import type { DeclaredMessage } from "../../messages/message.ts";
 import type { Said } from "../../messages/said.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { sessionFound } from "../activation.ts";
+import { type FoundSession, sessionFound } from "../activation.ts";
 import { apply, type Means, type Working } from "../apply.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt } from "../kept.ts";
 import { openingText } from "../opening-text.ts";
@@ -43,54 +44,58 @@ export async function atPrompt(prompt: Submitted, working: Working): Promise<rea
   const { session } = prompt;
   const request = await requestTakenAway(session, working);
   const { found: own, active } = await sessionFound(session, working.store);
-  const turn = await turnNoted(session, own.ok ? own.value : null, working);
+  const turn = await turnNoted(session, own, working);
   const typed = own.ok ? await whatWasTyped(prompt, { own: own.value, active, requestedAt: request.at }, working) : active ? notRead(own.error) : NOTHING_TYPED;
   // What was typed may have taken a run up, so what stands is read after it.
   const [opening, stands] = await Promise.all([
     turn.isFirst ? openingText(session, working) : { context: [], messages: [] },
     active || typed.reply.fits === "typed-command" ? tried(whatStands(session, working)) : NOTHING_STANDS,
   ]);
-  const faults = { request: request.fault, turn: turn.fault, stands: stands.ok ? "" : stands.error };
-  const before: readonly Said[] = [...opening.context, ...opening.messages, ...typed.says, ...(Object.values(faults).every((fault) => fault === "") ? [] : [{ message: "prompt-not-whole", facts: faults } as const])];
+  const notDone = [...(stands.ok ? [] : [{ part: "stands", fault: stands.error } as const]), ...request.notDone, ...turn.notDone];
+  const before: readonly Said[] = [...opening.context, ...opening.messages, ...typed.says, ...notDone.map((facts) => ({ message: "prompt-not-whole", facts } as const))];
   const { says, told } = asMuchAsFits(before, typed.reply, stands.ok ? stands.value : []);
-  // One that is not noted stands all the same, and the next prompt brings it again.
+  // Where one could not be noted nothing is lost: it stands, and the next prompt brings it again.
   await Promise.all(told.map((one) => one.note()));
   return says;
 }
 
 // ---- the turn it starts
 
+/** A part that was not done, and why. */
+type NotDone = readonly Extract<DeclaredMessage, { readonly message: "prompt-not-whole" }>["facts"][];
 interface Request {
   /** When the turn request that stood was made. Null where none stood. */
   readonly at: Timestamp | null;
-  /** Why it was not taken away. Empty where it was. */
-  readonly fault: string;
+  readonly notDone: NotDone;
 }
 /** One that cannot be read counts as made just now: whose prompt this is is then not known, so it is not taken for the principal's. */
 async function requestTakenAway(session: SessionId, working: Working): Promise<Request> {
   const request = await tried(valueAt(turnRequest, { session }, working.store, failsOnUnread));
-  if (request.ok && request.value === null) return { at: null, fault: "" };
+  if (request.ok && request.value === null) return { at: null, notDone: [] };
   const fault = notKept(await apply(clearValue(turnRequest, { session }), working));
-  return { at: request.ok && request.value !== null ? request.value.at : working.clock.now(), fault: fault ?? "" };
+  return { at: request.ok && request.value !== null ? request.value.at : working.clock.now(), notDone: fault === null ? [] : [{ part: "request", fault }] };
 }
 
 interface Turn {
   /** Whether it is the first of a session in this core, which then has still to be told what a session hears as it opens. */
   readonly isFirst: boolean;
-  /** Why it was not noted. Empty where it was. */
-  readonly fault: string;
+  readonly notDone: NotDone;
 }
-/** Every turn is noted, in a session in which bionic is not active too: it may become active in a later one, and turns are told apart by their numbers. */
-async function turnNoted(session: SessionId, own: SessionState | null, working: Working): Promise<Turn> {
-  // Without its record the number of the turn is not known. What is told of the opening says why it was not read.
-  if (own === null) return { isFirst: true, fault: "" };
-  const fault = notKept(await addToSession(session, { kind: "turn-started", turn: (own.turn ?? own.endedTurn ?? 0) + 1 }, working));
-  if (fault !== null) return { isFirst: true, fault };
+/**
+ * Every turn is noted, in a session in which bionic is not active too: it may become active in a later one, and turns are told apart by
+ * their numbers. Where it is not known whether the opening was told, it is told: twice it does no harm, and missing it would.
+ */
+async function turnNoted(session: SessionId, own: FoundSession, working: Working): Promise<Turn> {
+  // Without its record the number of the turn is not known.
+  const fault = own.ok ? notKept(await addToSession(session, { kind: "turn-started", turn: (own.value.turn ?? own.value.endedTurn ?? 0) + 1 }, working)) : own.error;
+  if (fault !== null) return { isFirst: true, notDone: [{ part: "turn", fault }] };
   const first = await tried(isFirstOfThisCore(session, working));
-  // Told twice it does no harm, and not told it would be missed.
-  return { isFirst: first.ok ? first.value : true, fault: "" };
+  return first.ok ? { isFirst: first.value, notDone: [] } : { isFirst: true, notDone: [{ part: "first", fault: first.error }] };
 }
-/** The turn just noted is the last of the session's. The turns of the other sessions are looked at only where no earlier one of its own says it already. */
+/**
+ * The turn just noted is the last of the session's. The turns of the other sessions are looked at only where no earlier one of its own says
+ * it already. Of a record that is damaged what is sound counts, for another session's would otherwise be told of in this one.
+ */
 async function isFirstOfThisCore(session: SessionId, { store }: Means): Promise<boolean> {
   const turnsOf = async (one: SessionId) => (await recordAt(sessionRecord, { session: one }, store, () => {})).flatMap(({ core, entry }) => (entry.kind === "turn-started" ? [core] : []));
   const own = await turnsOf(session);
