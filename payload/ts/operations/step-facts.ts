@@ -195,7 +195,7 @@ export async function criteriaOfRun(under: RunUnderWay) {
   const { document, plan } = planned;
   const { header } = plan;
   const [approvals, design, branch] = await Promise.all([
-    approvalsOf(under, header), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
+    approvalsOf(under, plan), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
   ]);
   const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
   if (head === null) throw new Error("git did not say at which commit the project stands");

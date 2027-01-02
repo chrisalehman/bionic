@@ -9,8 +9,11 @@ import { dirname, join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { timestampAt } from "../payload/ts/core/time.ts";
 import type { AddedContext, FactsByRule, Refusal } from "../payload/ts/domain/declared.ts";
+import { readPlan, soundOf } from "../payload/ts/domain/plan/reader.ts";
+import { tasksWaitingFor, textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
+import { readWrittenDocument } from "../payload/ts/formats/documents/written-document.ts";
 import { read, write } from "../payload/ts/formats/format.ts";
 import { coresInUse } from "../payload/ts/formats/home-store/cores-in-use.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
@@ -266,6 +269,18 @@ describe("RULES", () => {
       expect(kept(there, "agent-started").length - before).toBe(refused.length > 0 || one.inactive === true ? 0 : 1);
     }, LIMIT);
   }
+  test("a task that waits for an approval given in advance starts, and not where another that waits for it was added since", async () => {
+    for (const [rows, missing] of [[[row("T1", "approval:schema")], false], [[row("T1", "approval:schema"), row("T2", "approval:schema")], true]] as const) {
+      const one = ready({ tasks: rows });
+      const document = valueOf(readWrittenDocument({ ok: true, value: new Uint8Array(readFileSync(planAt(one))) }));
+      if (!document.found) throw new Error("no plan");
+      const ofT1 = tasksWaitingFor("schema", soundOf(readPlan(document.value))).filter(({ id }) => id === "T1").map(textOfTask);
+      expect(ofT1).toHaveLength(1);
+      keepInRun(one, at(4), [{ kind: "approval-given", of: "schema", documents: ofT1, commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: PROMPT }]);
+      await using claude = open(one);
+      expect((await heardOf(claude, one)).reasons).toEqual(missing ? inWords([["task-has-the-approvals-it-waits-for", { task: "T1", missing: ["schema"], declined: [] }]], one) : []);
+    }
+  }, LIMIT);
 });
 
 // ---- what is recorded of a start that goes on

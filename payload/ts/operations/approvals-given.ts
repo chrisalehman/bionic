@@ -133,7 +133,7 @@ async function ofAName(of: string, under: RunUnderWay, by: Pick<AnswerBy, "opene
   const criterion = criteriaOf({ plan: document, design }).find(({ id }) => id === of);
   if (criterion !== undefined) return unlessRefused(consult(OF_A_CRITERION, { criterion: of, tier: testTypeIn(criterion.cell("test-type")) ?? "live" }, openedIn(OF_A_CRITERION, by), "never"), give);
   const { plan } = await planUnderWay(under);
-  const approval = approvalIn(await approvalsOf(under, plan.header), of);
+  const approval = approvalIn(await approvalsOf(under, plan), of);
   return unlessRefused(consult(WAITED_FOR, { of, waitedFor: approvalsByName(plan), approval, at: approval.is === "absent" ? null : approval.given.commit, head }, openedIn(WAITED_FOR, by), "never"), give);
 }
 

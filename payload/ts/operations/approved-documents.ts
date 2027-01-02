@@ -56,12 +56,12 @@ export interface DocumentToPut {
 
 export async function documentToPut(of: DocumentName, under: RunUnderWay): Promise<DocumentToPut> {
   const { begun } = under;
-  const { document: plan, plan: { header } } = await planUnderWay(under);
+  const { document: plan, plan: written } = await planUnderWay(under);
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main: begun.project });
-  const [all, approvals, design] = await Promise.all([documentsToApprove(under, header), approvalsOf(under, header), designOf(plan, begun.plan, pointsTo)]);
+  const [all, approvals, design] = await Promise.all([documentsToApprove(under, written.header), approvalsOf(under, written), designOf(plan, begun.plan, pointsTo)]);
   const ofThePlan = all.get(APPROVED_AT[3]) ?? null;
   const own = all.get(of) ?? null;
-  const pointer = of === APPROVED_AT[1] ? header.requirements : of === APPROVED_AT[2] ? header.design : null;
+  const pointer = of === APPROVED_AT[1] ? written.header.requirements : of === APPROVED_AT[2] ? written.header.design : null;
   // A plan of one task holds its requirements and its design itself where it names no page for them.
   const isInThePlan = pointer === null && (of === APPROVED_AT[1] || of === APPROVED_AT[2]);
   const stands = isInThePlan ? ofThePlan : own;

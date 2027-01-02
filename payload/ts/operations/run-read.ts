@@ -27,7 +27,7 @@ import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { approvalThatCounts, APPROVED_AT, PLAN, tasksWaitingFor, textOfTask } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import { decisionsThatHold } from "../domain/steps/recorded-decisions.ts";
@@ -154,10 +154,10 @@ export async function documentsToApprove({ begun, configuration }: Pick<RunUnder
   ]);
 }
 /** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
-export async function approvalsOf(under: Pick<RunUnderWay, "run" | "begun" | "configuration">, header: Pick<PlanHeader, "requirements" | "design">): Promise<readonly Approval[]> {
+export async function approvalsOf(under: Pick<RunUnderWay, "run" | "begun" | "configuration">, plan: Pick<Plan, "header" | "tasks">): Promise<readonly Approval[]> {
   const { run } = under;
-  const now = new Map([...await documentsToApprove(under, header)].map(([of, one]) => [of, one === null ? [] : [digestOf(one.bytes)]]));
-  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalOf({ of, given: run.approvals, now: now.get(of) ?? [] }));
+  const now = new Map([...await documentsToApprove(under, plan.header)].map(([of, one]) => [of, one === null ? [] : [digestOf(one.bytes)]]));
+  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalThatCounts({ of, given: run.approvals, now: now.get(of) ?? [], waiting: tasksWaitingFor(of, plan).map(textOfTask) }));
 }
 
 // ---- what git says
@@ -253,7 +253,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const { header } = plan;
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
-  const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
+  const approved = new Set((await approvalsOf(under, plan)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
   const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
   const { base, head, sinceTheBase } = branch;
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);

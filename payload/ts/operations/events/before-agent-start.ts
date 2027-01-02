@@ -240,7 +240,7 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
   };
 
   const writes = !isReadOnly(start.agentType);
-  const approvals = run === null || plan === null ? [] : await approvalsOf(run, plan.header);
+  const approvals = run === null || plan === null ? [] : await approvalsOf(run, plan);
   const followed = run === null || plan === null ? null : await followedBranchOf(run, plan, agentsIn(asked));
   const runs = followed?.runs ?? null;
   const takesOne = agent === null && (task === null ? writes : takesAPlace(task)) && runs !== null && noStartWhileAFullTestRunIsDue.decide(runs) === null;
