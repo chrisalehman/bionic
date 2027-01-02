@@ -1,7 +1,7 @@
 // The tools on landings from end to end: what each does where it may, with what git and the run's record hold of it after, each rule on a
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
@@ -18,7 +18,9 @@ import { clearLandings, joinedBy } from "../../payload/ts/operations/landings.ts
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
-import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
+import { copiedWorld, copyOf } from "../support/copied-world.ts";
+import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
+import { besideOthers as test } from "../support/few-at-once.ts";
 import { codeHost, git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -39,6 +41,14 @@ const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\
 
 const [T1, T2] = [idOf("task", "T1"), idOf("task", "T2")];
 const started = (task: typeof T1, worktree: string | null): Entry => ({ kind: "task-started", task, worktree: worktree === null ? null : idOf("worktree", worktree) });
+/** A copy of the world of a setting. What is no more than a file of the project or a line of the session is written in the copy, so that cases that differ in it alone share one. */
+function worldOf({ configuration, entries = [], then, ...setting }: Setting, more: (one: World) => void = () => undefined, name = ""): World {
+  const one = copiedWorld(JSON.stringify([setting, name]), () => { const made = worldMadeOf(setting); more(made); return made; });
+  if (configuration !== undefined) put(join(one.project, ".bionic/config.yaml"), configuration);
+  keepLines(one, entries.map((entry) => lineOf(at(2), entry)));
+  then?.(one);
+  return one;
+}
 /** The entries of these kinds, as the record has them. */
 const entriesOf = (one: World, ...kinds: readonly Entry["kind"][]): readonly Entry[] => runEntriesOf(one).filter(({ kind }) => kinds.includes(kind));
 const keep = (one: World, ...entries: readonly Entry[]): void => keepInRun(one, at(2), entries);
@@ -179,11 +189,10 @@ const POND: NonNullable<Setting["worktrees"]> = { "T1-pond": { agent: "digger-T1
 const treeOf = (one: World, worktree = "T1-pond"): string => join(one.project, ".worktrees", worktree);
 /** A task at work in its worktree, where these files are committed. */
 function atWork({ worktrees = POND, files = { "a.ts": "1\n" }, then, ...setting }: Setting & { readonly files?: Readonly<Record<string, string>> } = {}): World {
-  const one = worldOf({ configuration: "", ...setting, worktrees });
-  keep(one, started(T1, "T1-pond"));
-  if (Object.keys(files).length > 0) committed(treeOf(one), files);
-  then?.(one);
-  return one;
+  return worldOf({ configuration: "", ...setting, worktrees, ...(then === undefined ? {} : { then }) }, (one) => {
+    keep(one, started(T1, "T1-pond"));
+    if (Object.keys(files).length > 0) committed(treeOf(one), files);
+  }, JSON.stringify(files));
 }
 const LANDINGS = ["task-started", "task-ready", "landing-prepared", "landed", "landing-returned"] as const;
 /** The entries of landings since the task was begun. */
@@ -229,6 +238,22 @@ function ended(one: World, worktree: string, as: "passed" | "failed"): void {
 const nowish = (): Timestamp => valueOf(timestampAt(Date.now() / 1000));
 
 const SUBMIT = "landing_submit";
+/** A landing that waits for its check, as the call that made it left it. It is made once, and each case that begins there gets a copy. */
+const waiting = once(async () => {
+  const one = atWork({ configuration: WITH_CHECK });
+  await using claude = open(one);
+  await call(claude, SUBMIT, { task: "T1" });
+  return one;
+});
+async function prepared({ entries = [SHOWN] }: Pick<Setting, "entries"> = {}): Promise<World> {
+  const one = copyOf(await waiting());
+  keepLines(one, entries.map((entry) => lineOf(at(2), entry)));
+  return one;
+}
+function once<T>(make: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | null = null;
+  return () => (made ??= make());
+}
 describe("SUBMIT", () => {
   test("with no check a task lands in one call: its work is merged with the head, the branch is moved, and each step has its entry", async () => {
     const one = atWork();
@@ -293,10 +318,10 @@ describe("SUBMIT", () => {
   }, LIMIT);
 
   test("the folder a landing was made in stays where it was changed since, and goes where it was not, also when the task is withdrawn", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     await using claude = open(one);
     const folder = madeAt(one, headOf(one.project), headOf(treeOf(one)));
-    await call(claude, SUBMIT, { task: "T1" });
+    expect(existsSync(folder)).toBe(true);
     expect((await call(claude, "landing_withdraw", { task: "T1" })).result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: [], left: [], isLeftKnown: true } })));
     expect(existsSync(folder)).toBe(false);
     await call(claude, SUBMIT, { task: "T1" });
@@ -308,10 +333,9 @@ describe("SUBMIT", () => {
   }, LIMIT);
 
   test("a pass in a session that has shown no failure is answered with the one sentence on it, and counts with no second run once it has", async () => {
-    const one = atWork({ configuration: WITH_CHECK });
+    const one = await prepared({ entries: [] });
     const ready = headOf(treeOf(one));
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "passed");
     const { commit } = preparedOf(one);
     const { result } = await call(claude, SUBMIT, { task: "T1" });
@@ -323,10 +347,9 @@ describe("SUBMIT", () => {
   }, LIMIT);
 
   test("a check that failed gives the task back once, and a later run that passes lands it", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     const ready = headOf(treeOf(one));
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "failed");
     const { commit } = preparedOf(one);
     const { result } = await call(claude, SUBMIT, { task: "T1" });
@@ -490,36 +513,27 @@ describe("SUBMIT REFUSES", () => {
     expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready", "landing-prepared", "landed"]);
   }, LIMIT);
 
-  test("the code host is asked about once for a landing and a head: what let the merge be made lets it land, and a head or a task that moved is asked about again", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
-    const { project } = one;
-    const older = headOf(project);
-    const standsAt = (commit: string): void => { git(project, "update-ref", "refs/remotes/origin/work", commit); };
-    git(project, "remote", "add", "origin", codeHost().bare);
-    standsAt(committed(project, { "c.ts": "1\n" }));
+  test("the code host is asked about once for a landing and a head: what let the merge be made lets it land", async () => {
+    const one = await prepared();
+    behind(one);
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
-    standsAt(older);
-    const here = committed(project, { "c.ts": "2\n" });
-    const kept = landingsOf(one);
-    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here, there: older, isRead: true }]));
-    expect(landingsOf(one)).toEqual(kept);
-    standsAt(here);
-    await call(claude, SUBMIT, { task: "T1" });
-    standsAt(older);
-    committed(treeOf(one), { "a.ts": "2\n" });
-    const before = landingsOf(one);
-    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here, there: older, isRead: true }]));
-    expect(landingsOf(one)).toEqual(before);
-    standsAt(here);
-    await call(claude, SUBMIT, { task: "T1" });
-    const { commit } = preparedOf(one);
-    standsAt(older);
     await typed(claude, one, "passed");
+    const { commit } = preparedOf(one);
     const { result } = await call(claude, SUBMIT, { task: "T1" });
-    expect(result).toEqual(did(landedWith(commit), ruleSays(["copy-at-the-code-host-is-told", { branch: "work", here: commit, there: older, command: "git push origin refs/heads/work:refs/heads/work" }])));
-    expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready", "landing-prepared", "landing-prepared", "task-ready", "landing-prepared", "landed"]);
+    expect(result).toEqual(did(landedWith(commit), ruleSays(["copy-at-the-code-host-is-told", { branch: "work", here: commit, there: headOf(treeOf(one)), command: "git push origin refs/heads/work:refs/heads/work" }])));
   }, LIMIT);
+  for (const [what, moved] of Object.entries({ "the working branch": ({ project }: World): string => project, "the task": (one: World): string => treeOf(one) })) {
+    test(`and the code host is asked about again once ${what} has another commit, where the refused call writes nothing`, async () => {
+      const one = await prepared();
+      behind(one);
+      const there = headOf(treeOf(one));
+      committed(moved(one), { "c.ts": "1\n" });
+      const before = landingsOf(one);
+      await using claude = open(one);
+      expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here: headOf(one.project), there, isRead: true }]));
+      expect(landingsOf(one)).toEqual(before);
+    }, LIMIT);
+  }
 
   test("a move while tests of this turn run in the folder that has the branch", async () => {
     const one = atWork({ configuration: `regression-command: ${TESTS}\n` });
@@ -577,11 +591,10 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
   }, LIMIT);
 
   test("a landing whose head moved after its check changes nothing and is decided again on the new head", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     const { project } = one;
     const ready = headOf(treeOf(one));
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "passed");
     const first = preparedOf(one);
     const head = committed(project, { "c.ts": "1\n" });
@@ -598,9 +611,8 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
   }, LIMIT);
 
   test("where the core ended between the move and the entry, the next call adds the entry once and says that the task landed", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "passed");
     const { commit } = preparedOf(one);
     git(one.project, "merge", "-q", "--ff-only", commit);
@@ -903,9 +915,8 @@ describe("MANUAL", () => {
     expect(entriesOf(one, "manual-action")).toHaveLength(1);
   }, LIMIT);
   test("a landing that the queue made and that is finished by hand is recorded as one by hand, and its check counts on", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "passed");
     const { commit } = preparedOf(one);
     expect((await call(claude, MANUAL, { path: PATH, why: WHY })).result).toEqual(did(landedWith(commit, { how: "by-hand" })));
@@ -981,9 +992,8 @@ describe("WHAT GIT DOES NOT SAY", () => {
   }, LIMIT);
 
   test("a landing that passed its check is neither lost nor landed while git cannot be asked, and lands by the same call after", async () => {
-    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const one = await prepared();
     await using claude = open(one);
-    await call(claude, SUBMIT, { task: "T1" });
     await typed(claude, one, "passed");
     const before = landingsOf(one);
     kept(one);

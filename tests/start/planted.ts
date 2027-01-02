@@ -1,4 +1,5 @@
 // The plugin as it ships, started through the stub by its own declaration, and copies of it with a change planted in one file.
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,8 +26,10 @@ export function planted(changes: Readonly<Record<string, (text: string) => strin
 /** Puts one text in place of another that must be there. */
 export const instead = (from: string, to: string) => (text: string): string => text.replace(from, () => to);
 
+/** The folder git itself lies in. The one in `/usr/bin` of a Mac looks up where that is at each start, which takes longer than most of what git is asked. */
+const GIT_ITSELF = spawnSync("/usr/bin/git", ["--exec-path"], { encoding: "utf8" }).stdout.trim();
 /** The path on which the Bun that runs this test is found, as the declaration asks for it. */
-export const WITH_BUN = `${dirname(process.execPath)}:/usr/bin:/bin`;
+export const WITH_BUN = [dirname(process.execPath), ...(GIT_ITSELF === "" ? [] : [GIT_ITSELF]), "/usr/bin", "/bin"].join(":");
 
 /** A project with a git folder, and the folder of a Claude Code that has run before. */
 export interface World {
