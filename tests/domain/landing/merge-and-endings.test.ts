@@ -370,8 +370,9 @@ describe("the commands of the timed tests", () => {
 });
 
 describe("the runs of the timed tests that were read", () => {
-  const said = { step: 4, name: "timed-test-run", commit: B, file: null, failed: [], at: at(1), by: { direction: null } };
-  const readOfThem = (...evidence: readonly Partial<RunState["evidence"][number]>[]): readonly unknown[] => timedTestRunsOf({ evidence: evidence.map((one) => ({ ...said, value: "passed", ...one })) as RunState["evidence"] });
+  type Read = RunState["evidence"][number];
+  const said: Omit<Read, "value"> = { step: 4, name: "timed-test-run", commit: B, file: null, failed: [], at: at(1) };
+  const readOfThem = (...evidence: readonly Partial<Read>[]): readonly unknown[] => timedTestRunsOf({ evidence: evidence.map((one): Read => ({ ...said, value: "passed", ...one })) });
   test("are what the record says of each", () => {
     expect(readOfThem({}, { value: "limits-missed", failed: ["start"] }, { value: "other-failure" }, { value: "cleared" }, { value: "not-cleared", failed: ["start"] })).toEqual([
       { commit: B, passed: true, missed: [], isAgain: false }, { commit: B, passed: false, missed: ["start"], isAgain: false }, { commit: B, passed: false, missed: null, isAgain: false },

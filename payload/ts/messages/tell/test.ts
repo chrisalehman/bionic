@@ -1,7 +1,7 @@
 // What the tools on the full test run say, beside what a rule says.
 import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
-import type { HeadState, ShowsNothing } from "../../domain/evidence/test-runs.ts";
+import { FAILING_COMMAND, type HeadState, type ShowsNothing } from "../../domain/evidence/test-runs.ts";
 import type { TimedResult } from "../../domain/landing/timed-tests.ts";
 import type { FullTestRunDue } from "../../domain/landing/types.ts";
 import { NOT_TIMED } from "../rules/landing.ts";
@@ -58,7 +58,7 @@ const NOTHING: { readonly [Why in ShowsNothing]: string } = {
   "uncommitted-change": "the folder held a change that was not committed. Type it again in a worktree that holds none",
   "other-commit": "the folder stood at another commit when it ended. Type it again in a worktree that stays where it is",
   "other-configuration": "it ran under another .bionic/config.yaml than the one that is there now. Type it again",
-  "no-shown-failure": "the shell of the session it ran in has not shown yet that it reports a failure. Type the command “false” there through the shell tool, and its pass counts",
+  "no-shown-failure": `the shell of the session it ran in has not shown yet that it reports a failure. Type the command “${FAILING_COMMAND}” there through the shell tool, and its pass counts`,
   "failing-command-passed": "the shell of the session it ran in reported a command that must fail as passed. Have it typed in another session",
 };
 const READ: { readonly [Result in TimedResult]: (limits: string, count: number) => string } = {

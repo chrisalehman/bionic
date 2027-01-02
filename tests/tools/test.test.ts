@@ -34,7 +34,7 @@ const RUNNER_TEXT = `#!/bin/sh\n# It takes --only and --timed, and prints what t
 const TIMED_FILE = { "tests/speed.test.sh": "#!/bin/sh\n# timed\n" } as const;
 /** Every task of the plan is over, so the machine is quiet. */
 const BUILT: readonly Entry[] = [
-  { kind: "task-started", task: idOf("task", "T1"), worktree: null }, { kind: "task-dropped", task: idOf("task", "T1"), reason: "not wanted", direction: null } as unknown as Entry,
+  { kind: "task-started", task: idOf("task", "T1"), worktree: null }, { kind: "task-dropped", task: idOf("task", "T1"), reason: "not wanted", direction: null },
 ];
 interface Project {
   readonly files?: Readonly<Record<string, string>>;
