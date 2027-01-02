@@ -5,7 +5,7 @@ import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { mainSkillActivates } from "../domain/agents/rules.ts";
 import type { AddedContext, Refusal } from "../domain/declared.ts";
 import { openRunsAreTold } from "../domain/run/rules.ts";
-import { addEntry, type ChangeResult } from "../formats/change.ts";
+import type { ChangeResult } from "../formats/change.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { readEnvironment } from "../system/environment.ts";
@@ -13,10 +13,9 @@ import { isRunning, readProcesses } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import type { Means, Working } from "./apply.ts";
-import { byThisCore } from "./caller.ts";
 import { recordAt, tried } from "./kept.ts";
 import { runsOf } from "./runs.ts";
-import { sessionOf } from "./sessions.ts";
+import { addToSession, sessionOf } from "./sessions.ts";
 import { runningVersion } from "./tools/setup.ts";
 
 /** What is said as a page is opened. Where a part is left out there is nothing of it. */
@@ -47,7 +46,7 @@ export async function activate({ session, page, toolCall }: Opened, working: Wor
   const state = await tried(sessionOf(session, working.store));
   if (!state.ok) return { kept: { gave: "failed", why: state.error }, isNew: false };
   if (!mainSkillActivates.decide({ page, session: state.value })) return { kept: { gave: "done" }, isNew: false };
-  const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: null, entry: { kind: "session-activated", page } }));
+  const kept = await addToSession(session, { kind: "session-activated", page }, working, toolCall);
   return { kept, isNew: true };
 }
 

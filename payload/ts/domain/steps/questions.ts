@@ -26,7 +26,8 @@ export type QuestionAbout =
   | { readonly about: "held-merge"; readonly waivers: readonly QuestionWait[] }
   | { readonly about: "anything-else" };
 
-const isOver = (is: TaskState["is"]): is is "landed" | "dropped" => is === "landed" || is === "dropped";
+/** Whether nobody works on a task any more, nor will. */
+export const isOver = (is: TaskState["is"]): is is "landed" | "dropped" => is === "landed" || is === "dropped";
 
 /** What the question waits on. Anything nobody knows better of waits for the principal. */
 export function whatItWaitsOn(question: OpenQuestion, on: QuestionAbout): QuestionWait {

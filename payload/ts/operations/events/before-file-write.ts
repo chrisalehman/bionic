@@ -28,10 +28,9 @@ import {
 } from "../../domain/plan/task-rules.ts";
 import type { Progress } from "../../domain/plan/waits.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { addEntry, notKept } from "../../formats/change.ts";
+import { notKept } from "../../formats/change.ts";
 import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
 import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
-import { sessionRecord } from "../../formats/records/session-record.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { bytesOf, readBytes } from "../../system/files.ts";
@@ -41,11 +40,11 @@ import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
+import { documentsOf, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
 import { runOfPlan } from "../runs.ts";
-import { sessionOf } from "../sessions.ts";
+import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
   readonly session: SessionId;
@@ -267,8 +266,6 @@ function askedBy(text: string): { readonly asks: boolean; readonly commands: Non
 const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
 const isPlan = (name: string): boolean => name.endsWith(".plan.md");
 const isRecord = (name: string): boolean => name.startsWith("adr-");
-/** The folders of a run's documents. */
-const KINDS = ["specs/", "plans/", "adrs/", "incidents/"];
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
 /**
@@ -286,13 +283,13 @@ async function documentWritten(write: ReportedWrite, at: Place, store: Store): P
 async function documentIn(spot: string, write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
   const { path, checkout: { main }, worktree } = at;
   const { path: file, change } = write.fileWrite;
-  const folder = pathIn(main, ".bionic/docs");
+  const folder = documentsOf({ main });
   const [place, name, docs] = [folderOf(spot), nameIn(spot), ledTo(folder)];
   if (worktree === null && !isOfProject(place, main)) return null;
 
-  const [kind = "", ...below] = namedFrom(docs, spot, KINDS)?.slice(docs.length + 1).split("/") ?? [];
+  const [kind = "", ...below] = namedFrom(docs, spot, RUN_FOLDERS)?.slice(docs.length + 1).split("/") ?? [];
   const isUnder = kind !== "";
-  if (isUnder && !(KINDS.includes(`${kind}/`) && isRuns(name))) return null;
+  if (isUnder && !(RUN_FOLDERS.includes(`${kind}/`) && isRuns(name))) return null;
 
   const present = await textAt(path);
   const then = present === null && change.how !== "whole" ? null : changed(change, present ?? "");
@@ -350,7 +347,7 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
   const document = documentOf(text ?? "");
   // A session that was started as an agent of some type gives the type in its main thread too, and may write a plan from where it works.
   const from = isPlan(name) ? { file, byAgent: agent !== null || agentType !== null, worktree: worktreeOf(ledTo(folder), checkout), main } : null;
-  const pointsTo = (pointer: string): string => pointedFrom(pointer, main);
+  const pointsTo = (pointer: string): string => pointedFrom(pointer, checkout);
   const design = async (): Promise<NonNullable<Judged["whole"]>["design"]> => {
     const { design: pointer, adrs } = document.head.values;
     const at = pointer === null ? null : pointsTo(pointer);
@@ -364,9 +361,6 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
     whole: change.how !== "whole" ? null : { design: name.endsWith(".spec.md") ? await design() : null, owesItsGoal: isRuns(name) && !isRecord(name) && !name.startsWith("continuation"), isRequirements: name.endsWith(".requirements.md") },
   };
 }
-
-/** Where a path in a document's head leads: into the folder of documents by the name of one of its folders, and otherwise into the project. */
-const pointedFrom = (pointer: string, main: string): string => pathIn([...KINDS, "record/"].some((one) => pointer.startsWith(one)) ? pathIn(main, ".bionic/docs") : main, pointer);
 
 interface PlanText {
   readonly file: string;
@@ -404,7 +398,6 @@ function progressOf(run: RunState | null): Progress {
 
 /** Before the write, so that a plan whose report is lost is the session's all the same. Where it cannot be recorded the plan is not written. */
 async function recordPlan(plan: string, { session, toolCall }: ReportedWrite, working: Working): Promise<void> {
-  const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: null, entry: { kind: "session-plan-set", plan: pathIn("/", plan), run: null } }));
-  const fault = notKept(kept);
+  const fault = notKept(await addToSession(session, { kind: "session-plan-set", plan: pathIn("/", plan), run: null }, working, toolCall));
   if (fault !== null) throw new Error(`the session's plan was not recorded: ${fault}`);
 }
