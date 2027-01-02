@@ -38,7 +38,7 @@ import { questionsOf } from "../../domain/plan/readers.ts";
 import { STEP_OF_THE_REVIEWS } from "../../domain/plan/steps.ts";
 import { isARecord } from "../../domain/plan/task-rules.ts";
 import type { Task } from "../../domain/plan/types.ts";
-import { stateOfTask, tasksOfCauses } from "../../domain/report/work.ts";
+import { hasLanded, stateOfTask, tasksOfCauses } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { manualActionSaysWhy } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
@@ -156,7 +156,7 @@ async function mergedByHand({ branch, head }: { readonly branch: string; readonl
     const made = worktree === null ? [] : await madeIn(await worktreeOfRecord(worktree, store));
     const isHeld = async (commit: Commit, by: Commit): Promise<boolean> => (await ask(COMMANDS.isHeldBy(project, { commit, by }))) === true;
     const holdsReadyWork = state.is === "ready" && (await isHeld(state.ready.commit, head)) && (await Promise.all(made.map((one) => isHeld(one, state.ready.commit)))).includes(true);
-    return { task, hasLanded: state.is === "landed", holdsReadyWork, made };
+    return { task, hasLanded: hasLanded(run, task), holdsReadyWork, made };
   }));
   return mergeByHandLandsItsTasks.decide({ head, isLanding, brought, tasks });
 }
