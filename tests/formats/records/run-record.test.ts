@@ -406,6 +406,14 @@ describe("DIAGNOSIS-AND-CAUSE", () => {
     refuses("cause-sentence-given", { review, cause, sentence: [null, "", " \t\n", 7] });
   });
 
+  test("a release is told by the commit it was put at, its pull request by both of its branches, a correction by both of its commits, and a part by its branch", () => {
+    const [none, bare] = [[null, 7], [null, "", "HEAD", 7]];
+    refuses("release-proposed", { version: [7], commit: bare, against: [null, 7, "finding:a"] });
+    refuses("pull-request-recorded", { address: [null, "", " "], commit: bare, branch: none, into: none, byHand: [null, "no", 0] });
+    refuses("release-corrected", { approved: bare, corrected: bare, files: [null, "CHANGELOG.md"], direction: [null, "yes", 7] });
+    refuses("release-part-written", { part: [null, "", "landing-numbers"], task: ["", "../T9", 9], commit: bare, branch: none });
+  });
+
   test("none of the three carries the principal's direction, so none is taken for their word", () => {
     for (const kind of ["diagnosis-recorded", "cause-linked", "cause-sentence-given"] as const) {
       const { index, whole } = only(kind);

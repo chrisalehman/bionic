@@ -92,6 +92,10 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const causeLinks: EntryOf<RunEntry, "cause-linked">[] = [];
   const causeSentences: EntryOf<RunEntry, "cause-sentence-given">[] = [];
   const diagnoses: EntryOf<RunEntry, "diagnosis-recorded">[] = [];
+  const releasesProposed: EntryOf<RunEntry, "release-proposed">[] = [];
+  const pullRequests: EntryOf<RunEntry, "pull-request-recorded">[] = [];
+  const corrections: EntryOf<RunEntry, "release-corrected">[] = [];
+  const releaseParts: EntryOf<RunEntry, "release-part-written">[] = [];
   const planChanges: EntryOf<RunEntry, "plan-changed">[] = [];
   const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
   const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
@@ -258,6 +262,19 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
 
+      case "release-proposed":
+        releasesProposed.push(said(at, entry));
+        return null;
+      case "pull-request-recorded":
+        pullRequests.push(said(at, entry));
+        return null;
+      case "release-corrected":
+        corrections.push(said(at, entry));
+        return null;
+      case "release-part-written":
+        releaseParts.push(said(at, entry));
+        return null;
+
       case "pending-action-told":
         pendingActionsTold.push(said(at, entry));
         return null;
@@ -328,6 +345,10 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     causeSentences,
     diagnoses,
     opinions: [...opinions.values()],
+    releasesProposed,
+    pullRequests,
+    corrections,
+    releaseParts,
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,

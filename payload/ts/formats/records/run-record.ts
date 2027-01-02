@@ -131,6 +131,17 @@ const shape = members({
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
     "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
 
+    // ---- the release
+
+    /** A release was put to the principal at this commit, with what the orchestrator recommended against. An approval after it lets the known limits among these stand. */
+    "release-proposed": { version: orNull(text), commit, against: listOf(text) },
+    /** The pull request that carries the commit. One opened by hand was pushed by nobody here. */
+    "pull-request-recorded": { address: wordedText, commit, branch: text, into: text, byHand: flag },
+    /** The approval given at the one commit stands over the change of these files up to the other. */
+    "release-corrected": { approved: commit, corrected: commit, files: listOf(text), direction },
+    /** A part of the release's entry that bionic wrote and committed. The task is null where the release itself was published. */
+    "release-part-written": { part: oneOf("reviews", "known-limits"), task: orNull(task), commit, branch: text },
+
     // ---- the rest
 
     /** Something done outside bionic's tools. */

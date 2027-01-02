@@ -45,7 +45,7 @@ const EMPTY: RunState = {
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
-  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+  releasesProposed: [], pullRequests: [], corrections: [], releaseParts: [], pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
 // ---- what an entry is made of
@@ -88,6 +88,7 @@ const answered = (id: string): Entry => ({ kind: "open-question-closed", questio
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
+const corrected = (direction: Directed): Entry => ({ kind: "release-corrected", approved: C1, corrected: C2, files: ["CHANGELOG.md"], direction });
 const lands: Entry = { kind: "landed", task: T4, commit: C2, how: "queue" };
 const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
@@ -269,6 +270,13 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given }] }) },
     { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
   ],
+  "release-proposed": [{ does: "each proposal is held", entries: [{ kind: "release-proposed", version: "1.2.0", commit: C1, against: ["finding:review-1#2"] }, { kind: "release-proposed", version: null, commit: C2, against: [] }], gives: (...all) => ({ releasesProposed: all }) }],
+  "pull-request-recorded": [{ does: "each request is held", entries: [{ kind: "pull-request-recorded", address: "https://host.invalid/shop/pull/7", commit: C1, branch: "work", into: "main", byHand: false }], gives: (...all) => ({ pullRequests: all }) }],
+  "release-corrected": [
+    { does: "each correction is held", entries: [corrected(yes)], gives: (...all) => ({ corrections: all }) },
+    { does: "by a reply that was not shown, it is not", entries: [corrected(byReply)], gives: nothing, not: { 0: "reply-not-shown" } },
+  ],
+  "release-part-written": [{ does: "each part is held", entries: [{ kind: "release-part-written", part: "reviews", task: null, commit: C1, branch: "work" }, { kind: "release-part-written", part: "known-limits", task: T4, commit: C2, branch: "work" }], gives: (...all) => ({ releaseParts: all }) }],
   "manual-action": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool" }], gives: (one) => ({ halt: one }) }],
   "entry-corrected": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "entry-corrected", of: "an entry", reads: "another", reason: "wrong" }], gives: (one) => ({ halt: one }) }],
   "context-used": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "context-used", step: 4, tokens: 1000 }], gives: (one) => ({ halt: one }) }],

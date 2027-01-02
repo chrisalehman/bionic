@@ -43,6 +43,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "evidence-recorded": ["evidence"], "walk-recorded": ["walks"], "review-recorded": ["reviews"], "finding-recorded": ["findings"], "cause-resolved": ["resolutions"],
   "cause-linked": ["links"], "cause-sentence-given": ["sentences"], "diagnosis-recorded": ["diagnoses"],
   "opinion-asked": ["opinions"], "opinion-given": ["opinions"],
+  "release-proposed": ["proposals"], "pull-request-recorded": ["requests"], "release-corrected": ["corrections"], "release-part-written": ["release parts"],
   "manual-action": ["told"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
   "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],

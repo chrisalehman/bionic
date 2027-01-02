@@ -384,7 +384,7 @@ export const TABLE = {
     { version: needed(wordedText, version) },
     { version: maybe(wordedText, version), pullRequest: needed(webAddress, "The address of a pull request that was opened by hand. Nothing is pushed.") },
   ),
-  release_correct: directs("orchestrator", [], "Keeps the release's approval over a change of its words.", {}),
+  release_correct: directs("orchestrator", ["release-corrected"], "Keeps the release's approval over a change of its words.", {}),
   release_check: writes("orchestrator", "Reads the release check that was run on the newest commit, and records it.", {}),
   "release_write-part": writes("orchestrator-or-own-agent", "Writes one part of the release's entry in the project's list of changes.", { task: ofTask, part: needed(oneOf("reviews", "known-limits"), part) }),
   release_show: gives(reads("Shows one part of what is said of a release.",

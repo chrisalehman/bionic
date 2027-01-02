@@ -138,6 +138,11 @@ export interface RunState {
   readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
   readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null }[];
 
+  readonly releasesProposed: readonly EntryOf<RunEntry, "release-proposed">[];
+  readonly pullRequests: readonly EntryOf<RunEntry, "pull-request-recorded">[];
+  readonly corrections: readonly EntryOf<RunEntry, "release-corrected">[];
+  readonly releaseParts: readonly EntryOf<RunEntry, "release-part-written">[];
+
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
   readonly pendingActionsAcknowledged: readonly EntryOf<RunEntry, "pending-action-acknowledged">[];

@@ -171,6 +171,18 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0149","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no answer came","file":null}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:10Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0180","override":null,"entry":{"kind":"release-proposed","version":"2.4.0","commit":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","against":["finding:review-adversarial#2"]}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0181","override":null,"entry":{"kind":"release-part-written","part":"known-limits","task":"T4","commit":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","branch":"wave/02-payments"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0182","override":null,"entry":{"kind":"release-corrected","approved":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","corrected":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6","files":["CHANGELOG.md"],"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0183","override":null,"entry":{"kind":"pull-request-recorded","address":"https://host.invalid/shop/pull/12","commit":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6","branch":"wave/02-payments","into":"main","byHand":false}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:50Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0184","override":null,"entry":{"kind":"release-proposed","version":null,"commit":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6","against":[]}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:49:51Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0185","override":null,"entry":{"kind":"release-part-written","part":"reviews","task":null,"commit":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6","branch":"wave/02-payments"}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:50:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0150","override":null,"entry":{"kind":"manual-action","action":"merged the branch fix-rounding by hand","reason":"the landing tool was not loaded"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:51:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0151","override":null,"entry":{"kind":"entry-corrected","of":"manual-action of 10:31","reads":"merged the branch fix-rounding-2 by hand","reason":"the name was wrong"}}
