@@ -134,12 +134,13 @@ const WAIVED = "design-waived";
 /** The record has the choice about the design under the design's own name, and a design has a line for it only where it was waived. */
 export const choiceOf = ({ setting, value, at }: { readonly setting: string; readonly value: string; readonly at: Timestamp }): Chosen =>
   ({ setting: setting === "design" ? WAIVED : setting, value, by: "the principal", day: at.slice(0, "2026-01-01".length) });
-type Line = readonly [setting: string, words: string];
+/** A line, by the setting it names and the parts of what it says, which one space keeps apart. */
+type Line = readonly [setting: string, ...said: readonly string[]];
 /** The lines of a document's head that say what was chosen. None where nothing is said of it: that a design is asked for is so without a line. */
 export function linesOfChoice({ setting, value, by, day }: Chosen): readonly Line[] {
-  const who = `by ${by} on ${day}`;
-  if (setting === WAIVED) return value === "waived" ? [[WAIVED, who]] : [];
-  return setting === INTERVIEW ? [[INTERVIEW, `${value} ${who}`]] : [[setting, value], [`${setting}-override`, who]];
+  const who = ["by", by, "on", day] as const;
+  if (setting === WAIVED) return value === "waived" ? [[WAIVED, ...who]] : [];
+  return setting === INTERVIEW ? [[INTERVIEW, value, ...who]] : [[setting, value], [`${setting}-override`, ...who]];
 }
 /** What the documents say was chosen, and the document that says so. */
 function saidToBeChosen({ plan, design }: Choices): readonly { readonly setting: string; readonly by: WrittenDocument }[] {
@@ -152,7 +153,7 @@ function saidToBeChosen({ plan, design }: Choices): readonly { readonly setting:
 }
 function says(document: WrittenDocument, chosen: Chosen): boolean {
   const lines = linesOfChoice(chosen);
-  return lines.length > 0 && lines.every(([setting, words]) => wordsOf(document, setting) === words);
+  return lines.length > 0 && lines.every(([setting, ...said]) => wordsOf(document, setting) === said.join(" "));
 }
 type NotChosen = { readonly settings: readonly string[]; readonly chosen: readonly string[]; readonly by: readonly string[]; readonly on: readonly string[] };
 export const settingChoiceIsRecorded = refuses({

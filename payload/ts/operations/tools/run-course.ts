@@ -156,7 +156,7 @@ export async function bind(named: NamedPlan, called: Called): Promise<ToolAnswer
 async function ofPlan({ plan, beginAgain }: NamedPlan, by: TakingUp): Promise<ToolAnswer> {
   const { run, refusals } = await takenUpBy({ folder: by.folder, plan, handoff: null }, by.store);
   if (refusals.length > 0) return didNot(...refusals);
-  return run === null ? begin(planNamed(by.folder, plan), beginAgain, by) : takeUp(run, by);
+  return run === null ? begin(planNamed(by, plan), beginAgain, by) : takeUp(run, by);
 }
 
 /** Whoever resumes a run has said that bionic is to act in the session. */
@@ -166,7 +166,7 @@ async function ofPage(handoff: string, by: TakingUp): Promise<ToolAnswer> {
   if (refusals.length > 0) return didNot(...refusals);
   if (told.length > 0) return did(...told);
   if (run === null) throw new Error("a handoff page led to no run, and no rule said so");
-  return takeUp(run, by, placeNamed(by.folder, handoff));
+  return takeUp(run, by, placeNamed(by, handoff));
 }
 const MAIN_SKILL = "canonical-sdlc";
 /** What a person types to begin or to resume a run: bionic's main skill by either of its names, and the plan or the page after it. */
@@ -234,7 +234,7 @@ export async function declareManual({ action, reason }: { readonly action: strin
 const TAKEN_BACK = [settingChoiceStandsToBeTakenBack] as const;
 /** The lines that say a choice stand in the plan, but for the one that the design was waived, which is the design's. */
 const sayingSo = (choice: SettingChoice) => ({
-  setting: choice.setting, document: choice.setting === "design" ? "design" : "plan", lines: linesOfChoice(choiceOf(choice)).map(([name, words]) => `${name}: ${words}`),
+  setting: choice.setting, document: choice.setting === "design" ? "design" : "plan", lines: linesOfChoice(choiceOf(choice)).map(([name, ...said]) => `${name}: ${said.join(" ")}`),
 }) as const;
 export interface ChosenSetting {
   readonly setting: string;

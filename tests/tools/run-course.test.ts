@@ -390,10 +390,9 @@ describe("run declare-manual", () => {
 
 // ---- who calls, and where
 
-const ON_A_RUN = { run_set: { setting: "rigor", value: "single" }, run_halt: { text: "stop" }, run_continue: {}, "run_declare-manual": { text: "pushed", why: "in haste" } } as const;
-const EACH = { run_bind: { plan: OWN_PLAN }, run_resume: { handoff: PAGE }, ...ON_A_RUN } as const;
+const ON_A_RUN = [["run_set", { setting: "rigor", value: "single" }], ["run_halt", { text: "stop" }], ["run_continue", {}], ["run_declare-manual", { text: "pushed", why: "in haste" }]] as const;
+const TAKE_UP = [["run_bind", { plan: OWN_PLAN }], ["run_resume", { handoff: PAGE }]] as const;
 const HALTED = { kind: "halt-given", words: "wait", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } } as const;
-const names = <Of extends object>(of: Of) => Object.keys(of) as (keyof Of)[];
 
 describe("each of them", () => {
   test("is refused to an agent, with nothing recorded", async () => {
@@ -401,10 +400,10 @@ describe("each of them", () => {
     if (agent === undefined) throw new Error("no agent");
     await using claude = inSession(where, OF_PAYMENTS);
     const then = recorded(where, PAYMENTS, OF_PAYMENTS);
-    for (const tool of names(EACH)) {
-      const { id, heard } = await before(claude, tool, EACH[tool], agent);
+    for (const [tool, given] of [...TAKE_UP, ...ON_A_RUN]) {
+      const { id, heard } = await before(claude, tool, given, agent);
       expect([tool, heard.decision, heard.reasons]).toEqual([tool, "refused", [turnedAway(tool, "agent")]]);
-      expect([tool, (await claude.send(tool, EACH[tool], id)).failed]).toEqual([tool, true]);
+      expect([tool, (await claude.send(tool, given, id)).failed]).toEqual([tool, true]);
     }
     expect(recorded(where, PAYMENTS, OF_PAYMENTS)).toEqual(then);
   });
@@ -412,18 +411,18 @@ describe("each of them", () => {
   test("but for the two that take a run up, is refused to a session that directs none", async () => {
     const { where } = setOut([HALTED]);
     await using claude = inSession(where, ALONE);
-    for (const tool of names(ON_A_RUN)) expect([tool, (await before(claude, tool, ON_A_RUN[tool])).heard.decision]).toEqual([tool, "refused"]);
+    for (const [tool, given] of ON_A_RUN) expect([tool, (await before(claude, tool, given)).heard.decision]).toEqual([tool, "refused"]);
   });
 
   test("goes by what was kept and not by what the core remembers: ended between the question and the call, it answers the same", async () => {
-    for (const tool of names(EACH)) {
+    for (const [tool, given] of [...TAKE_UP, ...ON_A_RUN]) {
       const answers: Result[] = [];
       for (const ends of [false, true]) {
         const { where } = setOut([HALTED]);
         await using claude = inSession(where, tool === "run_bind" || tool === "run_resume" ? ALONE : OF_PAYMENTS);
-        const { id } = await before(claude, tool, EACH[tool]);
+        const { id } = await before(claude, tool, given);
         if (ends) await claude.endCore();
-        const { text, failed } = await claude.send(tool, EACH[tool], id);
+        const { text, failed } = await claude.send(tool, given, id);
         answers.push({ failed, text: text.replaceAll(where.project, "") });
       }
       const [first, second] = answers;

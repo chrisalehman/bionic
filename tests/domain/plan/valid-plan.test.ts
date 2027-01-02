@@ -121,7 +121,7 @@ rule(settingChoiceIsRecorded, wordings["setting-choice-is-recorded"], [
 
 test("the lines that say a choice are those its rule takes for it, and a design that is asked for after all has none", () => {
   const at = valueOf(parseTimestamp("2026-12-31T09:00:00Z"));
-  const linesFor = (setting: string, value: string): readonly string[] => linesOfChoice(choiceOf({ setting, value, at })).map(([name, words]) => `${name}: ${words}`);
+  const linesFor = (setting: string, value: string): readonly string[] => linesOfChoice(choiceOf({ setting, value, at })).map(([name, ...said]) => `${name}: ${said.join(" ")}`);
   const who = "by the principal on 2026-12-31";
   for (const [setting, value, lines] of [
     ["regression", "end", ["regression: end", `regression-override: ${who}`]], ["rigor", "single", ["rigor: single", `rigor-override: ${who}`]],

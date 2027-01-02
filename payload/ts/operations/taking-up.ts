@@ -42,7 +42,7 @@ export function mainCheckout(): string {
  * The file a call names: from the folder the call is made in, and where nothing is there from the folder of the project's documents, as
  * bionic names its documents to Claude. A place that cannot be looked at is not passed over for another.
  */
-export function placeNamed(folder: string, named: string): string {
+export function placeNamed({ folder }: Pick<NamedToTakeUp, "folder">, named: string): string {
   const own = pathIn(folder, named);
   const there = standing(own);
   if (isRooted(named) || !there.ok || there.value !== null) return own;
@@ -51,16 +51,17 @@ export function placeNamed(folder: string, named: string): string {
   return other.ok && other.value === null ? own : document;
 }
 /** The plan a call names, where its path leads. */
-export const planNamed = (folder: string, plan: string): string => known(resolved(placeNamed(folder, plan)));
+export const planNamed = (from: Pick<NamedToTakeUp, "folder">, plan: string): string => known(resolved(placeNamed(from, plan)));
 
-export async function takenUpBy({ folder, plan, handoff }: NamedToTakeUp, store: Store): Promise<TakenUp> {
+export async function takenUpBy(named: NamedToTakeUp, store: Store): Promise<TakenUp> {
+  const { plan, handoff } = named;
   if (handoff !== null) {
-    const handed = await handedPage(placeNamed(folder, handoff), store);
+    const handed = await handedPage(placeNamed(named, handoff), store);
     if ("unread" in handed) return notTakenUp(handed.unread);
     return { run: handed.run, refusals: consult([handoffLeadsToARun] as const, handed.page, [], "never"), told: consult([handoffResumesNothing] as const, handed.page, [], "never") };
   }
   if (plan === null) return NOTHING_TAKEN_UP;
-  const found = await runOfPlan(planNamed(folder, plan), store);
+  const found = await runOfPlan(planNamed(named, plan), store);
   return found.is === "not-read" ? notTakenUp(found.reading) : { run: found.is === "read" ? found.run : null, refusals: [], told: [] };
 }
 /** The principal is not asked about a run that cannot be read: the question could not say which session it is taken from. */
