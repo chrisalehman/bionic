@@ -13,6 +13,7 @@ call that no listed event hears	call	The new program has no entry for this event
 call with no session	call	The event names none, and the new program takes the session from nowhere else.
 call with a field that is damaged	call	The new program refuses an event whose field is missing or not in Claude Code's form, before any rule is asked.
 call that starts a command of 2.x	call	The script does not exist in the new program. A command line that starts it and does nothing else is the call of a tool by rules/jobs.tsv. This one does more, or has words no tool takes, or is looked at after it ran, when the event holds what the script printed.
+call with a time limit of its own	call	The shell's test gave the script a second or two and slowed it, so that the clock answered and no rule. The new program's time is its own and no setting, and what it answers when that time is over is no part of the event.
 call that cites a permission by its number	call	In 2.x a command line says under which permission it runs. In the new program nothing is cited: the permission that stands is found.
 call that starts an agent with a page of 2.x	call	The agent's task is a page 2.x wrote, with a sum of itself in its first line. The new program knows only the pages it wrote.
 line that is not in the form of the log	call	2.x passes over it without a word. The new program says that the record is damaged, so the two would be told different things.
@@ -96,7 +97,7 @@ member version of bionic	stand-in	2.x kept no version at a run's beginning. The 
 member tool that does the job	stand-in	The shell ran a script, and the new program is asked about the tool that does the same job by rules/jobs.tsv. Each argument is the text the script was given.
 member event name	stand-in	The shell's test left it out, and the script takes the call for the first event it is registered for.
 member tool name	stand-in	The shell's test left it out, and the script is registered for this tool alone.
-member working folder	stand-in	The shell's test left it out. It is the folder the script was started in, as Claude Code starts one.
+member working folder	stand-in	The shell's test left it out. It is the project of the file that is written, which the shell judged by the file's path, and for every other event the folder the script was started in, as Claude Code starts one.
 member tool call	stand-in	The shell's test left it out. The id is made of the recorded call's file and number, and is no other call's.
 member permission mode	stand-in	The shell's test left it out. It is the one in which Claude Code asks.
 member turn held before	stand-in	The shell's test left it out. 2.x takes that for a turn that was not held.

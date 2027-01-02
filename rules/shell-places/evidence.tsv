@@ -299,7 +299,7 @@ payload/scripts/lib/proof.sh	1273	proof_attested	720e69804fb1	refuses	reviews-st
 payload/scripts/lib/proof.sh	1273	proof_attested	7e9a438f7f42	refuses	reviews-start-from-a-known-commit
 payload/scripts/lib/proof.sh	1277	proof_attested	dd7fbaa16b5c	refuses	review-leaves-nothing-unread
 payload/scripts/lib/proof.sh	1285	proof_attested	7d5ce6296e44	refuses	review-record-says-what-it-read
-payload/scripts/lib/proof.sh	1286	proof_attested	cc0b3dc56d6a	refuses	evidence-is-of-the-commit-it-is-given-for
+payload/scripts/lib/proof.sh	1286	proof_attested	cc0b3dc56d6a	refuses	evidence-of-a-task-is-a-file-it-names
 payload/scripts/lib/proof.sh	1292	_proof_read_elsewhere	5787be095bb5	refuses	evidence-is-of-the-commit-it-is-given-for
 payload/scripts/lib/proof.sh	1296	_proof_read_dirty	b46b9273e98a	refuses	evidence-is-of-committed-work
 payload/scripts/lib/proof.sh	1424	_proof_floor_log	3cf0c21e597f	refuses	difference 19

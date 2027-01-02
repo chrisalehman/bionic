@@ -90,7 +90,8 @@ const shape = members({
     "standing-permission-withdrawn": { permission, direction },
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
-    "criterion-test-changed": { criterion: text, from: text, to: text, direction },
+    /** `why` the design's test was no longer the right one. Null in an entry from before it was kept. */
+    "criterion-test-changed": { criterion: text, from: text, to: text, why: addedOrNull(wordedText), direction },
     /** One about nothing the record knows more of is null there, and waits for the principal. */
     "open-question-asked": { question, words: text, about: addedOrNull(about) },
     /** The reason is null where the answer says it, and the direction where the orchestrator closed it itself. */

@@ -119,6 +119,19 @@ export function testRunAt(named: NamedTestRun, commit: Id<"commit">, made: reado
   return there.findLast(({ shows }) => shows !== "nothing") ?? there.at(-1) ?? null;
 }
 
+interface AskedRuns extends Pick<NamedTestRun, "configuration"> {
+  /** Each as a tool names it. A run of any other command says nothing of what is asked. */
+  readonly commands: readonly string[];
+  readonly commit: Id<"commit">;
+}
+/**
+ * The newest run of any of these commands at a commit: of those that showed something where one did, for a run that shows nothing takes
+ * nothing back. One whose commit could not be read may have been made there. Null where there is none.
+ */
+export function newestRunAt({ commands, configuration, commit }: AskedRuns, made: readonly MadeTestRun[]): MadeTestRun | null {
+  const there = made.filter(({ run: { intended } }) => commands.includes(intended.command) && intended.configuration === configuration && (intended.state === null || intended.state.commit === commit));
+  return there.findLast(({ run, shown }) => testRunEvidence(run, shown).shows !== "nothing") ?? there.at(-1) ?? null;
+}
 export type ShowsNothing = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];
 /** Why the newest of these runs is evidence of nothing, whichever command it was of. Null where it shows something, or none was made. */
 export function newestShowsNothing({ configuration }: Pick<NamedTestRun, "configuration">, made: readonly MadeTestRun[]): ShowsNothing | null {
@@ -142,13 +155,23 @@ export type CommitsSince =
   /** What a commit changes: prose alone; the documents a release writes, and prose with them; or anything else, which is code. */
   | readonly { readonly commit: Id<"commit">; readonly changes: "prose" | "release-documents" | "code" }[];
 
+/** The test files that the logs of a failed run name. Null where one of them names more or fewer than it counts, or none names any: what failed is then not known. */
+export function failedTestsIn(logs: readonly { readonly counted: number | null; readonly names: readonly string[] }[]): readonly string[] | null {
+  const names = [...new Set(logs.flatMap((one) => one.names))];
+  return names.length === 0 || logs.some((one) => one.counted !== one.names.length) ? null : names;
+}
 /** The test files that failed in the full test run of a commit, as the run's record names them. None where it names none. */
 export const failedTestsAt = (commit: Id<"commit">, { evidence }: Pick<RunState, "evidence">): readonly string[] =>
   evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];
+/** Of these the ones that are not shown there to have failed before the run of bionic's began. */
+export const failedFirstIn = (commit: Id<"commit">, run: Pick<RunState, "evidence">): readonly string[] =>
+  failedTestsAt(commit, run).filter((test) => !run.evidence.some((one) => one.name === "earlier-failure" && one.commit === commit && one.value === test));
 /** Whether each test that failed at a commit was shown there to have failed before the run of bionic's began. A failure that names no test was not. */
-export function failedBefore(commit: Id<"commit">, run: Pick<RunState, "evidence">): boolean {
-  const failed = failedTestsAt(commit, run);
-  return failed.length > 0 && failed.every((test) => run.evidence.some((one) => one.name === "earlier-failure" && one.commit === commit && one.value === test));
+export const failedBefore = (commit: Id<"commit">, run: Pick<RunState, "evidence">): boolean => failedTestsAt(commit, run).length > 0 && failedFirstIn(commit, run).length === 0;
+/** The full test run that was recorded last, with the test files that failed in it. Null where there was none. */
+export function latestFullTestRun({ evidence }: Pick<RunState, "evidence">): { readonly commit: Id<"commit">; readonly failed: readonly string[] } | null {
+  const made = evidence.flatMap(({ name, commit, failed }) => (name === "full-test-run" && commit !== null ? [{ commit, failed }] : []));
+  return made.at(-1) ?? null;
 }
 
 /** One thing that bears on whether a head passes its tests. */
