@@ -159,8 +159,12 @@ export const COMMANDS = {
   commitsSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
     command(folder, ["rev-list", "--first-parent", "--end-of-options", `refs/heads/${branch}`, `^${since}`], (out) => each(out, "\n", commitOf)),
 
+  /** Every commit of a branch that an older one does not hold, in any order, those that came with a merged branch among them. */
+  everyCommitSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
+    command(folder, ["rev-list", "--end-of-options", `refs/heads/${branch}`, `^${since}`], (out) => each(out, "\n", commitOf)),
+
   /**
-   * The same commits with what each changed, the oldest first. Every setting that would change how a commit is listed, or have its
+   * The commits of a branch since an older one, by first parents, with what each changed, the oldest first. Every setting that would change how a commit is listed, or have its
    * signature looked at by a program, is answered here by an option.
    */
   changesSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
@@ -239,6 +243,10 @@ export const COMMANDS = {
   /** Merges a commit into what is checked out, with a commit of its own, whose message goes to the host with the branch and so is masked. git gives one code for a merge that stopped on a conflict and for some it never began, so both are refusals: the first stays as it is, and its conflicts stand in the status. */
   merge: (folder: string, { commit, message }: { readonly commit: Commit; readonly message: MaskedText }) =>
     command(folder, ["merge", "--no-ff", "--quiet", "-m", message, commit], nothing),
+
+  /** The files that differ from what a merge left where it stopped, be they in the index or not. A new one that git does not track yet is in the status alone. Of a nested repository it tells the commit alone and enters none. git refuses where no merge stopped. */
+  changedSinceTheMerge: (folder: string) =>
+    command(folder, ["diff", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "--ignore-submodules=dirty", "-z", "--end-of-options", "AUTO_MERGE"], (out) => each(out, "\0", pathOr)),
 
   /** Commits a merge that stopped, with these files as they stand now. */
   commitMerge: (folder: string, { files }: { readonly files: readonly [string, ...(readonly string[])] }) =>

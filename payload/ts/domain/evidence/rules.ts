@@ -34,7 +34,7 @@ export interface EvidenceFile {
   readonly recordFolders: string;
 }
 
-const evidenceFileIsThere = refuses({
+export const evidenceFileIsThere = refuses({
   name: "evidence-file-is-there",
   decides: "Evidence names a file that is there and can be read.",
   appliesTo: "tool",
@@ -43,7 +43,7 @@ const evidenceFileIsThere = refuses({
   decide: ({ path, is }: EvidenceFile): { readonly file: string } | null => (is === "absent" ? { file: path } : null),
 });
 
-const evidenceFileIsNoLink = refuses({
+export const evidenceFileIsNoLink = refuses({
   name: "evidence-file-is-no-link",
   decides: "Evidence names a file and no link, for what a link points at can change after the evidence was recorded.",
   appliesTo: "tool",
@@ -52,7 +52,7 @@ const evidenceFileIsNoLink = refuses({
   decide: ({ path, is }: EvidenceFile): { readonly file: string } | null => (is === "link" ? { file: path } : null),
 });
 
-const evidenceFileStandsInARecordFolder = refuses({
+export const evidenceFileStandsInARecordFolder = refuses({
   name: "evidence-file-stands-in-a-record-folder",
   decides: "A file that is evidence stands in the record folder of a run, where it is kept.",
   appliesTo: "tool",
@@ -559,7 +559,7 @@ const stateOfAHead = chooses({
 /** The commit the run was made at, and empty where that was not read. */
 const madeAt = ({ run }: MadeTestRun): string => run.intended.state?.commit ?? "";
 
-const testRunRanToItsEnd = tells({
+export const testRunRanToItsEnd = tells({
   name: "test-run-ran-to-its-end",
   decides: "A test run that was not reported to end by itself in the foreground is evidence of nothing.",
   appliesTo: "tool-call-ended",
@@ -569,7 +569,7 @@ const testRunRanToItsEnd = tells({
   },
 });
 
-const testRunIsOfCommittedCode = tells({
+export const testRunIsOfCommittedCode = tells({
   name: "test-run-is-of-committed-code",
   decides: "A test run is evidence only where the worktree held no uncommitted change before it and after it, an untracked file among them, and stood at one commit throughout.",
   appliesTo: "tool-call-ended",
@@ -581,7 +581,7 @@ const testRunIsOfCommittedCode = tells({
   },
 });
 
-const passingTestRunNeedsAShownFailure = tells({
+export const passingTestRunNeedsAShownFailure = tells({
   name: "passing-test-run-needs-a-shown-failure",
   decides: "A test run that passed counts only in a session whose shell has shown that it reports a failure, before the run or after it.",
   appliesTo: "tool-call-ended",

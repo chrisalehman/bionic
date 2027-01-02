@@ -178,7 +178,7 @@ async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): 
 // ---- the branch the release goes to
 
 /** Whether the branch holds the head, as it was last fetched where the project has an `origin`. */
-async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
+export async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
   if (integration === null) return "no-branch";
   const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
   if (!remote.ok) return "not-known";
