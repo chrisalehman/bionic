@@ -82,7 +82,7 @@ rule(noYesAtThePromptInAutoMode, wordings["no-yes-at-the-prompt-in-auto-mode"],
     ["the answers to two decisions", { called: { ...APPROVAL, tool: "decision_rule", typed: ["D7: 2", "D8: yes"] }, permission: "judged" }, { tool: "decision_rule", typed: ["D7: 2", "D8: yes"] }, ["type exactly these", "D7: 2; D8: yes"]],
     ["what nothing they type stands for", { called: { ...APPROVAL, tool: "setup_run", typed: [] }, permission: "judged" }, { tool: "setup_run", typed: [] }, ["leave auto mode"]],
   ],
-  [["the same where the principal is asked", { called: APPROVAL, permission: "asked" }], ["a call that directs nothing, in auto mode", { called: OWN_CALL, permission: "judged" }]]);
+  [["the same where the principal is asked", { called: APPROVAL, permission: "asked" }], ["the same where Claude Code asks nothing of its own", { called: APPROVAL, permission: "never-asked" }], ["a call that directs nothing, in auto mode", { called: OWN_CALL, permission: "judged" }]]);
 rule(directingCallAsks, wordings["directing-call-asks"],
   [
     ["a call that directs, with each argument on a line of its own", { called: { ...APPROVAL, shown: ['name: "plan"', 'says: "yes\\nname: release"'] } }, { does: "Records an approval.", given: ['name: "plan"', 'says: "yes\\nname: release"'] }, ["Do this on your word?", "Records an approval.", 'name: "plan"\nsays: "yes\\nname: release"']],
