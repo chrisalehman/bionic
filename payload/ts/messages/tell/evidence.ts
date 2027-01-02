@@ -1,6 +1,7 @@
 // What the tools on evidence say, beside what a rule says. The tools on criteria say the first too.
 import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
+import { evidenceInWords } from "../evidence-names.ts";
 import type { Wordings } from "../wording.ts";
 
 export type Facts = {
@@ -33,10 +34,6 @@ export type Facts = {
 
 const NOT_RECORDED = { "full-test-run": "the full test run in", "walk": "the walk in", "task": "the evidence in", "earlier-failure": "the earlier failure of" } as const satisfies Readonly<Record<Facts["evidence-not-recorded"]["what"], string>>;
 const listed = (names: readonly string[]): string => (names.length === 0 ? "none" : names.join(", "));
-const WHAT: Readonly<Record<string, string>> = {
-  "task": "a task", "landing-check": "the check of a landing", "full-test-run": "a full test run", "timed-test-run": "the timed tests", "criterion": "a criterion, measured", "release-check": "the release check",
-  "earlier-failure": "a test that failed before the run began", "walk": "a walk", "review": "a review",
-};
 const FORMS: { readonly [As in Facts["evidence-has-its-form"]["as"]]: (count: number) => string } = {
   "walk": (count) => `the record of a walk over ${counted(count, "criterion", "criteria")}. That each criterion is one of the plan's is asked as the walk is recorded`,
   "cut-tests": (count) => `the record of ${counted(count, "cut or rewritten test")}`,
@@ -66,7 +63,7 @@ export const wordings: Wordings<Facts> = {
   "evidence-of-run": ({ run, commit, count, elsewhere }) => (count > 0
     ? `Evidence of ${run} at ${short(commit)}:`
     : `${run} has no such evidence at ${short(commit)}.${elsewhere.length === 0 ? "" : ` It has some at ${elsewhere.map(short).join(", ")}.`}`),
-  "evidence-in-the-list": ({ what, says, names, file }) => `- ${WHAT[what] ?? what}: ${says}${names.length === 0 ? "" : ` (${names.join(", ")})`}${file === "" ? "" : `, ${file}`}`,
+  "evidence-in-the-list": ({ what, says, names, file }) => `- ${evidenceInWords({ kind: what })}: ${says}${names.length === 0 ? "" : ` (${names.join(", ")})`}${file === "" ? "" : `, ${file}`}`,
   "evidence-of-an-unknown-commit": ({ commit }) => `bionic: git knows no commit by the name ${commit}. Name one by its id, or leave it out for the newest of the working branch.`,
   "evidence-has-its-form": ({ file, as, count }) => `${file} has the form that is asked of it, as ${FORMS[as](count)}. Nothing was recorded.`,
 };

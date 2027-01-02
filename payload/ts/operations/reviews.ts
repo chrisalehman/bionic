@@ -86,7 +86,8 @@ function orderedLandings({ tasks, decisions }: RunState, plan: Plan): ReadonlySe
   const isOrdered = ({ needs }: Task): boolean => needs.some((need) => need.on === "approval" && ruled.has(need.name));
   return new Set([...plan.tasks.values()].filter(isOrdered).flatMap(({ id }) => landedOf(tasks, id) ?? []));
 }
-function landedOf(tasks: RunState["tasks"], task: Task["id"]): Commit | null {
+/** The commit a task landed at. Null where it has not. */
+export function landedOf(tasks: RunState["tasks"], task: Task["id"]): Commit | null {
   const state = tasks.get(task);
   return state?.is === "landed" ? state.landed.commit : null;
 }

@@ -244,8 +244,8 @@ describe("evidence add, a walk", () => {
     document(where, other, ...page({ "AC-2": "CONFIRMED" }, "CONFIRMED"));
     expect(await ask(where, "evidence_add", { ...GIVEN, evidence: [other] })).toEqual(not(ruled("walk-keeps-what-it-showed", { file: onDisk(where, other), missing: ["AC-1"] })));
     expect(walks(where)).toHaveLength(1);
-    expect((await ask(where, "evidence_add", { ...GIVEN, evidence: [WALK, other] }))[1]).toBe(false);
-    expect(walks(where)).toEqual([entry(where, ["AC-1"]), entry(where, ["AC-1"]), entry(where, ["AC-2"], { file: onDisk(where, other) })]);
+    expect((await ask(where, "evidence_add", { ...GIVEN, evidence: [other, WALK] }))[1]).toBe(false);
+    expect(walks(where)).toEqual([entry(where, ["AC-1"]), entry(where, ["AC-2"], { file: onDisk(where, other) }), entry(where, ["AC-1"])]);
   }, LIMIT);
   test("one without its form, of a commit of no branch, or of a criterion nobody asked for is not recorded", async () => {
     const where = atWork();
@@ -340,6 +340,7 @@ describe("evidence list", () => {
     keepInPayments(where, past(1), entry(first, "task", "passed", file("t1.log")), entry(first, "full-test-run", "failed", file("all.log"), ["a.test.sh"]),
       { kind: "walk-recorded", criteria: ["AC-1"], environments: [], commit: first, passed: true, file: file("walk.md") }, { kind: "walk-recorded", criteria: ["AC-2"], environments: [], commit: first, passed: false, file: file("walk.md") });
     const review = reviewed(where, first, past(2), "pass");
+    keepInPayments(where, past(3), entry(first, "deployed", "on the web", null));
     committed(where.project, { "a.ts": "1" });
     keepInPayments(where, past(3), { kind: "task-started", task: idOf("task", "T2"), worktree: idOf("worktree", "w1") }, { kind: "landed", how: "queue", task: idOf("task", "T2"), commit: headOf(where) }, entry(headOf(where), "landing-check", "passed", null));
     return { where, first, head: headOf(where), file: (name) => (name === "review" ? review : file(name)) };
@@ -350,8 +351,10 @@ describe("evidence list", () => {
     const lines = [
       line("task", "passed", { file: file("t1.log") }), line("full-test-run", "failed", { names: ["a.test.sh"], file: file("all.log") }),
       line("walk", "confirmed", { names: ["AC-1"], file: file("walk.md") }), line("walk", "refuted", { names: ["AC-2"], file: file("walk.md") }), line("review", "pass", { names: ["evidence"], file: file("review") }),
+      line("deployed", "on the web"),
     ];
     const own = listed(PAYMENTS, first, lines);
+    expect(own[0]).toContain("- the deployment: on the web");
     expect(await twice(where, OF_PAYMENTS, "evidence_list", { commit: first.slice(0, 9) })).toEqual([own, own]);
     expect(await ask(where, "evidence_list", {})).toEqual(listed(PAYMENTS, head, [line("landing-check", "passed")]));
     expect(await ask(where, "evidence_list", { commit: first, kind: "walk" })).toEqual(listed(PAYMENTS, first, lines.slice(2, 4)));

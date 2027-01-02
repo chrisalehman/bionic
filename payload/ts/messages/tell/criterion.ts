@@ -1,5 +1,6 @@
 // What the tools on criteria say, beside what a rule says.
 import { short } from "../../core/text/commit.ts";
+import { evidenceInWords } from "../evidence-names.ts";
 import type { Wordings } from "../wording.ts";
 
 /** A test is named by its file and its title, as the plan writes it. `isRefuted`: a review refuted the criterion and nothing has answered that. */
@@ -25,9 +26,8 @@ type Stands = Facts["criterion-of-run"];
 
 const STILL_REFUTED = " A review holds it refuted all the same, and it counts as not met until a later review answers that.";
 const WHAT = { "proof": "the proof of", "test": "the test of", "waiver": "the waiver of", "question": "the end of the question" } as const satisfies Readonly<Record<Facts["criterion-not-recorded"]["what"], string>>;
-const SOURCES: Readonly<Record<string, string>> = { "walk": "a walk", "review": "a review", "criterion": "a measurement", "full-test-run": "a full test run" };
 /** Evidence of an older record may lack its commit or its file. */
-const seen = ({ by, file, commit }: Stands): string => `${SOURCES[by] ?? by}${commit === "" ? "" : ` at ${short(commit)}`}${file === "" ? "" : ` (${file})`}`;
+const seen = ({ by, file, commit }: Stands): string => `${evidenceInWords({ kind: by })}${commit === "" ? "" : ` at ${short(commit)}`}${file === "" ? "" : ` (${file})`}`;
 const STANDS: { readonly [Is in Stands["is"]]: (one: Stands) => string } = {
   "not-shown": () => "Nothing shows yet that it is met.",
   "shown": (one) => `It is met, shown by ${seen(one)}.`,

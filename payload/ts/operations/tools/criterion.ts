@@ -15,10 +15,9 @@ import { notKept } from "../../formats/change.ts";
 import { type MeasurementLine, measurementIn } from "../../formats/documents/measurement.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
-import { type Commit, COMMANDS } from "../../system/git.ts";
+import type { Commit } from "../../system/git.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { commitNamed, evidenceGiven, judged, type Judging, workingHead } from "../evidence-files.ts";
-import { toldByGit } from "../git-answers.ts";
+import { commitNamed, evidenceGiven, judged, type Judging, textAt, workingHead } from "../evidence-files.ts";
 import { proseOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, type CriterionOfRun } from "../step-facts.ts";
@@ -123,15 +122,10 @@ async function correctionOf(criterion: string, test: string, why: string, called
   const unsaid = consult(WITH_A_REASON, { what: "correction", criterion, reason: why }, openedIn(WITH_A_REASON, called), "never");
   if (unsaid.length > 0) return failed(not(...unsaid));
   const to = testIn(test);
-  const there = head !== null && to.file !== "" && await holdsTest(main, head, to);
+  const there = head !== null && to.file !== "" && (await textAt(main, { commit: head, path: to.file }))?.includes(to.title) === true;
   const refused = consult(CORRECTED, { criterion: one.criterion, to, corrected: one.corrected, head, there }, openedIn(CORRECTED, called), "at-first-refusal");
   const from = one.criterion.test;
   return refused.length > 0 || from === null ? failed(not(...refused)) : succeeded({ run, from, to, isRefuted: isRefuted(one) });
-}
-/** Whether the file holds the title at that commit. It throws where git could not be asked, for then it may. */
-async function holdsTest(main: string, commit: Commit, { file: path, title }: NamedTest): Promise<boolean> {
-  const files = await toldByGit(COMMANDS.filesAt(main, { commit }));
-  return files.includes(path) && (await toldByGit(COMMANDS.fileAt(main, { commit, path }))).raw.includes(title);
 }
 /** The design stays as it is. The correction waits for the evidence review, or for a design that names the test. */
 export async function setTest(criterion: string, test: string, why: string, called: Called): Promise<ToolAnswer> {

@@ -18,7 +18,6 @@ import type { EvidenceName } from "../../domain/evidence/types.ts";
 import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../../domain/landing/full-test-runs.ts";
 import { namedTaskIsOfThePlan } from "../../domain/plan/drop-rules.ts";
 import type { ReviewQuestion } from "../../domain/plan/types.ts";
-import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import { notKept } from "../../formats/change.ts";
@@ -33,11 +32,11 @@ import { type Commit, COMMANDS } from "../../system/git.ts";
 import { resolved } from "../../system/paths.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
-import { commitCalled, commitNamed, evidenceFileAt, evidenceGiven, type FoundEvidence, type HeadOfBranch, isInHistory, judged, type Judging, type NamedCommit, workingHead } from "../evidence-files.ts";
+import { commitCalled, commitNamed, evidenceFileAt, evidenceGiven, type FoundEvidence, type HeadOfBranch, isInHistory, judged, type Judging, type NamedCommit, textAt, workingHead } from "../evidence-files.ts";
 import { toldByGit } from "../git-answers.ts";
 import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { documentsOf, pointedFrom } from "../plan-written.ts";
-import { reviewGiven } from "../reviews.ts";
+import { landedOf, reviewGiven } from "../reviews.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
 
@@ -236,10 +235,9 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
   const refused = consult(FAILED_NOW, { test, fullTestRun, base: { written: header.base, commit: base } }, openedIn(FAILED_NOW, called), "at-first-refusal");
   if (refused.length > 0 || base === null || fullTestRun === null) return failed(not(...refused));
 
-  const files = await toldByGit(COMMANDS.filesAt(main, { commit: base }));
-  const runner = files.includes(RUNNER) ? await toldByGit(COMMANDS.fileAt(main, { commit: base, path: RUNNER })) : null;
-  const { command } = commandOfATasksTestRun.decide({ files: [path], named: values["test-files"] ?? null, testCommand: values["test-command"] ?? null, runsTheseAlone: runner?.raw.includes(THESE_ALONE) === true });
-  const there = files.includes(path);
+  const [runner, file] = await Promise.all([RUNNER, path].map((one) => textAt(main, { commit: base, path: one })));
+  const { command } = commandOfATasksTestRun.decide({ files: [path], named: values["test-files"] ?? null, testCommand: values["test-command"] ?? null, runsTheseAlone: runner?.includes(THESE_ALONE) === true });
+  const there = file != null;
   if (there && command === null) return failed(not({ message: "earlier-failure-has-no-command", facts: { file: path } }));
   const made = there ? await madeRunsOf(under, (typed) => typed === command) : [];
   const first = made[0]?.run.intended.command;
@@ -301,8 +299,7 @@ async function listOf({ commit: named, kind, task }: AskedList, called: Called):
 
   const own = task === null ? null : plan.tasks.get(task) ?? null;
   const files = new Set(own === null ? [] : [...(own.artifact === null ? [] : [own.artifact]), ...own.files.map(({ path }) => path)].map((path) => known(resolved(pointedFrom(path, { main })))));
-  const state = task === null ? null : stateOfTask(run, task);
-  const landed = state?.is === "landed" ? state.landed.commit : null;
+  const landed = task === null ? null : landedOf(run.tasks, task);
   const all = everyOf(run).filter((one) => (kind === null || one.what === kind) && (own === null || files.has(one.file) || (one.what === "landing-check" && one.commit === landed)));
   return succeeded({ run: run.run, commit, here: all.filter((one) => one.commit === commit), elsewhere: [...new Set(all.flatMap((one) => (one.commit === null || one.commit === commit ? [] : [one.commit])))] });
 }

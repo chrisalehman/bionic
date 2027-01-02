@@ -87,6 +87,11 @@ const IS_AN_ID = /^[0-9a-f]{5,}$/i;
 export const commitCalled = async (written: string, { main }: Pick<HeadOfBranch, "main">): Promise<Commit | null> => (IS_AN_ID.test(written) ? toldByGit(COMMANDS.commitAt(main, { name: written })) : null);
 /** Whether a commit is one of those a head stands on. */
 export const isInHistory = (commit: Commit, { main, head }: Pick<HeadOfBranch, "main" | "head">): Promise<boolean> => toldByGit(COMMANDS.isHeldBy(main, { commit, by: head }));
+/** What a file of the project holds at a commit. Null where there is none at that path. It throws where git cannot be asked. */
+export async function textAt(main: string, { commit, path }: { readonly commit: Commit; readonly path: string }): Promise<string | null> {
+  const files = await toldByGit(COMMANDS.filesAt(main, { commit }));
+  return files.includes(path) ? (await toldByGit(COMMANDS.fileAt(main, { commit, path }))).raw : null;
+}
 /** What lies between a commit that a file names and the head of the branch. */
 export async function commitNamed(written: string, { main, branch, head, prose }: HeadOfBranch): Promise<NamedCommit> {
   const found = await commitCalled(written, { main });
