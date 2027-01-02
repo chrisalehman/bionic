@@ -4,6 +4,7 @@
 import { type Id, parseId, type RunName } from "../core/ids.ts";
 import { numberAfter } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { endNumber } from "../core/text/numbers.ts";
 import { notKept } from "../formats/change.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import type { Called } from "./caller.ts";
@@ -49,6 +50,23 @@ export async function addNumbered<Kind extends string>(of: Numbered<Kind>, run: 
 }
 
 type Given = Extract<Entry, { readonly kind: "instruction-given" }>;
+/** What the principal gives in advance. */
+export type InAdvance = "ruling" | "permission" | "early-approval";
+function givenInAdvance(entry: Entry): Id<InAdvance> | null {
+  switch (entry.kind) {
+    case "standing-ruling-given": return entry.ruling;
+    case "standing-permission-given": return entry.permission;
+    case "approval-given": return entry.number;
+    default: return null;
+  }
+}
+/** Gives one thing in advance. Whatever it is its number is of one row, so that the principal and the agent can name it by the number alone. */
+export async function giveInAdvance<const Kind extends InAdvance>(kind: Kind, entry: (number: Id<Kind>) => Entry, run: RunName, by: Adding): Promise<Result<number, string>> {
+  const letter = "standing-";
+  const added = await addNumbered<InAdvance>({ kind, letter, next: (used) => numberAfter(letter, used), named: givenInAdvance, entry: (number) => entry(nameOf({ kind, letter }, endNumber(number))) }, run, by);
+  return added.ok ? succeeded(endNumber(added.value)) : added;
+}
+
 /** Gives an instruction, to one agent or to several, and says by which number it is known. */
 export const giveInstruction = (given: Omit<Given, "kind" | "instruction">, run: RunName, by: Adding): Promise<Result<Id<"instruction">, string>> => addNumbered({
   kind: "instruction",

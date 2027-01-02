@@ -121,6 +121,7 @@ describe("OFFERED", () => {
     expect(Object.fromEntries(adding.filter(([, tools]) => tools.length > 1))).toEqual({
       "orchestrator-named": ["run_bind", "run_resume"],
       "approval-given": ["approval_record", "decision_rule"],
+      "approval-withdrawn": ["approval_record", "standing_withdraw"],
       "waiver-given": ["decision_rule", "criterion_waive", "review_waive"],
       "instruction-given": ["instruction_add", "agent_rule"],
       "instruction-ended": ["instruction_withdraw", "instruction_settle"],

@@ -80,6 +80,13 @@ export const earlyApprovalLeavesOutWhatIsAskedEachTime = refuses({
   decide: ({ of }: { readonly of: string }): { readonly of: string } | null => (EACH_TIME.has(of) || of.startsWith("step") || isDecisionNumber(of) ? { of } : null),
 });
 
+export const earlyApprovalIsOfWhatATaskWaitsFor = refuses({
+  name: "early-approval-is-of-what-a-task-waits-for",
+  decides: "A yes is given in advance only to an approval that a task of the plan waits for, by the very name the task has for it. It would cover nothing else.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ of, waitedFor }: { readonly of: string; readonly waitedFor: readonly string[] }): { readonly of: string; readonly waitedFor: readonly string[] } | null => (waitedFor.includes(of) ? null : { of, waitedFor }),
+});
+
 // ---- an instruction to an agent
 
 /** An agent at work, and the instructions of its run. */
@@ -110,6 +117,6 @@ export const noCommitUnderUnreadInstructions = refuses({
 
 export const questionRules = [
   opinionToAskFor, objectionIsAnsweredBeforeACall, onlyAnObjectionIsKeptOver, noOpinionWasGiven,
-  whatAnOpenQuestionWaitsOn, decisionIsRuledAndNotClosed, onlyAnOpenQuestionIsClosed, earlyApprovalLeavesOutWhatIsAskedEachTime,
+  whatAnOpenQuestionWaitsOn, decisionIsRuledAndNotClosed, onlyAnOpenQuestionIsClosed, earlyApprovalLeavesOutWhatIsAskedEachTime, earlyApprovalIsOfWhatATaskWaitsFor,
   instructionIsToldToItsAgent, noCommitUnderUnreadInstructions,
 ] as const;

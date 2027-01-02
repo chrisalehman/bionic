@@ -318,7 +318,7 @@ test("the refusals the principal may pass are those of 2.16.0", () => {
   expect(rules.flatMap((one) => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual([
     "no-tool-without-caller", "tool-is-for-its-caller", "no-yes-at-the-prompt-in-auto-mode", "no-misstated-asked-command-written", "settings-change-is-no-agents",
     "permission-request-can-be-judged", "reserved-action-is-not-granted", "no-grant-for-bionics-own-files", "no-grant-for-what-is-not-known", "no-grant-for-a-place-not-found", "no-grant-for-shared-folders", "each-file-lies-in-the-grant",
-    "permitted-action-is-recorded-first", "permitted-action-is-listed", "permitted-thing-is-one", "standing-word-is-there-to-withdraw",
+    "permitted-action-is-recorded-first", "permitted-action-is-listed", "permitted-thing-is-one", "standing-words-are-on-one-line", "standing-word-is-there-to-withdraw",
     "override-waits-for-its-use-to-be-kept", "no-override-of-what-cannot-be-shown",
   ]);
 });

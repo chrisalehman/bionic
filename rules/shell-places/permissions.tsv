@@ -23,12 +23,12 @@ hooks/poker/proof.sh	877	poker_verb_standing	88e47e734891	refuses	no-rule a file
 hooks/poker/proof.sh	881	poker_verb_standing	7cf3d82e6c52	refuses	no-rule it prints what the rules before it said
 hooks/poker/proof.sh	887	poker_verb_standing	1772188a438a	refuses	no-rule it reads the person's name from git, and the entry of the program carries the principal's direction in its place
 hooks/poker/proof.sh	888	poker_verb_standing	8e27ab9e7b04	refuses	no-rule a write that fails is answered by the store, which says what was not written
-hooks/poker/proof.sh	895	poker_verb_standing	cd289ff1eb01	refuses	approval-is-waited-for
+hooks/poker/proof.sh	895	poker_verb_standing	cd289ff1eb01	refuses	early-approval-is-of-what-a-task-waits-for
 hooks/poker/proof.sh	897	poker_verb_standing	e5f8518aee11	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
-hooks/poker/proof.sh	900	poker_verb_standing	f9089e0a79ca	refuses	approval-is-waited-for
+hooks/poker/proof.sh	900	poker_verb_standing	f9089e0a79ca	refuses	early-approval-is-of-what-a-task-waits-for
 hooks/poker/proof.sh	902	poker_verb_standing	656ebd94d999	refuses	no-rule a file of the store that cannot be read is an error of the result the operation gives, with its own message
-hooks/poker/proof.sh	907	poker_verb_standing	72f4db5b3996	refuses	no-rule it hands on what another place says, and that place has the rule
-hooks/poker/proof.sh	911	poker_verb_standing	446cc10331b8	refuses	approval-is-waited-for
+hooks/poker/proof.sh	907	poker_verb_standing	72f4db5b3996	refuses	early-approval-leaves-out-what-is-asked-each-time
+hooks/poker/proof.sh	911	poker_verb_standing	446cc10331b8	refuses	early-approval-is-of-what-a-task-waits-for
 hooks/poker/proof.sh	913	poker_verb_standing	f719a38b58b3	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
 hooks/poker/proof.sh	916	poker_verb_standing	a227c3293b2d	refuses	difference 6
 hooks/poker/proof.sh	919	poker_verb_standing	5057b1d2b228	refuses	standing-word-is-there-to-withdraw
@@ -36,7 +36,7 @@ hooks/poker/proof.sh	920	poker_verb_standing	beebcb063642	refuses	difference 6
 hooks/poker/proof.sh	921	poker_verb_standing	4f70d63181f1	refuses	difference 6
 hooks/poker/proof.sh	925	poker_verb_standing	1c61bc7e7104	refuses	no-rule a write that fails is answered by the store, which says what was not written
 hooks/session-poker.sh	571	-	c215a650becd	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
-hooks/session-poker.sh	622	-	f1367be6fa00	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	622	-	f1367be6fa00	refuses	standing-words-are-on-one-line
 hooks/session-poker.sh	1866	-	c79d1449d627	refuses	difference 12
 hooks/session-poker.sh	1868	-	c73bda2a62e1	refuses	no-rule it prints what the rules before it said
 payload/scripts/lib/acts.sh	10	-	fb97dfce2136	asks	actions-asked
@@ -55,7 +55,7 @@ payload/scripts/lib/acts.sh	22	-	55dabe684cf9	asks	difference 6
 payload/scripts/lib/acts.sh	56	-	457da45fe44b	asks	override-is-asked
 payload/scripts/lib/acts.sh	124	-	d03c5e8bdb35	refuses	no-rule these words stand in the log's line of a tag or a question and refuse nothing themselves
 payload/scripts/lib/acts.sh	151	_acts_rows	33857fcac1f6	asks	no-misstated-asked-command
-payload/scripts/lib/acts.sh	442	acts_permit	9df8c23e70ef	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/acts.sh	442	acts_permit	9df8c23e70ef	refuses	standing-words-are-on-one-line
 payload/scripts/lib/acts.sh	445	acts_permit	a233c545bf13	asks	difference 6
 payload/scripts/lib/acts.sh	447	acts_permit	2c61182409ae	refuses	permitted-action-is-listed
 payload/scripts/lib/acts.sh	449	acts_permit	d5af6f474714	refuses	permitted-thing-is-one
