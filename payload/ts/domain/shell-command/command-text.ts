@@ -63,7 +63,7 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   const doubts: Unread[] = [];
   const told: ToldOption[] = [];
   let hasUnknown = false;
-  let [at, verbs] = [from + (tool ? 3 : 1), front.verbs];
+  let [at, subcommands] = [from + (tool ? 3 : 1), front.subcommands];
   const isText = (one: Argument | undefined): boolean => isGiven(one) && front.text?.test(one.value) === true;
   /** Past its options, and whether they ended with a `--`. */
   const options = (): boolean => {
@@ -72,8 +72,8 @@ function started(words: readonly Argument[], from: number): Started | undefined 
         at += 1;
         return true;
       }
-      if (verbs !== undefined && isListed(verbs, one.value)) {
-        verbs = undefined;
+      if (subcommands !== undefined && isListed(subcommands, one.value)) {
+        subcommands = undefined;
         at += 1;
       } else if (one.value.startsWith("-")) {
         const read = optionsAt(words, at, front);
@@ -94,7 +94,7 @@ function started(words: readonly Argument[], from: number): Started | undefined 
     at += 1;
   }
   if (front.anyOrder === true && !ended) options();
-  if (verbs !== undefined) return undefined;
+  if (subcommands !== undefined) return undefined;
   // Of two texts the last one counts, and what a program behind it is told by such an option one kind takes for its own.
   const other = front.anyOrder === true ? words.slice(at + 1).find(isText) : undefined;
   if (other !== undefined) doubts.push(unread(other, "not-understood"));

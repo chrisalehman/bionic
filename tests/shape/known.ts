@@ -12,9 +12,6 @@ export interface Known {
 }
 const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/core/command-words.ts", name: "Read", times: 1, why: "the type is a command's words as they were taken apart, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/domain/permissions/places.ts", name: "Unplaced", times: 2, why: "a push that stands in no folder or branch it may run on, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/domain/shell-command/command-text.ts", name: "verbs", times: 6, why: "the second words of a program's commands, to be subcommands" },
-  { section: "GLOSSARY", path: "payload/ts/domain/shell-command/programs.ts", name: "verbs", times: 9, why: "the second words of a program's commands, to be subcommands" },
   { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "StartedWriter", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "writer-starts-on-an-approved-plan", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "the principal's word", times: 1, why: "to say the principal's direction" },

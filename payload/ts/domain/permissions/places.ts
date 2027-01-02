@@ -102,12 +102,12 @@ export const pushIsWrittenOut = refuses({
   decide: (all: Pushes): NoFacts | null => (ownPushes(all).some(isFilledIn) ? {} : null),
 });
 
-type Unplaced = { readonly branch: string; readonly folder: string };
+type PushNotOnItsOwnBranch = { readonly branch: string; readonly folder: string };
 export const pushRunsOnItsOwnBranch = refuses({
   name: "push-runs-on-its-own-branch",
   decides: "A push runs in a folder its command names, which is there and stands on no protected branch.",
   appliesTo: "shell-command", override: "allowed", measuredAfresh: [],
-  decide: (all: Pushes): Unplaced | null => {
+  decide: (all: Pushes): PushNotOnItsOwnBranch | null => {
     const one = ownPushes(all).find(({ place }) => place === null || (place.branch !== null && takesInProtected(place.branch)));
     return one === undefined ? null : { branch: one.place?.branch ?? "", folder: one.git.where.meant ?? "" };
   },
