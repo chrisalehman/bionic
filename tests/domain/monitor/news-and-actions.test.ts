@@ -558,6 +558,8 @@ describe("an acknowledgement", () => {
     return { agents: QUIET, run, work: work({ reviews: [{ question: "structure", loop, unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) } as const;
   };
   const droppedAt = (second: number): Partial<RunState> => ({ tasks: new Map([[T2, { is: "dropped", dropped: { at: ago(second), task: T2, reason: "not needed", direction: null } }]]) });
+  const delivered = (second: number) =>
+    ({ agents: [...QUIET, agent({ state: ENDED, delivery: DELIVERED, lastSign: ago(second) })], run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen()] }) });
   const readyAgain = (second: number) => ({ agents: QUIET, run: { tasks: new Map([[T1, { is: "working", started: started(second) } as const]]) }, work: work({ startNow: [start] }) });
   test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], again: Parameters<typeof seen>[0]]>([
     ["an agent that was given the same minutes again, shows no work and is late again", "late-agent-is-looked-at T1", givenTime(2000, { delivery: OWED }), givenTime(700, { delivery: OWED })],
@@ -585,6 +587,7 @@ describe("an acknowledgement", () => {
   });
   test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], later: Parameters<typeof seen>[0]]>([
     ["a late agent writes, since it is late by the same time still", "late-agent-is-looked-at T1", givenTime(2000, { delivery: OWED }), givenTime(2000, { delivery: OWED, lastSign: ago(5) })],
+    ["an agent writes to its record once more, since its work is the same commit still", "finished-task-is-landed T1", delivered(290), delivered(5)],
     ["the run moves while the same commit waits for its full test run", `full-test-run-is-told ${B}`, { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }) }, { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }), run: droppedAt(5) }],
     ["the run moves while the same places are free", "free-places-are-told 3: T1", { agents: QUIET, work: work({ order: [waiting(T1, onTask)] }) }, { agents: QUIET, work: work({ order: [waiting(T1, onTask)] }), run: droppedAt(5) }],
   ])("holds while %s", (_, action, first, later) => {
