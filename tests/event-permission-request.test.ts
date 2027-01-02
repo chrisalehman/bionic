@@ -46,7 +46,7 @@ const [TREE, REPORT, OTHER] = ["24-T1", ".bionic/docs/record/R1.md", "24-T2"];
 /** An agent with a worktree, one that writes a report, one whose brief names a folder, and one whose worktree is gone. None has the id of the last. */
 const AGENTS = { writer: "a1", reader: "a2", vague: "a3", "without its worktree": "a4", stranger: "a9" } as const;
 type By = keyof typeof AGENTS;
-const PERMITTED: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "tag", object: "git tag v9", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } };
+const PERMITTED: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "tag", object: "git tag v9", words: null, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } };
 const HEAD = ["requirements: specs/a.requirements.md", "spec: specs/a.spec.md"];
 
 const topOf = ({ project }: World): string => dirname(project);
