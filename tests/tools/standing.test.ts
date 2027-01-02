@@ -12,7 +12,6 @@ import { write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
-import { earlyApprovalInAList, earlyApprovalQuestion, earlyApprovalReplyLine } from "../../payload/ts/messages/tell/standing.ts";
 import type { Called, Said, ToolAnswer } from "../../payload/ts/operations/caller.ts";
 import { giveEarly } from "../../payload/ts/operations/early-approvals.ts";
 import { openRunOf, runOf } from "../../payload/ts/operations/runs.ts";
@@ -189,23 +188,23 @@ describe("standing approve-early", () => {
   const BOTH = { names: ["deploy-db", "deploy-web"] };
   const given = (where: World) => entriesIn(where, PAYMENTS, "approval-given");
   const replies = (where: World) => entriesIn(where, PAYMENTS, "reply-awaited");
-  const sentence = (...of: readonly (readonly [string, string, string])[]): string => earlyApprovalQuestion(of.map(([name, id, does]) => ({ of: name, id, does })));
-  const asks = (...names: readonly string[]): string => earlyApprovalReplyLine(`approve early ${names.join(", ")}`);
-  const PUT = done(message("question-to-show", {}), sentence(["deploy-db", "T6", "deploy the database"], ["deploy-db", "T8", "drop the old tables"], ["deploy-web", "T7", "deploy the web"]), asks("deploy-db", "deploy-web"));
+  const SENTENCE = [
+    "May these go on when they are reached, with no further question to you?", "- **deploy-db**, which T6 waits for: deploy the database", "- **deploy-db**, which T8 waits for: drop the old tables",
+    "- **deploy-web**, which T7 waits for: deploy the web", "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it.",
+  ].join("\n");
+  const PUT = done(message("question-to-show", {}), SENTENCE, "Reply **approve early deploy-db, deploy-web**, or say what to change.");
   const isAskedEachTime = (of: string): string => ruled("early-approval-leaves-out-what-is-asked-each-time", { of });
   const isNotWaitedFor = (of: string, ...waitedFor: readonly string[]): string => ruled("early-approval-is-of-what-a-task-waits-for", { of, waitedFor });
 
   test("it puts one question that names each approval and each task that waits for it, gives nothing yet, and a core started again puts it again", async () => {
     const { where } = withPlan();
     expect(await twice(where, OF_PAYMENTS, "standing_approve-early", { names: ["deploy-db", "deploy-web", "deploy-db"] })).toEqual([PUT, PUT]);
-    expect(PUT[0]).toContain("- **deploy-web**, which T7 waits for: deploy the web\nYour yes stands until you take it back or the run ends.");
-    expect(PUT[0]).toContain("Reply **approve early deploy-db, deploy-web**, or say what to change.");
     expect(given(where)).toEqual([]);
     const waiting = replies(where);
     expect(waiting.map((one) => one.replies)).toEqual([["approve early deploy-db, deploy-web"], ["approve early deploy-db, deploy-web"]]);
     expect(new Set(waiting.map(({ digest }) => digest)).size).toBe(1);
     const run = await runOf(idOf("run", PAYMENTS), await storeOf(where));
-    expect(run?.questions.map(({ words, about }) => [words, about])).toEqual([[earlyApprovalInAList(BOTH.names), null]]);
+    expect(run?.questions.map(({ words, about }) => [words, about])).toEqual([["A yes in advance to deploy-db and deploy-web", null]]);
   });
   test("what is asked each time and what no task waits for are refused by name, and nothing is asked", async () => {
     const { where } = withPlan([...ROWS, TASK_ROW("T10", "ship", "approval:release, approval:D1")]);
