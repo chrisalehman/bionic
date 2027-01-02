@@ -4,10 +4,10 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import { coresForWork, FIGURE_SECONDS, type MachineNow } from "../../../payload/ts/domain/admission/capacity.ts";
-import { heavyCommandsIn, isInTheBackground, type TypedCommand } from "../../../payload/ts/domain/admission/heavy-commands.ts";
+import { heavyCommandsIn, isInTheBackground, sentToTheBackgroundBy, type TypedCommand } from "../../../payload/ts/domain/admission/heavy-commands.ts";
 import {
   coresForACommand, coresForAWritingAgent, coresKeptBackAreThere, heavyCommandGoesToAnAgent, heavyCommandIsHeld, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground,
-  HOLD_SECONDS, loadRules, loadIsMeasuredAgain, noFullTestRunByAnAgent, noHeavyCommandWithoutRoom, noWritingAgentWithoutRoom, roomOfTheMachine, testFileRunsThroughTheRunner, TRY_AGAIN_SECONDS, writingAgentsThatFit,
+  HOLD_SECONDS, loadRules, loadIsMeasuredAgain, noFullTestRunByAnAgent, noHeavyCommandWithoutRoom, noWritingAgentWithoutRoom, roomOfTheMachine, roomRefusedUntil, testFileRunsThroughTheRunner, TRY_AGAIN_SECONDS, writingAgentsThatFit,
 } from "../../../payload/ts/domain/admission/load-rules.ts";
 import { raisedBy } from "../../../payload/ts/domain/admission/promised-cores.ts";
 import { atItsPlace } from "../../../payload/ts/domain/admission/slots.ts";
@@ -15,6 +15,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import { commandsRun } from "../../../payload/ts/domain/shell-command/where.ts";
 import type { AdmissionEntry } from "../../../payload/ts/formats/home-store/admission-record.ts";
+import type { SessionEntry } from "../../../payload/ts/formats/records/session-record.ts";
 import type { MeasuredCost } from "../../../payload/ts/formats/home-store/measured-costs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/admission.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -189,27 +190,55 @@ rule(noWritingAgentWithoutRoom, wordings["no-writing-agent-without-room"],
 
 // ---- a heavy command held for room
 
-const held = { admitted: null, refusedUntil: null, heldSeconds: 0, holdSeconds: HOLD_SECONDS, now: at(0) };
-const REQUEST = idOf("slot-request", "00000000-0000-4000-8000-000000000001");
+const held = { sentBy: null, letIn: false, refusedUntil: null, heldSeconds: 0, holdSeconds: HOLD_SECONDS, now: at(0) } as const;
 describe("heavy-command-is-held", () => {
   tried.add(heavyCommandIsHeld.name);
   test("the hold is 20 seconds", () => expect(HOLD_SECONDS).toBe(20));
-  test("one that is let in goes on", () => expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST })).toEqual({ answer: "admitted", request: REQUEST }));
-  test("one that is let in as its hold ends goes on", () => expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST, heldSeconds: 20 })).toEqual({ answer: "admitted", request: REQUEST }));
+  test("one that is let in goes on", () => expect(heavyCommandIsHeld.decide({ ...held, letIn: true })).toEqual({ answer: "goes-on" }));
+  test("one that is let in as its hold ends goes on", () => expect(heavyCommandIsHeld.decide({ ...held, letIn: true, heldSeconds: 20 })).toEqual({ answer: "goes-on" }));
   test("one without room waits while its hold lasts", () => expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 19 })).toEqual({ answer: "wait" }));
   test("one without room is refused when its hold ends, with the time to try again", () =>
     expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 20, now: at(20) })).toEqual({ answer: "no-room", tryAgainAt: at(20 + TRY_AGAIN_SECONDS) }));
   test("the hold is as long as the setting says", () => expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 3, holdSeconds: 3 })).toMatchObject({ answer: "no-room" }));
   test("one before the time an earlier refusal named is refused at once, with that time", () =>
-    expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST, refusedUntil: at(50), now: at(49) })).toEqual({ answer: "no-room", tryAgainAt: at(50) }));
+    expect(heavyCommandIsHeld.decide({ ...held, letIn: true, refusedUntil: at(50), now: at(49) })).toEqual({ answer: "no-room", tryAgainAt: at(50) }));
+  test("before it has asked for room one waits, and one before the time that was named is refused without asking", () => {
+    expect(heavyCommandIsHeld.decide({ ...held, letIn: null })).toEqual({ answer: "wait" });
+    expect(heavyCommandIsHeld.decide({ ...held, letIn: null, refusedUntil: at(50) })).toEqual({ answer: "no-room", tryAgainAt: at(50) });
+  });
+  test("one the tool sends to the background asks once, and goes on only with room", () => {
+    const sent = { ...held, sentBy: "the-tool" } as const;
+    expect(heavyCommandIsHeld.decide({ ...sent, letIn: null })).toEqual({ answer: "wait" });
+    expect(heavyCommandIsHeld.decide({ ...sent, letIn: true })).toEqual({ answer: "goes-on" });
+    expect(heavyCommandIsHeld.decide(sent)).toEqual({ answer: "no-room", tryAgainAt: at(TRY_AGAIN_SECONDS) });
+    expect(heavyCommandIsHeld.decide({ ...sent, letIn: null, refusedUntil: at(50) })).toEqual({ answer: "no-room", tryAgainAt: at(50) });
+  });
+  test("one its own text sends there goes on at once, with room or without and whatever was refused before", () => {
+    for (const letIn of [null, false, true]) expect(heavyCommandIsHeld.decide({ ...held, sentBy: "its-text", letIn, heldSeconds: 99, refusedUntil: at(50) })).toEqual({ answer: "goes-on" });
+  });
   test("one at that time is held anew", () => expect(heavyCommandIsHeld.decide({ ...held, refusedUntil: at(50), now: at(50) })).toEqual({ answer: "wait" }));
+});
+describe("until when the last refusal for want of room holds", () => {
+  const told = (what: string, about: string): SessionEntry => ({ at: at(1), core: { pid: 7, startedAt: at(-10) }, session: idOf("session", "s1"), call: null, override: null, entry: { kind: "told", what, about } });
+  const refusal = (seconds: number) => told(noHeavyCommandWithoutRoom.name, at(seconds));
+  const usedWait = told(heavyCommandIsHeld.name, "toolu_2");
+  for (const [what, entries, until] of [
+    ["none was refused", [], null],
+    ["something else was told", [told("heavy-command-is-more-for-an-agent", "docker run")], null],
+    ["the last of two", [refusal(50), refusal(90)], at(90)],
+    ["something else was told since", [refusal(50), told("heavy-command-is-more-for-an-agent", "docker run")], at(50)],
+    ["a hold ended in room since", [refusal(50), usedWait], null],
+    ["one that was refused after such a hold", [usedWait, refusal(50)], at(50)],
+  ] as const) test(what, () => expect(roomRefusedUntil(entries)).toBe(until));
+  test("an entry that names no time is not taken for none", () => expect(() => roomRefusedUntil([told(noHeavyCommandWithoutRoom.name, "soon")])).toThrow("soon"));
 });
 rule(noHeavyCommandWithoutRoom, wordings["no-heavy-command-without-room"],
   [
     ["a command whose hold ended", { ...held, heldSeconds: 20 }, { tryAgainAt: at(TRY_AGAIN_SECONDS) }, ["no room", at(TRY_AGAIN_SECONDS)]],
     ["one before the time that was named", { ...held, refusedUntil: at(50) }, { tryAgainAt: at(50) }, ["no room", at(50)]],
+    ["one the tool sends to the background, which nobody waits for", { ...held, sentBy: "the-tool" }, { tryAgainAt: at(TRY_AGAIN_SECONDS) }, ["no room"]],
   ],
-  [["one that is let in", { ...held, admitted: REQUEST }], ["one that waits", held]]);
+  [["one that is let in", { ...held, letIn: true }], ["one that waits", held], ["one its own text sends to the background", { ...held, sentBy: "its-text" }]]);
 
 // ---- what a typed command is
 
@@ -257,6 +286,8 @@ describe("whether a command works on in the background", () => {
     expect(known?.key).not.toContain("aaa");
   });
   test("where the call says so", () => expect(isInTheBackground(typed("npm test", { background: true }))).toBe(true));
+  test("what sends it there is its own text, also where the call says it too", () =>
+    expect([["npm test", false], ["npm test", true], ["npm test &", false], ["nohup npm test", true]].map(([raw, background]) => sentToTheBackgroundBy(typed(String(raw), { background: background === true })))).toEqual([null, "the-tool", "its-text", "its-text"]));
 });
 
 // ---- heavy work goes to an agent

@@ -5,7 +5,7 @@ import { parseId, type ProcessIdentity } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { MachineNow } from "../domain/admission/capacity.ts";
 import { loadIsMeasuredAgain } from "../domain/admission/load-rules.ts";
-import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, reservationsLapse, type slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
+import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, requestAtItsPlace, reservationsLapse, type slotsGivenBackAtTheEnd, startJoinsItsReservation } from "../domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf } from "../domain/admission/slots.ts";
 import type { SlotRequest } from "../domain/admission/types.ts";
 import type { Refusal } from "../domain/declared.ts";
@@ -21,6 +21,7 @@ import { deadlineIn } from "../system/signals.ts";
 import type { Deadline } from "../system/start.ts";
 import type { Store } from "../system/store.ts";
 import { apply, type Working } from "./apply.ts";
+import type { InputOf } from "./asked.ts";
 import { failsOnUnread, type OnUnread, recordAt, valueAt } from "./kept.ts";
 import { SYSTEM_MS } from "./sessions.ts";
 
@@ -43,16 +44,18 @@ export interface MachineAsked {
   /** Whether the answer on this machine is a no for want of cores and of nothing else. */
   readonly isShortOfCores: (now: MachineNow) => boolean;
 }
-/** The machine as room is decided on. The figure that was kept last counts, but where it is old, or would be a no, the cores are measured while the caller waits. */
-export async function machineNow({ entries, costs, askedAt, isShortOfCores }: MachineAsked, { clock, store }: Working): Promise<MachineNow> {
+/** The machine with the cores in use as they were kept last, for whoever waits for no measuring. */
+export async function machineAsKept({ entries, costs }: Pick<MachineAsked, "entries" | "costs">, store: Store): Promise<MachineNow> {
   const [cores, settings, memoryUsedPercent, kept] = await Promise.all([coresOfTheMachine(), valueAt(machineSettings, {}, store, failsOnUnread), memoryInUse(deadlineIn(SYSTEM_MS)), coresInUseKept(store)]);
-  const on = (inUse: CoresInUse | null): MachineNow => ({
-    cores, settings, load: { cores: inUse, memoryUsedPercent }, memoryWithoutBionic: entriesOfKind(costs, "memory-without-bionic").at(-1)?.percent ?? null, promised: coresHeld(slotsOf(entries)),
-  });
-  const last = on(kept);
-  if (!loadIsMeasuredAgain.decide({ cores: kept, isShortOfCores: isShortOfCores(last), askedAt, now: clock.now() })) return last;
+  return { cores, settings, load: { cores: kept, memoryUsedPercent }, memoryWithoutBionic: entriesOfKind(costs, "memory-without-bionic").at(-1)?.percent ?? null, promised: coresHeld(slotsOf(entries)) };
+}
+/** The machine as room is decided on. The figure that was kept last counts, but where it is old, or would be a no, the cores are measured while the caller waits. */
+export async function machineNow({ askedAt, isShortOfCores, ...asked }: MachineAsked, { clock, store }: Working): Promise<MachineNow> {
+  const last = await machineAsKept(asked, store);
+  const { load } = last;
+  if (!loadIsMeasuredAgain.decide({ cores: load.cores, isShortOfCores: isShortOfCores(last), askedAt, now: clock.now() })) return last;
   const measured = await measureCoresInUse(clock);
-  return on(measured.ok ? measured.value : null);
+  return { ...last, load: { ...load, cores: measured.ok ? measured.value : null } };
 }
 
 // ---- a slot
@@ -97,6 +100,15 @@ export async function requestSlot(asked: WorkAsking, working: Working): Promise<
   return request.value;
 }
 
+/** Adds the room as it is seen now to a request that waits to be let in, which keeps its place. */
+export async function addRoomSeen(request: SlotRequest["request"], room: SlotRequest["room"], working: Working): Promise<void> {
+  const fault = await added({ kind: "room-seen", request, room }, working);
+  if (fault !== null) throw new Error(`the room that was seen for ${request} was not kept: ${fault}`);
+}
+/** Whether a request is let in at its place as the record stands now. */
+export const isLetIn = async (request: SlotRequest["request"], { clock, store }: Working): Promise<boolean> =>
+  requestAtItsPlace.decide({ entries: await settledEntries(clock.now(), store), request }).answer === "let-in";
+
 /**
  * Asks for a slot for an agent that is to be set to work, and gives why it is not let in. What is not let in is given back at once.
  * `lone` says that no other agent that writes is at work in its run.
@@ -106,6 +118,13 @@ export async function requestForAgent({ lone, ...asked }: WorkAsking & { readonl
   const atItsPlace = { entries: await admissionEntries(working.store), request, lone };
   await endSlots(agentWorkGivesItsRequestBack.decide(atItsPlace), working);
   return { request, refusals: consult([noAgentWorkWithoutRoom] as const, atItsPlace, [], "never") };
+}
+
+/** Makes the reservation of an agent's start that agent's slot, where a rule of admission control says it is. One that is not joined lapses by itself. */
+export async function joinSlot(started: Omit<InputOf<typeof startJoinsItsReservation>, "entries">, working: Working): Promise<void> {
+  const entry = startJoinsItsReservation.decide({ ...started, entries: await admissionEntries(working.store) });
+  const fault = entry === null ? null : await added(entry, working);
+  if (fault !== null) throw new Error(`the agent ${started.agent} was not joined to its slot: ${fault}`);
 }
 
 /** Ends these slots, as a rule of admission control chose them. Of two ends of one slot the first counts, so nobody is waited for. */

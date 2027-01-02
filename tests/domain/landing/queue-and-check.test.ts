@@ -25,7 +25,7 @@ import {
 import type { QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { RunState } from "../../../payload/ts/domain/run/types.ts";
-import { unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
+import { toldByAnother, unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
@@ -158,7 +158,7 @@ for (const step of [8, 9] as const) {
     ]);
 }
 
-const instruct = (name: string, task: typeof T1 | null, words = `do ${name}`): Said => ({ kind: "instruction-given", instruction: idOf("instruction", name), words, task, direction: null });
+const instruct = (name: string, task: typeof T1 | null, words = `do ${name}`, agent: typeof ADA | null = null): Said => ({ kind: "instruction-given", instruction: idOf("instruction", name), words, task, agent, own: null, direction: null });
 const show = (name: string, agent: typeof ADA): Said => ({ kind: "instruction-shown", instruction: idOf("instruction", name), agent });
 const instructed = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T2), instruct("i3", null), instruct("i4", T1), show("i4", ADA), show("i1", BOB));
 describe("the instructions an agent has not read", () => {
@@ -168,9 +168,23 @@ describe("the instructions an agent has not read", () => {
   test("are all of them for an agent that was shown none", () => {
     expect(unreadInstructions(instructed.instructions, T2, BOB).map(({ instruction }) => String(instruction))).toEqual(["i2", "i3"]);
   });
+  test("hold one that is for this agent alone, and none that is for another", () => {
+    const run = runOf(PAYMENTS, instruct("i1", null, "one", ADA), instruct("i2", null, "two", BOB));
+    expect([ADA, BOB].map((agent) => unreadInstructions(run.instructions, null, agent).map(({ instruction }) => String(instruction)))).toEqual([["i1"], ["i2"]]);
+  });
   test("hold one whose work is done and that still binds, and none that was taken back", () => {
-    const run = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T1), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn" }, { kind: "instruction-ended", instruction: idOf("instruction", "i2"), how: "settled" });
+    const run = runOf(PAYMENTS, instruct("i1", T1), instruct("i2", T1), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn", home: null, direction: null }, { kind: "instruction-ended", instruction: idOf("instruction", "i2"), how: "settled", home: null, direction: null });
     expect(unreadInstructions(run.instructions, T1, ADA).map(({ instruction }) => String(instruction))).toEqual(["i2"]);
+  });
+});
+describe("the instructions another call tells an agent", () => {
+  const by = (call: string | null, name: string, agent = ADA): RunEntry => ({ ...entryHead, at: at(1), entry: show(name, agent), call: call === null ? null : idOf("tool-call", call) });
+  const told = (...entries: readonly RunEntry[]) => [...toldByAnother(entries, { agent: ADA, call: idOf("tool-call", "own") })].map(String);
+  test("are those the first entry of which is not of the call", () => {
+    expect(told(by("other", "i1"), by("own", "i1"), by("own", "i2"), by("other", "i2"), by(null, "i3"), by("own", "i3"))).toEqual(["i1", "i3"]);
+  });
+  test("hold none that was shown to another agent, or that nobody was shown", () => {
+    expect(told(by("other", "i1", BOB), by("own", "i1"), { ...entryHead, at: at(1), entry: instruct("i2", null) })).toEqual([]);
   });
 });
 rule(noLandingUnderUnreadInstructions, wordings["no-landing-under-unread-instructions"],
