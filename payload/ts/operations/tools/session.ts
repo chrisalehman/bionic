@@ -14,14 +14,14 @@ import { runRecord } from "../../formats/records/run-record.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
-import { opening } from "../activation.ts";
+import { activate, opening } from "../activation.ts";
 import { apply, type Working } from "../apply.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectHere } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, tried } from "../kept.ts";
 import { addToRun, runAskedAbout, runsOf, toldOfUnread } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
-import { addToSession, livenessOfSessions, sessionOf } from "../sessions.ts";
+import { livenessOfSessions } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
 
@@ -141,13 +141,11 @@ export async function activateByHand(root: string | null, called: Called): Promi
   const refusals = consult(ACTIVATION, { folder, found, project: main, isOfProject }, openedIn(ACTIVATION, called), "at-first-refusal");
   if (refusals.length > 0) return not(...refusals);
 
-  const state = await tried(sessionOf(session, called.store));
-  if (!state.ok) return not({ message: "session-not-activated", facts: { session, fault: state.error } });
-  if (isActive(state.value)) return did({ message: "session-is-active", facts: { session, project: main } });
-  const kept = await addToSession(session, { kind: "session-activated", page: BY_HAND }, called, called.call);
-  const fault = notKept(kept);
+  const activation = await activate({ session, page: BY_HAND, toolCall: called.call }, called, (state) => !isActive(state));
+  const fault = notKept(activation.kept);
   if (fault !== null) return not({ message: "session-not-activated", facts: { session, fault } });
-  const { context = [], messages = [] } = await opening(session, { kept, isNew: true }, called);
+  if (!activation.isNew) return did({ message: "session-is-active", facts: { session, project: main } });
+  const { context = [], messages = [] } = await opening(session, activation, called);
   return did({ message: "session-was-activated", facts: { session, project: main } }, ...context, ...messages);
 }
 

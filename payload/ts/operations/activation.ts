@@ -3,6 +3,7 @@
 import { consult } from "../core/consult.ts";
 import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { mainSkillActivates } from "../domain/agents/rules.ts";
+import type { SessionState } from "../domain/agents/types.ts";
 import type { AddedContext, Refusal } from "../domain/declared.ts";
 import { openRunsAreTold } from "../domain/run/rules.ts";
 import type { ChangeResult } from "../formats/change.ts";
@@ -23,7 +24,7 @@ export interface Opening {
 }
 interface Opened {
   readonly session: SessionId;
-  /** The name the main skill was called by. */
+  /** The name the main skill was called by, or the tool's that activates by hand. */
   readonly page: string;
   /** Null where the page was typed, which is no tool call. */
   readonly toolCall: ToolCallId | null;
@@ -38,10 +39,10 @@ export interface Activation {
  * Records that the session is active from here on, where it is not yet, and says what came of it. In a session whose record cannot be
  * read whole no guardrail could decide, so its page is not opened either, with the reason that reading gave.
  */
-export async function activate({ session, page, toolCall }: Opened, working: Working): Promise<Activation> {
+export async function activate({ session, page, toolCall }: Opened, working: Working, isToBe = (state: SessionState): boolean => mainSkillActivates.decide({ page, session: state })): Promise<Activation> {
   const state = await tried(sessionOf(session, working.store));
   if (!state.ok) return { kept: { gave: "failed", why: state.error }, isNew: false };
-  if (!mainSkillActivates.decide({ page, session: state.value })) return { kept: { gave: "done" }, isNew: false };
+  if (!isToBe(state.value)) return { kept: { gave: "done" }, isNew: false };
   const kept = await addToSession(session, { kind: "session-activated", page }, working, toolCall);
   return { kept, isNew: true };
 }
