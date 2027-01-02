@@ -174,8 +174,8 @@ interface BriefOfStart {
   readonly isPrototype: boolean;
   /** The brief the first line of the call's text names, as it stands there. Null where it names none. */
   readonly named: string | null;
-  /** That brief as the run's record has it. Null where bionic made none there. */
-  readonly made: { readonly task: TaskId; readonly name: string; readonly digest: Digest } | null;
+  /** That brief as the run's record has it, with the task its own text names. Null where bionic made none there. */
+  readonly made: { readonly task: TaskId | null; readonly name: string; readonly digest: Digest } | null;
   /** The digest of the file as it stands now. Null where there is none that can be read. */
   readonly found: Digest | null;
 }
@@ -205,7 +205,7 @@ export const noStartWithBriefOfAnother = refuses({
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: ({ task, name, isPrototype, named, made, found }: BriefOfStart): MadeFor | null => {
     if (isPrototype || named === null || made === null || found !== made.digest) return null;
-    return made.name === name && (task === null || made.task === task) ? null : { named, madeFor: made.name, ofTask: made.task, name: name ?? "", task: task ?? "" };
+    return made.name === name && (task === null || made.task === task) ? null : { named, madeFor: made.name, ofTask: made.task ?? "", name: name ?? "", task: task ?? "" };
   },
 });
 

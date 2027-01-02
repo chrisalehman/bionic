@@ -212,7 +212,7 @@ describe("LATE", () => {
 
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
     // Of a closed event whose handler is written, the sample breaks no rule.
-    const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
+    const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-agent-start", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
     const said: string[] = [];
     const folders = ["CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR"] as const;
     const before = folders.map((name) => [name, process.env[name]] as const);
