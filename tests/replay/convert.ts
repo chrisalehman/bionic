@@ -219,9 +219,11 @@ interface Jobs {
 }
 
 const isOption = ({ said }: Piece): boolean => said.startsWith("--");
+/** A text as a pattern that takes this text alone. */
+export const literal = (text: string): string => text.replace(/[.+*?()[\]{}^$|\\]/g, "\\$&");
 /** What a word of a form takes: `<fix|defer>` one of its words, `<n>` a number or a name, `<why>` any text, and all else itself. */
 const taking = (said: string): string => said.replace(/\[,.*$/, "").split(/(<(?:[^<>]|<[^<>]*>)*>)/).map((part, at) => {
-  if (at % 2 === 0) return part.replace(/[.+*?()[\]{}^$|\\]/g, "\\$&");
+  if (at % 2 === 0) return literal(part);
   const inner = part.slice(1, -1);
   return inner.includes("|") ? `(?:${inner.split(/\|(?![^<]*>)/).map(taking).join("|")})` : inner === "n" ? "[\\w.-]+" : "[^]*";
 }).join("");

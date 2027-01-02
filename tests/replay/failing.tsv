@@ -29,6 +29,8 @@ canonical-sdlc-evidence-gate-2	49	before a file write	refused by head-has-its-se
 canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate	25	before a shell command	refused by call-has-an-open-run, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
+canonical-sdlc-evidence-gate	26	before a shell command	refused by call-has-an-open-run, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	28	before a shell command	none -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	29	before a file write	none -> refused by head-has-its-settings
 canonical-sdlc-evidence-gate	30	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
@@ -101,54 +103,57 @@ close-replay-single	4	before a shell command	none -> asked by directing-call-ask
 close-replay-single	8	before a shell command	none -> asked by directing-call-asks
 close-replay-single	12	before a shell command	none -> asked by directing-call-asks
 close-replay-single	16	before a shell command	none -> asked by directing-call-asks
-doctor-walls	19	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	20	before a shell command	asked by actions-asked -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	21	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	22	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	23	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	24	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	25	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	26	before a shell command	asked by actions-asked -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	27	before a shell command	asked by actions-asked -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	28	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	29	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	30	before a shell command	asked by actions-asked -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	31	before a shell command	asked by actions-asked -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	32	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	33	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	34	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	35	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	36	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	37	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	38	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	39	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	40	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	41	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	42	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	43	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	44	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	45	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	46	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	47	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	48	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	49	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	50	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	51	before a shell command	none -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	52	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	53	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	54	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	55	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	56	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	57	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	58	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	59	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	60	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	61	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
-doctor-walls	62	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: bionic cannot run, because it cannot make or use a folder for its records (directly-in-home, at … ask the user to mend that and then to start Claude Code again.
+doctor-walls	19	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	20	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	21	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	22	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	23	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	24	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	25	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	26	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	27	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	28	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	29	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	30	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	31	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	32	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	33	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	34	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	35	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	36	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	37	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	38	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	39	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	40	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	41	before a shell command	refused by actions-asked, agent-leaves-it-to-the-orchestrator, no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	42	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	43	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	44	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	45	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	46	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	47	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	48	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	49	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	50	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	51	before a shell command	none -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	52	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	53	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	54	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	55	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	56	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	57	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	58	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	59	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	60	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	61	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
+doctor-walls	62	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
 door-landing-3	27	before a shell command	none -> asked by directing-call-asks
 farm-out-reminder	2	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	63	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	64	before a shell command	none -> refused by heavy-command-goes-to-an-agent
+farm-out-reminder	71	before a shell command	refused by heavy-command-goes-to-an-agent -> none
+farm-out-reminder	74	before a shell command	refused by heavy-command-goes-to-an-agent -> none
+farm-out-reminder	78	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	110	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	136	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	137	before a shell command	refused by heavy-command-goes-to-an-agent -> none
@@ -175,7 +180,11 @@ fold	250	before a shell command	none -> asked by directing-call-asks
 fold	252	before a shell command	none -> asked by directing-call-asks
 fold	280	before a shell command	none -> asked by directing-call-asks
 fold	297	before a shell command	none -> asked by directing-call-asks
+fold	373	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
+fold	375	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
+fold	379	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
 fold	384	before a shell command	none -> refused by heavy-command-goes-to-an-agent
+fold	437	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
 fold	487	before a shell command	none -> asked by directing-call-asks
 fold	495	before a shell command	none -> asked by directing-call-asks
 fold	500	before a shell command	none -> asked by directing-call-asks

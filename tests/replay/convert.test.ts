@@ -6,20 +6,18 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { succeeded } from "../../payload/ts/core/result.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import type { Change } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { isToolName, readCall } from "../../payload/ts/tool-calls/table.ts";
-import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
-import { recordingsOf } from "../../tools/ts/record.ts";
-import { ROOT } from "../../tools/ts/sandbox.ts";
 import { contentsOf, lines } from "../record/recordings.ts";
 import { valueOf } from "../support/value-of.ts";
 import { checksum, type Converted, type Conversion, converter, listed, type RecordedCall } from "./convert.ts";
 import { type Asked, type Files, makerOf, PROJECT, SESSION, STATE, WORLD } from "./made.ts";
+import { isRecorded, NOT_RUN, RECORDINGS } from "./run.ts";
 
 const OTHER = "6e7f8091-2a3b-4c4d-9e0f-1a2b3c4d5e6f";
 const AT = "2026-10-04T00:00:00Z";
@@ -412,7 +410,7 @@ describe("CONVERT", () => {
       ["approve raise passes --to 4 --adds 10", "approval_raise", { allowance: "review-passes", to: 4, adds: 10 }],
       ["approve D2 --option 1", "decision_rule", { decision: "D2", option: 1 }],
       ["decisions rule D7 --option 1", "decision_rule", { decision: "D7", option: 1 }],
-      ["decisions rule --all D2.3=2 D4.1=yes", "decision_rule", { each: [{ decision: "D2", round: 3, answer: 2 }, { decision: "D4", round: 1, answer: "yes" }] }],
+      ["decisions rule --all D2.3=2 D4.1=yes D5.1=1", "decision_rule", { each: [{ decision: "D2", round: 3, answer: 2 }, { decision: "D4", round: 1, answer: "yes" }, { decision: "D5", round: 1, answer: 1 }] }],
       ["decisions", "decision_list", {}],
       ["finding-move record/x.md#1 fix --why 'my word' --starter person", "finding_resolve", { finding: "record/x.md#1", resolution: "fix", why: "my word", byPrincipal: true }],
       ["finding-move record/x.md#1 fixed T4", "finding_link", { finding: "record/x.md#1", fixedBy: "T4" }],
@@ -442,9 +440,7 @@ describe("CONVERT", () => {
     expect(asked({ door: "hooks/execution-recorder.sh", input: after }).carried).toBe(false);
   });
 
-  const RECORDINGS = recordingsOf(ROOT, FINAL_BUILD);
-  const kept = existsSync(join(RECORDINGS, "calls"));
-  test.skipIf(!kept)(`every recorded call of a hook is converted or has its reasons${kept ? "" : " -- did not run, because this machine has no recordings"}`, () => {
+  test.skipIf(!isRecorded)(`every recorded call of a hook is converted or has its reasons${NOT_RUN}`, () => {
     const recorded = contentsOf(RECORDINGS);
     const counts = new Map<string, number>();
     const count = (...of: readonly string[]): void => { counts.set(of.join("\t"), (counts.get(of.join("\t")) ?? 0) + 1); };

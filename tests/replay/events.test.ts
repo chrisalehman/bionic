@@ -3,11 +3,15 @@
 // carry it, and says why; or it stands by its name in failing.tsv, where it is owed. No call is in none of the four.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { instead, planted } from "../start/planted.ts";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { instead, planted, SHIPPED } from "../start/planted.ts";
 import { listed } from "./convert.ts";
 import { command, FORCED, MERGE, recordingOf } from "./made.ts";
+import { SECOND } from "./pinned.ts";
 import { type Before, compared, countsOf, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, unlisted } from "./run.ts";
 
 const rule = (name: string): Before["carriers"][number] => ({ by: "rule", rule: name });
@@ -29,6 +33,10 @@ describe("EVENTS", () => {
     // A sentence the lists give to a difference has no rule in the new program.
     expect(compared(shell("refused", { by: "difference", number: 12 }), program("none"))).toEqual({ is: "difference", numbers: [12] });
     expect(compared(shell("refused", { by: "no-rule", reason: "words only" }), program("none"))).toEqual({ is: "failing", what: "refused -> none" });
+    // An answer that came from no rule is no answer, whatever the shell's was and whatever is known of it.
+    const broken: Now = { decision: "refused", rules: [], fault: "the core cannot run" };
+    expect(compared(shell("refused", { by: "difference", number: 12 }), broken)).toEqual({ is: "failing", what: "refused -> refused by no rule: the core cannot run" });
+    expect(compared(shell("none"), { ...broken, decision: "none" })).toEqual({ is: "failing", what: "none -> none by no rule: the core cannot run" });
   });
 
   test("a sentence of the shell is told by its words, and by its heading where the rest was cut short", () => {
@@ -61,11 +69,44 @@ describe("EVENTS", () => {
     expect(notReplayed(made)).toEqual(new Map([["before an agent's start", 0], ["a permission request", 0], ["the end of a turn and the stop of an agent", 1]]));
   }, 120_000);
 
+  test("each call of a test file finds the world it was recorded in, and nothing of the call before it", async () => {
+    const pushed = command("git push origin HEAD");
+    const without = { ...pushed, files: Object.fromEntries(Object.entries(pushed.files ?? {}).filter(([path]) => !path.includes("engaged-"))) };
+    const onAnother = { ...pushed, files: { ...pushed.files, ".git/HEAD": "ref: refs/heads/topic\n" } };
+    // The first session is active and on the protected branch, the second is not active, and the third is active on another branch.
+    const outcomes = await replay({ recordings: recordingOf([[pushed, "nothing"], [without, "nothing"], [onAnother, "nothing"]]) });
+    expect(shownOf(outcomes)).toEqual(["failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch", "same", "same"]);
+  }, 120_000);
+
+  test("a core that is asked about a recorded call has the recorded second as its time, and no other core has", () => {
+    const timeIn = (env: Readonly<Record<string, string>>): number => {
+      const { stdout, stderr } = spawnSync(process.execPath, ["--preload", join(ROOT, "tests/replay/pinned.ts"), "-e", "console.log(Date.now())"], { env: { CLAUDE_PLUGIN_ROOT: SHIPPED, ...env } });
+      if (stderr.length > 0) throw new Error(stderr.toString());
+      return Number(stdout.toString());
+    };
+    expect(timeIn({ [SECOND]: "1800000000" })).toBe(1_800_000_000_000);
+    expect(Math.abs(timeIn({}) - Date.now())).toBeLessThan(60_000);
+  }, 120_000);
+
   test("a refusal that is turned into a question fails the call it was recorded for", async () => {
     const made = recordingOf([[command("git push --force origin main"), FORCED]]);
     const asking = planted({ "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', 'decision: "asked", reasons: refusals') });
     const [found] = await replay({ recordings: made, plugin: asking });
     expect(found?.is === "failing" ? [found.before.decision, found.now.decision] : found).toEqual(["refused", "asked"]);
+  }, 120_000);
+
+  test("a call whose time ran out, as on a machine that stood still, is put again, and fails where it runs out each time", async () => {
+    const made = recordingOf([[command("git push --force origin main"), FORCED]]);
+    const stood = join(realpathSync(mkdtempSync(join(tmpdir(), "stood-"))), "once");
+    const files = 'import.meta.require("node:fs")';
+    const standing = (stands: string): string => planted({
+      "hooks/hooks.json": instead('"timeout": 60', '"timeout": 2'),
+      "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: (${stands}, "refused" as const), reasons: refusals`),
+    });
+    const [once] = await replay({ recordings: made, plugin: standing(`${files}.existsSync("${stood}") || (${files}.writeFileSync("${stood}", ""), Bun.sleepSync(4000))`) });
+    expect(once?.is === "same" ? once.late : once).toBe(1);
+    const [always] = await replay({ recordings: made, plugin: standing("Bun.sleepSync(4000)") });
+    expect(always?.is === "failing" ? [always.late, always.what] : always).toEqual([3, "refused by no-forced-push -> refused by no rule: its time ran out"]);
   }, 120_000);
 
   test("a recording that cannot be read ends the replay", async () => {
@@ -91,7 +132,7 @@ describe("EVENTS", () => {
   }, 120_000);
 
   test("a failing call is excepted by its own line alone, and a line goes with its failure", () => {
-    const failing = (n: number, what: string): Outcome => ({ test: "a", n, event: "before a shell command", is: "failing", what, before: shell("none"), now: program("none"), ms: 1 });
+    const failing = (n: number, what: string): Outcome => ({ test: "a", n, event: "before a shell command", is: "failing", what, before: shell("none"), now: program("none"), ms: 1, late: 0 });
     const line = (n: string, what: string): readonly string[] => ["a", n, "before a shell command", what];
     expect(unlisted([failing(1, "x"), failing(2, "x")], [line("1", "x"), line("2", "x")])).toEqual([]);
     expect(unlisted([failing(1, "x"), failing(2, "x")], [line("1", "x")])).toEqual(["a 2: fails and is not listed: x"]);

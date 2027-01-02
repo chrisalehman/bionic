@@ -14,7 +14,7 @@ import { type Heard, claudeCode } from "../stub/claude-code.ts";
 import { readAnswer } from "../stub/answer.ts";
 import { isEventKind, EVENTS } from "../stub/events.ts";
 import { isList, isObject, isText, parsed } from "../stub/json.ts";
-import { type Converted, converter, type RecordedCall } from "./convert.ts";
+import { type Converted, converter, literal, type RecordedCall } from "./convert.ts";
 import { FAULT, NAMES, SECOND } from "./pinned.ts";
 import { putBack } from "./put-back.ts";
 
@@ -44,7 +44,7 @@ export interface Now {
   readonly decision: Decision;
   /** The rules that refused, or those that asked where none did. */
   readonly rules: readonly string[];
-  /** Why no rule was asked, where the answer came from no rule: a core that cannot run, or a handler that failed. */
+  /** Why no rule was asked, where the answer came from no rule: a core that cannot run, a handler that failed, or a time that ran out. */
   readonly fault: string | null;
 }
 /** How the two answers stand to each other. A failure says what differs, and no word of the call. */
@@ -55,16 +55,23 @@ export interface Call {
   readonly n: number;
   readonly event: string;
 }
-export type Outcome = Call & ({ readonly is: "not-carried"; readonly why: string } | (Found & { readonly before: Before; readonly now: Now; readonly ms: number }));
+export type Outcome = Call & ({ readonly is: "not-carried"; readonly why: string } | (Found & {
+  readonly before: Before;
+  readonly now: Now;
+  /** How long the last answer took. */
+  readonly ms: number;
+  /** How often its time ran out. */
+  readonly late: number;
+}));
 
 const shown = (decision: Decision, by: readonly string[]): string => `${decision}${by.length === 0 ? "" : ` by ${[...by].sort().join(", ")}`}`;
 
-/** Two answers are the same where they decide the same by one rule. */
+/** Two answers are the same where they decide the same by one rule. An answer that came from no rule is none, and no difference excuses it. */
 export function compared(before: Before, now: Now): Found {
   const rules = before.carriers.flatMap((one) => (one.by === "rule" ? [one.rule] : []));
-  if (before.decision === now.decision && (now.decision === "none" || now.rules.some((rule) => rules.includes(rule)))) return { is: "same" };
+  if (now.fault === null && before.decision === now.decision && (now.decision === "none" || now.rules.some((rule) => rules.includes(rule)))) return { is: "same" };
   const numbers = [...new Set(before.carriers.flatMap((one) => (one.by === "difference" ? [one.number] : [])))];
-  if (numbers.length > 0) return { is: "difference", numbers };
+  if (now.fault === null && numbers.length > 0) return { is: "difference", numbers };
   return { is: "failing", what: `${shown(before.decision, rules)} -> ${shown(now.decision, now.fault === null ? now.rules : [`no rule: ${now.fault}`])}` };
 }
 
@@ -91,7 +98,7 @@ function textsOf({ said }: Place): readonly string[] {
 const isTelling = (part: string): boolean => /[a-z]{2,} [a-z]{2,}/i.test(part) && part.length > 8;
 const partsOf = (texts: readonly string[]): readonly string[] => texts.flatMap((text) => text.split(FILLED)).map(oneLine).filter(isTelling);
 const headingsOf = (texts: readonly string[]): readonly RegExp[] => texts.map(oneLine).filter((text) => text.split(FILLED).some((part) => isTelling(oneLine(part))))
-  .map((text) => new RegExp(`^${text.split(FILLED).map((part) => part.replace(/[.*+?()[\]{}^$|\\]/g, "\\$&")).join(".*")}$`));
+  .map((text) => new RegExp(`^${text.split(FILLED).map(literal).join(".*")}$`));
 /** What a refusal of the shell's says it refuses for: `bionic: push refused — <this> (<what to do>)`. */
 const headingIn = (line: string): string | undefined => /^bionic: [\w-]+ refused — (.*) \([^()]*\)$/.exec(line.trim())?.[1];
 function carrierOf(text: string): Carrier {
@@ -163,7 +170,7 @@ const namesIn = (printed: string): readonly { readonly refused: readonly string[
   printed.split("\n").flatMap((line) => (line.startsWith(NAMES) ? [JSON.parse(line.slice(NAMES.length)) as { readonly refused: readonly string[]; readonly asked: readonly string[] }] : []));
 
 /** Puts one event to the plugin through the stub, in the world it was recorded in. */
-async function ask(plugin: string, call: RecordedCall, { sent, project, claudeHome }: Converted, given: (text: string) => string): Promise<{ readonly now: Now; readonly ms: number }> {
+async function ask(plugin: string, call: RecordedCall, { sent, project, claudeHome }: Converted, given: (text: string) => string): Promise<{ readonly now: Now; readonly ms: number; readonly isLate: boolean }> {
   const { session_id: session, hook_event_name: event, ...more } = JSON.parse(given(JSON.stringify(sent))) as Record<string, unknown>;
   const kind = String(event);
   if (!isEventKind(kind)) throw new Error(`no event of Claude Code's: ${kind}`);
@@ -184,6 +191,8 @@ async function ask(plugin: string, call: RecordedCall, { sent, project, claudeHo
   const ms = Math.round(performance.now() - from);
   if (heard.entries.length === 0) throw new Error(`the plugin lists nothing for ${kind}`);
   await code.close();
+  // What a core says when its time has run out is heard by nobody.
+  if (heard.entries.some(({ came }) => came === "late")) return { now: { decision: heard.decision, rules: [], fault: "its time ran out" }, ms, isLate: true };
   const printed = code.printed();
   const named = namesIn(printed);
   const rules = [...new Set(named.flatMap(({ refused, asked }) => (heard.decision === "refused" ? refused : heard.decision === "asked" ? asked : [])))];
@@ -192,7 +201,7 @@ async function ask(plugin: string, call: RecordedCall, { sent, project, claudeHo
   const cannotRun = /^bionic cannot run, because [^(]*\(([\w-]+)/.exec(said)?.[1];
   // No path of a recording goes into what is kept of an answer.
   const fault = heard.decision === "none" || rules.length > 0 ? null : (failed ?? (cannotRun === undefined ? said : `the core cannot run (${cannotRun})`)).replaceAll(/\/\S+/g, "…");
-  return { now: { decision: heard.decision, rules, fault }, ms };
+  return { now: { decision: heard.decision, rules, fault }, ms, isLate: false };
 }
 
 // ---- the whole
@@ -205,6 +214,8 @@ export interface Replay {
 }
 /** How many cores are asked at a time. */
 const AT_ONCE = 8;
+/** How often a call is put whose time runs out. */
+const TRIES = 3;
 /** The calls of one test file are put to the core one after the other in one folder, this many at most. */
 const IN_ONE_FOLDER = 25;
 
@@ -249,9 +260,14 @@ export async function replay({ recordings = RECORDINGS, plugin = SHIPPED, only =
       try {
         for (const [at, call, recorded, converted] of calls) {
           const before = answered(recorded, String(converted.sent["hook_event_name"]), text, carriers);
-          await back.put(recorded, converted);
-          const { now, ms } = await ask(plugin, recorded, converted, back.given);
-          outcomes[at] = { ...call, ...compared(before, now), before, now, ms };
+          // A time that ran out says nothing of a rule, and may be the machine's that stood still.
+          for (let late = 0, tries = 1; ; tries++) {
+            await back.put(recorded, converted);
+            const { now, ms, isLate } = await ask(plugin, recorded, converted, back.given);
+            if (isLate) late++;
+            outcomes[at] = { ...call, ...compared(before, now), before, now, ms, late };
+            if (!isLate || tries === TRIES) break;
+          }
         }
       } finally {
         back.remove();
