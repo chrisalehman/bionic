@@ -13,7 +13,7 @@ import type { DecisionToPut, Grant, Granted, NoFit, WaitingForAnAnswer } from ".
 import type { GivenOpinionOnAText, OpinionWanted } from "../../../payload/ts/domain/steps/opinions.ts";
 import * as open from "../../../payload/ts/domain/steps/question-rules.ts";
 import type { QuestionAbout } from "../../../payload/ts/domain/steps/questions.ts";
-import type { PromptInRun, PutReply, SubmittedPrompt } from "../../../payload/ts/domain/steps/replies.ts";
+import type { PromptInRun, PutReply, SubmittedPrompt } from "../../../payload/ts/domain/steps/principal-directions.ts";
 import { rules } from "../../../payload/ts/domain/steps/rules.ts";
 import type { Approval, TypedReply } from "../../../payload/ts/domain/steps/types.ts";
 import { FIRST_PRINCIPLES } from "../../../payload/ts/messages/phrases.ts";

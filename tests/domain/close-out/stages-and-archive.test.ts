@@ -301,7 +301,7 @@ const CAUSE: RecordedCause = {
   files: ["src/bill.ts"], refutes: [], restates: null, decidedOn: null, asked: null, fixes: [], waived: false,
 };
 const READING: Reading = {
-  at: at(10), question: "evidence", commit: B, reviewer: null, file: "record/shop/T9.md", digest: CAUSE.review, result: "pass", findings: [], causes: [], from: { written: "aaaa", commit: A }, scope: "piece", verdicts: [],
+  at: at(10), question: "evidence", commit: B, reviewer: null, file: "record/shop/T9.md", digest: CAUSE.review, result: "pass", findings: [], causes: [], from: { written: "aaaa", commit: A }, scope: "piece", criterionResults:[],
 };
 const standing = (number: number, state: StandingCause["state"], other: Partial<RecordedCause> = {}): StandingCause => ({ reading: READING, cause: { ...CAUSE, cause: number, ...other }, state, waived: false });
 const inherited = (number: number, now: "open" | "again" | "adopted" | "closed", text = `deferred: record/old/T1.md#${number} S3 off "old ${number}" stated="-" from=wave-02`) => ({ cause: `record/old/T1.md#${number}`, text, now });

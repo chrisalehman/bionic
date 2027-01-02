@@ -8,7 +8,7 @@ hooks/poker/plan.sh	1229	poker_loop_ask	0e4b9744fd9c	refuses	diagnosis-answers-a
 hooks/poker/plan.sh	1237	poker_loop_ask	ef684a0c3abf	refuses	diagnosis-answers-a-repeated-failure
 hooks/poker/plan.sh	1240	poker_loop_ask	6d29a8aa5af5	refuses	diagnosis-answers-a-repeated-failure
 hooks/poker/plan.sh	1251	poker_finding_lines	cb0c4ea18c23	refuses	no-rule It hands on what another place says, and that place has the rule.
-hooks/poker/plan.sh	2709	poker_verb_check_from	20f980daebe6	refuses	checks-are-taken-from-the-working-branch
+hooks/poker/plan.sh	2709	poker_verb_check_from	20f980daebe6	refuses	release-check-is-taken-from-the-working-branch
 hooks/poker/plan.sh	2714	poker_verb_check_from	e3a726012032	refuses	no-rule a write that fails is answered by the store, which says what was not written
 hooks/poker/proof.sh	134	finding_called	041c0ad68b34	refuses	no-rule It opens or closes the question the shell keeps for the person about a cause. The state of a cause says it in the program, and nothing is kept beside that.
 hooks/poker/proof.sh	141	finding_decide	a68b5ef3bdac	refuses	no-rule It is the command to run again, which the shell adds to its other refusals.

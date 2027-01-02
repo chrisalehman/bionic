@@ -102,6 +102,7 @@ const ORDINARY: Readonly<Record<string, string>> = {
   call: "the use of a tool",
   calls: "uses of a tool",
   check: "to look whether a thing is so, and a test run asked for",
+  checks: "what a review holds a change to",
   close: "to end a thing",
   command: "a command of the shell",
   commands: "commands of the shell",

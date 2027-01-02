@@ -167,7 +167,7 @@ const WORDS: { readonly [What in Facts["review-answer-has-its-words"]["what"]]: 
 
 const NO_LIMIT = {
   "has-its-task": "has its task, which fixes it",
-  "the-principal-has-it-fixed": "is to be fixed by the principal's word",
+  "the-principal-has-it-fixed": "is to be fixed by the principal's direction",
   "fixed": "is fixed",
 } as const satisfies Readonly<Record<Facts["known-limit-is-of-a-cause-left-unfixed"]["fault"], string>>;
 

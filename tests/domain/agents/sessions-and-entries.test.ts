@@ -380,7 +380,7 @@ describe("whose call it is", () => {
 
 describe("the start of an agent", () => {
   const mayStart = ["bionic:researcher", "bionic:test-runner", "bionic:auditor", "bionic:critic", "Explore", "Plan"];
-  rule(declared.noWriterStartedByAgent, wordings["no-writer-started-by-agent"],
+  rule(declared.noWritingAgentStartedByAgent, wordings["no-writing-agent-started-by-agent"],
     [
       ["the start of a writing agent by an agent", { agent: A1, start: start() }, { agent: "a1", type: "bionic:implementor", mayStart }, ["bionic:implementor", "bionic:researcher", "orchestrator"]],
       ["the start of an agent of no named type by an agent", { agent: A1, start: start({ agentType: null }) }, { agent: "a1", type: "", mayStart }, ["no type"]],
@@ -410,7 +410,7 @@ describe("the start of an agent", () => {
   const inTurn: Made = {
     first: [[1, ofTask("T1")]], middle: [[2, takenOver("T1", FIRST)], [4, takenOver("T1", LAST)], [5, closed("T1")]], last: [[3, takenOver("T1", MIDDLE)]], joined: [["T1", "a1", 1]],
   };
-  rule(declared.oneWriterForTask, wordings["one-writer-for-task"],
+  rule(declared.oneWritingAgentForTask, wordings["one-writing-agent-for-task"],
     [
       ["a second writing agent on a task, in this session", { ...asked, session: stateOf({ own: [[1, ofTask("T1")]] }) }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["T1", "close"]],
       ["one on a task a writer of another session holds", { ...asked, others: [stateOf({}), stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["T1", "first", "take"]],
@@ -543,7 +543,7 @@ describe("an agent two sessions took from a third before either read the other's
   test("has one answer in each session to every rule that asks who holds it", () => {
     const [first, middle, last] = taken(2, 3);
     const asks = (session: SessionState, ...others: readonly SessionState[]) => [
-      declared.oneWriterForTask.decide({ start: start({ name: "another" }), run: RUN, task: task("T1"), session, others })?.session,
+      declared.oneWritingAgentForTask.decide({ start: start({ name: "another" }), run: RUN, task: task("T1"), session, others })?.session,
       declared.noNameInUse.decide({ start: start({ name: "one" }), session, others })?.name,
       noUnlistedStopOfListedAgent.decide({ given: "a1", session, others }),
     ];

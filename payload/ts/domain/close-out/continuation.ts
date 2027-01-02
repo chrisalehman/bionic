@@ -127,7 +127,7 @@ export const changesOfAContinuation = chooses({
   },
 });
 
-interface WriterOfAPage {
+interface WhatWritesAPage {
   /** The page, by each path a plan may name it with. */
   readonly paths: readonly string[];
   readonly tasks: readonly { readonly task: TaskId; readonly kind: TaskKind; readonly is: TaskState["is"]; readonly files: readonly string[] }[];
@@ -136,7 +136,7 @@ export const continuationIsWrittenByItsTask = tells({
   name: "continuation-is-written-by-its-task",
   decides: "Where a task of the close-out that was started has the page on the end of the run among its files, that task writes it and the close-out writes none of it.",
   appliesTo: "tool",
-  decide: ({ paths, tasks }: WriterOfAPage): { readonly task: string; readonly file: string } | null =>
+  decide: ({ paths, tasks }: WhatWritesAPage):{ readonly task: string; readonly file: string } | null =>
     tasks.filter(({ kind, is }) => kind === "close-out" && is !== "pending" && is !== "dropped")
       .flatMap(({ task, files }) => files.filter((file) => paths.includes(file)).slice(0, 1).map((file) => ({ task, file })))[0] ?? null,
 });
