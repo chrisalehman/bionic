@@ -64,7 +64,7 @@ describe("CANNOT-RUN", () => {
   // ---- a place of the store
 
   const places: readonly (readonly [string, (one: World) => void, (one: World) => string, string])[] = [
-    ["a folder that may not be written", ({ project }) => chmodSync(project, 0o500), ({ project }) => join(project, ".bionic/state"), "EACCES"],
+    ["a folder that may not be written", ({ project }) => chmodSync(project, 0o500), ({ project }) => join(project, ".bionic"), "EACCES"],
     ["a file where a folder is to stand", ({ git }) => writeFileSync(join(git, "bionic-3"), ""), ({ git }) => join(git, "bionic-3"), "what stands there is no folder"],
     ["a link on the way", ({ project, claudeHome }) => symlinkSync(claudeHome, join(project, ".bionic")), ({ project }) => join(project, ".bionic"), "a link stands there"],
     ["a git folder that cannot be found", ({ project, git }) => { renameSync(git, join(project, "moved")); writeFileSync(git, "gitdir: gone\n"); }, ({ project }) => join(project, "gone"), "no git folder stands there"],

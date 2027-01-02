@@ -41,10 +41,10 @@ const begun: RunFacts["begun"] = { at: moment(0), core, session, bionic: "3.0.0"
 const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"] = new Map()): RunState => stateOf({ run, begun, entries, replyUses });
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
-  run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
+  run, begunAt: moment(0), orchestrator: null, takenUp: [], step: 0, settings: [],
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
-  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
+  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [], landingObjections: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
@@ -62,6 +62,7 @@ const T4 = idOf("task", "T4");
 const T5 = idOf("task", "T5");
 const D1 = idOf("decision", "D1");
 
+const takesUp = (one: string, from: string | null): Entry => ({ kind: "orchestrator-named", session: idOf("session", one), from: from === null ? null : idOf("session", from), direction: { how: "typed-command", said: "/bionic:run" } });
 const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, replies: ["yes", "no"], sentence: "Is it?", replyLine: "Reply: yes · no" };
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
@@ -84,7 +85,7 @@ const early = (number: string | null, of = "deploy-db"): Entry => ({ kind: "appr
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
-const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction: yes });
+const raise = (allowance: string, to: number, direction: Directed = yes): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction });
 const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
 const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
@@ -97,6 +98,8 @@ const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
 const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "objects", reason: "it builds what is there", stands: "src/pond.ts:12", file: null };
 const opinionKept = (reason: string): Entry => ({ kind: "opinion-kept", opinion: idOf("opinion", "O1"), reason });
+const objectedTo = (commit = C2, id = "O1"): Entry => ({ kind: "landing-objected-to", task: T4, commit, opinion: idOf("opinion", id) });
+const givenTo = (task: typeof T5): Entry => ({ kind: "objection-given-to-task", opinion: idOf("opinion", "O1"), task, reason: "it mends it there" });
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
@@ -121,11 +124,15 @@ const decided = (decision: Held | undefined, by: Held | null | undefined, ...ear
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
 const nothing = (): Gives => ({});
+/** An opinion that objects, and the objections to landings that stand on it. */
+const objected = (asked: Held | undefined, given: Held | undefined, ...landingObjections: readonly object[]): Gives => ({ opinions: [{ asked, given, kept: null }], landingObjections });
 
 /** For each kind the record has. A kind with no case here does not compile. */
 const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "orchestrator-named": [
-    { does: "the session named last directs the run", entries: [{ kind: "orchestrator-named", session, direction: { how: "typed-command", said: "/bionic:run" } }, { kind: "orchestrator-named", session: idOf("session", "s-2"), direction: yes }], gives: () => ({ orchestrator: "s-2" }) },
+    { does: "the session named last directs the run", entries: [takesUp("s-1", null), takesUp("s-2", "s-1")], gives: (...all) => ({ orchestrator: "s-2", takenUp: all }) },
+    { does: "of two that take it up at once from nobody the first directs it", entries: [takesUp("s-1", null), takesUp("s-2", null)], gives: (one) => ({ orchestrator: "s-1", takenUp: [one] }), not: { 1: "stands-already" } },
+    { does: "of two that take it up at once from a third the first directs it, and goes on to be asked for it", entries: [takesUp("s-1", null), takesUp("s-2", "s-1"), takesUp("s-3", "s-1"), takesUp("s-3", "s-2")], gives: (one, two, _, again) => ({ orchestrator: "s-3", takenUp: [one, two, again] }), not: { 2: "stands-already" } },
   ],
   "setting-chosen": [
     { does: "the last choice of a setting stands", entries: [setting("single"), setting("double")], gives: (_, last) => ({ settings: [last] }) },
@@ -231,6 +238,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "allowance-raised": [
     { does: "the last raise of each limit stands", entries: [raise("code", 10), raise("landing-size", 400), raise("code", 20)], gives: (_, size, last) => ({ allowances: [last, size] }) },
     { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
+    { does: "a reply raises a limit of the code", entries: [waits, shown, raise("code", 10, byReply)], gives: (one, _, raised) => ({ ...replies(one, true), allowances: [raised] }) },
+    { does: "a reply raises nothing of what the live runs may spend", entries: [waits, shown, raise("live-spend", 10), raise("live-spend", 900, byReply)], gives: (one, _, raised) => ({ ...replies(one, true), allowances: [raised] }), not: { 3: "not-at-the-prompt" } },
   ],
   "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
   "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", why: null, direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
@@ -293,6 +302,17 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the last reason why the text was kept stands beside the answer", entries: [opinion("one?"), opinionGiven, opinionKept("a"), opinionKept("b")], gives: (asked, given, _, kept) => ({ opinions: [{ asked, given, kept }] }) },
     { does: "nothing is kept over an answer that did not come", entries: [opinion("one?"), opinionKept("a")], gives: (asked) => ({ opinions: [{ asked, given: null, kept: null }] }), not: { 1: "names-nothing" } },
     { does: "nor over a question nobody asked", entries: [opinionKept("a")], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "landing-objected-to": [
+    { does: "the objection to what landed is held", entries: [lands, opinion("T4?"), opinionGiven, objectedTo()], gives: (landed, asked, given, one) => ({ ...task("landed", { landed }), ...objected(asked, given, { ...one, givenTo: null }) }) },
+    { does: "a landing has one", entries: [lands, opinion("T4?"), opinionGiven, objectedTo(), objectedTo()], gives: (landed, asked, given, one) => ({ ...task("landed", { landed }), ...objected(asked, given, { ...one, givenTo: null }) }), not: { 4: "stands-already" } },
+    { does: "there is none to a landing the record does not hold", entries: [opinion("T4?"), opinionGiven, objectedTo()], gives: (asked, given) => objected(asked, given), not: { 2: "names-nothing" } },
+    { does: "nor to another commit than the one that landed", entries: [lands, opinion("T4?"), opinionGiven, objectedTo(C1)], gives: (landed, asked, given) => ({ ...task("landed", { landed }), ...objected(asked, given) }), not: { 3: "names-nothing" } },
+    { does: "nor by an opinion that gave no answer", entries: [lands, opinion("T4?"), objectedTo()], gives: (landed, asked) => ({ ...task("landed", { landed }), opinions: [{ asked, given: null, kept: null }] }), not: { 2: "names-nothing" } },
+  ],
+  "objection-given-to-task": [
+    { does: "the last task it was given to answers it", entries: [lands, opinion("T4?"), opinionGiven, objectedTo(), givenTo(T4), givenTo(T5)], gives: (landed, asked, given, one, _, to) => ({ ...task("landed", { landed }), ...objected(asked, given, { ...one, givenTo: to }) }) },
+    { does: "an opinion that objects to no landing is given to none", entries: [opinion("one?"), opinionGiven, givenTo(T5)], gives: (asked, given) => objected(asked, given), not: { 2: "names-nothing" } },
   ],
   "manual-action": [
     { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) },

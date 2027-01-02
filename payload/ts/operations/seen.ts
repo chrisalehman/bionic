@@ -159,7 +159,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
       is: "read", run,
       seen: {
         ...ofNothing(state, asked.now), interval: configuration.interval, stated: configuration.stated, reading: { run, record: "read", plan }, work, agents,
-        takenUpAt: entriesOfKind(asked.entries, "orchestrator-named").at(-1)?.at ?? state.begunAt,
+        takenUpAt: state.takenUp.at(-1)?.at ?? state.begunAt,
         ...toldIn(entries), questions: (state.closed === null ? [...state.questions, ...session.questions] : []).map(({ question, words, at }) => ({ question, words, at, holds: [] })),
         onNoList: onNoList(asked),
       },
@@ -184,8 +184,10 @@ async function unreadRun({ run, session, now }: { readonly run: RunName; readonl
   const begun = await valueAt(runBegun, { run }, store, unread);
   if (begun === null) return { is: isDamaged ? "damaged" : "absent", run, seen: null };
   const entries = (await recordAt(runRecord, { run }, store, unread)).filter(({ entry }) => STILL_COUNTS.has(entry.kind));
-  const state = stateOf({ run, begun, entries, replyUses: new Map() });
-  if (state.orchestrator !== null && state.orchestrator !== session) return { is: "none" };
+  // A line that cannot be read may be the one by which a session took the run up, and the entry of the next one rests on it.
+  const orchestrator = entriesOfKind(entries, "orchestrator-named").at(-1)?.session ?? null;
+  if (orchestrator !== null && orchestrator !== session) return { is: "none" };
+  const state = { ...stateOf({ run, begun, entries, replyUses: new Map() }), orchestrator };
   return { is: "damaged", run, seen: { ...ofNothing(state, now), reading: { run, record: "not-read", plan: "read" } } };
 }
 

@@ -76,7 +76,8 @@ const shape = members({
   ...entryHead,
   entry: variants("kind", {
     /** The one session that directs the run from here on. It is named only when the principal directs that the run begins or is resumed there. */
-    "orchestrator-named": { session, direction: directionToBegin },
+    /** `from` is the session that directed the run as this one took it up, and null where none did. Where another directs it by then, the entry does not count. */
+    "orchestrator-named": { session, from: orNull(session), direction: directionToBegin },
     "setting-chosen": { setting: text, value: text, direction },
     "setting-withdrawn": { setting: text, direction },
     "step-taken": { step: wholeNumber },
@@ -123,7 +124,7 @@ const shape = members({
     "standing-permission-withdrawn": { permission, direction },
     /** The minutes it adds to the run. Null where nobody said. */
     "allowance-raised": { allowance: text, to: wholeNumber, adds: addedOrNull(wholeNumber), direction },
-    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
+    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction: directionAtPrompt },
     /** `why` the design's test was no longer the right one. Null in an entry from before it was kept. */
     "criterion-test-changed": { criterion: text, from: text, to: text, why: addedOrNull(wordedText), direction },
     /** One about nothing the record knows more of is null there, and waits for the principal. */
@@ -174,6 +175,10 @@ const shape = members({
     },
     /** The text stands as it is over what the opinion objects to, for this reason. */
     "opinion-kept": { opinion, reason: text },
+    /** The change landed all the same. What the objection says stands in the opinion. */
+    "landing-objected-to": { task, commit, opinion },
+    /** The task answers what the opinion objects to in a change that landed. The last one it was given to counts. */
+    "objection-given-to-task": { opinion, task, reason: text },
 
     // ---- the rest
 

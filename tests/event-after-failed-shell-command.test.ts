@@ -5,13 +5,15 @@ import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FAILING_COMMAND } from "../payload/ts/domain/evidence/test-runs.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { idOf } from "./formats/samples.ts";
 import type { World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf } from "./support/admission-record.ts";
-import { headOf, kept, open, type Setting, testEntries, TESTS, worldOf } from "./support/guarded-command.ts";
+import { headOf, heardOf, kept, open, type Setting, testEntries, TESTS, worldOf } from "./support/guarded-command.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { runEntriesOf } from "./support/run-on-disk.ts";
 import { heldByCommand, intended } from "./support/shell-call.ts";
@@ -74,6 +76,25 @@ describe("a command that failed", () => {
     const { one } = await after({ noRun: true }, { by: "a1" });
     expect(kept(one, "failure-shown")).toHaveLength(1);
   }, LIMIT);
+
+  test("and is the command that must fail is kept as reported, so that it counts again what an earlier report of it took away", async () => {
+    const lost = { kind: "failing-command-reported", shellCall: idOf("tool-call", "toolu_8"), as: "passed" } as const;
+    const one = worldOf({ noRun: true, entries: [lost] });
+    await using claude = open(one);
+    await heardOf(claude, one, FAILING_COMMAND, {}, { call: "toolu_9" });
+    // The same words under another id are of no command that was seen before it ran.
+    for (const call of ["toolu_10", "toolu_9", "toolu_9"]) expect(await fails(claude, { call, command: FAILING_COMMAND })).toMatchObject(SAID_NOTHING);
+    expect(kept(one, "failing-command-reported")).toEqual([lost, { ...lost, shellCall: idOf("tool-call", "toolu_9"), as: "failed" }]);
+  }, LIMIT);
+
+  test.each<readonly [string, Failed]>([["was interrupted", { interrupted: true }], ["is reported with no exit code", { error: "Command timed out" }], ["was ended by a signal", { error: "Exit code 137" }]])(
+    "and is the command that must fail, but %s, is no report of it", async (_, failed) => {
+      const one = worldOf({ noRun: true });
+      await using claude = open(one);
+      await heardOf(claude, one, FAILING_COMMAND, {}, { call: "toolu_9" });
+      expect(answered(await fails(claude, { command: FAILING_COMMAND, ...failed }))).toEqual(["answer"]);
+      expect([kept(one, "failing-command-intended").length, kept(one, "failing-command-reported")]).toEqual([1, []]);
+    }, LIMIT);
 
   test("in a session in which bionic is not active leaves nothing", async () => {
     const { one, heard } = await after({ inactive: true }, {}, (world) => { intended(world, { call: "toolu_9" }); heldByCommand(world, "toolu_9"); });

@@ -103,10 +103,13 @@ export async function takesAFile(folder: string): Promise<boolean> {
 }
 
 /** Makes a folder bionic owns, with the folders above it that are not there, and gives its path. One that is there keeps its mode. */
-export async function makeFolder(at: OwnedPath): Promise<Result<string, NotOwned | Unwritten>> {
+export const makeFolder = (at: OwnedPath): Promise<Result<string, NotOwned | Unwritten>> => folderMade(at, (path) => path);
+/** Makes the folder this one is to stand in, and not this one yet. */
+export const makeFolderAbove = (at: OwnedPath): Promise<Result<string, NotOwned | Unwritten>> => folderMade(at, dirname);
+async function folderMade(at: OwnedPath, which: (path: string) => string): Promise<Result<string, NotOwned | Unwritten>> {
   const place = locate(at);
   if (!place.ok) return place;
-  return madeFolder(place.value.path);
+  return madeFolder(which(place.value.path));
 }
 async function madeFolder(path: string): Promise<Result<string, Unwritten>> {
   try {

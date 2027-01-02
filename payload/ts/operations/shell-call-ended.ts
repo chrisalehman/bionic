@@ -9,7 +9,7 @@ import { slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
 import { isActive } from "../domain/agents/session-state.ts";
 import type { ActiveSession } from "../domain/agents/types.ts";
 import type { AddedContext } from "../domain/declared.ts";
-import { callThatShowsAFailure, resultOfATestRun, testRunIsOfCommittedCode, testRunRanToItsEnd } from "../domain/evidence/rules.ts";
+import { callThatShowsAFailure, passingTestRunNeedsAShownFailure, resultOfATestRun, testRunIsOfCommittedCode, testRunRanToItsEnd } from "../domain/evidence/rules.ts";
 import { type EndOfShellCall, hasEnded, shownFailure } from "../domain/evidence/test-runs.ts";
 import type { TestRun } from "../domain/evidence/types.ts";
 import { addEntry, type ChangeResult, notKept } from "../formats/change.ts";
@@ -58,7 +58,13 @@ async function shownBy(call: EndedShellCall, working: Working): Promise<{ readon
   if (!isActive(session)) return { isActive: false, says: [] };
   const { end, toolCall } = call;
   const exitLine = exitLineOf(end);
-  if (callThatShowsAFailure.decide(end) && exitLine !== null) must(await addToSession(call.session, { kind: "failure-shown", shellCall: toolCall, exitLine }, working, toolCall));
+  const showsAFailure = callThatShowsAFailure.decide(end);
+  if (showsAFailure && exitLine !== null) must(await addToSession(call.session, { kind: "failure-shown", shellCall: toolCall, exitLine }, working, toolCall));
+  const passed = resultOfATestRun.decide(end) === "passed";
+  // Only its first report is kept: a second one sent late would stand over that of a later call of the same command.
+  if (session.failingCommandsUnreported.includes(toolCall) && (showsAFailure || passed)) {
+    must(await addToSession(call.session, { kind: "failing-command-reported", shellCall: toolCall, as: passed ? "passed" : "failed" }, working, toolCall));
+  }
   // A command that failed may have made no commit, and the head would then be one that was let through.
   if (!end.failed) await keepUnadmittedCommits({ ...call, session }, working);
   return { isActive: true, says: await ofTheTests(call, session, working) };
@@ -71,8 +77,9 @@ function must(change: ChangeResult): void {
 
 // ---- a test run
 
-/** Of a run of the tests that is evidence of nothing, one of them says so, and why. */
 export const TEST_RUN = [testRunRanToItsEnd, testRunIsOfCommittedCode] as const;
+/** Of a run of the tests that is evidence of nothing, one of them says so, and why. */
+export const SHOWS_NOTHING = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;
 
 /** A call for which the event before it recorded no test run is none. The first report of one counts, so a second leaves no entry. */
 async function ofTheTests(call: EndedShellCall, session: ActiveSession, working: Working): Promise<readonly AddedContext[]> {
@@ -84,7 +91,7 @@ async function ofTheTests(call: EndedShellCall, session: ActiveSession, working:
     const entry = { kind: "test-run-reported", report, ran: maskCommand(call.command), state: await stateNow(call.folder, run.worktree) } as const;
     must(await byThisCore(working, (by) => addEntry(testRuns, { worktree: run.worktree }, { ...by, session: call.session, call: call.toolCall, override: null, entry })));
   }
-  return consult(TEST_RUN, { run: await made() ?? run, shown: shownFailure(session) }, [], "never");
+  return consult(SHOWS_NOTHING, { run: await made() ?? run, shown: shownFailure(session) }, [], "never");
 }
 /** Null for a run of no result, which leaves no report. */
 function reportOf(end: EndOfShellCall): Extract<TestRunEntry["entry"], { readonly kind: "test-run-reported" }>["report"] | null {

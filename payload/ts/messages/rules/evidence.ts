@@ -231,6 +231,10 @@ export const wordings: Wordings<Facts> = {
       : `${NOTHING} ${file} was made at ${short(commit)}, and the working branch is at ${short(head)}: it proves nothing of the code as it is now. Run it again there and give that run.`,
   "evidence-is-of-committed-work": ({ file }) =>
     `${NOTHING} ${file} was made over changes that were not committed, so it is evidence of no commit. Commit them, run it again and give that run.`,
+  "log-is-of-the-full-test-run": ({ file, commit, ran }) =>
+    commit === ""
+      ? `${NOTHING} ${file} does not say at which commit it was made, so nothing shows that it is the log of the full test run at ${short(ran)}. Give the log that run wrote, with its line “head=<commit> dirty=<n>”.`
+      : `${NOTHING} ${file} is the log of a run at ${short(commit)}, and the full test run was made at ${short(ran)}: what failed in this one it cannot say. Give the log of the run at ${short(ran)}.`,
   "evidence-says-that-it-passed": ({ file, ended }) => `${NOTHING} ${file} ${ENDED[ended]}.`,
 
   "earlier-failure-follows-a-full-test-run": ({ test }) =>

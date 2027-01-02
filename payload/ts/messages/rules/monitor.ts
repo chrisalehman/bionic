@@ -1,4 +1,5 @@
 // What the rules of `domain/monitor/` say.
+import { isBlank } from "../../core/text/blanks.ts";
 import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/monitor/rules.ts";
@@ -49,6 +50,22 @@ function finished({ task, agent, commit, waits }: Facts["finished-task-is-landed
   return `${who}. It was not said ready. Have it said with landing submit.${held}`;
 }
 
+/** The words of another, with a stop behind them where they have none, so that what follows is not read as theirs. */
+const stopped = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+function objectedTo({ task, commit, reason, dropped }: Facts["objection-to-a-landing-is-answered"]): string {
+  const says = `bionic: task ${task} landed at ${short(commit)}, and a second opinion objects to it${isBlank(reason) ? "." : `: ${stopped(reason)}`}`;
+  const back = dropped === "" ? "" : ` Task ${dropped}, which was to answer it, was dropped.`;
+  return `${says}${back} Answer it with session acknowledge: give the task that mends it, or say why it does not hold.`;
+}
+const NO_ANSWER: { readonly [Why in Facts["objection-goes-to-a-task-that-can-answer-it"]["why"]]: Worded<"objection-goes-to-a-task-that-can-answer-it"> } = {
+  "no-objection": ({ action }) => `${action} takes no task: only an objection to a change that landed is given to one. Leave the task out`,
+  "itself": ({ task }) => `what ${task} landed is what the second opinion objects to. Name the task that mends it`,
+  "plan-not-read": ({ task }) => `the plan could not be read, so whether it has ${task} is not known. Mend the plan, then give the task again`,
+  "not-in-the-plan": ({ task }) => `the plan has no such task as ${task}. Add it with task add first, or name one the plan has`,
+  "dropped": ({ task }) => `${task} was dropped and mends nothing. Name another task`,
+  "landed-before": ({ task, about }) => `${task} landed before the change of ${about} did, or with it, so it cannot have answered the objection. Name a later task`,
+};
+
 const OR_LEAVE_IT = "or acknowledge with session acknowledge what you leave, and say why.";
 export const wordings: Wordings<Facts> = {
   "late-agent-is-at-work": ({ agent, minutes }) => `bionic: ${agent} is past the ${minutes} min of its brief and at work. There is nothing to do: leave it at its work.`,
@@ -68,6 +85,8 @@ export const wordings: Wordings<Facts> = {
   "returned-task-is-mended": returned,
   "finished-task-is-landed": finished,
   "landed-task-is-told": ({ task, commit }) => `bionic: task ${task} has landed at ${short(commit)}. Mark it done in your task list.`,
+  "objection-to-a-landing-is-answered": objectedTo,
+  "objection-goes-to-a-task-that-can-answer-it": (facts) => `Nothing was recorded: ${NO_ANSWER[facts.why](facts)}.`,
   "free-places-are-told": ({ free, waiting }) =>
     `bionic: there is room for ${free} more writing ${free === 1 ? "agent" : "agents"}, and each task that could use it waits for other work: ${waiting.join(", ")}. Split the task the most of them wait for or put them in another order, or acknowledge this.`,
   "failed-test-run-is-mended": ({ commit, failed }) =>

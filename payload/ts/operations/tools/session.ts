@@ -1,19 +1,19 @@
 // What the tools on a session do: which sessions worked on a run, what waits to be done in the one the session directs, what its last
 // held turn was told of, what it leaves undone and why, the session's activation by hand, and the removal of what dead sessions left.
 import { consult } from "../../core/consult.ts";
-import type { RunName, SessionId } from "../../core/ids.ts";
+import type { RunName, SessionId, TaskId } from "../../core/ids.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { activationIsForThisProject, deadSessionsCleanedUp, noActivationWithoutFolder, noCleanupWithNothingDead } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { Liveness } from "../../domain/agents/types.ts";
-import { actionStandsToBeAcknowledged, factsOf, type NewsAndActions, newsAndActions, type Seen } from "../../domain/monitor/news-and-actions.ts";
+import { actionStandsToBeAcknowledged, factsOf, type NewsAndActions, newsAndActions, objectionGoesToATaskThatCanAnswerIt, type Seen } from "../../domain/monitor/news-and-actions.ts";
+import { stateOfTask } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { clearFolder, notKept } from "../../formats/change.ts";
 import { pathOf } from "../../formats/format.ts";
 import { liveSession } from "../../formats/home-store/live-session.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
-import { runRecord } from "../../formats/records/run-record.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
@@ -34,10 +34,9 @@ type Says = ToolAnswer["says"];
 export async function sessionsOfRun(called: Called): Promise<ToolAnswer> {
   const found = await runAskedAbout(called);
   if (!found.ok) return found.error;
-  const { run, orchestrator } = found.value.run;
-  const taken = entriesOfKind(await recordAt(runRecord, { run }, called.store, failsOnUnread), "orchestrator-named");
-  const first = new Map(taken.toReversed().map(({ session, at }) => [session, at]));
-  const sessions = [...new Set(taken.map(({ session }) => session))];
+  const { run, orchestrator, takenUp } = found.value.run;
+  const first = new Map(takenUp.toReversed().map(({ session, at }) => [session, at]));
+  const sessions = [...new Set(takenUp.map(({ session }) => session))];
   if (sessions.length === 0) return did({ message: "run-without-sessions", facts: { run } });
   return did(...sessions.map((session) => ({ message: "session-of-run", facts: { run, session, since: first.get(session) ?? "", directs: session === orchestrator } }) as const));
 }
@@ -106,23 +105,34 @@ interface Left {
   readonly action: string;
   /** What it is about, by each of the names it is pending under. None for one that is about nothing. */
   readonly subjects: readonly string[];
+  /** The task that answers the objection it is about. Null where nothing is done for it. */
+  readonly task: TaskId | null;
   readonly why: string;
 }
 const LEFT_UNDONE = [actionStandsToBeAcknowledged] as const;
+const GIVEN = [objectionGoesToATaskThatCanAnswerIt] as const;
 /** All of it stands, or nothing is recorded: whoever acknowledges several together means what they were shown together. */
-export async function acknowledge({ action, subjects, why }: Left, called: Called): Promise<ToolAnswer> {
+export async function acknowledge({ action, subjects, task, why }: Left, called: Called): Promise<ToolAnswer> {
   const now = await standingIn(called);
   if ("says" in now) return now.did ? not(...now.says) : now;
-  const { run, standing } = now;
+  const { run, seen, standing } = now;
   const all = subjects.length === 0 ? [""] : [...new Set(subjects)];
   const refusals = all.flatMap((about) => consult(LEFT_UNDONE, { action, about, standing }, openedIn(LEFT_UNDONE, called), "never"));
   if (refusals.length > 0) return not(...refusals);
+  const { landingObjections: objections } = seen.run;
+  const to = task === null ? null : { task, plan: seen.work?.plan ?? null, to: stateOfTask(seen.run, task), objections };
+  const cannot = to === null ? [] : all.flatMap((about) => consult(GIVEN, { ...to, action, about }, openedIn(GIVEN, called), "never"));
+  if (cannot.length > 0) return not(...cannot);
   const says: Says[number][] = [];
   for (const one of standing.filter(({ message, about }) => message.message === action && all.includes(about))) {
     const { about } = one;
-    const fault = notKept(await addToRun(run, called.caller.session, { kind: "pending-action-acknowledged", action, about, facts: factsOf(one), reason: why }, called, called.call));
+    const given = task === null ? undefined : objections.find((objection) => objection.task === about);
+    const entry = task === null || given === undefined
+      ? { kind: "pending-action-acknowledged", action, about, facts: factsOf(one), reason: why } as const
+      : { kind: "objection-given-to-task", opinion: given.opinion, task, reason: why } as const;
+    const fault = notKept(await addToRun(run, called.caller.session, entry, called, called.call));
     if (fault !== null) return not(...says, { message: "action-not-acknowledged", facts: { action, about, fault } });
-    says.push({ message: "action-acknowledged", facts: { action, about, why } });
+    says.push(entry.kind === "objection-given-to-task" ? { message: "objection-was-given", facts: { about, task: entry.task, why } } : { message: "action-acknowledged", facts: { action, about, why } });
   }
   return did(...says);
 }

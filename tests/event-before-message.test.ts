@@ -91,7 +91,7 @@ interface Sent {
 const sent = (claude: ClaudeCode, to: string | undefined, { call = "toolu_1", message = "Dig on.", by }: Sent = {}): Promise<Heard> => claude.happened("PreToolUse", "SendMessage", {
   tool_use_id: call, tool_input: { ...(to === undefined ? {} : { to }), message }, ...(by === undefined ? {} : { agent_id: by, agent_type: WRITER }),
 });
-const NOTHING: Admission = { entries: [], standing: [] };
+const NOTHING: Admission = { entries: [], standing: [], promised: [] };
 const slotsIn = (one: World): Admission => (existsSync(admissionAt(one)) ? admissionOf(one) : NOTHING);
 /** The agent each message took a slot for, by the call of the message. */
 const taken = (one: World): readonly (readonly [string, string])[] => slotsIn(one).entries.flatMap((entry) =>

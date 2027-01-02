@@ -30,7 +30,7 @@ export function slotsOf(entries: readonly AdmissionEntry[]): readonly Slot[] {
         break;
       }
       case "room-seen":
-        if (slot?.is === "reserved") slots.set(entry.request, { ...slot, request: { ...slot.request, room: entry.room }, seenAt: at });
+        if (slot?.is === "reserved") slots.set(entry.request, { ...slot, request: { ...slot.request, cores: entry.cores ?? slot.request.cores, room: entry.room }, seenAt: at });
         break;
       case "reservation-joined":
         if (slot?.is === "reserved" && slot.request.work.kind === "agent-start") slots.set(entry.request, { is: "held", request: slot.request, joined: { at, request: entry.request, agent: entry.agent } });
@@ -87,7 +87,8 @@ export const isShortFor = (cores: number, now: MachineNow): boolean => !fits(cor
 
 /**
  * Whether a request is let in, by the room it was decided on and the requests before it that have not ended, let in or not. Those after it
- * count for nothing, and those before it only grow fewer, so what was let in once stays in.
+ * count for nothing. Those before it only grow fewer, and one that waits is promised more only out of what is left beside those let in,
+ * so what was let in once stays in.
  */
 export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequest["request"]): AtItsPlace {
   const slots = slotsOf(entries);
@@ -102,6 +103,16 @@ export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequ
   if (room === null) return { answer: isFirst ? "let-in" : "not-measured", cores, promised, room };
   const free = Math.max(0, counted(room.capacity - room.inUse - promised));
   return { answer: fits(cores, { free, isFirst }) ? "let-in" : "no-room", cores, free, promised, room };
+}
+
+/**
+ * What a request that waits leaves to other work, in cores: to the requests before it, and to those after it that were let in meanwhile.
+ * One that waits behind it is let in only on what this one leaves.
+ */
+export function promisedBeside(entries: readonly AdmissionEntry[], request: SlotRequest["request"]): number {
+  const slots = slotsOf(entries);
+  const place = slots.findIndex((slot) => slot.request.request === request);
+  return coresHeld(slots.filter((slot, at) => at < place || (at > place && atItsPlace(entries, slot.request.request).answer === "let-in")));
 }
 
 // ---- what is at work

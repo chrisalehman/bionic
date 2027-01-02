@@ -10,7 +10,8 @@ import { questionOfApproval } from "../../payload/ts/operations/put-to-principal
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
-import { keptAt } from "../support/recorded-session.ts";
+import { directedBy } from "../support/recorded-run.ts";
+import { keptAt, SESSION } from "../support/recorded-session.ts";
 import { digestAt, keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { configurationAt, headOf, inRun, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
 import { ago, ATTENDED, inWorld, keep, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
@@ -157,7 +158,7 @@ describe("PRINCIPAL-NAME", () => {
       "for the short form one turn after its question": { said: SHORT, world: () => asks(between(), { turn: 2 }) },
       "in a session that is not the orchestrator": {
         said: LONG,
-        how: (one) => ({ before: async () => { keepInRun(one, ago(0), [{ kind: "orchestrator-named", session: idOf("session", OTHER_SESSION), direction: { how: "typed-command", said: "go on" } }]); } }),
+        how: (one) => ({ before: async () => { keepInRun(one, ago(0), [directedBy(OTHER_SESSION, SESSION)]); } }),
       },
       "in a process started in print mode": { said: LONG, how: () => ({ env: PRINT }) },
       "in a process another session started": { said: LONG, how: () => ({ env: { ...ATTENDED, CLAUDE_PID: "4711" } }) },

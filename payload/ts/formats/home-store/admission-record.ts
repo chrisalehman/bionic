@@ -3,7 +3,7 @@
 import { fixedName } from "../../core/ids.ts";
 import type { RecordFormat } from "../format.ts";
 import { agent, call, session } from "../parts.ts";
-import { amount, id, members, orNull, processIdentity, timestamp, type ValueOf, variants } from "../shape.ts";
+import { addedOrNull, amount, id, members, orNull, processIdentity, timestamp, type ValueOf, variants } from "../shape.ts";
 
 const request = id("slot-request");
 const room = members({
@@ -30,7 +30,12 @@ const shape = members({
      * The room as whoever made the request saw it later, while the request waited to be let in: from here on it is decided on this, at
      * the place it had. None is added once it is let in.
      */
-    "room-seen": { request, room: orNull(room) },
+    "room-seen": {
+      request,
+      /** The cores it is promised from here on, for work of an unknown cost takes what each look finds free. Null where the look did not say. */
+      cores: addedOrNull(amount),
+      room: orNull(room),
+    },
     /** The reservation is the agent's slot from here on. Of a join and a lapse the first one stands. */
     "reservation-joined": { request, agent },
     "reservation-lapsed": { request },

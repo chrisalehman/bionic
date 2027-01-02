@@ -3,11 +3,11 @@
 import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
 import type { ReplyUse } from "../../formats/claims/reply-use.ts";
 import type { RunBegun } from "../../formats/claims/run-begun.ts";
-import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
+import { ALLOWANCES, RAISED_AT_THE_PROMPT, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, LandingObjection, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -64,7 +64,7 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
 const puttingOf = ({ earlier: _, isAsked: __, ...putting }: PutDecision): Putting => putting;
 
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
-  let orchestrator: RunState["orchestrator"] = null;
+  const takenUp: EntryOf<RunEntry, "orchestrator-named">[] = [];
   let step: Step = 0;
   let halt: Halt | null = null;
   let closed: RunState["closed"] = null;
@@ -85,6 +85,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const decisions = new Map<PutDecision["decision"], PutDecision>();
   const questions = new Map<RunQuestion["question"], RunQuestion>();
   const tasks = new Map<TaskId, TaskState>();
+  const landingObjections = new Map<TaskId, LandingObjection>();
   const opinions = new Map<Of<"opinion-asked">["opinion"], RunState["opinions"][number]>();
   const acknowledged = new Map<string, Map<string, RunState["pendingActionsAcknowledged"][number]>>();
   const permittedActions: EntryOf<RunEntry, "action-permitted">[] = [];
@@ -115,7 +116,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
     switch (entry.kind) {
       case "orchestrator-named":
-        orchestrator = entry.session;
+        // Of two sessions that take the run up at once both saw the one before. It is the first's from its entry on.
+        if (entry.from !== (takenUp.at(-1)?.session ?? null)) return "stands-already";
+        takenUp.push(said(at, entry));
         return null;
       case "setting-chosen":
         settings.set(entry.setting, said(at, entry));
@@ -215,6 +218,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "allowance-raised": {
         const { allowance } = entry;
         if (!isAllowance(allowance)) return "not-known";
+        if (allowance === RAISED_AT_THE_PROMPT && entry.direction.how !== "permission-prompt") return "not-at-the-prompt";
         allowances.set(allowance, { ...said(at, entry), allowance });
         return null;
       }
@@ -285,6 +289,19 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         opinions.set(entry.opinion, { ...opinion, kept: said(at, entry) });
         return null;
       }
+      case "landing-objected-to": {
+        const state = tasks.get(entry.task);
+        if (state?.is !== "landed" || state.landed.commit !== entry.commit || opinions.get(entry.opinion)?.given?.result !== "objects") return "names-nothing";
+        if (landingObjections.has(entry.task)) return "stands-already";
+        landingObjections.set(entry.task, { ...said(at, entry), givenTo: null });
+        return null;
+      }
+      case "objection-given-to-task": {
+        const objection = [...landingObjections.values()].find((one) => one.opinion === entry.opinion);
+        if (objection === undefined) return "names-nothing";
+        landingObjections.set(objection.task, { ...objection, givenTo: said(at, entry) });
+        return null;
+      }
 
       case "pending-action-told":
         pendingActionsTold.push(said(at, entry));
@@ -338,7 +355,8 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   return {
     run,
     begunAt: begun.at,
-    orchestrator,
+    orchestrator: takenUp.at(-1)?.session ?? null,
+    takenUp,
     step,
     settings: [...settings.values()],
     halt,
@@ -366,6 +384,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     causeSentences,
     diagnoses,
     opinions: [...opinions.values()],
+    landingObjections: [...landingObjections.values()],
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,

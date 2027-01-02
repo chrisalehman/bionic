@@ -61,7 +61,7 @@ export function beginRun(one: World, at: Timestamp, plan: string): void {
   const { project } = one;
   put(planAt(one), plan);
   put(keptAt(one, runBegun.place, { run: RUN }), write(runBegun, { at, core: CORE, session: idOf("session", SESSION), bionic: "3.0.0", plan: planAt(one), project, recordFolder: join(project, ".bionic/docs/record"), beginsAgain: false }));
-  keepInRun(one, at, [{ kind: "orchestrator-named", session: idOf("session", SESSION), direction: { how: "typed-command", said: "begin" } }]);
+  keepInRun(one, at, [{ kind: "orchestrator-named", session: idOf("session", SESSION), from: null, direction: { how: "typed-command", said: "begin" } }]);
 }
 export const digestAt = (path: string) => digestOf(new Uint8Array(readFileSync(path)));
 /** The principal's yes to the plan as it stands, with the question it was given to: a yes to one that nobody was shown counts for nothing. */

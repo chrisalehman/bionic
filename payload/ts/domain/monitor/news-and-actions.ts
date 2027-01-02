@@ -11,8 +11,10 @@ import { agentName, isOpen } from "../agents/entries.ts";
 import type { WaitingReview } from "../evidence/reviews.ts";
 import { reviewWaitsOn } from "../evidence/rules.ts";
 import { failedTestsAt, headState } from "../evidence/test-runs.ts";
+import { stateOfTask } from "../report/work.ts";
 import { sessionHasThePluginAsItIs } from "../install/health-rules.ts";
 import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay } from "../landing/full-test-runs.ts";
+import { notOfThePlan } from "../plan/drop-rules.ts";
 import type { Plan } from "../plan/types.ts";
 import { type ReadingOfRun, runCanBeRead } from "../run/rules.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
@@ -20,7 +22,7 @@ import { entryOfAction, isDue, messageOf, pendingActionHasItsMoment, tellingsOf,
 import type { News, PendingAction } from "./types.ts";
 import {
   type AddedTask, addedTaskIsRegistered, type AgentOnNoList, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold,
-  type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken, type LandingWait, landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mergedRunIsClosed, missedGoalIsPut,
+  type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken, type LandingWait, landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mergedRunIsClosed, missedGoalIsPut, objectionToALandingIsAnswered,
   readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn, returnedTaskIsMended, reviewIsTheOrchestrators, type SeenAgent, type SeenWorktree, startedTaskHasItsAgent, type StatedInterval,
 } from "./what-stands.ts";
 
@@ -191,6 +193,11 @@ function whatIsFound(seen: Seen) {
     ...events.flatMap((event) => { const its = late.filter((one) => one.event === event); return found(lateAnswerIsTold.consult(its), event, its.at(-1)?.at ?? run.begunAt); }),
     ...ofAgents(seen), ...(work === null ? [] : ofPlannedWork(seen, work)),
     ...[...run.tasks].flatMap(([task, state]) => found(landedTaskIsTold.consult({ task, state, takenUpAt }), task, latest(run.begunAt, ...changeOf(state)))),
+    ...run.landingObjections.flatMap((objection) => {
+      const to = objection.givenTo === null ? null : stateOfTask(run, objection.givenTo.task);
+      const opinion = run.opinions.find(({ asked }) => asked.opinion === objection.opinion);
+      return found(objectionToALandingIsAnswered.consult({ objection, opinion, to }), objection.task, latest(objection.at, ...(to === null ? [] : changeOf(to))));
+    }),
     // Starting Claude Code again ends every agent, so it is told of only while none works.
     ...(changed === null || atWork.length > 0 ? [] : found(sessionHasThePluginAsItIs.consult({ changedSinceStart: changed.files }), changed.files.join(" "), changed.at)),
     ...found(mergedRunIsClosed.consult({ ...run, merged: merged?.commit ?? null, atWork }), run.run, merged?.at ?? run.begunAt),
@@ -217,8 +224,13 @@ const whatIsNews = chooses({
   },
 });
 
-/** What an acknowledgement of it holds to: the facts it was found by, as they are now. */
-export const factsOf = ({ message }: Pick<Standing<AnyMessage>, "message">): Digest => digestOfValue(message.facts);
+/** What comes about again with the same facts: a task's return, the end of an agent that was set to work again, and the rest of a run that moved on. */
+const COMES_AGAIN: ReadonlySet<string> = new Set([returnedTaskIsMended.name, endedAgentOwesItsWork.name, restingRunGoesOn.name]);
+/**
+ * What an acknowledgement of it holds to: the facts it was found by, as they are now. Where the same facts can come about again, the moment
+ * they did is one of them, for only the time that was seen is acknowledged, and not every later one like it.
+ */
+export const factsOf = ({ message: { message, facts }, since }: Pick<Standing<AnyMessage>, "message" | "since">): Digest => digestOfValue(COMES_AGAIN.has(message) ? { ...facts, since } : facts);
 const isAcknowledged = (one: Standing<AnyMessage>, { pendingActionsAcknowledged }: Pick<RunState, "pendingActionsAcknowledged">): boolean =>
   pendingActionsAcknowledged.some(({ action, about, facts }) => action === one.message.message && about === one.about && facts === factsOf(one));
 
@@ -230,7 +242,7 @@ export interface NewsAndActions {
   readonly standing: readonly Standing<FoundMessage>[];
 }
 /**
- * What is acknowledged stays down until one of its facts changes. It is taken out before anything is worked out from what stands, or a
+ * What is acknowledged stays down until one of its facts changes, or it comes about again. It is taken out before anything is worked out from what stands, or a
  * run would wait for ever for what nobody is going to do.
  */
 export function newsAndActions(seen: Seen): NewsAndActions {
@@ -268,6 +280,35 @@ export const actionStandsToBeAcknowledged = refuses({
   decide: ({ action, about, standing }: Acknowledged): StandsNot | null => {
     const same = standing.filter(({ message }) => message.message === action);
     return same.some((one) => one.about === about) ? null : { action, about, others: same.map((one) => one.about) };
+  },
+});
+
+interface GivenToATask {
+  readonly action: string;
+  /** The task whose change landed. */
+  readonly about: string;
+  readonly task: TaskId;
+  /** Null where it could not be read. */
+  readonly plan: Pick<Plan, "tasks"> | null;
+  /** How that task stands. */
+  readonly to: TaskState;
+  readonly objections: RunState["landingObjections"];
+}
+type CannotAnswer = { readonly action: string; readonly about: string; readonly task: string; readonly why: "no-objection" | "itself" | "plan-not-read" | "not-in-the-plan" | "dropped" | "landed-before" };
+export const objectionGoesToATaskThatCanAnswerIt = refuses({
+  name: "objection-goes-to-a-task-that-can-answer-it",
+  decides: "An objection to a change that landed is given to another task of the plan, whose work is still to come or landed after that change. No other action is given to a task.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ action, about, task, plan, to, objections }: GivenToATask): CannotAnswer | null => {
+    const cannot = (why: CannotAnswer["why"]): CannotAnswer => ({ action, about, task, why });
+    const objection = objections.find((one) => one.task === about);
+    if (action !== objectionToALandingIsAnswered.name || objection === undefined) return cannot("no-objection");
+    if (task === about) return cannot("itself");
+    if (plan === null) return cannot("plan-not-read");
+    if (notOfThePlan(task, plan) !== null) return cannot("not-in-the-plan");
+    if (to.is === "dropped") return cannot("dropped");
+    // Two entries of one second do not tell which came first.
+    return to.is === "landed" && to.landed.at <= objection.at ? cannot("landed-before") : null;
   },
 });
 
@@ -309,4 +350,4 @@ export const promptIsToldWhatStands = tells({
   decide: ({ actions, news, left }: Brought): Brought | null => (actions + news + left === 0 ? null : { actions, news, left }),
 });
 
-export const newsAndActionsRules = [whatIsNews, actionStandsToBeAcknowledged, turnEndsWithNothingDue, actionIsToldAtAPrompt, promptIsToldWhatStands] as const;
+export const newsAndActionsRules = [whatIsNews, actionStandsToBeAcknowledged, objectionGoesToATaskThatCanAnswerIt, turnEndsWithNothingDue, actionIsToldAtAPrompt, promptIsToldWhatStands] as const;

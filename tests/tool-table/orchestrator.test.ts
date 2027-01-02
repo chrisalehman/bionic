@@ -22,7 +22,7 @@ describe("ORCHESTRATOR", () => {
   }, 60_000);
 
   test("once the run names another session the one before is another session, and its agents keep their entries", async () => {
-    const { where, agents: [agent = FORGED] } = twoRuns([[at(5), directedBy(ALONE)]]);
+    const { where, agents: [agent = FORGED] } = twoRuns([[at(5), directedBy(ALONE, OF_PAYMENTS)]]);
     await using old = inSession(where, OF_PAYMENTS);
     await using now = inSession(where, ALONE);
     expect((await before(old, "task_start", plainCall("task_start"))).heard.reasons).toEqual([turnedAway("task_start", "another-session")]);

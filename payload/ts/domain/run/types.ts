@@ -38,6 +38,12 @@ export interface Allowance extends EntryOf<RunEntry, "allowance-raised"> {
   readonly allowance: AllowanceName;
 }
 
+/** A change that landed though a second opinion objects to it. What it says stands with the opinion. */
+export interface LandingObjection extends EntryOf<RunEntry, "landing-objected-to"> {
+  /** The task that is to answer it. Null while it was given to none. */
+  readonly givenTo: EntryOf<RunEntry, "objection-given-to-task"> | null;
+}
+
 /** An approval as it was given. Whether it still counts turns on the documents as they now stand. */
 export interface GivenApproval extends EntryOf<RunEntry, "approval-given"> {}
 export interface EarlyApproval extends GivenApproval {
@@ -94,9 +100,11 @@ export interface NotCounted {
   /**
    * `names-nothing`: it ends, answers or goes on with something the record does not hold. `not-known`: no step or no limit has that
    * name. `reply-not-shown`: its direction is a reply that the record does not hold to have waited in front of the principal.
-   * `stands-already`: the decision is ruled, the task has landed, or the instruction has its home, or its number is another's.
+   * `not-at-the-prompt`: a reply raises what the live runs may spend, which only a yes at the permission prompt does.
+   * `stands-already`: the decision is ruled, the task has landed, another session has taken the run up, or the instruction has its home,
+   * or its number is another's.
    */
-  readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "stands-already";
+  readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "not-at-the-prompt" | "stands-already";
 }
 
 /**
@@ -108,6 +116,8 @@ export interface RunState {
   readonly begunAt: Timestamp;
   /** The one session that directs the run. Null where the record names none, and then nobody does. */
   readonly orchestrator: SessionId | null;
+  /** Each time a session took the run up, in the order of the record. The last of them directs it. */
+  readonly takenUp: readonly EntryOf<RunEntry, "orchestrator-named">[];
   readonly step: Step;
   readonly settings: readonly SettingChoice[];
 
@@ -143,6 +153,8 @@ export interface RunState {
   readonly causeSentences: readonly EntryOf<RunEntry, "cause-sentence-given">[];
   readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
   readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null; /** Why the text stands over what it says. */ readonly kept: EntryOf<RunEntry, "opinion-kept"> | null }[];
+  /** In the order the changes landed in. A landing has one or none. */
+  readonly landingObjections: readonly LandingObjection[];
 
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */

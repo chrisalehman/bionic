@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { timestampAt } from "../payload/ts/core/time.ts";
+import { FAILING_COMMAND } from "../payload/ts/domain/evidence/test-runs.ts";
 import { agentJoin } from "../payload/ts/formats/claims/agent-join.ts";
 import { read } from "../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
@@ -198,6 +199,10 @@ function shellEnds(claude: ClaudeCode, ending: Ending, { command = TESTS, ...end
   if (ending.ends !== "passed") throw new Error("this event follows a call that did not fail");
   return ends(claude, { tool: "Bash", input: { command }, response: ending.response, ...ended });
 }
+/** What is said of a run that passed in a session whose shell has shown no failure, or has lost one. */
+const doesNotCount = (one: World, shellOf: "not-shown" | "loses-a-failure"): string =>
+  wordingOfRule({ rule: "passing-test-run-needs-a-shown-failure", facts: { commit: headOf(one.project), type: FAILING_COMMAND, shell: shellOf } });
+const SHOWN = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_f"), exitLine: "Exit code 1" } as const;
 const isOfNoCommit = (one: World): string => wordingOfRule({ rule: "test-run-is-of-committed-code", facts: { commit: headOf(one.project), found: "uncommitted-change" } });
 
 describe("a shell call", () => {
@@ -213,12 +218,34 @@ describe("a shell call", () => {
   }, LIMIT);
 
   test("that ran the tests to their end is recorded as passed, with the command as it ran, and its first report counts", async () => {
-    const one = worldOf({});
+    const one = worldOf({ entries: [SHOWN] });
     intended(one, { call: "toolu_9" });
     await using claude = open(one);
     for (const command of [`rtk ${TESTS}`, TESTS]) expect(await shellEnds(claude, shell.passed("12 passed"), { command })).toMatchObject(SAID_NOTHING);
     expect(testEntries(one, MAIN).slice(1)).toMatchObject([{ call: "toolu_9", entry: { kind: "test-run-reported", report: { as: "passed" }, ran: `rtk ${TESTS}`, state: { commit: headOf(one.project), clean: true } } }]);
+  }, LIMIT);
+
+  test("that passed in a session whose shell has shown no failure is recorded, and is said not to count until the command it names has failed", async () => {
+    const one = worldOf({});
+    intended(one, { call: "toolu_9" });
+    await using claude = open(one);
+    const heard = await shellEnds(claude, shell.passed("12 passed"));
+    expect([answered(heard), heard.context]).toEqual([["answer"], [doesNotCount(one, "not-shown")]]);
+    expect(testEntries(one, MAIN).slice(1)).toMatchObject([{ entry: { kind: "test-run-reported", report: { as: "passed" } } }]);
     expect(kept(one, "failure-shown")).toEqual([]);
+  }, LIMIT);
+
+  test("of the command that must fail that is reported as passed is kept so, and no run that passed counts from then on, whatever else has failed", async () => {
+    const one = worldOf({ entries: [SHOWN] });
+    await using claude = open(one);
+    for (const call of ["toolu_f1", "toolu_f2"]) await heardOf(claude, one, FAILING_COMMAND, {}, { call });
+    // Under the id of no such command it is a command like any other.
+    for (const call of ["toolu_f1", "toolu_f1", "toolu_f3"]) expect(await shellEnds(claude, shell.passed(""), { call, command: `rtk ${FAILING_COMMAND}` })).toMatchObject(SAID_NOTHING);
+    // One that went on in the background was not seen to end.
+    expect(await shellEnds(claude, shell.wentOn(), { call: "toolu_f2", command: FAILING_COMMAND })).toMatchObject(SAID_NOTHING);
+    expect(kept(one, "failing-command-reported")).toEqual([{ kind: "failing-command-reported", shellCall: idOf("tool-call", "toolu_f1"), as: "passed" }]);
+    intended(one, { call: "toolu_9" });
+    expect((await shellEnds(claude, shell.passed("12 passed"))).context).toEqual([doesNotCount(one, "loses-a-failure")]);
   }, LIMIT);
 
   test("under the id of no test run is none, though it ran the very same command", async () => {

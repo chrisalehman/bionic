@@ -1,7 +1,7 @@
 // What stands at a path, as the file system says and not by the path's text. "Nothing is there" is a value, and "it could not
 // be told" is an error, so no caller takes the second for the first.
 import { type Dirent, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { isWithin } from "../core/text/paths.ts";
 import { type Timestamp, timestampAt } from "../core/time.ts";
@@ -93,10 +93,8 @@ function entriesOf(folder: string): Result<readonly Dirent[], Unread> {
  * Where a path leads, every link followed, also one to what is not there, since a write through it makes the file it names. What is
  * not there is taken as written, behind the deepest folder that is.
  */
-export function resolved(path: string): Result<string, Unread> {
-  const end = walked(path);
-  return end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code });
-}
+export const resolved = (path: string): Result<string, Unread> => endOf(path, walked(path));
+const endOf = (path: string, { end }: Walk): Result<string, Unread> => (end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code }));
 
 /**
  * How many links one path may go through, the system's own limit being as low. It is counted over the whole path: links may name each
@@ -104,25 +102,30 @@ export function resolved(path: string): Result<string, Unread> {
  */
 const MOST_LINKS = 40;
 
+interface Walk {
+  readonly end: Result<string, Unread>;
+  /** The links on the way, each in the folder it stands in, for whatever leads to that folder was followed before. */
+  readonly links: readonly string[];
+}
 /** Where the names of a path lead, taken one by one. What a link says is taken before the names behind it, so each name is read once. */
-function walked(path: string): Result<string, Unread> {
+function walked(path: string): Walk {
+  const links: string[] = [];
   const left = namesOf(path);
   let at = isAbsolute(path) ? "/" : process.cwd();
-  let links = 0;
   for (let name = left.pop(); name !== undefined; name = left.pop()) {
     const next = join(at, name);
     const link = linkAt(next);
-    if (!link.ok) return link;
+    if (!link.ok) return { end: link, links };
     if (link.value === null) {
       at = next;
       continue;
     }
-    links += 1;
-    if (links > MOST_LINKS) return failed({ path: next, code: "ELOOP" });
+    links.push(next);
+    if (links.length > MOST_LINKS) return { end: failed({ path: next, code: "ELOOP" }), links };
     if (isAbsolute(link.value)) at = "/";
     left.push(...namesOf(link.value));
   }
-  return succeeded(at);
+  return { end: succeeded(at), links };
 }
 /** The names of a path, the first one last. */
 const namesOf = (path: string): string[] => path.split("/").toReversed();
@@ -260,7 +263,10 @@ export interface GitLookup {
   readonly found: Result<string | null, Unread>;
   /** The folders it asked before that, nearest first, there or not. One of them that became a git folder would be found in its stead. */
   readonly passed: readonly string[];
-  /** The files that say where the one it found is, there or not: a `.git` that is no folder, and the one that names a shared folder. */
+  /**
+   * What says where the one it found is, each of which would lead to another if it were changed: every link on the way, a `.git` that is
+   * a file, and the one that names a shared folder, which may not be there.
+   */
   readonly leads: readonly string[];
 }
 
@@ -271,15 +277,11 @@ export function lookForGitFolder(folder: string): GitLookup {
   const passed: string[] = [];
   const leads: string[] = [];
   const found = nearest(real.value, "/", (one) => {
-    const git = gitFolderAt(one);
+    const { found: git, leads: its } = gitFolderBy(one);
+    leads.push(...its);
     const named = join(one, ".git");
     const there = standing(named);
     if (there.ok && there.value === null) passed.push(named, ...(git.ok && git.value === null ? [one] : []));
-    else {
-      if (there.ok && there.value?.isDirectory() !== true) leads.push(named);
-      const own = ownGitFolder(one);
-      if (own.ok) leads.push(join(own.value, SHARED));
-    }
     return git;
   });
   return { found, passed, leads };
@@ -292,18 +294,42 @@ export function lookForGitFolder(folder: string): GitLookup {
 export const gitFolderOver = (folder: string): Result<string | null, Unread> => lookForGitFolder(folder).found;
 
 /** The same, asked at the top of a worktree alone, by a resolved path: null for any folder that is no top. */
-export function gitFolderAt(folder: string): Result<string | null, Unread> {
+export const gitFolderAt = (folder: string): Result<string | null, Unread> => gitFolderBy(folder).found;
+/** The same, with what leads to it. */
+function gitFolderBy(folder: string): Pick<GitLookup, "found" | "leads"> {
+  const leads: string[] = [];
+  const found = gitFolderAlong(folder, {
+    follow: (path) => {
+      const walk = walked(path);
+      leads.push(...walk.links);
+      return endOf(path, walk);
+    },
+    lineOf: (path) => {
+      leads.push(path);
+      return lineIn(path);
+    },
+  });
+  return { found, leads };
+}
+/** The two ways one place leads to another: by the links of its path, and by what a file of git's says. */
+interface Leading {
+  readonly follow: (path: string) => Result<string, Unread>;
+  readonly lineOf: (path: string) => Result<string | null, Unread>;
+}
+function gitFolderAlong(folder: string, by: Leading): Result<string | null, Unread> {
   const named = standing(join(folder, ".git"));
   if (!named.ok) return named;
   if (named.value === null) {
     const itself = isGitFolder(folder);
     return itself.ok ? succeeded(itself.value ? folder : null) : itself;
   }
-  const own = ownGitFolder(folder);
+  const own = ownGitFolder(folder, by);
   if (!own.ok) return own;
-  const common = lineIn(join(own.value, SHARED));
+  const stands = by.follow(own.value);
+  if (!stands.ok) return stands;
+  const common = by.lineOf(join(stands.value, SHARED));
   if (!common.ok) return common;
-  const shared = resolved(resolve(own.value, common.value ?? "."));
+  const shared = by.follow(from(stands.value, common.value ?? "."));
   if (!shared.ok) return shared;
   const git = isGitFolder(shared.value);
   if (!git.ok) return git;
@@ -311,19 +337,22 @@ export function gitFolderAt(folder: string): Result<string | null, Unread> {
 }
 
 /** What `.git` is or leads to: a folder, or a file with the folder's place in it, from the folder the file stands in. */
-function ownGitFolder(folder: string): Result<string, Unread> {
+function ownGitFolder(folder: string, by: Leading): Result<string, Unread> {
   const named = join(folder, ".git");
-  const real = resolved(named);
+  const real = by.follow(named);
   if (!real.ok) return real;
   const there = standing(real.value);
   if (!there.ok) return there;
   if (there.value === null) return failed({ path: named, code: NOT_GIT });
   if (there.value.isDirectory()) return real;
-  const line = lineIn(real.value);
+  const line = by.lineOf(real.value);
   if (!line.ok) return line;
   const place = /^gitdir: (.+)$/s.exec(line.value ?? "")?.[1];
-  return place === undefined ? failed({ path: real.value, code: NOT_GIT }) : succeeded(resolve(folder, place));
+  return place === undefined ? failed({ path: real.value, code: NOT_GIT }) : succeeded(from(folder, place));
 }
+
+/** A place as a file of git's names it from a folder. A `..` in it stays, for git goes up from where a link leads. */
+const from = (folder: string, place: string): string => (isAbsolute(place) ? place : `${folder}/${place}`);
 
 /** The one line of a small file of git's, or null where there is none. What is no file is not opened, since a pipe would be waited for. */
 function lineIn(path: string): Result<string | null, Unread> {

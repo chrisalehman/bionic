@@ -214,6 +214,43 @@ describe("PROTECTED", () => {
       expect([lost.said("work/project/.git"), lost.said("work/project/gone/HEAD"), lost.said("work/project/a.ts")]).toEqual(["not-known", "not-known", "outside"]);
     }
   });
+  test("every link and file on the way to git's folder may not be written or taken away, and neither what stands where one of them points", () => {
+    const one = world("no git");
+    git(one.top, "init", "-q", "far");
+    git(join(one.top, "far"), "-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-q", "--allow-empty", "-m", "x");
+    git(join(one.top, "far"), "worktree", "add", "-q", join(one.top, "tree"));
+    for (const [from, to] of [["work/project/.git", "../second"], ["work/second", "../third/git"], ["third", "holder"], ["holder/git", "../tree/.git"], ["through", "far/.git"]] as const) {
+      mkdirSync(join(one.top, "holder"), { recursive: true });
+      symlinkSync(to, join(one.top, from));
+    }
+    writeFileSync(join(one.top, "tree/.git"), `gitdir: ${join(one.top, "through/worktrees/tree")}\n`);
+    writeFileSync(join(one.top, "far/.git/worktrees/tree/commondir"), "../../../../shared\n");
+    symlinkSync("far/.git", join(one.top, "shared"));
+    expect(valueOf(protectedStoreOf(asOf(one.folder, one.home))).path).toBe(join(one.top, "far/.git/bionic-3"));
+    for (const path of ["work/project/.git", "work/second", "third", "holder/git", "tree/.git", "through", "far/.git/worktrees/tree/commondir", "shared"]) {
+      // A delete through a link that leads to git's folder itself would take the store with it.
+      const taken = path === "through" || path === "shared" ? "inside" : "not-known";
+      expect({ path, write: one.said(path), delete: one.said(path, "delete") }).toEqual({ path, write: "not-known", delete: taken });
+    }
+    for (const path of ["holder/a", "tree/a.ts", "far/a.ts", "work/seconds", "far/.git/worktrees/tree/HEAD"]) expect({ path, said: one.said(path) }).toEqual({ path, said: "outside" });
+  });
+  test("the place a file names is read as the disk reads it, where a link stands before a step up", () => {
+    const one = world("no git");
+    git(one.top, "init", "-q", "far");
+    mkdirSync(join(one.top, "far/inner"));
+    symlinkSync("far/inner", join(one.top, "through"));
+    writeFileSync(join(one.top, "work/project/.git"), "gitdir: ../../through/../.git\n");
+    expect(valueOf(protectedStoreOf(asOf(one.folder, one.home))).path).toBe(join(one.top, "far/.git/bionic-3"));
+  });
+  test("a link on the way to git's folder is known by its name on the disk, whatever case the one before it names it in", () => {
+    const one = world("no git");
+    git(one.top, "init", "-q", "far");
+    mkdirSync(join(one.top, "holder"));
+    symlinkSync("../../HOLDER/git", join(one.top, "work/project/.git"));
+    symlinkSync("../far/.git", join(one.top, "holder/git"));
+    // Where the disk tells the two cases apart, the first link leads nowhere.
+    expect([one.said("holder/git"), one.said("work/project/.git"), one.said("holder/gits")]).toEqual([isBlind ? "not-known" : "outside", "not-known", "outside"]);
+  });
   test("where Claude's folder has no proof, what would be this project's store in it is not known", () => {
     const { top, folder } = world("no git");
     const bare = join(top, "bare/.claude");

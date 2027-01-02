@@ -21,6 +21,7 @@ import { session, SHIPPED, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf, keepInAdmission, lineIn, slotOf } from "./support/admission-record.ts";
 import { reported, SAMPLES } from "./support/listed-event.ts";
+import { directedBy } from "./support/recorded-run.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 import { valueOf } from "./support/value-of.ts";
@@ -392,7 +393,7 @@ describe("a question that stood on the screen as the turn ended", () => {
     expect(shownIn(one)).toEqual([mark(WIDE)]);
   }, LIMIT);
   test("is not marked in a run that is closed or that another session directs", async () => {
-    for (const entry of [{ kind: "run-closed", how: "finished", reason: null }, { kind: "orchestrator-named", session: idOf("session", "another-session"), direction: { how: "typed-command", said: "go on" } }] as const) {
+    for (const entry of [{ kind: "run-closed", how: "finished", reason: null }, directedBy("another-session", SESSION)] as const) {
       const one = withQuestions();
       keepInRun(one, ago(MINUTE), [entry]);
       await inWorld(one, async (claude) => expect(told(await turnEnds(claude, shows(DEEP)))).toEqual(ENDED));

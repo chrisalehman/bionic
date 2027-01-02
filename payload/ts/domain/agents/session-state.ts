@@ -96,6 +96,7 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
   const record = kept.records.get(session) ?? [];
   const [activated] = entriesOfKind(record, "session-activated");
   const closedQuestions = new Set(entriesOfKind(record, "open-question-closed").map(({ question }) => question));
+  const reportedFailing = entriesOfKind(record, "failing-command-reported");
   const started = entriesOfKind(record, "turn-started").at(-1)?.turn ?? null;
   const isOver = entriesOfKind(record, "turn-ended").some(({ turn }) => turn === started);
   // Another core knows its own agents' starts, so what an earlier one could not tell apart ends with it.
@@ -114,7 +115,8 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
     stopRequests: stopRequestsOf(record).map((one) => ({ ...one, used: kept.used.get(one.request) ?? null })),
     questions: entriesOfKind(record, "open-question-asked").filter(({ question }) => !closedQuestions.has(question)),
     failureShown: entriesOfKind(record, "failure-shown").at(-1) ?? null,
-    failingCommandReported: entriesOfKind(record, "failing-command-reported").at(-1) ?? null,
+    failingCommandReported: reportedFailing.at(-1) ?? null,
+    failingCommandsUnreported: entriesOfKind(record, "failing-command-intended").map(({ shellCall }) => shellCall).filter((call) => !reportedFailing.some(({ shellCall }) => shellCall === call)),
   };
 }
 

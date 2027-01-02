@@ -129,10 +129,10 @@ const CASES: Readonly<Record<string, Case>> = {
   "a read-only agent before the plan is approved": { unapproved: true, start: LOOKS },
   "a prototype before the plan is approved": { unapproved: true, start: tries() },
   "a writing agent of a session that directs no run, beside one that is open": {
-    then: (one) => { keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), direction: PROMPT }]); }, start: { says: OWES.join("\n"), name: "digger" },
+    then: (one) => { keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), from: idOf("session", SESSION), direction: PROMPT }]); }, start: { says: OWES.join("\n"), name: "digger" },
     refused: [["call-has-an-open-run", { why: "none", runs: [] }]],
   },
-  "a read-only agent of such a session": { then: (one) => { keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), direction: PROMPT }]); }, start: LOOKS },
+  "a read-only agent of such a session": { then: (one) => { keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), from: idOf("session", SESSION), direction: PROMPT }]); }, start: LOOKS },
   "a writing agent of a session whose run is closed": { run: [{ kind: "run-closed", how: "finished", reason: null }], start: { says: OWES.join("\n"), name: "digger" } },
   "a writing agent of such a session, beside another run that is open": {
     run: [{ kind: "run-closed", how: "finished", reason: null }], start: { says: OWES.join("\n"), name: "digger" },

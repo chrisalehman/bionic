@@ -2,6 +2,7 @@
 // news and what for an action, when each is due, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { digestOf, digestOfValue } from "../../../payload/ts/core/text/digest.ts";
 import type { Timestamp } from "../../../payload/ts/core/time.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
@@ -10,13 +11,13 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { type Diagnosis, type NextForAReview, reviewLoop } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { HeadState } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
-  actionIsToldAtAPrompt, actionStandsToBeAcknowledged, factsOf, type FoundMessage, movedAt, type NewsAndActions, newsAndActions, newsAndActionsRules, type PlannedWork, promptIsToldWhatStands, type Seen, type SeenTask, turnEndsWithNothingDue,
+  actionIsToldAtAPrompt, actionStandsToBeAcknowledged, factsOf, type FoundMessage, movedAt, type NewsAndActions, newsAndActions, newsAndActionsRules, objectionGoesToATaskThatCanAnswerIt, type PlannedWork, promptIsToldWhatStands, type Seen, type SeenTask, turnEndsWithNothingDue,
 } from "../../../payload/ts/domain/monitor/news-and-actions.ts";
 import { rules } from "../../../payload/ts/domain/monitor/rules.ts";
 import type { WeighedAction } from "../../../payload/ts/domain/monitor/turn-and-notice.ts";
 import {
   addedTaskIsRegistered, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold, type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken,
-  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, longestPass, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
+  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, longestPass, mendedSince, mergedRunIsClosed, missedGoalIsPut, objectionToALandingIsAnswered, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
   returnedTaskIsMended, reviewIsTheOrchestrators, type SeenAgent, type SeenWorktree, startedTaskHasItsAgent, timeBetweenPasses, whatStandsRules,
 } from "../../../payload/ts/domain/monitor/what-stands.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -72,7 +73,8 @@ const DELIVERED = { is: "delivered", artifact: "record/T1.md" } as const;
 
 const started = (second = 1800, worktree: typeof TREE | null = TREE) => ({ at: ago(second), task: T1, worktree });
 const WORKING: TaskState = { is: "working", started: started() };
-const RETURNED: TaskState = { is: "returned", started: started(), returned: { at: ago(400), task: T1, reason: "the check is red", direction: null } };
+const returnedOnce = (second: number): TaskState => ({ is: "returned", started: started(), returned: { at: ago(second), task: T1, reason: "the check is red", direction: null } });
+const RETURNED = returnedOnce(400);
 const LANDED: TaskState = { is: "landed", landed: { at: ago(500), task: T1, commit: A, how: "queue" } };
 const READY: TaskState = { is: "ready", started: started(), ready: { at: ago(450), task: T1, commit: A }, place: 1, prepared: null };
 const tree = (more: Partial<SeenWorktree> = {}): SeenWorktree => ({ head: A, isClean: true, ahead: 2, ...more });
@@ -207,6 +209,28 @@ rule(landedTaskIsTold, wordings["landed-task-is-told"], [
   ["a task that landed", { task: T1, state: LANDED, takenUpAt: ago(500) }, { task: "T1", commit: A }, ["T1", "aaaaaaaaaaaa", "task list"]],
 ], [["one that landed before the session took up the run", { task: T1, state: LANDED, takenUpAt: ago(499) }], ["one that waits to land", { task: T1, state: READY, takenUpAt: ago(HOUR) }]]);
 
+// ---- a change that landed over an objection
+
+const O1 = idOf("opinion", "o1");
+const REASON = "The queue has two owners";
+const objected = (givenTo: TaskId | null = null): RunState["landingObjections"][number] =>
+  ({ at: ago(450), task: T1, commit: A, opinion: O1, givenTo: givenTo === null ? null : { at: ago(440), opinion: O1, task: givenTo, reason: "it is mended there" } });
+const objecting = (kept: string | null = null, reason: string | null = REASON): RunState["opinions"][number] => ({
+  asked: { at: ago(600), opinion: O1, question: "T1", documents: [] }, given: { at: ago(550), opinion: O1, result: "objects", reason, stands: null, file: null },
+  kept: kept === null ? null : { at: ago(430), opinion: O1, reason: kept },
+});
+const DROPPED: TaskState = { is: "dropped", dropped: { at: ago(100), task: T2, reason: "no", direction: null } };
+rule(objectionToALandingIsAnswered, wordings["objection-to-a-landing-is-answered"], [
+  ["a change that landed over an objection nobody answered", { objection: objected(), opinion: objecting(), to: null }, { task: "T1", commit: A, reason: REASON, dropped: "" },
+    ["T1", "aaaaaaaaaaaa", "two owners. Answer", "session acknowledge"]],
+  ["one whose objection ends on its own stop", { objection: objected(), opinion: objecting(null, "Two owners?"), to: null }, { task: "T1", commit: A, reason: "Two owners?", dropped: "" }, ["Two owners? Answer"]],
+  ["one that gave no reason", { objection: objected(), opinion: objecting(null, null), to: null }, { task: "T1", commit: A, reason: "", dropped: "" }, ["objects to it. Answer"]],
+  ["one given to a task that was dropped", { objection: objected(T2), opinion: objecting(), to: DROPPED }, { task: "T1", commit: A, reason: REASON, dropped: "T2" }, ["T2, which was to answer it, was dropped"]],
+], [
+  ["one that is kept over the objection, with the reason", { objection: objected(), opinion: objecting("it has one"), to: null }],
+  ["one given to a task nobody began yet", { objection: objected(T2), opinion: objecting(), to: { is: "pending" } }], ["one whose task landed", { objection: objected(T2), opinion: objecting(), to: LANDED }],
+]);
+
 const onTask = { for: "dependency", dependency: { on: "task", task: T3 }, tasks: [T3] } as const;
 const onApproval = { for: "dependency", dependency: { on: "approval", name: "plan" }, tasks: [] } as const;
 const waiting = (one: typeof T1, ...waits: PlannedWork["order"][number]["waits"]): PlannedWork["order"][number] => ({ task: one, place: 1, waits });
@@ -298,10 +322,10 @@ rule(restingRunGoesOn, wordings["resting-run-goes-on"], [
 // ---- the one function
 
 const EMPTY: RunState = {
-  run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, step: 4, settings: [],
+  run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, takenUp: [], step: 4, settings: [],
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
-  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
+  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [], landingObjections: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 /** A plan read from its own text: T1 and T2 write code, and T3 is a review. */
@@ -378,6 +402,7 @@ describe("what stands", () => {
     ["review-waits-on", "actions", "structure", ago(1800), { agents: QUIET, work: work({ reviews: [{ question: "structure", loop: reviewLoop({ question: "structure", links: [] }, NO_DIAGNOSIS, 0), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) }],
     ["free-places-are-told", "news", "3: T1", EMPTY.begunAt, { agents: QUIET, work: work({ order: [waiting(T1, onTask), waiting(T3, onTask)] }) }],
     ["landed-task-is-told", "news", "T1", ago(500), { agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } }],
+    ["objection-to-a-landing-is-answered", "actions", "T1", ago(450), { agents: QUIET, takenUpAt: ago(5), run: { tasks: new Map([[T1, LANDED]]), opinions: [objecting()], landingObjections: [objected()] }, work: null }],
     ["session-has-the-plugin-as-it-is", "news", "hooks/hooks.json", ago(70), { questions: [{ question: idOf("open-question", "q1"), words: "Which?", at: ago(5), holds: [] }], changed: { files: ["hooks/hooks.json"], at: ago(70) } }],
     ["merged-run-is-closed", "actions", "wave-7", ago(40), { merged: { commit: A, at: ago(40) } }],
     ["resting-run-goes-on", "actions", "4", EMPTY.begunAt, {}],
@@ -389,6 +414,10 @@ describe("what stands", () => {
       expect([...given.news.map((one) => one.at), ...given.actions.map((one) => one.since)]).toEqual([since]);
     });
   }
+  test("owes the answer to an objection anew from the moment the task that was to give it was dropped", () => {
+    const { actions } = newsAndActions(seen({ agents: QUIET, takenUpAt: ago(5), run: { tasks: new Map<TaskId, TaskState>([[T1, LANDED], [T2, DROPPED]]), opinions: [objecting()], landingObjections: [objected(T2)] }, work: null }));
+    expect(actions.map(({ message, since }) => [message.message, since])).toEqual([["objection-to-a-landing-is-answered", ago(100)]]);
+  });
   test("has a case for each thing a pass can find", () => {
     const own = namesOf(whatStandsRules.filter(({ says }) => says === "tell"));
     expect(FINDS.map(([name]): string => name).filter((name) => !own.includes(name))).toEqual(["run-can-be-read", "full-test-run-waits-for-work-under-way", "full-test-run-is-told", "review-waits-on", "session-has-the-plugin-as-it-is"]);
@@ -510,6 +539,16 @@ describe("an acknowledgement", () => {
     expect(told(seen({ stated: [interval] })).actions).toEqual(["interval-can-be-taken watch-interval", "resting-run-goes-on 4"]);
   });
   test("of a run that was told to go on keeps that down too", () => expect(told(allAcknowledged(seen())).actions).toEqual([]));
+  const returnedAt = (second: number): Partial<RunState> => ({ tasks: new Map([[T1, returnedOnce(second)]]) });
+  test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], again: Parameters<typeof seen>[0]]>([
+    ["a task that comes back a second time for the same reason", "returned-task-is-mended T1", { agents: QUIET, run: returnedAt(400), work: work({ tasks: [taskSeen()] }) }, { agents: QUIET, run: returnedAt(40), work: work({ tasks: [taskSeen()] }) }],
+    ["an agent that was set to work again and ends again with the same work owed", "ended-agent-owes-its-work T1", { agents: [agent({ state: ENDED, delivery: OWED })] }, { agents: [agent({ state: { is: "ended", at: ago(30) }, delivery: OWED })] }],
+    ["a run that moved since and rests at the same step", "resting-run-goes-on 4", {}, { run: { planChanges: [{ at: ago(8), digest: digestOf("p"), reason: "more" }] } }],
+  ])("holds for the one time it was given for, and not for %s", (_, action, first, again) => {
+    const { run: { pendingActionsAcknowledged } } = allAcknowledged(seen(first));
+    const beside = (read: typeof first): Seen => seen({ ...read, run: { ...read?.run, pendingActionsAcknowledged } });
+    expect([told(seen(first)), told(beside(first)), told(beside(again))].map(({ actions }) => actions.includes(action))).toEqual([true, false, true]);
+  });
   test("is taken of news that was told already, for that still stands", () => {
     const done = seen({ agents: [agent({ delivery: DELIVERED, hasLanded: true })], told: [{ at: ago(1), what: "finished-agent-is-stopped", about: "T1" }] });
     const { news, standing } = newsAndActions(done);
@@ -517,7 +556,7 @@ describe("an acknowledgement", () => {
   });
   test("keeps what is news down as well", () => {
     const landed = seen({ agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } });
-    const [news] = newsAndActions(landed).news;
+    const [news] = newsAndActions(landed).standing;
     if (news === undefined) throw new Error("nothing is news");
     const pendingActionsAcknowledged = [{ at: ago(1), action: "landed-task-is-told", about: "T1", facts: factsOf(news), reason: "seen" }];
     expect(told({ ...landed, run: { ...landed.run, pendingActionsAcknowledged } }).news).toEqual([]);
@@ -528,6 +567,18 @@ rule(actionStandsToBeAcknowledged, wordings["action-stands-to-be-acknowledged"],
   ["an action that does not stand", { action: "ready-task-is-started", about: "T1", standing: STANDING }, { action: "ready-task-is-started", about: "T1", others: [] }, ["ready-task-is-started", "session pending"]],
   ["one that stands about something else", { action: "gone-agent-is-recorded", about: "T9", standing: STANDING }, { action: "gone-agent-is-recorded", about: "T9", others: ["T1", "T2"] }, ["T9", "T1, T2"]],
 ], [["one that stands", { action: "gone-agent-is-recorded", about: "T2", standing: STANDING }]]);
+
+const giving = (more: Partial<Parameters<typeof objectionGoesToATaskThatCanAnswerIt.decide>[0]> = {}) =>
+  ({ action: "objection-to-a-landing-is-answered", about: "T1", task: T2, plan: PLAN, to: { is: "pending" }, objections: [objected()], ...more }) as const;
+const landedOf = (second: number): TaskState => ({ is: "landed", landed: { at: ago(second), task: T2, commit: B, how: "queue" } });
+rule(objectionGoesToATaskThatCanAnswerIt, wordings["objection-goes-to-a-task-that-can-answer-it"], [
+  ["another action, which no task answers", giving({ action: "gone-agent-is-recorded" }), { action: "gone-agent-is-recorded", about: "T1", task: "T2", why: "no-objection" }, ["gone-agent-is-recorded", "takes no task"]],
+  ["the task that landed itself", giving({ task: T1, to: LANDED }), { action: "objection-to-a-landing-is-answered", about: "T1", task: "T1", why: "itself" }, ["T1", "objects to"]],
+  ["a plan nobody can read", giving({ plan: null }), { action: "objection-to-a-landing-is-answered", about: "T1", task: "T2", why: "plan-not-read" }, ["T2", "could not be read"]],
+  ["a task the plan has not", giving({ task: task("T9") }), { action: "objection-to-a-landing-is-answered", about: "T1", task: "T9", why: "not-in-the-plan" }, ["T9", "the plan has no such task"]],
+  ["one that was dropped", giving({ to: DROPPED }), { action: "objection-to-a-landing-is-answered", about: "T1", task: "T2", why: "dropped" }, ["T2", "dropped"]],
+  ["one that landed before the change did, or in the same second", giving({ to: landedOf(450) }), { action: "objection-to-a-landing-is-answered", about: "T1", task: "T2", why: "landed-before" }, ["T2", "landed before"]],
+], [["a task nobody began yet", giving()], ["one that landed since", giving({ to: landedOf(449) })]]);
 
 const actionDue = (second: number, name = "ready-task-is-started", isHeld = false): WeighedAction<{ readonly message: string; readonly facts: { readonly task: string } }> =>
   ({ message: { message: name, facts: { task: "T1" } }, about: "T1", since: ago(second + MINUTE), due: ago(second), isHeld });
@@ -607,7 +658,7 @@ describe("the places of the shell", () => {
   test("give each rule of this part a place, but for those that answer no place of 2.16.0", () => {
     const carriers = new Set(placesOf("monitor").map(({ carriedBy }) => carriedBy));
     const own = namesOf([...whatStandsRules, ...newsAndActionsRules]);
-    expect(own.filter((name) => !carriers.has(name))).toEqual(["time-between-passes", "late-answer-is-told", "what-is-news", "action-is-told-at-a-prompt"]);
+    expect(own.filter((name) => !carriers.has(name))).toEqual(["objection-to-a-landing-is-answered", "time-between-passes", "late-answer-is-told", "what-is-news", "objection-goes-to-a-task-that-can-answer-it", "action-is-told-at-a-prompt"]);
   });
 });
 

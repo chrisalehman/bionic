@@ -81,6 +81,23 @@ describe("evidence add, a full test run", () => {
     expect(evidence(where)).toHaveLength(2);
   }, LIMIT);
 
+  test("the log of another run names no failure of this one, and nothing is recorded by it", async () => {
+    const where = atWork();
+    const older = root(where);
+    committed(where.project, { "a.ts": "1" });
+    keepTestRun(where, { command: ALL, when: past(2), report: FAILED });
+    document(where, LOG, ...log(older, "a.test.sh"));
+    const ofAnother = (commit: string): Answer => not(ruled("log-is-of-the-full-test-run", { file: onDisk(where, LOG), commit, ran: headOf(where) }));
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(ofAnother(older));
+    document(where, LOG, ...log("none", "a.test.sh").map((line) => line.replace("head=none dirty=0", "head=none dirty=none")));
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(ofAnother(""));
+    document(where, LOG, ...log(headOf(where), "a.test.sh").map((line) => line.replace("dirty=0", "dirty=1")));
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("evidence-is-of-committed-work", { file: onDisk(where, LOG) })));
+    expect(evidence(where)).toEqual([]);
+    document(where, LOG, ...log(headOf(where), "a.test.sh"));
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(recorded(where, { passed: false, failed: ["a.test.sh"] }));
+  }, LIMIT);
+
   type Case = readonly [what: string, before: (where: World) => void, answers: (where: World) => Answer];
   test.each<Case>([
     ["where none was made", () => {}, (where) => not(unpassed(where, {}))],

@@ -42,6 +42,18 @@ function damagedAt(format: Format, values: readonly unknown[], index: number, da
   // Each entry of a sample has an empty line before it.
   return succeeded({ found: true, values: values.filter((_, at) => at !== index), damaged: [{ line: 2 * index + 2, ...damage }] });
 }
+/**
+ * The parts of a sample that are broken one at a time. A long record is taken as one of three entries round each of its own, for each part
+ * of each entry is broken in several ways, and every one of those is read with all that stands beside it.
+ */
+function partsOf(format: Format, sample: Sample): readonly { readonly of: Sample; readonly index: number }[] {
+  const all = jsonOf(format, sample);
+  if (format.form !== "record") return all.map((_, index) => ({ of: sample, index }));
+  return all.map((_, index) => {
+    const from = Math.max(0, index - 1);
+    return { of: { ...sample, bytes: bytesOf(all.slice(from, index + 2).map(({ json }) => `\n${json}\n`).join("")) }, index: index - from };
+  });
+}
 /** The formats that carry a version, which are all but the copy. */
 const versioned = formats.filter((format) => format.form !== "copy");
 
@@ -183,6 +195,7 @@ describe("ADDED-LATER", () => {
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason", "run-record.entry<opinion-given>.stands", "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
       "test-runs.entry<test-run-intended>.typed", "monitor-pass.failed",
+      "admission-record.entry<room-seen>.cores",
     ]);
   });
 });
@@ -215,17 +228,16 @@ describe("ROUND", () => {
 
     test(`${format.name}: a part that is missing, of another sort or not named by the format is refused with its place and its line, and gives no value`, () => {
       let tried = 0;
-      for (const sample of samplesOf(format)) {
+      for (const { of: sample, index } of samplesOf(format).flatMap((one) => partsOf(format, one))) {
+        const { json, put } = jsonOf(format, sample)[index] ?? { json: "{}", put: bytesOf };
         const values = valuesOf(format, sample);
-        for (const [index, { json, put }] of jsonOf(format, sample).entries()) {
-          const { format: name, version, ...value } = parsed(json);
-          for (const { wrong, member } of faultsIn(format.shape, value, "")) {
-            // The head goes before the text and not into the object, so that a member named `__proto__` stays one.
-            const broken = JSON.stringify(wrong);
-            const held = readBack(format, put(`${JSON.stringify({ format: name, version }).slice(0, -1)}${broken === "{}" ? "" : ","}${broken.slice(1)}`), sample);
-            tried += 1;
-            expect(held).toEqual(damagedAt(format, values, index, { how: "wrong-shape", member }));
-          }
+        const { format: name, version, ...value } = parsed(json);
+        for (const { wrong, member } of faultsIn(format.shape, value, "")) {
+          // The head goes before the text and not into the object, so that a member named `__proto__` stays one.
+          const broken = JSON.stringify(wrong);
+          const held = readBack(format, put(`${JSON.stringify({ format: name, version }).slice(0, -1)}${broken === "{}" ? "" : ","}${broken.slice(1)}`), sample);
+          tried += 1;
+          expect(held).toEqual(damagedAt(format, values, index, { how: "wrong-shape", member }));
         }
       }
       expect(tried).toBeGreaterThan(2);

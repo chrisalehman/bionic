@@ -153,7 +153,10 @@ interface Handed {
 const FROM_A_FILE: Handed = { text: null, doubt: null };
 const unknown = (doubt: Place): Handed => ({ text: null, doubt });
 /** With the doubt at this place, where nothing of the text is known. */
-const seenFrom = (place: Place, one: Handed): Handed => (one.text === null && one.doubt !== null ? unknown(place) : one);
+const seenFrom = (place: Place, one: Handed): Handed =>
+  one.doubt !== null && (one.text === null || one.doubt === ITS_READER) ? { text: one.text, doubt: place } : one;
+/** What a group is fed beside a text of its own is in doubt for each program in it that reads there, and is told of that program. */
+const ITS_READER: Place = { from: -1, to: -1 };
 const inDoubt = (words: readonly Argument[]): Place | null => words.find((one) => !isGiven(one)) ?? null;
 
 /** What a word is that is all one `$( )` or `<( )`: what the command in it prints. Undefined for any other. */
@@ -451,10 +454,13 @@ function runs({ text, doubt }: Handed, fed: Handed | undefined, depth: number): 
 
 const placeOf = ({ places }: Read): Place => ({ from: places[0] ?? 0, to: (places.at(-1) ?? -1) + 1 });
 
-/** The innermost of a compound and those it stands in that says itself what is read in it. Null where none does. */
+/**
+ * The innermost of a compound and those it stands in that says itself what is read in it. The body of a function is one: it is fed by
+ * what calls it, and by nothing that stands round it. Null where none does.
+ */
 function feeder(inside: Compound | null): Compound | null {
   let one = inside;
-  while (one !== null && redirected(one.redirections, 0).length === 0) one = one.inside;
+  while (one !== null && one.kind !== "function" && redirected(one.redirections, 0).length === 0) one = one.inside;
   return one;
 }
 /** Whether a group is one of a compound and those it stands in. The whole text, which is null, always is. */
@@ -462,6 +468,11 @@ function standsIn(inside: Compound | null, group: Compound | null): boolean {
   let one = inside;
   while (one !== group && one !== null) one = one.inside;
   return one === group;
+}
+function isInAFunction(inside: Compound | null): boolean {
+  let one = inside;
+  while (one !== null && one.kind !== "function") one = one.inside;
+  return one !== null;
 }
 /** Whether a command stands in the loop or the `case` of which this is the first line. */
 function isHeadOf(head: Command, one: Command): boolean {
@@ -479,6 +490,14 @@ function parsed({ commands, comments }: Scan, depth: number, fed?: Handed): Pars
    * input that is, or null for what comes from outside the text.
    */
   const lost = new Set<Compound | null>();
+  const lose = (inside: Compound | null): void => {
+    const own = feeder(inside);
+    lost.add(own);
+    // What a function reads it takes from its caller, which may be what it stands in.
+    if (own?.kind === "function") lose(own.inside);
+  };
+  /** A function gives the shell another input, and whatever calls it has that input from then on. */
+  let changedByAFunction = false;
   /** What is read in each group that has an input of its own. */
   const groups = new Map<Compound, Fed>();
   for (const one of commands) {
@@ -491,17 +510,24 @@ function parsed({ commands, comments }: Scan, depth: number, fed?: Handed): Pars
     head = undefined;
     const own = feeder(one.inside);
     if (before !== undefined) {
-      if (before.words.some(({ read }) => read.text === "exec") && redirected(before.redirections, 0).length > 0) lost.add(feeder(before.inside));
-      for (let at: Command | Compound | null = before; at !== null; at = at.inside) if (at.end === "pipe") lost.add(feeder(at.inside));
+      if (before.words.some(({ read }) => read.text === "exec") && redirected(before.redirections, 0).length > 0) {
+        lose(before.inside);
+        changedByAFunction ||= isInAFunction(before.inside);
+      }
+      for (let at: Command | Compound | null = before; at !== null; at = at.inside) if (at.end === "pipe") lose(at.inside);
     }
     const piped = before?.end === "pipe" ? { level: before.inside, text: printedBy(before, feeds) } : undefined;
     if (own !== null && !groups.has(own)) {
-      const texts = redirected(own.redirections, 0).map((each) => givenBy(each, each.target));
-      groups.set(own, { text: together([...(piped?.level === own.inside ? [piped.text] : []), ...texts], own), byPipe: false });
+      // What calls a function may pipe a text into it beside the one its body has of its own.
+      const isCalled = own.kind === "function" || own.inside?.kind === "function";
+      const ahead = isCalled ? [unknown(ITS_READER)] : piped?.level === own.inside ? [seenFrom(ITS_READER, piped.text)] : [];
+      // The lines of a file are the file's own where another text comes before them.
+      const texts = redirected(own.redirections, 0).map((each) => givenBy(each, ahead.length === 0 ? ITS_READER : each.target));
+      groups.set(own, { text: together([...ahead, ...texts], own), byPipe: false });
     }
     // Of a group it is the first command that reads what is piped in, where the group has no input of its own.
     if (piped !== undefined && standsIn(piped.level, own)) feeds = { text: piped.text, byPipe: piped.level === one.inside };
-    else feeds = lost.has(own) ? undefined : own === null ? outside : groups.get(own);
+    else feeds = changedByAFunction || lost.has(own) ? undefined : own === null ? outside : groups.get(own);
     found.push(...simple(one.words.map(argument), one, feeds, depth));
     if (/^(?:for|select|case)$/.test(one.words[0]?.text ?? "")) head = one;
     else before = one;
