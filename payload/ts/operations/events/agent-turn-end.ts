@@ -8,6 +8,7 @@ import { entryOfAgent, isOpen } from "../../domain/agents/entries.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Refusal } from "../../domain/declared.ts";
+import { entriesOfKind } from "../../domain/run/entries.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
@@ -65,8 +66,8 @@ async function refusalsOn({ session, agent, heldBefore }: Ended, working: Workin
 
 /** The names of the rules an agent was held by before, whatever turn that was in. */
 async function heldFor(agent: AgentId, session: SessionId, store: Store): Promise<ReadonlySet<string>> {
-  const entries = await recordAt(sessionRecord, { session }, store, failsOnUnread);
-  return new Set(entries.flatMap(({ entry }) => (entry.kind === "told" && entry.about === agent ? [entry.what] : [])));
+  const told = entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told");
+  return new Set(told.filter(({ about }) => about === agent).map(({ what }) => what));
 }
 
 /** The longest one command of git's is waited for. */
