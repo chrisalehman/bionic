@@ -22,7 +22,7 @@ import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, wo
 import { besideOthers } from "../support/few-at-once.ts";
 import { type Answer as GhAnswer, type Asked, ghStandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
-import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
+import { CORE, keepLines, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { baseOf, changes, FAILURE, HOSTED, keepApproval, keepFullTestRun, keepReading, NONE_OPEN, PAGE, page, pageOf, PULL, QUESTIONS, readyWorld, RELEASE_TASKS, releaseWorld, VERSION, withGh } from "../support/release-world.ts";
@@ -636,6 +636,17 @@ describe("PROPOSE", () => {
     keepAgent(one, SESSION, { name: "digger", type: "bionic:implementor", run: RUN, task: "T1" });
     await using claude = open(one);
     expect((await answer(claude, TOOL))[1]).toBe(false);
+  }, LIMIT);
+  besideOthers("where another session's record cannot be read whole, it is told that a reviewer of its may be missing, put or not", async () => {
+    const other = "6a7d1e0f-1111-4222-8333-444455556666";
+    const notRead = message("agents-not-read", { sessions: [other] });
+    for (const [one, isPut] of [[proposable(), true], [proposable({}, "evidence"), false]] as const) {
+      keepAgent(one, other, { name: "digger", type: "bionic:implementor", run: RUN, task: "T1" });
+      keepLines(one, ["{}"], other);
+      await using claude = open(one);
+      const [text, failed] = await answer(claude, TOOL);
+      expect([text.includes(notRead), failed]).toEqual([true, !isPut]);
+    }
   }, LIMIT);
   besideOthers("a question that nobody read up to this version is read first", async () => {
     await expectEarly(proposable({ then: (it) => { keepApproval(it); } }, "evidence"), early("question-not-read", "evidence"));

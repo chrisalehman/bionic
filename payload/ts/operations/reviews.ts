@@ -1,10 +1,9 @@
 // What the record, the pages of its reviews and git say of the questions a plan has reviewed, gathered for the rules that judge where each
 // stands. A page that is not there, or is no longer the one that was recorded, makes its reading one that failed: what it found is then
 // not known, and a question is never taken for answered on a page nobody can read.
-import { byBytes } from "../core/text/order.ts";
 import type { NamedTest } from "../domain/evidence/criterion.ts";
 import { type NamesOnAPage, oneOf, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
-import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink, saidOfACause } from "../domain/evidence/reviews.ts";
+import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, linksInOrder, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink, saidOfACause } from "../domain/evidence/reviews.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
 import type { Finding } from "../domain/evidence/types.ts";
 import { testNamedIn } from "../domain/plan/criteria.ts";
@@ -47,8 +46,7 @@ function linksOf(question: ReviewQuestion, readings: readonly Reading[], { waive
     ...waivers.filter(({ of }) => of === question || of === "all").map((by) => ({ is: "waiver", by }) as const),
     ...readings.filter((reading) => reading.question === question).map((reading) => ({ is: "reading", reading }) as const),
   ];
-  const at = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
-  return links.toSorted((one, other) => byBytes(at(one), at(other)));
+  return linksInOrder(links);
 }
 
 // ---- the working branch

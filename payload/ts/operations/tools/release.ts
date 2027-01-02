@@ -32,6 +32,7 @@ import { RELEASE_REPLY_LINE, releaseInAList, releaseQuestion } from "../../messa
 import { COMMANDS as GH, type Gh, type NotAnswered as HostNotAnswered, type Repository, repositoryAt } from "../../system/gh.ts";
 import { askGit, type Commit, COMMANDS } from "../../system/git.ts";
 import { deadlineIn } from "../../system/signals.ts";
+import { notReadTold } from "../agents-named.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { askHostInTime, faultOfHost, ghOf, requestAt, tokenInTime } from "../host-answers.ts";
@@ -217,8 +218,8 @@ export async function propose(called: Called & { readonly given: { readonly dryR
   const nowhere = consult(BRANCHES, { branch, into, head }, openedIn(BRANCHES, called), "never");
   if (nowhere.length > 0 || head === null || branch === null || into === null) return not(...nowhere);
 
-  const early = await whyEarly(shown, called);
-  if (early.length > 0 && !isShownAlone) return not(...early, ...await takenBack(run, called));
+  const { early, notRead } = await whyEarly(shown, called);
+  if (early.length > 0 && !isShownAlone) return not(...early, ...notRead, ...await takenBack(run, called));
   const unproven = unprovenOf(shown, head, called);
   const release = approvalIn(shown.approvals, RELEASE);
   const isApproved = release.is === "standing" && (await unapprovedOf({ under, shown, header, head }, called)).length === 0;
@@ -237,7 +238,7 @@ export async function propose(called: Called & { readonly given: { readonly dryR
   const put = { version: header.release ?? "", commit: head, branch, into };
   const page: readonly Said[] = [
     { message: "release-page", facts: { ...put, is: isAsked ? "asked" : isApproved && unproven.length === 0 ? "approved" : "not-asked", isShownAlone } },
-    ...factsSaid(await factsToTell(shown)), ...early, ...unproven, ...asked.filter((one) => one !== ofTheRelease).map(askedInWords), ...(against.length === 0 ? [] : [{ message: "release-recommended-against", facts: { keys: against } } as const]),
+    ...factsSaid(await factsToTell(shown)), ...early, ...notRead, ...unproven, ...asked.filter((one) => one !== ofTheRelease).map(askedInWords), ...(against.length === 0 ? [] : [{ message: "release-recommended-against", facts: { keys: against } } as const]),
   ];
   if (isShownAlone) return did(...page);
   if (!isAsked) return did(...page, ...await takenBack(run, called));
@@ -245,12 +246,12 @@ export async function propose(called: Called & { readonly given: { readonly dryR
 }
 
 /** Why the release may not be put yet: the one rule on that, with each thing a step asks for and the faults of the plan as they are told by themselves. */
-async function whyEarly(shown: ShownRelease, called: Called): Promise<readonly Said[]> {
-  const { held, faults } = await heldBack(shown);
+async function whyEarly(shown: ShownRelease, called: Called): Promise<{ readonly early: readonly Said[]; /** An agent that is not known holds nothing back, and is told. */ readonly notRead: readonly Said[] }> {
+  const { held, faults, notRead } = await heldBack(shown);
   const early = consult(NOT_EARLY, held, openedIn(NOT_EARLY, called), "never");
   const named = new Set<string>(early.flatMap(({ facts: { why, of } }) => (why === "step-asks-for-more" ? of : [])));
   const each = new Map(held.refused.filter(({ rule }) => named.has(rule)).map((one) => [one.rule, one]));
-  return [...early, ...each.values(), ...(each.has("commit-is-judged-by-a-sound-plan") ? faults : [])];
+  return { early: [...early, ...each.values(), ...(each.has("commit-is-judged-by-a-sound-plan") ? faults : [])], notRead: notReadTold(notRead) };
 }
 /** Takes back a question for the release that stands open, where the release is not one to be approved now: a yes to it would be to what no longer stands. */
 async function takenBack(run: RunState, called: Called): Promise<readonly Said[]> {

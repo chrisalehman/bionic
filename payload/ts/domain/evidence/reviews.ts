@@ -2,6 +2,7 @@
 // criteria it still refutes, and what it waits on.
 import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { byBytes } from "../../core/text/order.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { Rigor, ReviewQuestion, Scale, Step } from "../plan/types.ts";
 import { type Reader, readersAt } from "../plan/readers.ts";
@@ -169,6 +170,9 @@ export type QuestionState =
   | { readonly is: "covered" };
 
 export const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
+const madeAt = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
+/** By when each was made. Of two of one second the one that stood first stays first. */
+export const linksInOrder = (links: readonly ReviewLink[]): readonly ReviewLink[] => links.toSorted((one, other) => byBytes(madeAt(one), madeAt(other)));
 
 // ---- a cause that is said again
 

@@ -25,7 +25,8 @@ const accountWorld = (): World => readyWorld({ configuration: `regression-comman
 } });
 
 /** Made up here. The one gh gives is the only one a push may go by; the others stand where the person's own would. */
-const [GIVEN, IN_THE_ENVIRONMENT, OF_A_HELPER] = ["4711", "1174", "7141"].map((digits) => ["gho", digits.repeat(9)].join("_")) as [string, string, string];
+const tokenOf = (digits: string): string => ["gho", digits.repeat(9)].join("_");
+const [GIVEN, IN_THE_ENVIRONMENT, OF_A_HELPER] = [tokenOf("4711"), tokenOf("1174"), tokenOf("7141")];
 interface Account {
   readonly one: World;
   readonly gh: StandIn;

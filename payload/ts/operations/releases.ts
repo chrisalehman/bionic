@@ -9,7 +9,7 @@ import { isBlank } from "../core/text/blanks.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { isUnder, nameIn, pathIn } from "../core/text/paths.ts";
 import { byBytes } from "../core/text/order.ts";
-import { agentName, agentsHeld, isOpen } from "../domain/agents/entries.ts";
+import { agentName, isOpen } from "../domain/agents/entries.ts";
 import { roleOf } from "../domain/agents/roles.ts";
 import type { ChangedFile } from "../domain/close-out/correction.ts";
 import {
@@ -17,7 +17,7 @@ import {
 } from "../domain/close-out/list-of-changes.ts";
 import { factsOfThePullRequest, type PullRequestFacts, type RequestPage, requestPageIn } from "../domain/close-out/pull-request.ts";
 import { knownLimitsOfARelease, type ReleasedApproval, type ReleasedCriterion, releaseSaysWhatGoesWrong } from "../domain/close-out/release.ts";
-import { causeName, nextForAReview, type QuestionAsRead, questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
+import { causeName, linksInOrder, nextForAReview, type QuestionAsRead, questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
 import { type ReleasedQuestion, releaseHoldsNothingUnread, REVIEWERS } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
 import { isOfTheRelease, isProse } from "../domain/landing/changed-paths.ts";
@@ -27,6 +27,7 @@ import { recordsStated } from "../domain/plan/header.ts";
 import { STEP_OF_THE_RELEASE } from "../domain/plan/steps.ts";
 import { reviewsOfLaterWork } from "../domain/plan/task-rules.ts";
 import type { Step, Task } from "../domain/plan/types.ts";
+import { approvalsNamedBy } from "../domain/plan/waits.ts";
 import { waitingReviewOf } from "../domain/report/open-questions.ts";
 import { stateOfTask, workAdded } from "../domain/report/work.ts";
 import type { Refusal } from "../domain/declared.ts";
@@ -44,6 +45,7 @@ import { OPENINGS, reviewItems } from "../messages/rules/close-out.ts";
 import { readAnyText, replaceFile } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered, type Worktree } from "../system/git.ts";
 import { locate, worktreesFolder } from "../system/owned.ts";
+import { type AgentsOfRun, agentsOfRun } from "./agents-named.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "./caller.ts";
 import { ask, askInTime, faultOfGit } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
@@ -52,7 +54,6 @@ import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
 import { approvalsOf, CONFIGURATION, followedBranchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun, factsOf, openRunOf } from "./runs.ts";
-import { otherSessionsOf } from "./sessions.ts";
 import { criteriaOfRun, judgedCriteria, planUnderWay, sinceAnApproval, stepFacts } from "./step-facts.ts";
 
 /** A run with its plan, as its release is made of it. */
@@ -129,8 +130,7 @@ export async function shownRelease(under: RunUnderWay): Promise<ShownRelease> {
 /** The links of every question in the order of the record. A waiver of all the questions is a link of each, and is told once. */
 function inOneLine(links: readonly (readonly ReviewLink[])[]): readonly ReviewLink[] {
   const once = new Map<unknown, ReviewLink>(links.flat().map((link) => [link.is === "reading" ? link.reading : link.by, link]));
-  const at = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
-  return [...once.values()].toSorted((one, other) => byBytes(at(one), at(other)));
+  return linksInOrder([...once.values()]);
 }
 
 /** What the pull request of the release tells of its run. */
@@ -149,12 +149,12 @@ export async function factsToTell({ under: { run, begun, store }, plan, document
 
 /** The steps before the close that what stands now has to satisfy. */
 const BEFORE_THE_CLOSE = [6, 7, 8] as const satisfies readonly Step[];
-/** What may still hold the release back from being put to the principal, with the faults of its plan. */
-export async function heldBack(shown: ShownRelease): Promise<{ readonly held: ReleaseToBePut; readonly faults: readonly Refusal[] }> {
+/** What may still hold the release back from being put to the principal, with the faults of its plan, and the sessions of whose agents not every one is known. */
+export async function heldBack(shown: ShownRelease): Promise<{ readonly held: ReleaseToBePut; readonly faults: readonly Refusal[] } & Pick<AgentsOfRun, "notRead">> {
   const { under, plan, questions, released } = shown;
   const { run, begun: { project: main }, session, store } = under;
   // A reviewer another session started reads for this run as much as one of this session.
-  const agents = agentsHeld([session, ...await otherSessionsOf(session.session, store)]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
+  const { agents, notRead } = await agentsOfRun(run.run, session.session, store);
   const [{ order }, { told }, ...steps] = await Promise.all([
     followedBranchOf(under, plan, agents), faultsOfThePlan(shown), ...BEFORE_THE_CLOSE.map((step) => stepFacts({ ...under, step, before: "next-step", commit: null })),
   ]);
@@ -162,7 +162,7 @@ export async function heldBack(shown: ShownRelease): Promise<{ readonly held: Re
   const isRecorded = ({ files }: Task): boolean => files.length > 0 && files.every(({ path }) => recorded.has(pointedFrom(path, { main })));
   const canStillPass = (one: QuestionAsRead): boolean => nextForAReview(waitingReviewOf(one, { run, plan, order })).next !== "ask-the-principal";
   return {
-    faults: told,
+    faults: told, notRead,
     held: {
       reviewers: agents.filter((entry) => isOpen(entry) && REVIEWERS.has(roleOf(entry.role))).map(agentName),
       unrecorded: reviewsOfLaterWork(plan, progressOf(run)).filter((task) => !isRecorded(task)).map(({ id }) => id),
@@ -175,7 +175,7 @@ export async function heldBack(shown: ShownRelease): Promise<{ readonly held: Re
 /** The approvals that are put with the release: its own, and each that a task waits for that is not over. A decision has an answer of its own. */
 export function approvalsPutWith({ under: { run }, plan: { tasks }, approvals, head }: ShownRelease, releaseHolds: boolean): readonly ReleasedApproval[] {
   const open = [...tasks.values()].filter(({ id }) => !isOver(stateOfTask(run, id).is));
-  const waited = open.flatMap(({ needs }) => needs.flatMap((need) => (need.on === "approval" && need.name !== PLAN && ![...run.decisions.keys()].some((one) => one === need.name) ? [need.name] : [])));
+  const waited = open.flatMap(approvalsNamedBy).filter((name) => name !== PLAN && ![...run.decisions.keys()].some((one) => one === name));
   return [...new Set([RELEASE, ...waited])].map((name) => {
     const approval = approvalIn(approvals, name);
     return { approval, holds: name === RELEASE ? releaseHolds : approval.is === "standing" && (name !== "merge" || approval.given.commit === head) };
