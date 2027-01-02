@@ -192,11 +192,9 @@ describe("call-has-an-open-run", () => {
 });
 
 describe("several-steps-are-only-tried", () => {
-  test("it refuses several steps that are to be taken, and none at all", () => {
+  test("it refuses several steps that are to be taken", () => {
     expect(severalStepsAreOnlyTried.consult({ steps: [5, 6], isOnlyTried: false })).toEqual({ rule: "several-steps-are-only-tried", says: "refuse", facts: { steps: ["5", "6"] } });
-    for (const isOnlyTried of [true, false]) expect(severalStepsAreOnlyTried.decide({ steps: [], isOnlyTried })).toEqual({ steps: [] });
     expect(wordings["several-steps-are-only-tried"]({ steps: ["5", "6"] })).toContain("5, 6 are 2");
-    expect(wordings["several-steps-are-only-tried"]({ steps: [] })).toContain("no step was named");
   });
   test("it lets pass one step, and several that are only tried", () => {
     expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: false })).toBeNull();

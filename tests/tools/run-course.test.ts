@@ -1,25 +1,31 @@
 // The tools that begin a run and take it through its course, each called as Claude calls it and read back from what it recorded.
 import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { idsKept } from "../../payload/ts/operations/kept.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
-import { declareManual, halt, PAGES_THAT_TAKE_A_RUN_UP, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
+import { advance, declareManual, halt, PAGES_THAT_TAKE_A_RUN_UP, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
+import type { Refusal } from "../../payload/ts/domain/declared.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
-import type { ClaudeCode, Result } from "../stub/claude-code.ts";
-import { CORE, keepLines, keptAt, lineOf } from "../support/recorded-session.ts";
+import { type ClaudeCode, type Result, shell } from "../stub/claude-code.ts";
+import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
+import { approvalOfPlan, beginRun, keepInRun, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
 import { ALONE, before, inSession, keepPage, OF_PAYMENTS, OF_REFUNDS, PAGE, PAYMENTS, REFUNDS, turnedAway, twoRuns } from "../support/two-runs.ts";
+import { git } from "../support/host.ts";
 import { valueOf } from "../support/value-of.ts";
 
 // ---- the world, and a call
@@ -29,15 +35,11 @@ const NEW_PLAN = `.bionic/docs/plans/${NEW}.plan.md`;
 /** A project with two runs under way, a plan that has none yet, and a session that is active and directs none. */
 function setOut(more: Parameters<typeof twoRuns>[0] = []): ReturnType<typeof twoRuns> {
   const one = twoRuns(more);
-  put(one.where, NEW_PLAN);
+  plan(one.where, NEW_PLAN);
   keepLines(one.where, [lineOf(at(0), { kind: "session-activated", page: "canonical-sdlc" }, ALONE)], ALONE);
   return one;
 }
-function put(where: World, path: string, contents: string | Uint8Array = "---\ntitle: a plan\n---\n"): void {
-  const file = join(where.project, path);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, contents);
-}
+const plan = (where: World, path: string): void => put(join(where.project, path), "---\ntitle: a plan\n---\n");
 const bytesAt = (path: string) => ({ ok: true, value: existsSync(path) ? new Uint8Array(readFileSync(path)) : null }) as const;
 const inRun = (where: World, run: string): readonly RunEntry[] => valueOf(read(runRecord, bytesAt(keptAt(where, runRecord.place, { run })))).entries;
 const entries = (where: World, run = PAYMENTS): readonly RunEntry["entry"][] => inRun(where, run).map(({ entry }) => entry);
@@ -104,7 +106,7 @@ describe("run bind", () => {
   test("the plan of an epic gives the run the name of the epic's folder, and a name a run cannot have is written with hyphens", async () => {
     const { where } = setOut();
     for (const [plan, run, folder] of [[".bionic/docs/plans/epic-7/epic.plan.md", "epic-7", "epic-7"], [".bionic/docs/incidents/a b.plan.md", "a-b", "a b"]] as const) {
-      put(where, plan);
+      put(join(where.project, plan), "---\ntitle: a plan\n---\n");
       const session = `7b8e2f1a-1111-4222-8333-44445555${run === "a-b" ? "7777" : "8888"}`;
       keepLines(where, [lineOf(at(0), { kind: "session-activated", page: "canonical-sdlc" }, session)], session);
       await using claude = inSession(where, session);
@@ -159,12 +161,13 @@ describe("run bind", () => {
     const { where } = setOut();
     const open = [PAYMENTS, REFUNDS];
     const notOfProject = (plan: string): Told => ({ rule: "named-run-is-of-the-project", facts: { named: join(where.project, plan), open } });
-    put(where, `.bionic/docs/incidents/${PAYMENTS}.plan.md`);
-    put(where, ".bionic/docs/plans/.plan.md");
-    put(where, ".bionic/docs/plans/latin.plan.md", new Uint8Array([0xe9, 0x0a]));
-    put(where, "elsewhere/shop.plan.md");
-    put(where, ".bionic/docs/plans/a/b/deep.plan.md");
-    put(where, ".bionic/docs/plans/notes.md");
+    plan(where, `.bionic/docs/incidents/${PAYMENTS}.plan.md`);
+    plan(where, ".bionic/docs/plans/.plan.md");
+    plan(where, ".bionic/docs/plans/latin.plan.md");
+    writeFileSync(join(where.project, ".bionic/docs/plans/latin.plan.md"), new Uint8Array([0xe9, 0x0a]));
+    plan(where, "elsewhere/shop.plan.md");
+    plan(where, ".bionic/docs/plans/a/b/deep.plan.md");
+    plan(where, ".bionic/docs/plans/notes.md");
     await using claude = inSession(where, ALONE);
     await using own = inSession(where, OF_PAYMENTS);
     await using inactive = inSession(where, OF_PAYMENTS.replace("5f", "6f"));
@@ -269,13 +272,13 @@ describe("the typed command", () => {
   }
 
   test("begins the run of a plan, or takes up that of a page, under the words the principal typed, and makes the session active", async () => {
-    for (const [what, run, plan, page] of [[NEW_PLAN, NEW, NEW_PLAN, ""], [PAGE, PAYMENTS, OWN_PLAN, PAGE]] as const) {
+    for (const [what, run, ofRun, page] of [[NEW_PLAN, NEW, NEW_PLAN, ""], [PAGE, PAYMENTS, OWN_PLAN, PAGE]] as const) {
       const { where } = twoRuns();
-      put(where, NEW_PLAN);
+      plan(where, NEW_PLAN);
       // The run was begun and names no session yet, so nobody has to be asked whether it may be moved.
       writeFileSync(keptAt(where, runRecord.place, { run: PAYMENTS }), "");
       const answer = await typed(where, `${PAGE_NAME} ${what}`);
-      expect(answer).toMatchObject({ did: true, says: [{ message: "run-taken-up", facts: { run, plan: join(where.project, plan), page: page === "" ? "" : join(where.project, page) } }] });
+      expect(answer).toMatchObject({ did: true, says: [{ message: "run-taken-up", facts: { run, plan: join(where.project, ofRun), page: page === "" ? "" : join(where.project, page) } }] });
       expect(lastOf(where, run)).toMatchObject({ call: null, entry: { kind: "orchestrator-named", session: ALONE, direction: { how: "typed-command", said: `${PAGE_NAME} ${what}` } } });
       expect(inSessionRecord(where, ALONE).map(({ kind }) => kind)).toEqual(["session-activated", "session-plan-set"]);
     }
@@ -292,14 +295,14 @@ describe("the typed command", () => {
 
   test("a second run is refused in a session that directs an open one, with that run's name", async () => {
     const { where } = twoRuns();
-    put(where, NEW_PLAN);
+    plan(where, NEW_PLAN);
     expect(await typed(where, `${PAGE_NAME} ${NEW_PLAN}`, OF_PAYMENTS)).toMatchObject({ did: false, says: [{ rule: "session-directs-one-open-run", facts: { asked: NEW, open: [PAYMENTS] } }] });
     expect(begunOf(where, NEW)).toBeNull();
   });
 
   test("with no path, or with words beside it, it takes nothing up, and neither does what is not the principal's command", async () => {
     const { where } = twoRuns();
-    put(where, NEW_PLAN);
+    plan(where, NEW_PLAN);
     for (const said of [PAGE_NAME, `${PAGE_NAME} build me a shop`, `${PAGE_NAME} ${NEW_PLAN} and be quick`]) expect([said, await typed(where, said)]).toEqual([said, null]);
     process.env["CLAUDE_PROJECT_DIR"] = where.project;
     expect(await takeUpTyped({ session: idOf("session", ALONE), folder: where.project, typed: { fits: "nothing" } }, { store: await storeOf(where), clock, over: new AbortController().signal })).toBeNull();
@@ -388,9 +391,112 @@ describe("run declare-manual", () => {
   });
 });
 
+// ---- a run takes its steps
+
+const TESTS = "sh all-tests.sh";
+/** The session that directs the run, in a repository whose plan is approved and whose run stands at step 4. Its shell has shown no failure. */
+function atWork(more: readonly RunEntry["entry"][] = []): { readonly one: World; readonly head: string } {
+  const one = repositoryWorld();
+  const head = git(one.project, "rev-parse", "HEAD");
+  put(join(one.project, ".bionic/config.yaml"), `regression-command: ${TESTS}\n`);
+  beginRun(one, at(0), [
+    "---", "canonical_sdlc_version: 15", "scale: wave", "rigor: double", "working-branch: main", `base-sha: ${head}`, "---", "## Tasks", "",
+    "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |", "| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |", "",
+  ].join("\n"));
+  keepInRun(one, at(1), [...approvalOfPlan(one), { kind: "step-taken", step: 4 }, ...more]);
+  keepLines(one, [lineOf(at(0), { kind: "session-activated", page: "canonical-sdlc" }), lineOf(at(0), { kind: "session-plan-set", plan: planAt(one), run: idOf("run", RUN) })]);
+  return { one, head };
+}
+/** Adds that a test run passed to what the event before its call recorded of it. */
+async function keepReport(one: World, toolCall: string, commit: string): Promise<void> {
+  const [worktree, ...others] = await idsKept(testRuns.place, await storeOf(one));
+  if (worktree === undefined || others.length > 0) throw new Error("the event before the call recorded no test run, or several");
+  appendFileSync(keptAt(one, testRuns.place, { worktree }), `\n${write(testRuns, {
+    at: at(8), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", toolCall), override: null,
+    entry: { kind: "test-run-reported", report: { as: "passed" }, ran: maskCommand({ raw: TESTS }), state: { commit: idOf("commit", commit), clean: true } },
+  })}`);
+}
+const notRun = (step: number): Told => ({ rule: "step-has-its-full-test-run", facts: { step, why: "never-run", ran: "" } });
+const wasTried = (step: number, canBeTaken: boolean, ...told: readonly Told[]): string => says(String(wordingOfMessage({ message: "step-was-tried", facts: { step, canBeTaken } })), ...told.map((one) => String(wordingOfRule(one))));
+const stepsOf = (one: World): readonly number[] => entries(one, RUN).flatMap((entry) => (entry.kind === "step-taken" ? [entry.step] : []));
+
+describe("run advance", () => {
+  const LIMIT = 60_000;
+  test("a passing test run in a session that has shown no failure takes the run nowhere yet: the answer names `false`, and once the shell reported it as failed the same call counts that run", async () => {
+    const { one, head } = atWork();
+    await using claude = inSession(one, SESSION);
+    expect(await call(claude, "run_advance", { steps: [5] })).toEqual(refused(notRun(5)));
+
+    const { id, ran } = await claude.call("Bash", { command: TESTS }, { runs: () => shell.passed("all passed") });
+    expect(ran).toBe(true);
+    await keepReport(one, id, head);
+    const unproved = await call(claude, "run_advance", { steps: [5] });
+    expect(unproved).toEqual(refused(notRun(5), { rule: "passing-test-run-needs-a-shown-failure", facts: { commit: head, type: "false", shell: "not-shown" } }));
+    expect(unproved.text).toContain("type `false` through the shell tool");
+    await claude.endCore();
+    expect(await call(claude, "run_advance", { steps: [5] })).toEqual(unproved);
+    expect(stepsOf(one)).toEqual([4]);
+
+    const failing = await claude.call("Bash", { command: "false" }, { runs: () => shell.failed(1) });
+    keepLines(one, [lineOf(at(9), { kind: "failing-command-reported", shellCall: idOf("tool-call", failing.id), as: "failed" })]);
+    expect(await call(claude, "run_advance", { steps: [5], dryRun: true })).toEqual({ failed: false, text: wasTried(5, true) });
+    expect(await call(claude, "run_advance", { steps: [5] })).toEqual(done({ message: "step-was-taken", facts: { run: RUN, from: 4, step: 5 } }));
+    expect(lastOf(one, RUN)).toMatchObject({ session: SESSION, entry: { kind: "step-taken", step: 5 } });
+  }, LIMIT);
+
+  test("where the run is already, nothing is recorded, also once the core was ended and started", async () => {
+    const { one } = atWork();
+    await using claude = inSession(one, SESSION);
+    const there: Result = { text: String(wordingOfRule({ rule: "run-stands-at-the-step", facts: { step: 4 } })), failed: false };
+    expect(await call(claude, "run_advance", { steps: [4] })).toEqual(there);
+    await claude.endCore();
+    expect(await call(claude, "run_advance", { steps: [4] })).toEqual(there);
+    expect(stepsOf(one)).toEqual([4]);
+  }, LIMIT);
+
+  test("the step of the release is judged again where the run stands at it, for what it needs can have changed since", async () => {
+    const { one } = atWork([{ kind: "step-taken", step: 8 }]);
+    await using claude = inSession(one, SESSION);
+    const { text, failed } = await call(claude, "run_advance", { steps: [8] });
+    expect([failed, text.includes(String(wordingOfRule(notRun(8))))]).toEqual([true, true]);
+    expect(stepsOf(one)).toEqual([4, 8]);
+  }, LIMIT);
+
+  test("tried, it says of each step whether it could be taken and why not, and records nothing", async () => {
+    const { one } = atWork();
+    await using claude = inSession(one, SESSION);
+    const then = recorded(one, RUN, SESSION);
+    expect(await call(claude, "run_advance", { steps: [4, 5], dryRun: true })).toEqual({
+      failed: false, text: says(wasTried(4, true, { rule: "run-stands-at-the-step", facts: { step: 4 } }), wasTried(5, false, notRun(5))),
+    });
+    expect(recorded(one, RUN, SESSION)).toEqual(then);
+  }, LIMIT);
+
+  test("several steps are not taken together, none is no step, and the last is the close-out's", async () => {
+    const { one } = atWork();
+    await using claude = inSession(one, SESSION);
+    expect(await call(claude, "run_advance", { steps: [4, 5] })).toEqual(refused({ rule: "several-steps-are-only-tried", facts: { steps: ["4", "5"] } }));
+    for (const dryRun of [{}, { dryRun: true }]) expect((await call(claude, "run_advance", { steps: [], ...dryRun })).text).toContain("It cannot take what came as steps.");
+    const last = await call(claude, "run_advance", { steps: [9] });
+    expect([last.failed, last.text.startsWith(String(wordingOfRule({ rule: "last-step-is-the-close-outs", facts: { step: 9 } })))]).toEqual([true, true]);
+    expect(stepsOf(one)).toEqual([4]);
+  }, LIMIT);
+
+  test("what the principal lets through of this call is passed over, and nothing else", async () => {
+    const { one } = atWork();
+    const working = { store: await storeOf(one), clock, over: new AbortController().signal };
+    const called: Called = { ...working, call: idOf("tool-call", "toolu_direct"), folder: one.project, opened: [], asked: null, direction: null, caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) } };
+    const { did, says: against } = await advance({ steps: [5], isOnlyTried: false }, called);
+    expect([did, against.length]).toEqual([false, 1]);
+    const opened = against.flatMap((one): readonly Refusal[] => ("says" in one && one.says === "refuse" ? [one] : []));
+    expect(await advance({ steps: [6], isOnlyTried: false }, { ...called, opened })).toMatchObject({ did: false });
+    expect(await advance({ steps: [5], isOnlyTried: false }, { ...called, opened })).toMatchObject({ did: true, says: [{ message: "step-was-taken" }] });
+  }, LIMIT);
+});
+
 // ---- who calls, and where
 
-const ON_A_RUN = [["run_set", { setting: "rigor", value: "single" }], ["run_halt", { text: "stop" }], ["run_continue", {}], ["run_declare-manual", { text: "pushed", why: "in haste" }]] as const;
+const ON_A_RUN = [["run_advance", { steps: [0] }], ["run_set", { setting: "rigor", value: "single" }], ["run_halt", { text: "stop" }], ["run_continue", {}], ["run_declare-manual", { text: "pushed", why: "in haste" }]] as const;
 const TAKE_UP = [["run_bind", { plan: OWN_PLAN }], ["run_resume", { handoff: PAGE }]] as const;
 const HALTED = { kind: "halt-given", words: "wait", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } } as const;
 

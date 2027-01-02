@@ -13,7 +13,7 @@ import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, isPassedOrReleasedOver, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
@@ -176,22 +176,28 @@ export async function commandOf(project: string, head: Commit, settings: Setting
 export interface FullTestRuns {
   readonly said: readonly SaidOfHead[];
   readonly underWay: boolean;
+  /** The run by which the head would pass its tests if its session had shown a failure. Null where none is, or where the head passes them. */
+  readonly awaitsAFailure: MadeTestRun | null;
 }
 /** They are read from every worktree, for a run is typed wherever its commit is checked out. One of this session goes on only as long as its turn does. */
 export async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store }: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
-  if (command === null) return { said: [], underWay: false };
+  if (command === null) return { said: [], underWay: false, awaitsAFailure: null };
   const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
   const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
   const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
   const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
   const [first] = own;
-  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration: digestOf(configuration.bytes) }, made);
-  const said = [
-    ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
+  const named = first === undefined ? null : { command: first.intended.command, configuration: digestOf(configuration.bytes) };
+  const saidBy = (runs: readonly MadeTestRun[]): readonly SaidOfHead[] => [
+    ...(named === null ? [] : fullTestRunsOf(named, runs)).map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
-  ];
+  ].toSorted((one, other) => secondsBetween(other.at, one.at));
+  const said = saidBy(made);
+  const ifShown = headState(saidBy(made.map(({ run: one }) => ({ run: one, shown: { session: one.session, shown: true, by: "failed-call", call: one.call } }))));
   return {
-    said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
+    said,
+    awaitsAFailure: ifShown.is !== "passed" || isPassedOrReleasedOver(headState(said).is) ? null
+      : made.findLast(({ run: one, shown: by }) => !by.shown && one.intended.state?.commit === ifShown.run.commit) ?? null,
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
   };
 }

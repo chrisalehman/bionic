@@ -233,7 +233,7 @@ export const severalStepsAreOnlyTried = refuses({
   override: "never",
   measuredAfresh: [],
   decide: ({ steps, isOnlyTried }: { readonly steps: readonly Step[]; readonly isOnlyTried: boolean }): { readonly steps: readonly string[] } | null =>
-    steps.length === 1 || (isOnlyTried && steps.length > 1) ? null : { steps: steps.map(String) },
+    isOnlyTried || steps.length <= 1 ? null : { steps: steps.map(String) },
 });
 
 // ---- what a session is told of the project's runs

@@ -44,9 +44,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
     `The run ${run} was not resumed: it was ended before it was finished. Only the session it was ended in can open it again.`,
 
   "several-steps-are-only-tried": ({ steps }) =>
-    steps.length === 0
-      ? "Nothing was recorded: no step was named. Name the one the run is to take."
-      : `Nothing was recorded: a run takes one step at a time, and ${listed(steps)} are ${steps.length}. Name the next one alone, or ask with dryRun whether the run could take each.`,
+    `Nothing was recorded: a run takes one step at a time, and ${listed(steps)} are ${steps.length}. Name the next one alone, or ask with dryRun whether the run could take each.`,
 
   "session-is-told-its-run": (told) => {
     if (told.directs === "several") return `Nothing can be done for a run from here: ${severalOpen(told.runs)}`;

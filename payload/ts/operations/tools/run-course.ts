@@ -6,14 +6,18 @@ import type { RunName, SessionId, ToolCallId } from "../../core/ids.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { BIONIC_VERSION } from "../../core/version.ts";
 import { noWorkInInactiveSession } from "../../domain/agents/rules.ts";
-import type { Refusal } from "../../domain/declared.ts";
+import type { AddedContext, Refusal } from "../../domain/declared.ts";
+import { passingTestRunNeedsAShownFailure } from "../../domain/evidence/rules.ts";
 import { choiceOf, linesOfChoice } from "../../domain/plan/document-rules.ts";
+import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
+import type { Step } from "../../domain/plan/types.ts";
 import {
   abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
-  yesCoversTheMove,
+  severalStepsAreOnlyTried, yesCoversTheMove,
 } from "../../domain/run/rules.ts";
 import type { RunState, SettingChoice } from "../../domain/run/types.ts";
 import { settingChoiceStandsToBeTakenBack } from "../../domain/steps/approval-rules.ts";
+import { conditionRules, lastStepIsTheCloseOuts, runStandsAtTheStep } from "../../domain/steps/condition-rules.ts";
 import { directionFoundIn, type Way } from "../../domain/steps/direction.ts";
 import type { TypedReply } from "../../domain/steps/types.ts";
 import { claimName, notKept } from "../../formats/change.ts";
@@ -24,11 +28,13 @@ import { readBytes } from "../../system/files.ts";
 import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
 import type { Working } from "../apply.ts";
-import { type Asked, byThisCore, type Called, type ToolAnswer } from "../caller.ts";
+import { type Asked, byThisCore, type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, valueAt } from "../kept.ts";
 import { documentsOf } from "../plan-written.ts";
+import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
+import { stepFacts } from "../step-facts.ts";
 import { mainCheckout, movingOf, type NamedToTakeUp, placeNamed, planNamed, takenUpBy } from "../taking-up.ts";
 
 type Says = ToolAnswer["says"];
@@ -187,6 +193,51 @@ export async function takeUpTyped({ session, folder, typed }: TypedCommand, work
   if (direction === null || named === null) return null;
   const by: TakingUp = { ...working, session, folder, call: null, direction, put: null, activates: true };
   return "plan" in named ? ofPlan({ plan: named.plan, beginAgain: false }, by) : ofPage(named.handoff, by);
+}
+
+// ---- a run takes its steps
+
+const STEPS = [severalStepsAreOnlyTried] as const;
+const THERE = [runStandsAtTheStep] as const;
+const OF_THE_CLOSE_OUT = [lastStepIsTheCloseOuts] as const;
+const COUNTS = [passingTestRunNeedsAShownFailure] as const;
+export interface AskedSteps {
+  readonly steps: readonly Step[];
+  /** Whether the run only says if it could take each. */
+  readonly isOnlyTried: boolean;
+}
+export async function advance({ steps, isOnlyTried }: AskedSteps, called: Called): Promise<ToolAnswer> {
+  const open = await openRunOf(called);
+  if (!open.ok) return open.error;
+  const { run } = open.value;
+  const mayNot = consult(STEPS, { steps, isOnlyTried }, [], "never");
+  if (mayNot.length > 0) return didNot(...mayNot);
+  if (isOnlyTried) {
+    const tried = await Promise.all(steps.map(async (one) => ({ step: one, ...await judged(one, run, called) })));
+    return did(...tried.flatMap(({ step: one, canBeTaken, says }): Says => [{ message: "step-was-tried", facts: { step: one, canBeTaken } }, ...says]));
+  }
+  const [step] = steps;
+  if (step === undefined) throw new Error("the run was to take a step and none was named");
+  const { canBeTaken, says } = await judged(step, run, called);
+  if (!canBeTaken) return didNot(...says);
+  if (says.length > 0) return did(...says);
+  return await notRecorded(run.run, { kind: "step-taken", step }, called) ?? did({ message: "step-was-taken", facts: { run: run.run, from: run.step, step } });
+}
+/** What stands against a step, or that the run is at it. With nothing said of it the run may take it. */
+interface Judged {
+  readonly canBeTaken: boolean;
+  readonly says: readonly (Refusal | AddedContext)[];
+}
+async function judged(step: Step, run: RunState, called: Called): Promise<Judged> {
+  const { caller: { session }, store } = called;
+  const asked = { step, before: "next-step" } as const;
+  const there = consult(THERE, { ...asked, now: run.step }, [], "never");
+  // What the release needs can have changed since its step was taken, so that step alone is judged again.
+  if (there.length > 0 && step !== STEP_OF_THE_RELEASE) return { canBeTaken: true, says: there };
+  const { awaitsAFailure, ...facts } = await stepFacts({ ...await runUnderWay(run, session, store), ...asked, commit: null });
+  const against = [...consult(OF_THE_CLOSE_OUT, asked, openedIn(OF_THE_CLOSE_OUT, called), "never"), ...consult(conditionRules, facts, openedIn(conditionRules, called), "never")];
+  if (against.length === 0) return { canBeTaken: true, says: there };
+  return { canBeTaken: false, says: [...against, ...(awaitsAFailure === null ? [] : consult(COUNTS, awaitsAFailure, [], "never"))] };
 }
 
 // ---- what the principal says of the run, and what was done by hand

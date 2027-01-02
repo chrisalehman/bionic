@@ -581,7 +581,7 @@ const testRunIsOfCommittedCode = tells({
   },
 });
 
-const passingTestRunNeedsAShownFailure = tells({
+export const passingTestRunNeedsAShownFailure = tells({
   name: "passing-test-run-needs-a-shown-failure",
   decides: "A test run that passed counts only in a session whose shell has shown that it reports a failure, before the run or after it.",
   appliesTo: "tool-call-ended",

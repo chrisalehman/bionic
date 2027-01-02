@@ -6,7 +6,7 @@ import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
 import { criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, testInForce } from "../domain/evidence/criterion.ts";
 import { confirmsTheTest, questionState, type Reading, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
+import { type CommitsSince, headState, type MadeTestRun, type SaidOfHead } from "../domain/evidence/test-runs.ts";
 import type { Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
@@ -52,7 +52,8 @@ export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "be
   return { text, written, document, reading, plan: reading.valid ? reading.plan : reading.sound };
 }
 
-export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
+/** Beside the facts, the full test run that would count but for a failure its session has not shown. No condition rests on it. */
+export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep & { readonly awaitsAFailure: MadeTestRun | null }> {
   const { run, begun, step, before, configuration, commit } = asked;
   const main = begun.project;
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
@@ -67,7 +68,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
   if (head === null) throw new Error("git did not say at which commit the project stands");
   const command = await commandOf(main, head, configuration.values);
-  const { said } = await fullTestRunsIn(asked, command, branch.since);
+  const { said, awaitsAFailure } = await fullTestRunsIn(asked, command, branch.since);
 
   const criteria = criteriaOf({ plan: document, design });
   const isOfTheDesign = approvalIn(approvals, APPROVED_AT[2]).is === "standing";
@@ -84,7 +85,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const records = recordsStated(values.adrs);
 
   return {
-    step, before, header, approvals,
+    step, before, header, approvals, awaitsAFailure,
     faults: reading.valid ? faults : Math.max(faults, 1),
     shownBy: criteria.flatMap(({ id, cell }) => tasksNamed(cell("task"), plan).map((task) => ({ criterion: id, task }))),
     grown: commit?.grown ?? { bytes: 0, files: [] }, task: commit === null ? null : committingTask(commit.task, plan, run),
