@@ -21,7 +21,7 @@ import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions } from "../agents-named.ts";
-import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectOf } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
@@ -31,8 +31,6 @@ import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
-const did = (...says: Says): ToolAnswer => ({ did: true, says });
-const didNot = (...says: Says): ToolAnswer => ({ did: false, says });
 
 /** The folder of the project's main checkout. */
 function mainFolder(): string {
@@ -55,7 +53,7 @@ export async function checkReadiness(isDryRun: boolean, called: Called): Promise
   const fault = isDryRun ? null : notKept(await addToSession(session, probe, working, call));
   const refusals = consult(START_RULES, { probe }, openedIn(START_RULES, called), "never");
   const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
-  if (refusals.length > 0 || fault !== null) return didNot(...refusals, ...notRecorded);
+  if (refusals.length > 0 || fault !== null) return not(...refusals, ...notRecorded);
   const { branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } = probe;
   return did({ message: "readiness-seen", facts: {
     isRecorded: !isDryRun, branch: found(branch), commit: found(commit), uncommitted: found(uncommitted), otherSessions: found(otherSessions), cores: found(cores), memoryKb: found(memoryKb), freeDiskKb: found(freeDiskKb),
@@ -87,12 +85,12 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   const { call, caller: { session: id }, ...working } = called;
   const [{ session, others, notRead }, { runs, unread }] = await Promise.all([allSessions(id, called.store), runsOf(called.store)]);
   const refusals = consult(ADOPTION_RULES, { session }, openedIn(ADOPTION_RULES, called), "never");
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
 
   // A session with no run takes the agents of every run, so that it has none must be known.
   const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
-  if (of.found === "several") return didNot(...consult(ONE_RUN, { of, runs }, openedIn(ONE_RUN, called), "never"));
-  if (of.found === "none" && unread.length > 0) return didNot({ message: "runs-not-read", facts: { runs: unread } });
+  if (of.found === "several") return not(...consult(ONE_RUN, { of, runs }, openedIn(ONE_RUN, called), "never"));
+  if (of.found === "none" && unread.length > 0) return not({ message: "runs-not-read", facts: { runs: unread } });
   const { take, leave } = takenOver({ session, others, notRead, run: of.found === "one" ? await runOf(of.run, called.store) : null });
 
   const taken: HeldAgent[] = [];
@@ -157,7 +155,7 @@ async function agentsAskedAbout(called: Called): Promise<AskedAbout | ToolAnswer
   const { run } = about.value;
   return { run, ...await agentsOfRun(run.run, called.caller.session, called.store) };
 }
-const notOfRun = (given: string, { run: { run }, agents, notRead }: AskedAbout): ToolAnswer => didNot({ message: "agent-not-of-run", facts: { agent: given, run, agents: agents.map(agentName) } }, ...notReadTold(notRead));
+const notOfRun = (given: string, { run: { run }, agents, notRead }: AskedAbout): ToolAnswer => not({ message: "agent-not-of-run", facts: { agent: given, run, agents: agents.map(agentName) } }, ...notReadTold(notRead));
 
 export async function checkDelivery(given: string | null, called: Called): Promise<ToolAnswer> {
   const asked = await agentsAskedAbout(called);
@@ -185,7 +183,7 @@ export async function extend({ agent: given, why, to }: MoreTime, called: Called
   const { session, agents } = await agentsHeldBy(id, working.store);
   const entry = agentNamed(given, agents);
   const refusals = consult(TIME_RULES, { session, given, entry }, openedIn(TIME_RULES, called), "at-first-refusal");
-  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+  if (refusals.length > 0 || entry === null) return not(...refusals);
 
   const span = to === null ? null : parseSpan(to);
   if (span?.ok === false) throw new Error(`${to} was taken for a span of time and is none`);
@@ -193,9 +191,9 @@ export async function extend({ agent: given, why, to }: MoreTime, called: Called
   const { agentCall } = entry;
   const [agent, wasOpened] = [agentName(entry), !isOpen(entry)];
   const notOpened = wasOpened ? notKept(await addToSession(id, { kind: "agent-entry-opened-again", agentCall }, working, call)) : null;
-  if (notOpened !== null) return didNot({ message: "agent-not-opened", facts: { agent, fault: notOpened } });
+  if (notOpened !== null) return not({ message: "agent-not-opened", facts: { agent, fault: notOpened } });
   const fault = notKept(await addToSession(id, { kind: "agent-time-extended", agentCall, minutes, reason: why }, working, call));
-  if (fault !== null) return didNot({ message: "agent-not-given-time", facts: { agent, wasOpened, fault } });
+  if (fault !== null) return not({ message: "agent-not-given-time", facts: { agent, wasOpened, fault } });
   return did({ message: "agent-given-time", facts: { agent, minutes: minutes ?? "", wasOpened, why } });
 }
 
@@ -218,13 +216,13 @@ export async function addFiles({ agent: given, files: named, why }: MoreFiles, c
   const { paths, notPaths } = filesIn(named);
   const briefed = brief?.files ?? [];
   const refusals = consult(FILE_RULES, { session, notPaths, task, given, entry, briefed, files: paths }, openedIn(FILE_RULES, called), "at-first-refusal");
-  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+  if (refusals.length > 0 || entry === null) return not(...refusals);
 
   const held = [...new Set([...briefed, ...filesAdded(entry)])];
   const added = paths.filter((file) => !held.includes(file));
   const agent = agentName(entry);
   const fault = notKept(await addToSession(id, { kind: "agent-files-added", agentCall: entry.agentCall, files: added, reason: why }, working, call));
-  if (fault !== null) return didNot({ message: "agent-not-given-files", facts: { agent, files: added, fault } });
+  if (fault !== null) return not({ message: "agent-not-given-files", facts: { agent, files: added, fault } });
   return did({ message: "agent-given-files", facts: { agent, added, all: [...held, ...added], isBriefRead: entry.brief === null || brief !== null, why } });
 }
 /** The task of the run's plan that is named, where this session holds no agent for it. A plan that cannot be read names none. */
@@ -257,10 +255,10 @@ export async function rule({ agent: given, text, cause, belongs, adds, keep }: R
   const { caller, direction, store } = called;
   const entry = agentNamed(given, (await agentsHeldBy(caller.session, store)).agents);
   const refusals = consult(RULING_RULES, { given, entry }, openedIn(RULING_RULES, called), "never");
-  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+  if (refusals.length > 0 || entry === null) return not(...refusals);
   const { task, joined, run: itsRun } = entry;
   const [agent, to] = [agentName(entry), task === null ? joined?.agent ?? null : null];
-  if (task === null && to === null) return didNot({ message: "agent-not-reached", facts: { agent } });
+  if (task === null && to === null) return not({ message: "agent-not-reached", facts: { agent } });
 
   const own = await openRunOf({ store, caller: { ...caller, run: itsRun ?? caller.run } });
   if (!own.ok) return own.error;
@@ -268,12 +266,12 @@ export async function rule({ agent: given, text, cause, belongs, adds, keep }: R
   const decided = { decided: text, cause, belongs };
   const opinion = direction !== null ? null
     : await secondOpinionOn({ of: "call", documents: [digestOfValue(decided)], whole: false, keep, isKept: () => false, question: () => Promise.resolve({ of: "call", ...decided }) }, run, called, ask);
-  if (opinion?.ok === false) return didNot({ message: "agent-not-ruled", facts: { agent, fault: opinion.error } });
+  if (opinion?.ok === false) return not({ message: "agent-not-ruled", facts: { agent, fault: opinion.error } });
   const heard = opinion?.value.says ?? [];
-  if (heard.some(({ says }) => says === "refuse")) return didNot(...heard);
+  if (heard.some(({ says }) => says === "refuse")) return not(...heard);
 
   const ruling = await giveInstruction({ words: text, task, agent: to, direction, own: { cause, belongs, adds, kept: keep } }, run.run, called);
-  if (!ruling.ok) return didNot(...heard, { message: "agent-not-ruled", facts: { agent, fault: ruling.error } });
+  if (!ruling.ok) return not(...heard, { message: "agent-not-ruled", facts: { agent, fault: ruling.error } });
   return did(...heard, { message: "agent-ruled", facts: { agent, ruling: ruling.value, task: task ?? "", byPrincipal: direction !== null, isClosed: !isOpen(entry) } });
 }
 

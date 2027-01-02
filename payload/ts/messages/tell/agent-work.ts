@@ -148,6 +148,6 @@ export const wordings: Wordings<Facts> = {
   "agent-ruled": ruled,
   "agent-not-reached": ({ agent }) => `bionic: no ruling was recorded for ${agent}: it was started for no task and its id is not known yet, so the ruling would bind every agent of the run. Rule again once it has begun.`,
   "agent-not-ruled": ({ agent, fault }) => `bionic: no ruling was recorded for ${agent}: ${fault}. Mend the cause and rule again.`,
-  "ruling-of-agent": ({ ruling, words, to, byPrincipal, isShown }) => `${ruling}, ${BINDS[to]}${byPrincipal ? ", by the principal's word" : ""}, ${isShown ? "shown to the agent" : "not shown to the agent yet"}: ${words}`,
+  "ruling-of-agent": ({ ruling, words, to, byPrincipal, isShown }) => `${ruling}, ${BINDS[to]}${byPrincipal ? ", by the principal's direction" : ""}, ${isShown ? "shown to the agent" : "not shown to the agent yet"}: ${words}`,
   "no-rulings-for-agent": ({ agent, run }) => `bionic: no ruling and no instruction of the run ${run} binds ${agent}.`,
 };

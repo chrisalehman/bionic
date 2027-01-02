@@ -24,7 +24,7 @@ import { directedBy, keepRun } from "../support/recorded-run.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { beginRun, keepBrief, keepInRun, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { answer as answerNow, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice as twiceNow } from "../support/tool-answers.ts";
+import { answer as answerNow, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice as twiceNow } from "../support/tool-answers.ts";
 import { ALONE, type Agent, before, inSession, OF_PAYMENTS, PAYMENTS, turnedAway, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
@@ -615,22 +615,21 @@ describe("agent rule", () => {
     expect(opinions(one)).toEqual([]);
   }, LIMIT);
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "agent_rule", { agent: "implementor", ...RULED }), LIMIT);
-  test("where the run's record cannot be written, or the run cannot be gone on with, nothing is recorded, which is said", async () => {
+  testRunsThatCannotGoOn({
+    tool: "agent_rule", given: { agent: "implementor", ...RULED }, standing: [], added: (where) => entriesIn(where, PAYMENTS, "instruction-given"), isSaid: (fault) => message("agent-not-ruled", { agent: "implementor", fault }),
+  });
+  test("with the principal's yes it is not recorded either where the run's record cannot be written, nor for an agent of a run that is not begun here", async () => {
     const one = underWay();
     start(one, "digger", { task: "T1" });
     start(one, "stranger", { task: "T1", run: "refunds" });
     await using claude = inSession(one, SESSION);
     const record = keptAt(one, runRecord.place, { run: RUN });
-    for (const more of [{}, { byPrincipal: true }]) {
-      chmodSync(record, 0o400);
-      const [words, failed] = await answer(claude, "agent_rule", { agent: "digger", ...RULED, ...more });
-      chmodSync(record, 0o600);
-      expect([failed, words.includes("EACCES"), words.startsWith("bionic: no ruling was recorded for digger")]).toEqual([true, true, true]);
-    }
-    // The ruling is of the run the agent works for, and that one was never begun here.
+    chmodSync(record, 0o400);
+    const [words, failed] = await answer(claude, "agent_rule", { agent: "digger", ...RULED, byPrincipal: true });
+    chmodSync(record, 0o600);
+    expect([failed, words.includes("EACCES"), words.startsWith("bionic: no ruling was recorded for digger")]).toEqual([true, true, true]);
+    // The ruling is of the run the agent works for, and not of the one its session directs.
     expect(await answer(claude, "agent_rule", { agent: "stranger", ...RULED })).toEqual(not(ruled("call-has-an-open-run", { why: "none", runs: ["refunds"] })));
-    unlinkSync(planAt(one));
-    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "absent" })));
     expect(given(one)).toEqual([]);
   }, LIMIT);
 });
