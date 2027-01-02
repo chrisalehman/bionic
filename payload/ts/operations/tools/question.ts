@@ -2,9 +2,10 @@
 // principal's is recorded by the tool that takes it, which closes the question with it.
 import { consult } from "../../core/consult.ts";
 import { secondsBetween, wholeMinutes } from "../../core/time.ts";
-import type { Held, HeldQuestion } from "../../domain/report/types.ts";
+import type { HeldQuestion } from "../../domain/report/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { decisionIsRuledAndNotClosed, onlyAnOpenQuestionIsClosed } from "../../domain/steps/question-rules.ts";
+import { standOf } from "../../messages/tell/question.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { questionsNow } from "../questions.ts";
@@ -24,20 +25,9 @@ export async function list(onlyThoseThatBlock: boolean, called: Called): Promise
   if (chosen.length === 0) return did({ message: "no-questions", facts: { run: run.run, others: all.length } });
   return did(...chosen.map((one) => told(one, called)));
 }
-function told({ wait, holds }: HeldQuestion, { clock }: Called): Said {
-  const { question: { question, words, at } } = wait;
-  const waits = wait.waitsOn === "principal" ? { waitsOn: "principal", entry: "" } as const
-    : { waitsOn: wait.waitsOn, entry: wait.waitsOn === "entry" ? wait.kind : wait.settledBy } as const;
-  return { message: "question-of-run", facts: { question, words, minutes: wholeMinutes(Math.max(0, secondsBetween(at, clock.now()))), ...waits, ...heldBack(holds) } };
-}
-function heldBack(holds: Held): { readonly step: number; readonly change: string; readonly tasks: readonly string[]; readonly ends: readonly string[] } {
-  const nothing = { step: 0, change: "", tasks: [], ends: [] };
-  switch (holds.is) {
-    case "nothing": return nothing;
-    case "step": return { ...nothing, step: holds.step };
-    case "change": return { ...nothing, change: holds.to };
-    case "work": return { ...nothing, tasks: holds.tasks, ends: holds.ends };
-  }
+function told(one: HeldQuestion, { clock }: Called): Said {
+  const { question: { question, words, at } } = one.wait;
+  return { message: "question-of-run", facts: { question, words, minutes: wholeMinutes(Math.max(0, secondsBetween(at, clock.now()))), ...standOf(one) } };
 }
 
 // ---- one is closed

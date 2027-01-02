@@ -16,7 +16,7 @@ import { inWords } from "../../payload/ts/operations/tools/report.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { Called, ClaudeCode } from "../stub/claude-code.ts";
-import { git } from "../support/host.ts";
+import { codeHost, git } from "../support/host.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "../support/run-on-disk.ts";
@@ -95,11 +95,11 @@ describe("a page of a run", () => {
     const [monitor, ...stands] = state.toReversed();
     expect(monitor).toMatch(/^- Monitor: /);
     expect(stands.toReversed()).toEqual([
-      "- Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(1))}): it holds nothing back; it waits on the principal, and the run goes on`,
+      "- Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(1))}). It waits for the principal. It holds nothing back.`,
       "- Branch: main", `- Head: ${head}`, "- Uncommitted (1):", "  - loose.txt · untracked",
       "- Agents (1), open on this session's list:",
       `  - reeds · bionic:implementor · at work · brief: .bionic/state/runs/wave-1/b2/document.md · progress: .bionic/docs/record/T2.progress.md`,
-      "- Running: none", "- Plan: .bionic/docs/plans/a.plan.md", "- Step: 4", `- Working branch: main at ${head}`, "- Integration branch: trunk, which is not there",
+      "- Running: none", "- Plan: .bionic/docs/plans/a.plan.md", "- Step: 4", `- Working branch: main at ${head}`, "- Integration branch: trunk, of which git knows no commit here",
       "- Open tasks (2):", "  - T2 · at work · agent: reeds · worktree: .worktrees/w2", "  - T3 · not begun · agent: none · worktree: none",
     ]);
 
@@ -133,7 +133,7 @@ describe("the forms a page has", () => {
     const head = git(one.project, "rev-parse", "HEAD").slice(0, 12);
     const { path, text } = pageOf(one);
     const [ended, ...more] = under(text, "State").filter((line) => /^- (?:Nothing|Working|On its end|Step)/.test(line));
-    expect(ended).toMatch(new RegExp(`^- Nothing to go on with: the run was delivered .*, and trunk at ${head} is where it went\\.$`));
+    expect(ended).toMatch(new RegExp(`^- Nothing to go on with: the run was delivered .*, into trunk at ${head}\\.$`));
     expect(more).toEqual([`- Working branch: main at ${head}, merged into trunk`, "- On its end: .bionic/docs/record/continuation.md"]);
     expect(under(text, "Summary").filter((line) => line.startsWith("- Step"))).toEqual([]);
     expect(await handedPage(path, await storeOf(one))).toMatchObject({ page: { page: { run: RUN, closed: "finished" } } });
@@ -141,6 +141,55 @@ describe("the forms a page has", () => {
     put(planAt(one), `${readFileSync(planAt(one), "utf8")}\n## Wake Note\n\nThe ice is not gone.\n`);
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").find((line) => line.startsWith("- Put off"))).toMatch(/^- Put off: .*, on main at .*“## Wake Note”/);
+  }, LIMIT);
+
+  test("whether a finished run is merged goes by the branch of origin as it was last fetched, and by no merge that was never pushed", async () => {
+    const one = atWork();
+    const before = git(one.project, "rev-parse", "HEAD");
+    const head = committed(one.project, { "a.ts": "1" });
+    git(one.project, "branch", "trunk");
+    git(one.project, "remote", "add", "origin", codeHost().bare);
+    keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);
+    await using claude = claudeIn(one);
+    const said = async (): Promise<readonly string[]> => {
+      await handedOn(claude);
+      return under(pageOf(one).text, "State").filter((line) => /^- (?:Nothing|Working)/.test(line)).map((line) => line.replace(/delivered .*, into/, "delivered, into"));
+    };
+    const page = (at: string, merged: string): readonly string[] => [`- Nothing to go on with: the run was delivered, into trunk${at}.`, `- Working branch: main at ${head.slice(0, 12)}${merged}`];
+    expect(await said()).toEqual(page(", of which git knows no commit here", ". Git did not say whether trunk holds it"));
+    git(one.project, "update-ref", "refs/remotes/origin/trunk", before);
+    expect(await said()).toEqual(page(` at ${before.slice(0, 12)}`, ", not merged into trunk"));
+    git(one.project, "update-ref", "refs/remotes/origin/trunk", head);
+    git(one.project, "branch", "-f", "trunk", before);
+    expect(await said()).toEqual(page(` at ${head.slice(0, 12)}`, ", merged into trunk"));
+  }, LIMIT);
+
+  test("the integration branch of an open run is told as origin has it, and a plan that names none has no place the run went to", async () => {
+    const one = atWork();
+    const before = git(one.project, "rev-parse", "HEAD");
+    git(one.project, "branch", "trunk", committed(one.project, { "a.ts": "1" }));
+    git(one.project, "remote", "add", "origin", codeHost().bare);
+    git(one.project, "update-ref", "refs/remotes/origin/trunk", before);
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    expect(under(pageOf(one).text, "State")).toContain(`- Integration branch: trunk at ${before.slice(0, 12)}`);
+    writeFileSync(planAt(one), readFileSync(planAt(one), "utf8").replace("integration-branch: trunk\n", ""));
+    keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);
+    await handedOn(claude);
+    const state = under(pageOf(one).text, "State");
+    expect(state.find((line) => line.startsWith("- Nothing"))).toEndWith(". Its plan names no branch that it went to.");
+    expect(state.find((line) => line.startsWith("- Working"))).toMatch(/^- Working branch: main at [0-9a-f]{12}$/);
+  }, LIMIT);
+
+  test("a question the close of the run settles is told in the words the list of questions has for it", async () => {
+    const one = atWork();
+    keepInRun(one, at(3), [{ kind: "open-question-asked", question: idOf("open-question", "q2"), words: "Is it pushed?", about: { is: "delivery" } }]);
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    const told = under(pageOf(one).text, "State").find((line) => line.includes("Is it pushed?"));
+    const [, listed] = (await claude.call(`${OWN_TOOL}question_list`, {})).result.text.split("q2, asked ")[1]?.split("\n") ?? [];
+    expect(listed).toStartWith("It waits for the close of the run, and for no word of the principal's until then.");
+    expect(told).toBe(`  - “Is it pushed?” (q2, put ${inWords(at(3))}). ${listed}`);
   }, LIMIT);
 
   test("a run that was given up is handed to nobody, so the page is of no run", async () => {
@@ -196,8 +245,8 @@ describe("the forms a page has", () => {
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").at(-1)).toBe("- Monitor: when its last pass was cannot be read");
     const unread = { name: "main", head: null, isRead: false };
-    const page = stateOfAHandoff({ status: null, lacks: [], questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { ...unread, isRead: true }, isTested: false, landings: [], tasks: [] } });
-    expect(page).toContain("- Working branch: main, and git did not say where it stands\n- Integration branch: main, which is not there");
+    const page = stateOfAHandoff({ status: null, lacks: [], questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { name: "main", head: null }, isTested: false, landings: [], tasks: [] } });
+    expect(page).toContain("- Working branch: main, and git did not say where it stands\n- Integration branch: main, of which git knows no commit here");
     expect(page).toContain("- Branch, head and uncommitted files: git did not say");
   }, LIMIT);
 

@@ -172,7 +172,7 @@ const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<F
 // ---- the branch the release goes to
 
 /** Whether the branch holds the head. */
-async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
+export async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
   if (integration === null) return "no-branch";
   // A release is merged once it stands on the branch that everybody has. So where there is an `origin`, its branch alone says so: the local one
   // may hold a merge that was never pushed.

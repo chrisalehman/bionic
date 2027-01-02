@@ -7,10 +7,11 @@ import { itemized, listed } from "../../core/text/lists.ts";
 import type { TaskId } from "../../core/ids.ts";
 import { type Timestamp, wholeMinutes } from "../../core/time.ts";
 import type { TaskStart, TaskWait } from "../../domain/admission/types.ts";
-import type { AddedFor, Amount, CriteriaCount, GoalReading, GoalState, Held, HeldQuestion, Measured, OpenCause, RunSheet, SaidByPrincipal, StatusReport, ThemeReading, UnjoinedAgent } from "../../domain/report/types.ts";
+import type { AddedFor, Amount, CriteriaCount, GoalReading, GoalState, HeldQuestion, Measured, OpenCause, RunSheet, SaidByPrincipal, StatusReport, ThemeReading, UnjoinedAgent } from "../../domain/report/types.ts";
 import type { NotCounted, TaskState } from "../../domain/run/types.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { Wordings } from "../wording.ts";
+import { standOf, standSaid } from "./question.ts";
 
 type Lines = { readonly lines: readonly string[] };
 export type Facts = {
@@ -205,17 +206,9 @@ function addedSaid(added: RunSheet["addedFor"], { does }: ReportWords): readonly
   return added === null ? [] : itemized("Added tasks by their reason", added.map(({ task, because }) => `${task} · ${ADDED[because]} · ${does(task) ?? "the plan has it no longer"}`));
 }
 
-function heldSaid(held: Held): string {
-  switch (held.is) {
-    case "nothing": return "it holds nothing back";
-    case "step": return `it holds step ${held.step} back`;
-    case "change": return `it holds the change to the ${held.to} back`;
-    case "work": return `it holds ${[...held.tasks, ...held.ends.map((end) => `the ${end}`)].join(", ")} back`;
-  }
-}
-export function heldQuestionSaid({ wait, holds, blocks }: HeldQuestion, { when }: ReportWords): string {
-  const waits = wait.waitsOn === "principal" ? blocks ? "it waits on the principal" : "it waits on the principal, and the run goes on" : wait.waitsOn === "entry" ? `it waits on ${wait.kind} in the run's record, not on the principal` : `nothing waits for it since ${wait.settledBy}: close it with bionic's tool question_close`;
-  return `“${wait.question.words}” (${wait.question.question}, put ${when(wait.question.at)}): ${heldSaid(holds)}; ${waits}`;
+export function heldQuestionSaid(one: HeldQuestion, { when }: ReportWords): string {
+  const { wait: { question, waitsOn } } = one;
+  return `“${question.words}” (${question.question}, put ${when(question.at)}). ${standSaid(standOf(one))}${waitsOn === "nothing" ? " Close it with bionic's tool question_close." : ""}`;
 }
 
 const GOAL: { readonly [Is in GoalState]: string } = { "met": "met", "not-met": "not met", "on-course": "on course", "not-measured": "not measured" };

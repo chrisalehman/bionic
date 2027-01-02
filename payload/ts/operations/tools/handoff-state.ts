@@ -16,19 +16,19 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
 import { heldQuestionSaid, lackSaid, statusLine } from "../../messages/tell/report.ts";
-import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
+import type { HandedAgent, HandedBranch, HandedFolder, HandedIntegration, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { isFile } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { lastOfWorktree } from "../asked.ts";
 import type { Checkout } from "../checkout.ts";
-import { askInTime } from "../git-answers.ts";
+import { askInTime, tipOfIntegration } from "../git-answers.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
 import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
-import { planUnderWay } from "../step-facts.ts";
+import { mergeOf, planUnderWay } from "../step-facts.ts";
 import { inWords, readReport } from "./report.ts";
 
 /** The run a handoff is of, as it was read, with its plan. */
@@ -99,6 +99,11 @@ async function branchToHand(main: string, name: string | null): Promise<HandedBr
   return { name, head: head?.ok === true ? head.value : null, isRead: head?.ok !== false };
 }
 
+/** As everybody has it: what stands on the local branch alone may never have left this machine. */
+async function integrationToHand(main: string, name: string | null): Promise<HandedIntegration> {
+  return { name, head: name === null ? null : await tipOfIntegration(main, { branch: name, neverFetched: "not-known" }) };
+}
+
 async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: string): Promise<HandedRun> {
   const { run, begun, store } = under;
   const { plan } = await planUnderWay(under);
@@ -108,7 +113,7 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
   const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
   return {
     is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value.followed.underWay : { unread: tested.error },
-    working: await branchToHand(main, plan.header.workingBranch), integration: await branchToHand(main, plan.header.integrationBranch),
+    working: await branchToHand(main, plan.header.workingBranch), integration: await integrationToHand(main, plan.header.integrationBranch),
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
       const worktree = "started" in state ? state.started.worktree : null;
@@ -124,12 +129,11 @@ async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promi
 
 async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, plan: WrittenDocument | null, main: string): Promise<HandedRun> {
   const header = plan === null ? null : readHeader(withChoices(plan, run.settings)).header;
-  const [working, integration] = await Promise.all([branchToHand(main, header?.workingBranch ?? null), branchToHand(main, header?.integrationBranch ?? null)]);
-  const merged = working.head === null || integration.head === null ? null : await askInTime(COMMANDS.isHeldBy(main, { commit: working.head, by: integration.head }));
+  const [working, integration] = await Promise.all([branchToHand(main, header?.workingBranch ?? null), integrationToHand(main, header?.integrationBranch ?? null)]);
   const continuation = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
   return {
     is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
-    isMerged: merged?.ok === true ? merged.value : null,
+    merge: working.head === null ? null : await mergeOf({ main, head: working.head, integration: integration.name }),
     continuation: isFile(continuation) ? shown(continuation, main) : null,
   };
 }

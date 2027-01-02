@@ -128,7 +128,7 @@ describe("a run at work", () => {
     expect(told(text, "Time the landed tasks took")[0]).toContain("30 min for 1 task the plan gave 30 min");
     expect(told(text, "Longest line")[0]).toContain("T2, then T3: 50 min");
     expect(told(text, "Done by hand")[0]).toContain("1 — ");
-    expect(told(text, "Questions open to the principal (")).toEqual(["Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(50))}): it holds nothing back; it waits on the principal, and the run goes on`]);
+    expect(told(text, "Questions open to the principal (")).toEqual(["Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(50))}). It waits for the principal. It holds nothing back.`]);
     expect(told(text, "Goals of the plan")).toEqual(["Goals of the plan (1):", "  - Landing is fast, measured by median under 30 min: met, 10 min from ready to landed, the median of 1 landing"]);
     expect(told(text, "Sections of the requirements")).toEqual(["Sections of the requirements (1):", "  - It holds water: on course, 1 of 2 shown, open in REQ-1 · The pond stays full in summer."]);
     expect(told(text, "Time of a landing")[0]).toContain("10 min as the median");
@@ -151,9 +151,9 @@ describe("a run at work", () => {
     const asks = (question: string, about: Extract<Entry, { kind: "open-question-asked" }>["about"]): Entry => ({ kind: "open-question-asked", question: idOf("open-question", question), words: `${question}?`, about });
     const text = await statusOf(atWork({ run: [asks("q1", { is: "approval", approval: "design", changes: "design" }), asks("q2", { is: "limit", task: T("T1") }), asks("q3", { is: "delivery" })] }));
     const [, design, limit, delivery] = told(text, "Questions open to the principal (");
-    expect(design).toContain("it holds the change to the design back; it waits on the principal");
-    expect(limit).toContain("nothing waits for it since landed: close it with bionic's tool question_close");
-    expect(delivery).toContain("it waits on run-closed in the run's record, not on the principal");
+    expect(design).toEndWith("). It waits for the principal. It holds back the change to the design.");
+    expect(limit).toEndWith("). It waits for nobody any more: the landing of its task settled it. It holds nothing back. Close it with bionic's tool question_close.");
+    expect(delivery).toContain("). It waits for the close of the run, and for no word of the principal's until then. ");
   }, LIMIT);
 
   test("asked for one line it gives that line alone", async () => {
