@@ -365,6 +365,12 @@ describe("test measure-again", () => {
     await measureAgain(claude);
     expect(await isHeld()).toBe(false);
   }, LIMIT);
+  test("neither names a command while the project's configuration cannot be read, which may name another", async () => {
+    const one = project();
+    await using claude = open(one);
+    chmodSync(join(one.project, ".bionic/config.yaml"), 0);
+    for (const ask of [regressionStatus, measureAgain]) expect(await ask(claude)).toEqual(not(message("test-commands-not-known", { run: RUN })));
+  }, LIMIT);
   test("another session and an agent may not", async () => {
     await expectOnlyTheOrchestrator(twoRuns(), "test_measure-again", {});
   });

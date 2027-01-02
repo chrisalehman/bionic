@@ -1,6 +1,7 @@
 // What the tools on the full test run do: one says whether it is due and how the last one ended, and the other has time limits that were
 // missed measured again. Neither starts a command of the project: each names it, and it is typed through the shell tool.
 import { consult } from "../../core/consult.ts";
+import { failed, type Result, succeeded } from "../../core/result.ts";
 import { agentsHeld } from "../../domain/agents/entries.ts";
 import { failedTestsAt, headState } from "../../domain/evidence/test-runs.ts";
 import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, placesBeforeTheNextFullTestRun } from "../../domain/landing/full-test-runs.ts";
@@ -21,16 +22,20 @@ import type { ReportedTimedRun } from "../timed-tests.ts";
 type Says = ToolAnswer["says"];
 type Known = Pick<Called, "caller" | "store">;
 
-/** The working branch as the run's own session follows it, whoever asks: a run of its tests goes on in that session's turn. */
-async function branchNow(run: RunState, { caller, store }: Known): Promise<BranchFollowed & { readonly branch: string | null }> {
+/**
+ * The working branch as the run's own session follows it, whoever asks: a run of its tests goes on in that session's turn. Where the
+ * project's configuration cannot be read it may name another command than the one that would be told, so none is.
+ */
+async function branchNow(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
   const under = await runUnderWay(run, run.orchestrator ?? caller.session, store);
+  if (!under.configuration.isRead) return failed(not({ message: "test-commands-not-known", facts: { run: run.run } }));
   let isWhole = true;
   const others = await otherSessionsOf(under.session.session, store, () => { isWhole = false; });
   const { plan } = await planUnderWay(under);
   const seen = await followedBranchOf(under, plan, agentsHeld([under.session, ...others]).map(({ entry }) => entry));
   // An agent of a session that cannot be read may be at work.
   const followed = isWhole ? seen.followed : { ...seen.followed, work: null };
-  return { ...seen, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) }, branch: plan.header.workingBranch };
+  return succeeded({ ...seen, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) }, branch: plan.header.workingBranch });
 }
 
 const WAITS = [fullTestRunWaitsForWorkUnderWay] as const;
@@ -50,7 +55,9 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
   if (run.closed !== null) return did({ message: "regression-of-closed-run", facts: { run: run.run } });
   if (plan === null) return not(...consult(UNREAD, { run: run.run, record: "read", plan: "absent" }, openedIn(UNREAD, called), "never"));
 
-  const now = await branchNow(run, called);
+  const seen = await branchNow(run, called);
+  if (!seen.ok) return seen.error;
+  const now = seen.value;
   const { followed, runs: { due, timed }, nothing } = now;
   const state = headState(followed.said);
   const at = state.is === "never-run" ? null : state.is === "released-over" ? state.commit : state.run.commit;
@@ -86,7 +93,9 @@ export async function measureAgain(called: Called): Promise<ToolAnswer> {
   const open = await openRunOf(called);
   if (!open.ok) return open.error;
   const { run } = open.value;
-  const now = await branchNow(run, called);
+  const seen = await branchNow(run, called);
+  if (!seen.ok) return seen.error;
+  const now = seen.value;
   const nothingToMeasure = consult(MEASURED, { timed: now.runs.timed, setting: now.followed.setting }, openedIn(MEASURED, called), "never");
   if (nothingToMeasure.length > 0) return not(...nothingToMeasure, ...nextCommand(now, called).says);
   const { runs: { timed }, timedRun } = now;
@@ -118,13 +127,17 @@ async function resultRead(run: RunState, { timed: { commit, command, again }, ti
   if (fault !== null) return not({ message: "timed-tests-not-recorded", facts: { commit, fault } });
   const after = await runOf(run.run, store);
   if (after === null) throw new Error(`the run ${run.run} was taken away while it was read`);
-  const next = await branchNow(after, called);
+  const measured: Says = [
+    { message: "timed-tests-read", facts: { commit, result, limits, file } },
+    ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
+  ];
+  const seen = await branchNow(after, called);
+  if (!seen.ok) return did(...measured, ...seen.error.says);
+  const next = seen.value;
   const { says } = nextCommand(next, called);
   const isOver = next.runs.timed.is === "passed" || says.length > 0;
   return did(
-    { message: "timed-tests-read", facts: { commit, result, limits, file } },
-    ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
-    ...says,
+    ...measured, ...says,
     ...(isOver ? [] : [{ message: "timed-tests-stand", facts: standOfTheTimedTests(next.runs.timed, next.followed.setting) } as const]),
   );
 }
