@@ -230,15 +230,15 @@ function changesIn(out: RawText): Result<readonly ChangesOfCommit[], RawText> {
   const pieces = each(out, "\0", (piece) => piece);
   if (!pieces.ok) return pieces;
   const found: { readonly commit: Commit; readonly paths: string[] }[] = [];
-  let before: "path" | "start" | "commit" = "path";
+  let before: "path" | "empty" | "commit" = "path";
   for (const piece of pieces.value) {
     const last = found.at(-1);
-    if (before === "start") {
+    if (before === "empty") {
       const commit = commitOf(piece);
       if (commit === undefined) return failed({ raw: piece });
       found.push({ commit, paths: [] });
       before = "commit";
-    } else if (piece === "") before = "start";
+    } else if (piece === "") before = "empty";
     else {
       const path = before === "commit" ? /^\n(.+)$/s.exec(piece)?.[1] : piece;
       if (last === undefined || path === undefined) return failed({ raw: piece });
@@ -246,7 +246,7 @@ function changesIn(out: RawText): Result<readonly ChangesOfCommit[], RawText> {
       before = "path";
     }
   }
-  return before === "start" ? failed({ raw: "" }) : succeeded(found);
+  return before === "empty" ? failed({ raw: "" }) : succeeded(found);
 }
 
 const STATES: ReadonlyMap<string | undefined, Change["state"]> = new Map([["1", "changed"], ["u", "conflict"], ["?", "untracked"]]);
