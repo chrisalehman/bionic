@@ -14,12 +14,12 @@ import { storeOf, type World } from "../start/planted.ts";
 import { type Ending, shell } from "../stub/claude-code.ts";
 import { admissionOf, quiet } from "../support/admission-record.ts";
 import { kept, type Setting, type Typed, worldOf } from "../support/guarded-command.ts";
-import { type Answered, answered, asItShips, full, givenBack, heldFor, openWith, secondsToWait, toldOfRoom, tryAgainAt } from "../support/held-command.ts";
+import { type Answered, answered, asItShips, full, givenBack, heldFor, LOOK, openWith, secondsToWait, toldOfRoom, tryAgainAt } from "../support/held-command.ts";
 
 const LIMIT = 60_000;
 const [SHIPS, SHORT] = [asItShips(), heldFor(3)];
-/** One look at a machine takes this long, and an answer may come so much later than it is due. */
-const [LOOK, LATE] = [2, 2.5];
+/** An answer may come so much later than it is due. */
+const LATE = 2.5;
 const HEAVY = "npm test";
 const MINUTE: Typed = { timeout: 60_000 };
 const LONGEST = 600_000;
@@ -48,7 +48,10 @@ describe("HELD", () => {
     expect(standing).toEqual(["toolu_1"]);
     // It stood in line from its one request on, and what it saw of the machine since is kept beside it.
     expect(entries.filter(({ kind }) => kind === "slot-requested").slice(1)).toMatchObject([{ request: "toolu_1" }]);
-    expect(entries.filter(({ kind }) => kind === "room-seen").length).toBeGreaterThanOrEqual(2);
+    const looks = entries.filter(({ kind }) => kind === "room-seen").length;
+    expect(looks).toBeGreaterThanOrEqual(2);
+    // Each look measures the cores anew, so they follow one another no faster than that.
+    expect(looks).toBeLessThanOrEqual(of.seconds / LOOK);
   }, LIMIT);
   test("of a held test run that a tool named, the time limit alone is changed, and only where it is missing or shorter than the longest", async () => {
     const inputs = await Promise.all([{}, { timeout: 120_000 }, { timeout: LONGEST + 1 }].map(async (typed) => {
@@ -94,6 +97,16 @@ describe("HELD", () => {
     // The measuring before the first no is waited for in any case.
     expect(of.seconds).toBeGreaterThanOrEqual(seconds);
     expect(of.seconds).toBeLessThan(Math.max(LOOK, seconds) + LATE);
+  }, LIMIT);
+
+  test("a measuring that is under way when the hold ends is not waited for", async () => {
+    const one = worldOf({});
+    await full(one);
+    await using claude = openWith(heldFor(5, 4), one);
+    const of = await answered(claude, one, HEAVY, MINUTE);
+    tryAgainAt(of);
+    expect(of.seconds).toBeGreaterThanOrEqual(5);
+    expect(of.seconds).toBeLessThan(5 + LATE);
   }, LIMIT);
 
   test("after that refusal a heavy command of the same session is refused at once until the time it named, in the same sentence, and then held anew", async () => {
