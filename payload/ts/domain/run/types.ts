@@ -46,6 +46,8 @@ export interface EarlyApproval extends GivenApproval {
 
 /** A question that waits on the principal. A run's record and a session's hold the same. */
 export interface OpenQuestion extends EntryOf<RunEntry | SessionEntry, "open-question-asked"> {}
+/** One of a run, whose record also keeps what it is about. */
+export interface RunQuestion extends EntryOf<RunEntry, "open-question-asked"> {}
 
 /** A reply that was waited for. It counts once, and only where its sentence and its reply line were both found in front of the principal. */
 export interface WaitingReply extends EntryOf<RunEntry, "reply-awaited"> {
@@ -123,7 +125,7 @@ export interface RunState {
   readonly replies: ReadonlyMap<Id<"reply">, WaitingReply>;
   readonly decisions: ReadonlyMap<PutDecision["decision"], PutDecision>;
   /** Those not closed. */
-  readonly questions: readonly OpenQuestion[];
+  readonly questions: readonly RunQuestion[];
 
   /** A task the record does not name is pending. */
   readonly tasks: ReadonlyMap<TaskId, TaskState>;

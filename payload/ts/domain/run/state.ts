@@ -7,7 +7,7 @@ import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, OpenQuestion, PutDecision, Putting, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -79,7 +79,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const permissions = new Map<Of<"standing-permission-given">["permission"], RunState["permissions"][number]>();
   const replies = new Map<Id<"reply">, WaitingReply>();
   const decisions = new Map<PutDecision["decision"], PutDecision>();
-  const questions = new Map<OpenQuestion["question"], OpenQuestion>();
+  const questions = new Map<RunQuestion["question"], RunQuestion>();
   const tasks = new Map<TaskId, TaskState>();
   const opinions = new Map<Of<"opinion-asked">["opinion"], RunState["opinions"][number]>();
   const acknowledged = new Map<string, Map<string, RunState["pendingActionsAcknowledged"][number]>>();
