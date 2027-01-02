@@ -100,9 +100,9 @@ describe("who directs a run", () => {
 
   test("moving-a-run-asks asks where another session directs the run, and lets pass where none or this one does", () => {
     expect(movingARunAsks.consult({ session: mine, run: run(A, other) })).toEqual({ rule: "moving-a-run-asks", says: "ask", facts: { run: "payments", from: "s-2" } });
+    expect(wordings["moving-a-run-asks"]({ run: "payments", from: "s-2" })).toBe("The run payments is directed by the session s-2. Move it to this session? From then on this session alone directs it.");
     expect(movingARunAsks.decide({ session: mine, run: run(A, null) })).toBeNull();
     expect(movingARunAsks.decide({ session: mine, run: run(A) })).toBeNull();
-    expect(wordings["moving-a-run-asks"]({ run: "payments", from: "s-2" })).toContain("s-2");
   });
 
   test("named-run-is-of-the-project refuses what is none of the project's and lists the open ones", () => {
