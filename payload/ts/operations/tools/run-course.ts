@@ -4,7 +4,6 @@
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId, ToolCallId } from "../../core/ids.ts";
 import { type Result, succeeded } from "../../core/result.ts";
-import { pathIn } from "../../core/text/paths.ts";
 import { BIONIC_VERSION } from "../../core/version.ts";
 import { noWorkInInactiveSession } from "../../domain/agents/rules.ts";
 import { MAIN_SKILL, MAIN_SKILL_TYPED } from "../../domain/agents/session-state.ts";
@@ -14,7 +13,7 @@ import { choiceOf, linesOfChoice } from "../../domain/plan/document-rules.ts";
 import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
 import type { Step } from "../../domain/plan/types.ts";
 import {
-  abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, isPlanOfARun, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
+  abandonedRunIsNotResumed, directionHasWords, haltStandsToBeEnded, manualActionSaysWhy, namedRunIsOfTheProject, nameOfARun, runCanBeRead, runNameIsFree, runOfATypedCommand, sessionDirectsOneOpenRun,
   severalStepsAreOnlyTried, yesCoversTheMove,
 } from "../../domain/run/rules.ts";
 import { openAmong } from "../../domain/run/session.ts";
@@ -28,13 +27,12 @@ import { runBegun } from "../../formats/claims/run-begun.ts";
 import { readWrittenDocument } from "../../formats/documents/written-document.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { readBytes } from "../../system/files.ts";
-import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
 import { addAndRead } from "../added.ts";
 import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
-import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
+import { isPlanOf, recordFolderOf } from "../plan-written.ts";
 import { questionsNow } from "../questions.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf, toldOfUnread } from "../runs.ts";
@@ -124,30 +122,24 @@ function takenUp({ run, step, closed, halt, instructions }: RunState, { plan, pa
 
 // ---- a run begins
 
-/** Whether a plan is there, and lies where the plans of the project do. */
-function isPlanOf(main: string, plan: string): boolean {
-  const documents = documentsOf({ main });
-  return isPlanOfARun(namedFrom(documents, plan, RUN_FOLDERS)?.slice(documents.length + 1).split("/") ?? []) && isFile(plan);
-}
-
 const NEW = [namedRunIsOfTheProject, runNameIsFree] as const;
 const ONE_ALONE = [sessionDirectsOneOpenRun] as const;
 /** Begins the run of a plan that has none. */
 async function begin(plan: string, beginsAgain: boolean, by: TakingUp): Promise<ToolAnswer> {
   const { session, store } = by;
   const main = mainCheckout();
-  const { run, folder } = nameOfARun.decide(plan);
+  const { run } = nameOfARun.decide(plan);
   const holder = run === null ? null : await runNamed(run, store);
   const taken = run === null || holder?.is !== "read" ? null : (await valueAt(runBegun, { run }, store, failsOnUnread))?.plan ?? null;
   const { runs } = await runsOf(store);
-  const mayNot = consult(NEW, { named: plan, isOfProject: isPlanOf(main, plan), open: openAmong(runs), plan, run, taken }, [], "at-first-refusal");
+  const mayNot = consult(NEW, { named: plan, isOfProject: isPlanOf({ main }, plan), open: openAmong(runs), plan, run, taken }, [], "at-first-refusal");
   if (run === null || mayNot.length > 0) return not(...mayNot);
   const another = consult(ONE_ALONE, { session, asked: run, runs }, [], "never");
   if (another.length > 0) return not(...another);
   // A run whose plan cannot be read would have begun and could not be gone on with.
   if (!readWrittenDocument(await readBytes(plan)).ok) return not(...consult([runCanBeRead] as const, { run, record: "absent", plan: "not-read" }, [], "never"));
 
-  const begun = await byThisCore(by, (head) => claimName(runBegun, { run }, { ...head, session, bionic: BIONIC_VERSION, plan, project: main, recordFolder: pathIn(documentsOf({ main }), `record/${folder}`), beginsAgain }));
+  const begun = await byThisCore(by, (head) => claimName(runBegun, { run }, { ...head, session, bionic: BIONIC_VERSION, plan, project: main, recordFolder: recordFolderOf({ main }, plan), beginsAgain }));
   if (begun.gave === "failed") return not({ message: "run-not-taken-up", facts: { run, part: "beginning", fault: begun.why } });
   // One that was there already keeps the claim: a run another session has begun since is taken up as it stands, and one that cannot be read is refused.
   const found = await runNamed(run, store);
@@ -170,7 +162,7 @@ export async function bind(named: NamedPlan, called: Called): Promise<ToolAnswer
   return inactive.length > 0 ? not(...inactive) : ofPlan(named, by);
 }
 async function ofPlan({ plan, beginAgain }: NamedPlan, by: TakingUp): Promise<ToolAnswer> {
-  const { run, refusals } = await takenUpBy({ folder: by.folder, plan, handoff: null }, by.store);
+  const { run, refusals } = await takenUpBy({ folder: by.folder, plan, beginAgain, handoff: null }, by.store);
   if (refusals.length > 0) return not(...refusals);
   return run === null ? begin(planNamed(by, plan), beginAgain, by) : takeUp(run, by);
 }
@@ -178,7 +170,7 @@ async function ofPlan({ plan, beginAgain }: NamedPlan, by: TakingUp): Promise<To
 /** Whoever resumes a run has said that bionic is to act in the session. */
 export const resume = (handoff: string, called: Called): Promise<ToolAnswer> => ofPage(handoff, takingUp(called, true));
 async function ofPage(handoff: string, by: TakingUp): Promise<ToolAnswer> {
-  const { run, refusals, told } = await takenUpBy({ folder: by.folder, plan: null, handoff }, by.store);
+  const { run, refusals, told } = await takenUpBy({ folder: by.folder, plan: null, beginAgain: false, handoff }, by.store);
   if (refusals.length > 0) return not(...refusals);
   if (told.length > 0) return did(...told);
   if (run === null) throw new Error("a handoff page led to no run, and no rule said so");
