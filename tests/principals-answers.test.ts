@@ -42,7 +42,7 @@ test("a typed yes is recorded with the document it is of and what was typed, its
   expect(await type("approve step1", "Approve step1.")).toMatchObject({ is: "recorded", of: "step1", says: [{ message: "approval-was-given", facts: { of: "step1", commit: headOf(where), amends: false } }] });
   const direction = { how: "waiting-reply", reply: idOf("reply", "toolu_put"), said: "Approve step1." } as const;
   expect(addedIn(where)).toEqual([
-    { kind: "approval-given", of: "step1", documents: [digest], commit: headOf(where), early: false, direction },
+    { kind: "approval-given", of: "step1", documents: [digest], commit: headOf(where), early: false, number: null, direction },
     { kind: "open-question-closed", question: questionOfApproval("step1"), how: "answered", reason: null, direction },
   ]);
   const kept = await copyKept(digest, store);

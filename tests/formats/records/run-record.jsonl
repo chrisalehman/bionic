@@ -91,7 +91,9 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:22:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0166","override":null,"entry":{"kind":"standing-ruling-withdrawn","ruling":"S1","direction":{"how":"permission-prompt","call":"toolu_01Sample0166"}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:23:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0123","override":null,"entry":{"kind":"allowance-raised","allowance":"tasks","to":14,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:23:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0123","override":null,"entry":{"kind":"allowance-raised","allowance":"tasks","to":14,"adds":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:23:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0199","override":null,"entry":{"kind":"allowance-raised","allowance":"code","to":900,"adds":45,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:24:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0124","override":null,"entry":{"kind":"action-permitted","action":"push","object":"branch payments","question":"Push 3 commits to the branch payments?","decision":null,"command":"git push origin payments","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 

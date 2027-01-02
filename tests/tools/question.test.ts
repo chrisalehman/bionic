@@ -47,7 +47,7 @@ describe("question list", () => {
   }
   const D1 = idOf("decision", "D1");
   const ALL: readonly Entry[] = [
-    { kind: "decision-put", decision: D1, question: "Round up?", options: ["yes", "no"], recommended: null },
+    { kind: "decision-put", decision: D1, question: "Round up?", options: ["yes", "no"], recommended: null, whole: null },
     asked("decide-D1", "Round up?\nOr down?", { is: "decision", decision: D1 }), asked("step1", "Are these the requirements?", { is: "approval", approval: "step1", changes: null }),
     asked("amend", "May T4 be added?", { is: "approval", approval: "amend", changes: "plan" }), asked("held", "D1 is open. Merge before?", { is: "held-merge" }),
     asked("carried", "One limit ships.", { is: "carried-forward" }), asked("more-time", "May T12 take longer?", { is: "limit", task: idOf("task", "T12") }), asked("from-before", "And this?"),

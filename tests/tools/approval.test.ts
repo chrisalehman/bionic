@@ -203,7 +203,7 @@ describe("approval record", () => {
     const yes = await record(claude, "step2");
     expect(answerOf(yes)).toEqual(done(message("approval-was-given", { of: "step2", commit: headOf(where), amends: false })));
     expect(inRun(where, "approval-given", "open-question-closed")).toEqual([
-      { kind: "approval-given", of: "step2", documents: [digestAt(designAt(where))], commit: headOf(where), early: false, direction: atPrompt(yes.id) },
+      { kind: "approval-given", of: "step2", documents: [digestAt(designAt(where))], commit: headOf(where), early: false, number: null, direction: atPrompt(yes.id) },
       { kind: "open-question-closed", question: idOf("open-question", "approval-step2"), how: "answered", reason: null, direction: atPrompt(yes.id) },
     ]);
   }, LIMIT);
@@ -242,7 +242,7 @@ describe("approval record", () => {
     await using claude = session(where);
     const yes = await record(claude, "deploy-window");
     expect(answerOf(yes)).toEqual(done(message("approval-was-given", { of: "deploy-window", commit: headOf(where), amends: false })));
-    expect(inRun(where, "approval-given")).toEqual([{ kind: "approval-given", of: "deploy-window", documents: [], commit: headOf(where), early: false, direction: atPrompt(yes.id) }]);
+    expect(inRun(where, "approval-given")).toEqual([{ kind: "approval-given", of: "deploy-window", documents: [], commit: headOf(where), early: false, number: null, direction: atPrompt(yes.id) }]);
     await expectRefusedBefore(claude, "approval_record", { name: "deploy-window" }, ruled("approval-is-given-once-at-a-commit", { of: "deploy-window", head: headOf(where) }));
     await expectRefusedBefore(claude, "approval_record", { name: "deploy" }, ruled("approval-is-waited-for", { of: "deploy", waitedFor: ["deploy-window"] }));
     committed(where.project, { "guide.md": "dig\n" });
@@ -337,7 +337,7 @@ describe("approval show", () => {
     expect([changed.includes("that approval no longer counts"), changed.includes("+- AC-1.1 It is three metres deep.")]).toEqual([true, true]);
   }, LIMIT);
   test("one by a name is shown too, in the same words by a core that was started again, and to a session that directs no run", async () => {
-    const where = runToApprove([{ kind: "approval-given", of: "deploy-window", documents: [], commit: null, early: false, direction: atPrompt("toolu_0") }]);
+    const where = runToApprove([{ kind: "approval-given", of: "deploy-window", documents: [], commit: null, early: false, number: null, direction: atPrompt("toolu_0") }]);
     const held = runEntriesOf(where).length;
     const once = async (): Promise<Answer> => { await using claude = session(where); return await show(claude, "deploy-window"); };
     const first = await once();

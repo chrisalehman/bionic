@@ -67,9 +67,9 @@ async function said(...entries: readonly Entry[]): Promise<string> {
 const started = (task: typeof T1): Entry => ({ kind: "task-started", task, worktree: null });
 const landed = (task: typeof T1): Entry => ({ kind: "landed", how: "queue", task, commit: first });
 const dropped = (task: typeof T1): Entry => ({ kind: "task-dropped", task, reason: "not now", direction: null });
-const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null });
-const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", direction });
-const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
+const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", settled: null, direction });
+const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, number: null, direction: PROMPT });
 const waived = (of: string): Entry => ({ kind: "waiver-given", of, commit: first, reason: "not this year", direction: PROMPT });
 /** Writes the page of one reading, and gives its entry. */
 function read(name: string, result: string, ...causes: readonly string[]): Of<"review-recorded"> {
@@ -163,7 +163,7 @@ test("the passes of the reviews are spent once a question failed again after its
   const ofAnother = { ...diagnosed, question: "evidence" };
   expect((await open(...spent.slice(0, 2), ofAnother, ofAnother, ofAnother, ...spent.slice(5))).map(on)).toEqual(["settled by review-recorded", "entry diagnosis-recorded"]);
   expect((await open(...spent, waived("structure"))).map(on)[0]).toBe("settled by review-recorded");
-  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
+  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, adds: null, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
 });
 
 test("only one that holds something and waits for the principal keeps the run from going on, and they come in the order they were asked", async () => {
