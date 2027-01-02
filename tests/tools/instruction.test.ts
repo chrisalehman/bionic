@@ -3,8 +3,7 @@
 // to the plugin as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
@@ -14,7 +13,7 @@ import type { World } from "../start/planted.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
+import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
 
 type Entry = RunEntry["entry"];
@@ -31,28 +30,9 @@ const endedIn = (where: World) => entriesIn(where, PAYMENTS, "instruction-ended"
 const unread = (tool: ToolName, ...wrong: readonly string[]): Answer => not(message("tool-arguments-unread", { tool, takes: TABLE[tool].forms.map(formText), unread: wrong }));
 const standsNot = (number: string, how: "withdrawn" | "settled", ...standing: readonly string[]): Answer => not(ruled("instruction-stands", { instruction: number, how, standing }));
 
-/** What each of the three that change a run answers where there is none to go on with, or its record cannot be written. */
-function onARunThatCannotGoOn(tool: ToolName, arguments_: Arguments, added: (where: World) => readonly unknown[], isSaid: (fault: string) => string): void {
-  test("nothing is recorded in a run that is closed or whose plan is gone, nor where its record cannot be written, and each is said", async () => {
-    const { where } = twoRuns([given("I1", "no tabs")]);
-    const [plan, record] = [join(where.project, `${PAYMENTS}.plan.md`), keptAt(where, runRecord.place, { run: PAYMENTS })];
-    const held = added(where).length;
-    await using claude = inSession(where, OF_PAYMENTS);
-    chmodSync(record, 0o400);
-    const [words, failed] = await answer(claude, tool, arguments_);
-    expect([failed, words.startsWith(isSaid("").slice(0, 40)), words.includes("EACCES")]).toEqual([true, true, true]);
-    chmodSync(record, 0o600);
-    unlinkSync(plan);
-    expect(await answer(claude, tool, arguments_)).toEqual(not(ruled("run-can-be-read", { run: PAYMENTS, record: "read", plan: "absent" })));
-    writeFileSync(plan, "# A plan\n");
-    expect(added(where)).toHaveLength(held);
-
-    const closed = twoRuns([given("I1", "no tabs"), [at(5), { kind: "run-closed", how: "finished", reason: null }]]);
-    await using late = inSession(closed.where, OF_PAYMENTS);
-    expect(await answer(late, tool, arguments_)).toEqual(not(ruled("call-has-an-open-run", { why: "closed", runs: [PAYMENTS] })));
-    expect(added(closed.where)).toHaveLength(held);
-  });
-}
+/** The three that change a run, each where there is none to go on with. */
+const onARunThatCannotGoOn = (tool: ToolName, given_: Arguments, added: (where: World) => readonly unknown[], isSaid: (fault: string) => string): void =>
+  testRunsThatCannotGoOn({ tool, given: given_, standing: [given("I1", "no tabs")], added, isSaid });
 
 // ---- one is given
 

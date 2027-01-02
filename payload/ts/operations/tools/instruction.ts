@@ -60,7 +60,10 @@ export const settle = (instruction: Instruction["instruction"], home: Home, call
 export type Which = "standing" | "unsettled" | "all";
 const isTakenBack = (one: Instruction | InstructionTakenBack): one is InstructionTakenBack => "withdrawn" in one;
 /** In the order they were given in. Of those given in one second the number says it. */
-const inOrder = (a: Instruction, b: Instruction): number => secondsBetween(b.at, a.at) || numberAfter("I", [a.instruction]) - numberAfter("I", [b.instruction]);
+function inOrder(a: Instruction, b: Instruction): number {
+  const apart = secondsBetween(b.at, a.at);
+  return apart === 0 ? numberAfter("I", [a.instruction]) - numberAfter("I", [b.instruction]) : apart;
+}
 function chosen({ instructions, instructionsTakenBack }: RunState, which: Which): readonly (Instruction | InstructionTakenBack)[] {
   if (which === "unsettled") return instructions.filter(({ settled }) => settled === null);
   return which === "standing" ? instructions : [...instructions, ...instructionsTakenBack].toSorted(inOrder);
