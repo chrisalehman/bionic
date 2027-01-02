@@ -10,7 +10,7 @@ import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import { git } from "../support/host.ts";
-import { committed } from "../support/run-on-disk.ts";
+import { committed, withNoCommit } from "../support/run-on-disk.ts";
 import {
   document, type Entry, expectNothingRecorded, headOf, keepInPayments, keepShownFailure, keepTestRun, type KeptTestRun, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan,
 } from "../support/run-with-criteria.ts";
@@ -132,11 +132,15 @@ describe("evidence add, its files", () => {
     writePlan(where, { criteria: CRITERIA, head: { "working-branch": "gone" } });
     expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("working-branch-has-a-commit", { branch: "gone" })));
     writePlan(where, { criteria: CRITERIA });
+    const empty = atWork();
+    document(empty, LOG, "all is well");
+    withNoCommit(empty);
+    expect(await ask(empty, "evidence_add", GIVEN)).toEqual(not(ruled("working-branch-has-a-commit", { branch: "main" })));
     const named = join(where.project, ".git/HEAD");
     const held = readFileSync(named);
     writeFileSync(named, "no branch");
     const [words, failed] = await ask(where, "evidence_add", GIVEN);
-    expect([failed, words.includes("git did not say at which commit the project stands"), words.includes("nothing was done")]).toEqual([true, true, true]);
+    expect([failed, words.includes("git refused: "), words.includes("nothing was done")]).toEqual([true, true, true]);
     writeFileSync(named, held);
     const settings = join(where.project, ".bionic/config.yaml");
     chmodSync(settings, 0o000);
@@ -453,6 +457,8 @@ describe("evidence check", () => {
         document(where, WALK, ...page(`head: ${commit}`));
         expect(await ask(where, "evidence_check", { record: WALK })).toEqual(not(ruled("evidence-is-of-the-working-branch", { file, commit, head: headOf(where) })));
       }
+      withNoCommit(where);
+      expect(await ask(where, "evidence_check", { record: WALK })).toEqual(not(ruled("working-branch-has-a-commit", { branch: "main" })));
     }, LIMIT);
   });
 

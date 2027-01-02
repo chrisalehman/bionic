@@ -220,7 +220,7 @@ export const wordings: Wordings<Facts> = {
   "working-branch-has-a-commit": ({ branch }) =>
     branch === ""
       ? `${NOTHING} The plan names no working branch, so there is no commit that the evidence could be of. Name the branch in the plan's header.`
-      : `${NOTHING} The working branch ${branch} has no commit in this repository, so there is none that the evidence could be of. Name a branch that exists in the plan's header.`,
+      : `${NOTHING} The working branch ${branch} has no commit in this repository, so there is none that the evidence could be of. Make its first commit, or name a branch that exists in the plan's header.`,
   "evidence-is-of-the-working-branch": ({ file, commit, head }) =>
     `${NOTHING} ${file} was made at ${short(commit)}, which is no commit of the working branch (now at ${short(head)}). Do it again on the working branch and give that record.`,
   "evidence-is-of-the-commit-it-is-given-for": ({ file, commit, head }) =>

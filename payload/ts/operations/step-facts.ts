@@ -29,7 +29,7 @@ import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
 import { known } from "./checkout.ts";
-import { ask, tipOfIntegration } from "./git-answers.ts";
+import { ask, tipOfIntegration, toldByGit } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
@@ -137,10 +137,10 @@ async function newestWalk({ walks }: RunState): Promise<FactsOfAStep["newest"]> 
 }
 
 /** The last result of the project's own check at this very version, and otherwise whether one was made before. */
-function releaseCheckAt(head: Commit, command: string | null, run: RunState): FactsOfAStep["releaseCheck"] {
+function releaseCheckAt(head: Commit | null, command: string | null, run: RunState): FactsOfAStep["releaseCheck"] {
   if (command === null || isBlank(command)) return "none";
   const made = releaseChecksIn(run);
-  const here = made.get(head);
+  const here = head === null ? undefined : made.get(head);
   if (here === undefined) return [...made.values()].includes(true) ? "behind" : "not-run";
   return here ? "passed" : "failed";
 }
@@ -157,13 +157,13 @@ async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): 
 
 // ---- the branch the release goes to
 
-/** Whether the branch holds the head. */
-async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
+/** Whether the branch holds the head. One that is not there yet is held by none. */
+async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit | null; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
   if (integration === null) return "no-branch";
   // A release is merged once it stands on the branch that everybody has. So where there is an `origin`, its branch alone says so: the local one
   // may hold a merge that was never pushed.
   const tip = await tipOfIntegration(main, { branch: integration, neverFetched: "not-known" });
-  const isHeld = tip === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
+  const isHeld = tip === null ? null : head !== null && await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
   return isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen";
 }
 
@@ -184,7 +184,8 @@ export interface CriterionOfRun {
 }
 /**
  * The criteria of a run, with the plan they are judged by, its approvals, its working branch, the full test runs made of it and its reviews.
- * It throws where git does not say at which commit the project stands, since nothing is then known of any.
+ * The head is null in a repository that has no commit yet: nothing was then shown of a version, and every criterion stands so. It throws
+ * where git could not be asked, since nothing is then known of any.
  */
 export async function criteriaOfRun(under: RunUnderWay) {
   const { run, begun } = under;
@@ -196,9 +197,8 @@ export async function criteriaOfRun(under: RunUnderWay) {
   const [approvals, design, branch] = await Promise.all([
     approvalsOf(under, header), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
   ]);
-  const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
-  if (head === null) throw new Error("git did not say at which commit the project stands");
-  const command = await commandOf(main, head, configuration.values);
+  const head = branch.head ?? await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" }));
+  const command = head === null ? null : await commandOf(main, head, configuration.values);
   const { said } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
 
   const all = criteriaOf({ plan: document, design });
@@ -215,7 +215,7 @@ interface AskedCriteria {
   readonly said: readonly SaidOfHead[];
   /** That of the full test run. */
   readonly command: string | null;
-  readonly head: Commit;
+  readonly head: Commit | null;
   readonly branch: SeenBranch;
   /** Whether the design, as it stands, is the one that was approved. */
   readonly isOfTheDesign: boolean;
@@ -264,7 +264,8 @@ const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: Judged
 const evidenceOf = ({ at, commit, passed }: FullTestRun, step: Step): Evidence => ({ at, step, name: "full-test-run", value: passed ? "passed" : "failed", failed: [], commit, file: null });
 
 /** The commits a test run of which says what one of the head would: after each of them only prose was committed. */
-function testedLike(head: Commit, since: CommitsSince, base: Commit | null): ReadonlySet<Commit> {
+function testedLike(head: Commit | null, since: CommitsSince, base: Commit | null): ReadonlySet<Commit> {
+  if (head === null) return new Set();
   if (typeof since === "string" || base === null) return new Set([head]);
   const code = since.findLastIndex(({ changes }) => changes !== "prose");
   return new Set([head, ...(code < 0 ? [base] : []), ...since.slice(Math.max(code, 0)).map(({ commit }) => commit)]);
@@ -283,8 +284,9 @@ function testOf(criterion: Criterion, { criterionTests }: RunState, readings: re
   };
 }
 
-/** Which of these tests a commit holds: the file is there, and the title stands in it. */
-async function heldAt(commit: Commit, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
+/** Which of these tests a commit holds: the file is there, and the title stands in it. Where there is no commit, none is held. */
+async function heldAt(commit: Commit | null, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
+  if (commit === null) return () => false;
   const files = new Map(await Promise.all([...new Set(tests.map(({ file }) => file))].map(async (path) => [path, await ask(COMMANDS.fileAt(main, { commit, path }))] as const)));
   return ({ file, title }) => files.get(file)?.raw.includes(title) === true;
 }

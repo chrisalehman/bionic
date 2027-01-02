@@ -349,8 +349,9 @@ async function walkOfAFile(file: string, text: string, { main }: Pick<Checkout, 
   const malformed = consult(HAS_ITS_FORM, { file, page }, [], "never");
   if (malformed.length > 0) return failed(not(...malformed));
   if (page.commit !== null) {
-    const head = await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" }));
-    if (head === null) throw new Error("git did not say at which commit the project stands");
+    const at = workingHead({ branch: await toldByGit(COMMANDS.branchAt(main)) ?? "HEAD", commit: await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" })) });
+    if (!at.ok) return at;
+    const { head } = at.value;
     const commit = await commitCalled(page.commit, { main });
     const between = commit !== null && await isInHistory(commit, { main, head }) ? "no-code" : "another-branch";
     const elsewhere = consult(ON_THE_BRANCH, { of: "walk", file, commit: commit ?? page.commit, head, between, uncommitted: false, passed: null }, [], "never");

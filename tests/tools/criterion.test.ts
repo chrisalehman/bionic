@@ -13,7 +13,7 @@ import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { git } from "../support/host.ts";
-import { committed } from "../support/run-on-disk.ts";
+import { committed, withNoCommit } from "../support/run-on-disk.ts";
 import { document, type Entry, expectNothingRecorded, headOf, keepInPayments, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan } from "../support/run-with-criteria.ts";
 import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
 import { inSession, OF_PAYMENTS, PAYMENTS } from "../support/two-runs.ts";
@@ -102,11 +102,15 @@ describe("criterion prove", () => {
   test("where git says nothing the tool says so and records nothing, and so it is where the record cannot be written or the run is over", async () => {
     const where = atWork();
     document(where, RECORD, ...measured(headOf(where)));
+    const empty = atWork();
+    document(empty, RECORD, ...measured(headOf(empty)));
+    withNoCommit(empty);
+    expect(await ask(empty, "criterion_prove", GIVEN)).toEqual(not(ruled("working-branch-has-a-commit", { branch: "main" })));
     const named = join(where.project, ".git/HEAD");
     const held = readFileSync(named);
     writeFileSync(named, "no branch");
     const [words, failed] = await ask(where, "criterion_prove", GIVEN);
-    expect([failed, words.includes("git did not say at which commit the project stands"), words.includes("nothing was done")]).toEqual([true, true, true]);
+    expect([failed, words.includes("git refused: "), words.includes("nothing was done")]).toEqual([true, true, true]);
     writeFileSync(named, held);
     await expectNothingRecorded(where, { tool: "criterion_prove", given: GIVEN, notRecorded: "bionic: it could not be made sure that the proof of AC-2" });
   }, LIMIT);

@@ -1,6 +1,6 @@
 // A world in which a run is under way, for a test that goes from end to end or reads what stands in a run from the disk: a project with
 // real git, the plan, the run's beginning and its record, the brief of an agent, and a worktree with whose it is.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import type { Timestamp } from "../../payload/ts/core/time.ts";
@@ -39,6 +39,11 @@ export function inRepository(one: World, ...beside: readonly string[]): World {
   git(one.project, "config", "user.email", "test@example.invalid");
   committed(one.project, { ".gitignore": [".bionic/", ".worktrees/", ...beside, ""].join("\n") });
   return one;
+}
+/** Makes the project's repository one with no commit yet, on the branch it was on. bionic's own folder in it stays. */
+export function withNoCommit({ project, git: repository }: World): void {
+  for (const held of ["objects", "refs", "logs", "index"]) rmSync(join(repository, held), { recursive: true, force: true });
+  git(project, "init", "-q");
 }
 
 // ---- the run

@@ -19,7 +19,7 @@ import { storeOf, type World } from "./start/planted.ts";
 import { codeHost, git } from "./support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { approvalOfPlan, beginRun, committed, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
+import { approvalOfPlan, beginRun, committed, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, withNoCommit } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 type Entry = RunEntry["entry"];
@@ -210,6 +210,29 @@ describe("BRANCH", () => {
     expect((await factsOf(one)).merge).toBe("not-known");
     git(one.project, "update-ref", "refs/remotes/origin/line", head(one));
     expect((await factsOf(one)).merge).toBe("seen");
+  }, LIMIT);
+  test("a repository with no commit has no head, and nothing that was shown, tested or checked stands for one", async () => {
+    const one = atWork({ ...MERGED, configuration: `regression-command: ${TESTS}\nrelease-check: sh check.sh\n`, criteria: [shows("AC-1", "live", `\`${SUITE} § POND\``, "T1")] });
+    const before = head(one);
+    keepInRun(one, at(2), [evidence("release-check", "passed", { commit: before }), { kind: "approval-given", of: "release", documents: [], commit: before, early: false, direction: PROMPT }]);
+    withNoCommit(one);
+    const found = await factsOf(one);
+    expect(found).toMatchObject({ head: null, faults: 0, state: { is: "never-run" }, releaseCheck: "behind", merge: "not-known", approvedAt: before, since: "not-read" });
+    expect(criterion(found, "AC-1")).toMatchObject({ state: "not-shown", isDue: true });
+    git(one.project, "commit", "-q", "--allow-empty", "-m", "the first");
+    git(one.project, "branch", "line");
+    expect(await factsOf(one)).toMatchObject({ head: head(one), merge: "seen" });
+  }, LIMIT);
+  test("where the branch it goes to has a commit and the run's own has none, the release is not merged there", async () => {
+    const one = atWork(MERGED);
+    git(one.project, "branch", "line");
+    git(one.project, "update-ref", "-d", "refs/heads/main");
+    expect(await factsOf(one)).toMatchObject({ head: null, merge: "not-seen" });
+  }, LIMIT);
+  test("where git cannot be asked, no step is judged by what it did not say", async () => {
+    const one = atWork();
+    writeFileSync(join(one.project, ".git/HEAD"), "no branch");
+    await expect(factsOf(one)).rejects.toThrow("git refused");
   }, LIMIT);
   test("what was committed since the approved version is told, as prose or as code", async () => {
     const one = atWork(MERGED);
