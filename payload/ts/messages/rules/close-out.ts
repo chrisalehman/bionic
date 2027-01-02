@@ -21,7 +21,7 @@ const listed = (names: readonly string[]): string => names.join(", ");
 /** So many of so many, which is how every count of a release is written. */
 const among = (count: number, of: number): string => `${count} of ${of}`;
 
-const NOT_PUBLISHED = "bionic: nothing was pushed and no pull request was opened.";
+export const NOT_PUBLISHED = "bionic: nothing was pushed and no pull request was opened.";
 const NOT_PUT = "bionic: the release was not put to the principal.";
 const NOT_WRITTEN = "bionic: nothing was written into the release's entry.";
 const NOT_CORRECTED = "bionic: no correction was recorded.";
@@ -135,9 +135,12 @@ const NOT_LASTING: { readonly [Why in Facts["document-is-a-lasting-one"]["why"]]
 };
 
 export const wordings: Wordings<Facts> = {
-  "version-is-the-plans": ({ asked, planned, byHand }) =>
+  "version-is-the-plans": ({ asked, planned, byHand, approved }) => asked === planned && approved !== "" ? `${NOT_PUBLISHED} The principal approved ${approved}, and the plan ${planned === "" ? "names no version" : `names ${planned}`} now. Put the release to them again.` :
     `${NOT_PUBLISHED} ${asked === "" ? "The call names no version" : `The call names ${asked}`}, and the plan ${planned === "" ? "names none" : `names ${planned}`}. ${planned === "" ? "Write the version in the plan's line “release:” first" : `Ask for ${planned}`}${byHand && planned === "" && asked !== "" ? ", or leave the version out to record a pull request that was opened by hand" : ""}.`,
-  "release-names-its-branches": ({ missing }) => `bionic: nothing was done. The head of the plan does not name ${missing.map((one) => BRANCH_LINES[one]).join(", nor ")}. Add what is missing, then ask again.`,
+  "release-names-its-branches": ({ missing, empty }) => ["bionic: nothing was done.",
+    ...(missing.length === 0 ? [] : [`The head of the plan does not name ${missing.map((one) => BRANCH_LINES[one]).join(", nor ")}. Add what is missing, then ask again.`]),
+    ...(empty === "" ? [] : [`The working branch ${empty} has no commit. Commit the work on it, or name the right branch in the line “working-branch:”.`]),
+  ].join(" "),
   "push-can-be-made-as-the-account": ({ account, address }) =>
     `${NOT_PUBLISHED} The project is to push as the account ${account}, and its remote is pushed to ${address}, where no account can be chosen. Give the remote the code host's https address, or take “host-account:” out of the project's configuration.`,
 

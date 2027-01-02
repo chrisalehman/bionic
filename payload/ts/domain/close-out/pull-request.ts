@@ -1,6 +1,6 @@
 // The text of a release's pull request. People write its title and most of its sections, and bionic adds what the run shows. The words of
 // what it shows are given in: here it is decided which facts they are of, where they stand, and what the written part may say.
-import { maskPage } from "../../core/mask.ts";
+import { type MaskedText, maskPage } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
@@ -285,6 +285,9 @@ export const textOfThePullRequest = chooses({
   appliesTo: "tool",
   decide: (request: ToldRequest): PullRequestText => ({ title: maskPage(request.page.title ?? ""), sections: sectionsOf(request).map(({ heading, text }) => ({ heading: maskPage(heading), text: maskPage(text) })) }),
 });
+
+/** The text as the code host takes it. */
+export const bodyOf = ({ sections }: PullRequestText): MaskedText => maskPage(sections.map(({ heading, text }) => (heading === "" ? text : `## ${heading}\n\n${text}`)).join("\n\n"));
 
 export const pullRequestRules = [
   factsOfThePullRequest, templateHasItsSections, pullRequestPageIsWhole, pullRequestHasATitle, pullRequestCountsWhatTheRunShows, textOfThePullRequest,

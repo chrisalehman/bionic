@@ -1,8 +1,9 @@
 // What the tools on a release do. Each gathers what the rules ask, lets them decide, and only then changes anything. bionic starts no
 // command of the project's: the orchestrator types the release check, and what the harness reported of it is read here.
+import type { RawText } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import { parseId, type TaskId } from "../../core/ids.ts";
-import { maskPage, type MaskedText } from "../../core/mask.ts";
+import { maskCommand, maskPage, type MaskedText } from "../../core/mask.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import { pathIn } from "../../core/text/paths.ts";
@@ -10,27 +11,42 @@ import {
   branchCanTakeAPart, branchOfAPart, CHANGELOG, type EntryPart, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, reviewsPartFollowsTheApproval,
 } from "../../domain/close-out/list-of-changes.ts";
 import { correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry } from "../../domain/close-out/correction.ts";
-import { knownLimitsOfARelease, releaseSaysWhatGoesWrong } from "../../domain/close-out/release.ts";
+import {
+  bodyOf, pullRequestCountsWhatTheRunShows, pullRequestHasATitle, pullRequestPageIsWhole, requestTemplateIn, templateHasItsSections, textOfThePullRequest,
+} from "../../domain/close-out/pull-request.ts";
+import { courseOfARelease, knownLimitsOfARelease, pushCanBeMadeAsTheAccount, releaseNamesItsBranches, releaseSaysWhatGoesWrong, versionIsThePlans } from "../../domain/close-out/release.ts";
 import { releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseChangesItsOwnCheck, releaseCheckReadsOneCommit, releaseRangeHoldsCommits } from "../../domain/close-out/release-check.ts";
+import type { PullRequestText } from "../../domain/close-out/types.ts";
+import type { ToldReview } from "../../domain/close-out/list-of-changes.ts";
+import { headPassesItsFullTestRun, releaseFollowsNoFailedReview, releaseHoldsNothingUnread, releaseLeavesNoCauseOpen } from "../../domain/evidence/rules.ts";
+import { headState } from "../../domain/evidence/test-runs.ts";
+import { STEP_OF_THE_RELEASE } from "../../domain/plan/steps.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { approvalIn, RELEASE } from "../../domain/steps/approvals.ts";
+import { commitIsJudgedByASoundPlan, versionIsApprovedForRelease } from "../../domain/steps/condition-rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { OPENINGS, reviewItems, sectionsOfThePullRequest } from "../../messages/rules/close-out.ts";
 import { replaceFile } from "../../system/files.ts";
-import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
+import { COMMANDS as GH, type Gh, type NotAnswered as HostNotAnswered, type Repository, repositoryAt } from "../../system/gh.ts";
+import { askGit, type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
 import { locate, worktreesFolder } from "../../system/owned.ts";
+import { deadlineIn } from "../../system/signals.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
+import { askHostInTime, faultOfHost, ghOf, requestAt, tokenInTime } from "../host-answers.ts";
 import { testRunsMadeIn } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { copyOfChecks, placeOfTheChecks } from "../release-checks.ts";
-import { changeSinceTheApproval, checkOfTheVersion, factsToTell, filesOfTheCheck, hasReleaseCheck, listOfChangesAt, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
+import {
+  changeSinceTheApproval, checkOfTheVersion, factsToTell, faultsOfThePlan, filesOfTheCheck, hasReleaseCheck, lineNotRead, listOfChangesAt, placesOfAPart, requestWrittenFor, type RunToRelease, type ShownRelease, shownRelease,
+  toRelease, versionApproved, versionOf,
+} from "../releases.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
-import { testsBeforeItsReviews } from "../step-facts.ts";
+import { sinceAnApproval, testsBeforeItsReviews } from "../step-facts.ts";
 
 const byGit = (error: NotAnswered): ToolAnswer => not({ message: "release-git-not-answered", facts: faultOfGit(error) });
 
@@ -195,54 +211,64 @@ export async function writePart(called: Called & { readonly given: { readonly ta
   const refused = consult(AFTER_THE_APPROVAL, {
     part, task: name, releaseComesLast: testsBeforeItsReviews([...tasks.values()], under.run), approvedAt: release.is === "absent" ? null : release.given.commit,
   }, openedIn(AFTER_THE_APPROVAL, called), "never");
-  return refused.length > 0 ? not(...refused) : putIntoTheEntry({ at, shown, part, task: name }, called);
+  if (refused.length > 0) return not(...refused);
+  const put = await putIntoTheEntry({ at, shown, part, into: { task: name } }, called);
+  return put.did ? did(...put.says) : not(...put.says);
 }
 
 interface PartOfTheEntry {
   readonly at: RunToRelease;
   readonly shown: Pick<ShownRelease, "causes" | "told" | "questions">;
   readonly part: EntryPart;
-  /** The task it is written for. Null where it is written with the release's pull request, and then on the working branch. */
-  readonly task: TaskId | null;
+  /** The task it is written for, or the version it is published with, and then on the working branch as long as that stands at this commit. */
+  readonly into: { readonly task: TaskId } | { readonly version: Commit };
 }
+interface PutIntoTheEntry extends ToolAnswer {
+  /** Null where the entry was left as it is. */
+  readonly commit: Commit | null;
+}
+const notPut = ({ did: isDone, says }: ToolAnswer): PutIntoTheEntry => ({ did: isDone, says, commit: null });
+/** The lines of a part's list. The entry goes to the host with the branch, where others read it. */
+const itemsOf = (part: EntryPart, { told, causes }: { readonly told: readonly ToldReview[]; readonly causes: ShownRelease["causes"] }): readonly MaskedText[] => (part === "reviews" ? reviewItems(told) : knownLimitsOfARelease.decide(causes)).map(maskPage);
 /** Commits one part of the version's entry, by itself, where the entry is written. */
-async function putIntoTheEntry({ at, shown: { causes, told, questions }, part, task }: PartOfTheEntry, called: Called): Promise<ToolAnswer> {
+async function putIntoTheEntry({ at, shown: { causes, told, questions }, part, into }: PartOfTheEntry, called: Called): Promise<PutIntoTheEntry> {
+  const task = "task" in into ? into.task : null;
   const { under: { run, begun: { project } }, plan: { header: { release: version } } } = at;
   const unread = questions.filter(({ isUnread }) => isUnread).map(({ question }) => question);
-  if (part === "known-limits" && unread.length > 0) return not({ message: "release-reviews-unread", facts: { questions: unread } });
+  if (part === "known-limits" && unread.length > 0) return notPut(not({ message: "release-reviews-unread", facts: { questions: unread } }));
   const unsaid = part === "known-limits" ? consult(SAYS_WHAT, { causes, asked: [] }, openedIn(SAYS_WHAT, called), "never") : [];
-  if (unsaid.length > 0) return not(...unsaid);
+  if (unsaid.length > 0) return notPut(not(...unsaid));
 
   const worktrees = await askInTime(COMMANDS.worktrees(project));
-  if (!worktrees.ok) return byGit(worktrees.error);
+  if (!worktrees.ok) return notPut(byGit(worktrees.error));
   const places = await placesOfAPart({ at, worktrees: worktrees.value, task: task === null ? { is: "pending" } : stateOfTask(run, task), folder: called.folder });
-  if (!places.ok) return byGit(places.error);
-  const place = branchOfAPart.decide(task === null ? { ...places.value, ofTheCall: null } : places.value);
+  if (!places.ok) return notPut(byGit(places.error));
+  const { working } = places.value;
+  const place = branchOfAPart.decide("version" in into ? { ofTheTask: null, ofTheCall: null, working: working === null ? null : { ...working, commit: into.version } } : places.value);
   const checkouts = worktrees.value.filter(({ branch }) => branch === place?.branch).map(({ path }) => path);
   const [only] = checkouts;
   const waiting = only === undefined ? succeeded([]) : await askInTime(COMMANDS.status(only));
-  if (!waiting.ok) return byGit(waiting.error);
+  if (!waiting.ok) return notPut(byGit(waiting.error));
   const noPlace = consult(TAKES_IT, { place, checkouts, isChanged: waiting.value.some(({ path }) => path === CHANGELOG) }, openedIn(TAKES_IT, called), "never");
-  if (noPlace.length > 0 || place === null || place.commit === null) return not(...noPlace);
+  if (noPlace.length > 0 || place === null || place.commit === null) return notPut(not(...noPlace));
 
   const before = await listOfChangesAt(project, place.commit);
-  if (!before.ok) return byGit(before.error);
-  // The entry goes to the host with the branch, where others read it.
-  const items = (part === "reviews" ? reviewItems(told) : knownLimitsOfARelease.decide(causes)).map(maskPage);
+  if (!before.ok) return notPut(byGit(before.error));
+  const items = itemsOf(part, { told, causes });
   const asked = { changelog: before.value, version, part, opening: OPENINGS[part], items };
   const noEntry = consult(HAS_ITS_ENTRY, asked, openedIn(HAS_ITS_ENTRY, called), "never");
-  if (noEntry.length > 0) return not(...noEntry);
+  if (noEntry.length > 0) return notPut(not(...noEntry));
   const written = partOfAnEntry.decide(asked);
-  if (written.is !== "to-write") return did(...consult(NEEDS_NONE, asked, [], "never"));
+  if (written.is !== "to-write") return notPut(did(...consult(NEEDS_NONE, asked, [], "never")));
 
   const made = await commitAlone({ project, commit: place.commit, content: written.changelog, message: maskPage(`The entry for ${version ?? ""}: its ${part === "reviews" ? "reviews" : "known limits"}`) });
-  if (!made.ok) return byGit(made.error);
+  if (!made.ok) return notPut(byGit(made.error));
   const { commit, left } = made.value;
   // It is recorded before the branch moves. An entry of a commit that is in no branch does no harm, and a part that no entry names would count as a change after the approval.
   const fault = await added(run, { kind: "release-part-written", part, task, commit, branch: place.branch }, called);
-  if (fault !== null) return not(fault, ...left);
+  if (fault !== null) return notPut(not(fault, ...left));
   const moved = await askInTime(only === undefined ? COMMANDS.moveBranch(project, { branch: place.branch, from: place.commit, to: commit }) : COMMANDS.fastForward(only, { to: commit }));
-  return moved.ok ? did({ message: "release-part-in-entry", facts: { part, version: version ?? "", branch: place.branch, commit, items: items.length } }, ...left) : byGit(moved.error);
+  return moved.ok ? { ...did({ message: "release-part-in-entry", facts: { part, version: version ?? "", branch: place.branch, commit, items: items.length } }, ...left), commit } : notPut(byGit(moved.error));
 }
 
 interface MadeAlone {
@@ -279,4 +305,172 @@ async function commitAlone({ project, commit, content, message }: { readonly pro
   if (!made.ok) return made;
   const removed = await askInTime(COMMANDS.removeWorktree(project, { at }));
   return succeeded({ commit: made.value, left: removed.ok ? [] : [{ message: "release-folder-left", facts: { folder: path } }] });
+}
+
+// ---- its pull request
+
+const SOUND = [commitIsJudgedByASoundPlan] as const;
+const VERSION = [versionIsThePlans] as const;
+const BRANCHES = [releaseNamesItsBranches] as const;
+const PASSES = [headPassesItsFullTestRun] as const;
+const REVIEWED = [releaseLeavesNoCauseOpen, releaseHoldsNothingUnread, releaseFollowsNoFailedReview] as const;
+const APPROVED = [versionIsApprovedForRelease] as const;
+const AS_THE_ACCOUNT = [pushCanBeMadeAsTheAccount] as const;
+const TEMPLATE = [templateHasItsSections] as const;
+const WRITTEN = [pullRequestPageIsWhole, pullRequestHasATitle] as const;
+const COUNTS = [pullRequestCountsWhatTheRunShows] as const;
+/** The name of the one remote a release goes to. */
+const REMOTE = "origin";
+/** The longest a push is waited for. It sends what may be a wave's whole work. */
+const PUSH_MS = 120_000;
+
+/** A version that may leave the machine, and where it goes. */
+interface VersionToPublish {
+  readonly at: RunToRelease;
+  readonly shown: ShownRelease;
+  readonly version: string | null;
+  readonly head: Commit;
+  readonly branch: string;
+  readonly into: string;
+}
+export async function publish(called: Called & { readonly given: { readonly version: string | null } | { readonly version: string | null; readonly pullRequest: string } }): Promise<ToolAnswer> {
+  const { given } = called;
+  const own = await runOfTheCall(called);
+  if ("answer" in own) return own.answer;
+  const byHand = "pullRequest" in given ? given.pullRequest : null;
+  const to = await versionToPublish({ at: own.at, asked: given.version, byHand }, called);
+  if ("answer" in to) return to.answer;
+  const { head: commit, branch, into, at: { under: { run } } } = to;
+  const recorded = run.pullRequests.at(-1) ?? null;
+  const course = courseOfARelease.decide({ commit, branch, into, byHand, recorded, isMerged: false, open: null });
+  return course.is === "record" ? recordedAlone({ ...to, byHand: byHand !== null, address: course.address, isNew: course.isNew }, called) : sentOut({ ...to, recorded }, called);
+}
+
+/** The version the call is for, once every rule on what may be released lets it out. Nothing is changed and nobody outside is asked. */
+async function versionToPublish({ at, asked, byHand }: { readonly at: RunToRelease; readonly asked: string | null; readonly byHand: string | null }, called: Called): Promise<VersionToPublish | { readonly answer: ToolAnswer }> {
+  const { under, plan: { header } } = at;
+  const { release: planned, workingBranch: branch, integrationBranch: into } = header;
+  const { faults, told } = await faultsOfThePlan(at);
+  const unsound = consult(SOUND, { step: STEP_OF_THE_RELEASE, before: "commit", faults }, openedIn(SOUND, called), "never");
+  if (unsound.length > 0) return { answer: not(...unsound, ...told) };
+
+  const shown = await shownRelease(under);
+  const release = approvalIn(shown.approvals, RELEASE);
+  const misnamed = consult(VERSION, { asked, planned, byHand, approved: versionApproved(under.run, release) }, openedIn(VERSION, called), "never");
+  if (misnamed.length > 0) return { answer: not(...misnamed) };
+  const head = shown.branch.head;
+  const nowhere = consult(BRANCHES, { branch, into, head }, openedIn(BRANCHES, called), "never");
+  if (nowhere.length > 0 || head === null || branch === null || into === null) return { answer: not(...nowhere) };
+  const line = lineNotRead(under.configuration, "pr-draft");
+  if (line !== null) return { answer: not({ message: "release-setting-not-read", facts: { setting: "pr-draft", line } }) };
+
+  const unproven = [
+    ...consult(PASSES, { head, state: headState(shown.said) }, openedIn(PASSES, called), "never"),
+    ...shown.released.flatMap((one) => consult(REVIEWED, one, openedIn(REVIEWED, called), "never")),
+  ];
+  if (unproven.length > 0) return { answer: not(...unproven) };
+  const approvedAt = release.is === "absent" ? null : release.given.commit;
+  const since = approvedAt === null ? [] : await sinceAnApproval(approvedAt, under, header, shown.branch);
+  const unapproved = consult(APPROVED, { step: STEP_OF_THE_RELEASE, before: "next-step", approvals: shown.approvals, isMerged: true, approvedAt, head, since }, openedIn(APPROVED, called), "never");
+  return unapproved.length > 0 ? { answer: not(...unapproved) } : { at, shown, version: planned, head, branch, into };
+}
+
+interface RecordedAlone extends VersionToPublish {
+  readonly address: string;
+  /** Whether the record does not say yet that this request carries this commit. */
+  readonly isNew: boolean;
+  readonly byHand: boolean;
+}
+/** Records a pull request that is there, and sends nothing. */
+async function recordedAlone({ at: { under: { run, begun: { project } } }, shown, version, head: commit, branch, into, address, isNew, byHand }: RecordedAlone, called: Called): Promise<ToolAnswer> {
+  const fault = isNew ? await added(run, { kind: "pull-request-recorded", address, commit, branch, into, byHand: true }, called) : null;
+  if (fault !== null) return not(fault);
+  const says: Said = { message: "release-request-recorded", facts: { address, branch, commit, into } };
+  if (!byHand) return did(says);
+  const changelog = await listOfChangesAt(project, commit);
+  if (!changelog.ok) return did(says, { message: "release-git-not-answered", facts: faultOfGit(changelog.error) });
+  const { is } = partOfAnEntry.decide({ changelog: changelog.value, version, part: "reviews", opening: OPENINGS.reviews, items: itemsOf("reviews", shown) });
+  return did(says, ...(is === "to-write" ? [{ message: "release-entry-lacks-its-reviews", facts: { version: version ?? "", branch } } as const] : []));
+}
+
+/** Pushes the version and has one pull request carry it. All that can be read or refused comes first, then the last commit, then what leaves the machine. */
+async function sentOut(to: VersionToPublish & { readonly recorded: RunState["pullRequests"][number] | null }, called: Called): Promise<ToolAnswer> {
+  const { at, shown, version, head, branch, into } = to;
+  const { under: { run, configuration: { values }, begun: { project } } } = at;
+  const host = await codeHostOf(to, called);
+  if ("answer" in host) return host.answer;
+  const { gh, repository, token, address: standing } = host;
+  const request = standing === null ? await textToOpen(shown, called) : null;
+  if (request !== null && "answer" in request) return request.answer;
+
+  const put = await putIntoTheEntry({ at, shown, part: "reviews", into: { version: head } }, called);
+  if (!put.did) return put;
+  const commit = put.commit ?? head;
+  const pushed = await askGit(COMMANDS.push(project, { remote: REMOTE, commit, branch, token }), deadlineIn(PUSH_MS));
+  if (!pushed.ok) return not(...put.says, { message: "release-not-pushed", facts: { branch, commit, ...faultOfGit(pushed.error) } });
+  const draft = values["pr-draft"] === true;
+  const opened = request === null ? null : await askHostInTime(gh, GH.openPullRequest(repository, { head: branch, base: into, title: request.title, body: bodyOf(request), draft }));
+  if (opened?.ok === false) return not(...put.says, { message: "release-not-opened", facts: { branch, commit, ...faultOfHost(opened.error) } });
+  const address = opened?.value.url ?? standing;
+  if (address === null) throw new Error("a release was pushed and no pull request carries it");
+
+  const says = [...put.says, { message: "release-published", facts: { version: version ?? "", address, branch, commit, into, how: opened === null ? "carried" : draft ? "opened-as-a-draft" : "opened" } }] as const;
+  const fault = await added(run, { kind: "pull-request-recorded", address, commit, branch, into, byHand: false }, called);
+  return fault === null ? did(...says) : not(...says, fault);
+}
+
+interface HostOfARelease {
+  readonly gh: Gh;
+  readonly repository: Repository;
+  /** What the push goes by. Null where the person's own sign-in answers. */
+  readonly token: RawText | null;
+  /** The pull request that stands open for the two branches. Null where one is to be opened. */
+  readonly address: string | null;
+}
+type AskedOfTheHost = FactsByMessage["release-host-not-answered"]["asked"];
+const byHost = (asked: AskedOfTheHost, error: HostNotAnswered): { readonly answer: ToolAnswer } => ({ answer: not({ message: "release-host-not-answered", facts: { asked, ...faultOfHost(error) } }) });
+/** Where the version goes and as whom, and what the host says of its pull request. */
+async function codeHostOf({ at: { under }, head: commit, branch, into, recorded }: VersionToPublish & { readonly recorded: RunState["pullRequests"][number] | null }, called: Called): Promise<HostOfARelease | { readonly answer: ToolAnswer }> {
+  const { begun: { project } } = under;
+  const [pushed, fetched] = await Promise.all([askInTime(COMMANDS.remoteAddress(project, { remote: REMOTE })), askInTime(COMMANDS.fetchAddress(project, { remote: REMOTE }))]);
+  if (!pushed.ok) return { answer: byGit(pushed.error) };
+  if (!fetched.ok) return { answer: byGit(fetched.error) };
+  const address = pushed.value?.raw ?? null;
+  if (address === null) return { answer: not({ message: "release-has-no-host", facts: { remote: REMOTE, address: "" } }) };
+  const gh = ghOf(under);
+  const token = await tokenInTime(gh, address);
+  const wrongAddress = consult(AS_THE_ACCOUNT, { account: gh.account, address, takesAnAccount: token.ok || token.error.why !== "not-the-accounts-host" }, openedIn(AS_THE_ACCOUNT, called), "never");
+  if (wrongAddress.length > 0) return { answer: not(...wrongAddress) };
+  if (!token.ok) return byHost("token", token.error);
+  // gh itself goes by the address a remote is fetched from before the one it is pushed to.
+  const repository = repositoryAt(fetched.value?.raw ?? "") ?? repositoryAt(address);
+  if (repository === null) return { answer: not({ message: "release-has-no-host", facts: { remote: REMOTE, address: maskCommand({ raw: address }) } }) };
+
+  const asked = { commit, branch, into, byHand: null, recorded, open: null };
+  const own = courseOfARelease.decide({ ...asked, isMerged: false });
+  const isMerged = own.is === "push" ? await isMergedAt(own.address, gh) : succeeded(false);
+  if (!isMerged.ok) return isMerged.error;
+  const open = own.is === "push" && !isMerged.value ? succeeded(null) : await askHostInTime(gh, GH.findPullRequest(repository, { head: branch, base: into }));
+  if (!open.ok) return byHost("open-request", open.error);
+  const course = courseOfARelease.decide({ ...asked, isMerged: isMerged.value, open: open.value?.url ?? null });
+  return { gh, repository, token: token.value, address: course.is === "push-and-open" ? null : course.address };
+}
+async function isMergedAt(address: string, gh: Gh): Promise<Result<boolean, { readonly answer: ToolAnswer }>> {
+  const request = requestAt(address);
+  if (request === null) return failed({ answer: not({ message: "release-host-not-answered", facts: { asked: "state", why: "no-request", said: maskPage(address), account: "" } }) });
+  const said = await askHostInTime(gh, GH.readPullRequest(request.repository, { number: request.number }));
+  return said.ok ? succeeded(said.value.state === "merged") : failed(byHost("state", said.error));
+}
+
+/** The text of the pull request, made of the page people wrote and of what the run shows, or why there is none to open it with. */
+async function textToOpen(shown: ShownRelease, called: Called): Promise<PullRequestText | { readonly answer: ToolAnswer }> {
+  const { file, page, named, text } = await requestWrittenFor(shown.under);
+  const noTemplate = named === null ? [] : consult(TEMPLATE, { template: named, text }, openedIn(TEMPLATE, called), "never");
+  if (noTemplate.length > 0) return { answer: not(...noTemplate) };
+  const template = text === null ? null : requestTemplateIn(text);
+  const unwritten = consult(WRITTEN, { file, page, template }, openedIn(WRITTEN, called), "never");
+  if (unwritten.length > 0 || page === null) return { answer: not(...unwritten) };
+  const request = { file, page, template, told: sectionsOfThePullRequest(await factsToTell(shown)) };
+  const miscounted = consult(COUNTS, request, openedIn(COUNTS, called), "never");
+  return miscounted.length > 0 ? { answer: not(...miscounted) } : textOfThePullRequest.decide(request);
 }

@@ -52,22 +52,25 @@ interface AskedRelease {
   readonly planned: string | null;
   /** The address of a pull request that was opened by hand. Null where bionic is to open it. */
   readonly byHand: string | null;
+  /** The version the principal approved last. Null where they approved none, or one that was put to them without a version. */
+  readonly approved: string | null;
 }
 export const versionIsThePlans = refuses({
   name: "version-is-the-plans",
-  decides: "A release is published under the version its plan names and no other. A pull request that was opened by hand is recorded for a plan with no version too.",
+  decides: "A release is published under the version its plan names and no other, and where the principal approved a version, that is the one. A pull request that was opened by hand is recorded for a plan with no version too.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ asked, planned, byHand }: AskedRelease): { readonly asked: string; readonly planned: string; readonly byHand: boolean } | null =>
-    (asked === planned && (planned !== null || byHand !== null) ? null : { asked: asked ?? "", planned: planned ?? "", byHand: byHand !== null }),
+  decide: ({ asked, planned, byHand, approved }: AskedRelease): { readonly asked: string; readonly planned: string; readonly byHand: boolean; readonly approved: string } | null =>
+    (asked === planned && (planned !== null || byHand !== null) && (approved === null || approved === planned) ? null : { asked: asked ?? "", planned: planned ?? "", byHand: byHand !== null, approved: approved ?? "" }),
 });
 
 export const releaseNamesItsBranches = refuses({
   name: "release-names-its-branches",
-  decides: "A release is published only where the plan names the branch it is made on and the branch it is merged into.",
+  decides: "A release is published only where the plan names the branch it is made on, which has a commit, and the branch it is merged into.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ branch, into }: Pick<RunToRelease, "branch" | "into">): { readonly missing: readonly ("working-branch" | "integration-branch")[] } | null => {
+  decide: ({ branch, into, head }: Pick<RunToRelease, "branch" | "into" | "head">): { readonly missing: readonly ("working-branch" | "integration-branch")[]; readonly empty: string } | null => {
     const missing = [...(branch === null ? ["working-branch"] as const : []), ...(into === null ? ["integration-branch"] as const : [])];
-    return missing.length === 0 ? null : { missing };
+    const empty = head === null ? branch ?? "" : "";
+    return missing.length === 0 && empty === "" ? null : { missing, empty };
   },
 });
 

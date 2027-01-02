@@ -202,9 +202,13 @@ export const COMMANDS = {
   isHeldBy: (folder: string, { commit, by }: { readonly commit: Commit; readonly by: Commit }) =>
     command<boolean>(folder, ["merge-base", "--is-ancestor", "--end-of-options", commit, by], () => succeeded(true), { codes: new Map([[1, false]]) }),
 
+  /** The address a remote is fetched from, which may hold a password, or null where there is no such remote. */
+  fetchAddress: (folder: string, { remote }: { readonly remote: string }) =>
+    command<RawText | null>(folder, ["remote", "get-url", "--", remote], addressIn, { codes: new Map([[2, null]]) }),
+
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
-    command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
+    command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], addressIn, { codes: new Map([[2, null]]) }),
 
   /** The branch checked out in a worktree, whether it holds a commit yet or not. Null where none is. */
   branchAt: (folder: string) => command<string | null>(folder, ["symbolic-ref", "--quiet", "HEAD"], (out) => only(out, branchOf), { codes: new Map([[1, null]]) }),
@@ -288,6 +292,7 @@ function only<T>(out: RawText, read: (line: string) => T | undefined): Result<T,
   const [first, ...more] = all.value;
   return first === undefined || more.length > 0 ? failed(out) : succeeded(first);
 }
+const addressIn = (out: RawText): Result<RawText, RawText> => only(out, (line) => (line === "" ? undefined : { raw: line }));
 const nothing = (): Result<null, never> => succeeded(null);
 /** A path that is the whole piece. */
 const pathOr = (piece: string): string | undefined => (piece === "" ? undefined : piece);

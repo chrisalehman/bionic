@@ -71,24 +71,30 @@ test("known-limits-of-a-release: each sentence stands once, in the order of the 
   expect(knownLimitsOfARelease.decide([other, LIMIT, standing(5, "deferred"), SILENT, standing(6, "to-fix", { sentence: "It stops" })])).toEqual(["A page opens slowly", "A bill may be a cent too high"]);
 });
 
-const asked = (version: string | null, planned: string | null, byHand: string | null = null) => ({ asked: version, planned, byHand });
+const asked = (version: string | null, planned: string | null, byHand: string | null = null, approved: string | null = null) => ({ asked: version, planned, byHand, approved });
 const PULL = "https://code.invalid/shop/pull/7";
 rule(versionIsThePlans, wordings["version-is-the-plans"],
   [
-    ["another version than the plan's", asked("3.0.1", "3.0.0"), { asked: "3.0.1", planned: "3.0.0", byHand: false }, ["3.0.1", "Ask for 3.0.0", "nothing was pushed"]],
-    ["a call that names none", asked(null, "3.0.0"), { asked: "", planned: "3.0.0", byHand: false }, ["names no version", "Ask for 3.0.0"]],
-    ["a plan that names none", asked("3.0.0", null), { asked: "3.0.0", planned: "", byHand: false }, ["“release:”"]],
-    ["neither naming one, with no pull request opened by hand", asked(null, null), { asked: "", planned: "", byHand: false }, ["“release:”"]],
-    ["a version for a pull request opened by hand, where the plan names none", asked("3.0.0", null, PULL), { asked: "3.0.0", planned: "", byHand: true }, ["leave the version out"]],
+    ["another version than the plan's", asked("3.0.1", "3.0.0"), { asked: "3.0.1", planned: "3.0.0", byHand: false, approved: "" }, ["3.0.1", "Ask for 3.0.0", "nothing was pushed"]],
+    ["a call that names none", asked(null, "3.0.0", null, "3.0.0"), { asked: "", planned: "3.0.0", byHand: false, approved: "3.0.0" }, ["names no version", "Ask for 3.0.0"]],
+    ["a plan that names none", asked("3.0.0", null), { asked: "3.0.0", planned: "", byHand: false, approved: "" }, ["“release:”"]],
+    ["neither naming one, with no pull request opened by hand", asked(null, null), { asked: "", planned: "", byHand: false, approved: "" }, ["“release:”"]],
+    ["a version for a pull request opened by hand, where the plan names none", asked("3.0.0", null, PULL), { asked: "3.0.0", planned: "", byHand: true, approved: "" }, ["leave the version out"]],
+    ["a version of the plan that is not the one the principal approved", asked("3.1.0", "3.1.0", null, "3.0.0"), { asked: "3.1.0", planned: "3.1.0", byHand: false, approved: "3.0.0" }, ["approved 3.0.0", "names 3.1.0 now", "again"]],
+    ["a plan that took its version away after the principal approved it", asked(null, null, PULL, "3.0.0"), { asked: "", planned: "", byHand: true, approved: "3.0.0" }, ["approved 3.0.0", "names no version now"]],
   ],
-  [["the plan's version", asked("3.0.0", "3.0.0")], ["a pull request opened by hand for a plan with no version", asked(null, null, PULL)], ["one opened by hand for the plan's version", asked("3.0.0", "3.0.0", PULL)]]);
+  [
+    ["the plan's version", asked("3.0.0", "3.0.0")], ["the plan's version where that is the approved one", asked("3.0.0", "3.0.0", null, "3.0.0")],
+    ["a pull request opened by hand for a plan with no version", asked(null, null, PULL)], ["one opened by hand for the plan's version", asked("3.0.0", "3.0.0", PULL)],
+  ]);
 rule(releaseNamesItsBranches, wordings["release-names-its-branches"],
   [
-    ["a plan with no working branch", { branch: null, into: "main" }, { missing: ["working-branch"] }, ["“working-branch:”"]],
-    ["a plan with no branch to merge into", { branch: "work", into: null }, { missing: ["integration-branch"] }, ["“integration-branch:”"]],
-    ["a plan with neither", { branch: null, into: null }, { missing: ["working-branch", "integration-branch"] }, ["“working-branch:”", "“integration-branch:”"]],
+    ["a plan with no working branch", { branch: null, into: "main", head: null }, { missing: ["working-branch"], empty: "" }, ["“working-branch:”"]],
+    ["a plan with no branch to merge into", { branch: "work", into: null, head: B }, { missing: ["integration-branch"], empty: "" }, ["“integration-branch:”"]],
+    ["a plan with neither", { branch: null, into: null, head: null }, { missing: ["working-branch", "integration-branch"], empty: "" }, ["“working-branch:”", "“integration-branch:”"]],
+    ["a working branch with no commit", { branch: "work", into: "main", head: null }, { missing: [], empty: "work" }, ["working branch work has no commit"]],
   ],
-  [["a plan with both", { branch: "work", into: "main" }]]);
+  [["a plan with both", { branch: "work", into: "main", head: B }]]);
 rule(pushCanBeMadeAsTheAccount, wordings["push-can-be-made-as-the-account"],
   [
     ["a named account with an address that takes none", { account: "shop-bot", address: "git@code.invalid:shop/shop.git", takesAnAccount: false }, { account: "shop-bot", address: "git@code.invalid:shop/shop.git" }, ["shop-bot", "git@code.invalid:shop/shop.git", "“host-account:”"]],

@@ -2,6 +2,7 @@
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { short } from "../../payload/ts/core/text/commit.ts";
@@ -10,14 +11,15 @@ import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
-import { session as sessionWith, SHIPPED, type World } from "../start/planted.ts";
+import { session as sessionWith, SHIPPED, WITH_BUN, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
+import { type Answer as GhAnswer, type Asked, ghStandIn, type StandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { baseOf, changes, keepApproval, keepReading, pageOf, releaseWorld, VERSION } from "../support/release-world.ts";
+import { baseOf, changes, FAILURE, hosted, HOSTED, keepApproval, keepFullTestRun, keepReading, pageOf, readyWorld, releaseWorld, VERSION } from "../support/release-world.ts";
 import { answer, answerOf, call, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { twoRuns } from "../support/two-runs.ts";
 
@@ -30,8 +32,6 @@ const openIn = (one: World, cwd: string): ClaudeCode => sessionWith(SHIPPED, { s
 
 // ---- a release check
 
-/** What a failure of an earlier command left in the session: a check that passes after it counts. */
-const FAILURE = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_0"), exitLine: "Exit code 1" } as const;
 const CHECK = "release-check: sh check.sh\n";
 /** A run with a release check and one commit of code since it began. */
 const CHECKED: Setting = { configuration: CHECK, entries: [FAILURE], then: ({ project }) => { committed(project, { "a.ts": "1\n" }); } };
@@ -334,6 +334,66 @@ describe("CORRECT", () => {
       expect(entriesOf(one, "release-corrected")).toEqual([]);
     }, LIMIT);
   }
+});
+
+// ---- its pull request
+
+describe("PUBLISH", () => {
+  const TOOL = "release_publish";
+  const PULL = `${HOSTED}/pull/7`;
+  const PAGE = "# A pond to swim in\n\n## Summary\n\nIt holds water.\n\n## What changed\n\nA pond was dug.\n\n## Upgrade notes\n\nNone.\n";
+  const page = (one: World, text = PAGE): void => { put(join(one.project, ".bionic/docs/record/pr-summary.md"), text); };
+  /** A host at which no pull request is open and one can be opened. */
+  const NONE_OPEN: readonly GhAnswer[] = [{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], out: `${PULL}\n` }];
+  const withGh = (one: World, gh: StandIn): ClaudeCode => open(one, { env: { PATH: `${dirname(gh.program)}:${WITH_BUN}` } });
+  const bareOf = ({ project }: World): string => git(project, "config", "remote.origin.pushurl");
+  const pushedTo = (one: World): string => git(bareOf(one), "for-each-ref", "--format=%(refname:short) %(objectname)");
+  const requests = (one: World): readonly Entry[] => entriesOf(one, "pull-request-recorded");
+  const named = ({ words }: Asked, option: string): string | undefined => words[words.indexOf(option) + 1];
+  const carried = (one: World, address = PULL) => ({ address, branch: "work", commit: headOf(one.project), into: "trunk" });
+  const reviewsIn = (one: World): string => message("release-part-in-entry", { part: "reviews", version: VERSION, branch: "work", commit: headOf(one.project), items: 3 });
+
+  test("the approved version is pushed with its reviews in the entry, one pull request is opened with the page and the facts, and the record names it", async () => {
+    const one = readyWorld({ then: page });
+    const approved = headOf(one.project);
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    const made = await call(claude, TOOL, { version: VERSION });
+    expect(made.before.decision).toBe("none");
+    expect(answerOf(made)).toEqual(done(reviewsIn(one), message("release-published", { version: VERSION, how: "opened", ...carried(one) })));
+    expect([git(one.project, "rev-parse", "HEAD~1"), pushedTo(one)]).toEqual([approved, `work ${headOf(one.project)}`]);
+    expect(requests(one)).toEqual([{ kind: "pull-request-recorded", ...carried(one), byHand: false }]);
+    const create = gh.asked().at(-1);
+    if (create === undefined) throw new Error("gh was not asked");
+    expect([named(create, "--title"), named(create, "--head"), named(create, "--base"), create.words.includes("--draft")]).toEqual(["A pond to swim in", "work", "trunk", false]);
+    for (const part of ["## Summary\n\nIt holds water.", "## Testing\n\n- ", "## Review\n\n- evidence: passed", "## Known limits\n\n- "]) expect(named(create, "--body")).toContain(part);
+  }, LIMIT);
+
+  test("gh stands in a folder outside every repository and is told the repository and the branch, and nothing outside the closed list is started", async () => {
+    const one = readyWorld({ then: page });
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    await answer(claude, TOOL, { version: VERSION });
+    expect(gh.asked().map(({ words }) => words.slice(0, 2).join(" "))).toEqual(["pr list", "pr create"]);
+    for (const asked of gh.asked()) {
+      expect([named(asked, "--repo"), named(asked, "--head")]).toEqual(["code.invalid/shop/app", "work"]);
+      expect(spawnSync("git", ["rev-parse", "--git-dir"], { cwd: asked.folder }).status).toBe(128);
+    }
+  }, LIMIT);
+
+  test("the same call again, in a core started anew, pushes and opens nothing more", async () => {
+    const one = readyWorld({ then: page });
+    const gh = ghStandIn(NONE_OPEN);
+    await using claude = withGh(one, gh);
+    await answer(claude, TOOL, { version: VERSION });
+    const before = gh.asked().length;
+    await claude.endCore();
+    const again = done(message("release-request-recorded", carried(one)));
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(again);
+    await claude.endCore();
+    expect(await answer(claude, TOOL, { version: VERSION })).toEqual(again);
+    expect([gh.asked().length, requests(one).length]).toEqual([before, 1]);
+  }, LIMIT);
 });
 
 // ---- what is said of it

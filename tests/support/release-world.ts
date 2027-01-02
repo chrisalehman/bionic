@@ -1,13 +1,18 @@
 // A run that comes to its release, for the tests of the tools on one: a plan with a version and the tasks that write and make the
 // release, a list of changes with an entry for it, and the readings of its reviews.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
 import type { ReviewQuestion } from "../../payload/ts/domain/plan/types.ts";
+import { write } from "../../payload/ts/formats/format.ts";
+import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
-import { type Entry, headOf, PROMPT, type Setting, worldOf } from "./guarded-command.ts";
+import { type Entry, headOf, PROMPT, type Setting, TESTS, worldOf } from "./guarded-command.ts";
 import { git } from "./host.ts";
+import { CORE, keptAt, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
 import { committed, keepInRun, put } from "./run-on-disk.ts";
 
@@ -68,3 +73,44 @@ export function keepReading(one: World, question: ReviewQuestion, { result = "pa
 /** The principal's yes to the release at the commit the working branch is at. */
 export const keepApproval = (one: World, seconds = 20, commit = headOf(one.project)): void =>
   keepInRun(one, at(seconds), [{ kind: "approval-given", of: "release", documents: [], commit: idOf("commit", commit), early: false, direction: PROMPT }]);
+
+// ---- its tests and its host
+
+/** What a failure of an earlier command left in the session: a run that passes after it counts. */
+export const FAILURE = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_0"), exitLine: "Exit code 1" } as const;
+/** A full test run of the commit the working branch is at, typed in the main checkout. The session has to have shown that it reports a failure. */
+export function keepFullTestRun(one: World, as: "passed" | "failed" = "passed", seconds = 5): void {
+  const path = keptAt(one, testRuns.place, { worktree: "main-checkout" });
+  const state = { commit: headOf(one.project), clean: true };
+  const call = idOf("tool-call", `toolu_all_${seconds}`);
+  const line = (after: number, entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(seconds + after), core: CORE, session: idOf("session", SESSION), call, override: null, entry });
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  appendFileSync(path, [
+    line(0, { kind: "test-run-intended", command: maskCommand({ raw: TESTS }), typed: digestOf(TESTS), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
+    line(1, { kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state }),
+  ].map((text) => `\n${text}`).join(""));
+}
+
+/** The address of the project's repository on its host, which is on no network. */
+export const HOSTED = "https://code.invalid/shop/app";
+/** Gives the project its remote, by that address and with its pushes going to a bare repository on the disk, and gives that one's folder. */
+export function hosted({ project }: World, fetched = `${HOSTED}.git`): string {
+  const bare = join(realpathSync(mkdtempSync(join(tmpdir(), "host-"))), "host.git");
+  git(dirname(bare), "init", "-q", "--bare", "--initial-branch=trunk", bare);
+  git(project, "config", "remote.origin.url", fetched);
+  git(project, "config", "remote.origin.pushurl", bare);
+  return bare;
+}
+/** The questions a plan with two reviewers has answered before its release. */
+export const QUESTIONS = ["evidence", "adversarial", "structure"] as const satisfies readonly ReviewQuestion[];
+/** A release at which nothing is missing: its tests passed, each question was read without a cause and the principal approved it. */
+export const readyWorld = ({ then, entries = [], ...setting }: Setting = {}): World => releaseWorld({
+  ...setting, entries: [FAILURE, ...entries],
+  then: (one) => {
+    keepFullTestRun(one);
+    QUESTIONS.forEach((question, i) => { keepReading(one, question, { seconds: 10 + i }); });
+    keepApproval(one);
+    hosted(one);
+    then?.(one);
+  },
+});

@@ -2,11 +2,11 @@
 // holds it, and the project's own check over all it brings. It judges nothing.
 import { type Result, succeeded } from "../core/result.ts";
 import { isBlank } from "../core/text/blanks.ts";
-import { isUnder, nameIn } from "../core/text/paths.ts";
+import { isUnder, nameIn, pathIn } from "../core/text/paths.ts";
 import { byBytes } from "../core/text/order.ts";
 import type { ChangedFile } from "../domain/close-out/correction.ts";
 import { CHANGELOG, type PlacedBranch, reviewsToldWithARelease, type ToldReview } from "../domain/close-out/list-of-changes.ts";
-import { factsOfThePullRequest, type PullRequestFacts } from "../domain/close-out/pull-request.ts";
+import { factsOfThePullRequest, type PullRequestFacts, type RequestPage, requestPageIn } from "../domain/close-out/pull-request.ts";
 import type { ReleasedCriterion } from "../domain/close-out/release.ts";
 import { questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../domain/evidence/rules.ts";
@@ -17,12 +17,17 @@ import { matching } from "../domain/plan/files.ts";
 import { recordsStated } from "../domain/plan/header.ts";
 import { STEP_OF_THE_RELEASE } from "../domain/plan/steps.ts";
 import { stateOfTask, workAdded } from "../domain/report/work.ts";
-import type { TaskState } from "../domain/run/types.ts";
+import type { Refusal } from "../domain/declared.ts";
+import type { RunState, TaskState } from "../domain/run/types.ts";
 import { approvalIn, RELEASE } from "../domain/steps/approvals.ts";
+import type { Approval } from "../domain/steps/types.ts";
+import { readConfiguration } from "../formats/documents/configuration.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
+import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered, type Worktree } from "../system/git.ts";
 import { ask, askInTime } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
+import { listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
 import { approvalsOf, proseOf, type RunUnderWay } from "./run-read.ts";
@@ -118,6 +123,46 @@ export async function factsToTell({ under: { run, begun, store }, plan, document
     decisionRecords: records.is === "named" ? records.records.map(nameIn) : [],
   });
 }
+
+// ---- what a pull request of it rests on
+
+/** The plan as it stands, in the ways it breaks the rules its write is held to. */
+export async function faultsOfThePlan({ under: { run, begun }, text, written, reading }: RunToRelease): Promise<{ readonly faults: number; readonly told: readonly Refusal[] }> {
+  if (text === null) return { faults: 1, told: [] };
+  const plan = await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo: (pointer) => pointedFrom(pointer, { main: begun.project }) }, run);
+  const told = listsOnPlan(plan, "never").flatMap((asked) => asked());
+  return { faults: reading.valid ? told.length : Math.max(told.length, 1), told };
+}
+/** The version that was put to the principal when they approved the release last. An approval of a release that bionic did not put to them is of none. */
+export const versionApproved = ({ releasesProposed }: RunState, release: Approval): string | null =>
+  release.is === "absent" ? null : releasesProposed.findLast(({ at }) => at <= release.given.at)?.version ?? null;
+/** The line of the configuration that gives a setting a value it cannot have. Null where there is none. */
+export function lineNotRead({ bytes }: RunUnderWay["configuration"], setting: string): number | null {
+  const read = readConfiguration(succeeded(bytes));
+  return read.ok && read.value.found ? read.value.value.faults.find((one) => "key" in one && one.key === setting)?.line ?? null : null;
+}
+
+/** The page people wrote for it, and the template the project wants it by. */
+export interface WrittenRequest {
+  readonly file: string;
+  readonly page: RequestPage | null;
+  /** The template's path as the project names it. Null where it names none. */
+  readonly named: string | null;
+  /** Null where it cannot be read. */
+  readonly text: string | null;
+}
+export async function requestWrittenFor({ begun: { project, recordFolder }, configuration: { values } }: RunUnderWay): Promise<WrittenRequest> {
+  const file = pathIn(recordFolder, PAGE_OF_A_REQUEST);
+  const named = values["pr-template"] ?? null;
+  const textAt = async (path: string): Promise<string | null> => {
+    const read = await readAnyText(path);
+    return read.ok ? read.value : null;
+  };
+  const [page, text] = await Promise.all([textAt(file), named === null || isBlank(named) ? null : textAt(pathIn(project, named))]);
+  return { file, page: page === null ? null : requestPageIn(page), named: named === null || isBlank(named) ? null : named, text };
+}
+/** Its name in the folder of the run's records. */
+const PAGE_OF_A_REQUEST = "pr-summary.md";
 
 // ---- a correction of it
 

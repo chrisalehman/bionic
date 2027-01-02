@@ -102,6 +102,7 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     sizesInIndex: [[COMMANDS.sizesInIndex(clone), [{ path: ".gitattributes", bytes: 48 }, { path: "a.txt", bytes: 6 }]]],
     fileAt: [[COMMANDS.fileAt(folder("behind"), { commit: task, path: "b.txt" }), { raw: "task\n" }], [COMMANDS.fileAt(clone, { commit: first, path: "a.txt" }), { raw: "one\n" }]],
     isHeldBy: [[COMMANDS.isHeldBy(clone, { commit: first, by: task }), true], [COMMANDS.isHeldBy(clone, { commit: main, by: main }), true], [COMMANDS.isHeldBy(clone, { commit: task, by: main }), false]],
+    fetchAddress: [[COMMANDS.fetchAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.fetchAddress(clone, { remote: "none" }), null]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     branchAt: [[COMMANDS.branchAt(clone), "main"], [COMMANDS.branchAt(folder("behind")), "behind"]],
     branchesAndTags: [[COMMANDS.branchesAndTags(clone), ["behind", "clash", "gone", "main", "side", "task"].map((name) => `refs/heads/${name}`)]],
@@ -866,6 +867,7 @@ describe("EDGE", () => {
     sizesInIndex: { usual: "0 12 a b\n\uFFFD\x002 9 c\x000 - x\0", odd: [["4 12 a\0", "4 12 a"], ["0 big a\0", "0 big a"], ["0 12 \0", "0 12 "], ["0 12 a", "0 12 a"]] },
     // Every text may stand in a file.
     fileAt: { usual: "a\n\0\uFFFD", odd: [] },
+    fetchAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     branchAt: { usual: "refs/heads/a/b\n", odd: [["main\n", "main"], ["refs/heads/\n", "refs/heads/"], ["refs/heads/a", "refs/heads/a"], ["", ""]] },
     branchesAndTags: { usual: "refs/heads/a/b\nrefs/tags/v1\n", odd: [["refs/heads/a\nrefs/notes/b\n", "refs/notes/b"], ["refs/heads/\n", "refs/heads/"], ["refs/tags/v1", "refs/tags/v1"]] },
@@ -892,7 +894,7 @@ describe("EDGE", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
-      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), fetchAddress: COMMANDS.fetchAddress("/", { remote: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),
     };
