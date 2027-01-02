@@ -693,7 +693,7 @@ describe("PROPOSE", () => {
   }, LIMIT);
 
   test("the approval of a version whose full test run failed is not asked for, and why is told with its page", async () => {
-    const one = proposable({ then: (it) => { keepFullTestRun(it, "failed"); } }, "tests");
+    const one = proposable({ then: (it) => { keepFullTestRun(it, "failed", 15); } });
     await using claude = open(one);
     const [text, failed] = await answer(claude, TOOL);
     expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" })), failed]).toEqual([true, true, false]);
