@@ -389,6 +389,13 @@ const fileOf = (name: string, failed: number, ...times: readonly string[]): stri
 const printedBy = (files: readonly string[], failed: number): string => `Gating suites:\n${files.join("\n")}\n──\nGating: ${files.length - failed} passed, ${failed} failed\nbionic test env: here\n`;
 const WELL_OUTPUT = printedBy([fileOf("a.test.sh", 0, "start 9 10")], 0);
 const REPORTED = { passed: false, failedBefore: false, again: null, printed: "" } as const;
+/** What tests/run.sh prints where it starts no test: while an order of the user's stands, and on a commit whose proof is settled. */
+const REFUSED = {
+  order: "tests/run.sh: refused — the user's order stands: \"no tests today\" (given 2026-12-31). Nothing was run.\ntests/run.sh: only the user lifts it, in their own words; ask the user.\n",
+  settled: "tests/run.sh: refused — the proof of 0123abcd is settled (green); a run nothing owes is the person's: session-poker.sh decisions put, by its parts.\ntests/run.sh: owed, and run: the follower's whole run, any run in a row's own tree. Nothing was run.\n",
+} as const;
+/** One that began, and ended with no count: a file's own line is all there is of it. */
+const CUT_SHORT = fileOf("a.test.sh", 1, "start 11 10");
 tried.add(resultOfTheTimedTests.name);
 describe(resultOfTheTimedTests.name, () => {
   const { decide } = resultOfTheTimedTests;
@@ -410,8 +417,10 @@ describe(resultOfTheTimedTests.name, () => {
     "a file that was cut short beside a limit that was missed": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 11 10"), "timed: land 1 2"], 2) }, OTHER],
     "a limit that was not measured": [{ printed: `not measured: the machine was busy\n${printedBy([fileOf("a.test.sh", 1, "start 11 10")], 1)}` }, OTHER],
     "a limit whose name no command can take": [{ printed: printedBy([fileOf("a.test.sh", 1, "$(x) 11 10")], 1) }, OTHER],
-    "a run that was ended before it counted its files": [{ printed: fileOf("a.test.sh", 1, "start 11 10") }, OTHER],
-    "a run that printed nothing": [{ printed: "" }, OTHER],
+    "a run that was ended before it counted its files": [{ printed: CUT_SHORT }, null],
+    "a run that printed nothing": [{ printed: "" }, null],
+    "a run the runner refused under an order of the user's": [{ printed: REFUSED.order }, null],
+    "a run the runner refused on a settled commit": [{ printed: REFUSED.settled }, null],
   };
   for (const [what, [one, is]] of Object.entries(cases)) test(what, () => expect(decide({ ...REPORTED, ...one })).toEqual(is));
 
@@ -428,6 +437,9 @@ describe(resultOfTheTimedTests.name, () => {
     "one of four pairs": [{ passed: true, again: ["start"], printed: printedBy([fileOf("a.test.sh", 0, ...pairs("start", "9 10", "9.5 10", 4))], 0) }, { result: "not-cleared", limits: ["start"] }],
     "one that gave no time in one pair": [{ passed: true, again, printed: both.replace("start 9.5 10 this 3", "start none 10 this 3") }, { result: "not-cleared", limits: ["start"] }],
     "one that judged nothing": [{ passed: true, again, printed: printedBy(["a.test.sh"], 1) }, null],
+    "one the runner refused under an order of the user's": [{ again, printed: REFUSED.order }, null],
+    "one the runner refused on a settled commit": [{ again, printed: REFUSED.settled }, null],
+    "one that was ended before it counted its files": [{ again, printed: both.slice(0, both.indexOf("Gating: ")) }, null],
   };
   for (const [what, [one, is]] of Object.entries(measures)) test(what, () => expect(decide({ ...REPORTED, ...one })).toEqual(is));
   test("each limit of a second measure is judged by its own pairs", () => {
@@ -437,16 +449,23 @@ describe(resultOfTheTimedTests.name, () => {
 
 const LIMIT = { bound: "at most", figure: 10, unit: "s" } as const;
 const FOUND = { commit: B, command: FIRST_COMMAND, file: "/p/a.log", begunAt: at(10), endedAt: at(20), ran: { passed: true, failedBefore: false, again: null }, output: { at: at(20), printed: WELL_OUTPUT } } as const;
-const LOST = { commit: B, command: FIRST_COMMAND, file: "/p/a.log" } as const;
+const LOST = { commit: B, command: FIRST_COMMAND, file: "/p/a.log", said: "" } as const;
+const FAILED = { passed: false, failedBefore: false, again: null } as const;
 rule(timedTestsHaveAResult, wordings["timed-tests-have-a-result"],
   [
     ["a run that wrote no file", { ...FOUND, output: null }, { ...LOST, why: "absent" }, [short(B), "/p/a.log", "not known", FIRST_COMMAND]],
     ["a file nobody can read", { ...FOUND, output: "not-read" }, { ...LOST, why: "not-read" }, ["cannot be read"]],
     ["a file written before the run", { ...FOUND, output: { ...FOUND.output, at: at(9) } }, { ...LOST, why: "other-time" }, ["while that run went on"]],
     ["a file changed after the run", { ...FOUND, output: { ...FOUND.output, at: at(21) } }, { ...LOST, why: "other-time" }, ["not known"]],
-    ["a run that judged nothing", { ...FOUND, output: { at: at(20), printed: "" } }, { ...LOST, why: "judged-nothing" }, ["judged"]],
+    ["a run that judged nothing", { ...FOUND, output: { at: at(20), printed: "" } }, { ...LOST, why: "not-counted" }, ["before it counted", "/p/a.log"]],
+    ["a run that passed on a busy machine and judged nothing", { ...FOUND, output: { at: at(20), printed: printedBy(["a.test.sh"], 1) } }, { ...LOST, why: "judged-nothing" }, ["judged"]],
+    ["a run the runner refused under an order of the user's", { ...FOUND, ran: FAILED, output: { at: at(20), printed: REFUSED.order } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: REFUSED.order.trimEnd() }) }, ["nothing was run", "the user's order stands", "ask the user", FIRST_COMMAND]],
+    ["a run the runner refused on a settled commit", { ...FOUND, ran: FAILED, output: { at: at(20), printed: REFUSED.settled } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: REFUSED.settled.trimEnd() }) }, ["nothing was run", "is settled"]],
+    ["a refusal that holds a secret", { ...FOUND, ran: FAILED, output: { at: at(20), printed: "tests/run.sh: Nothing was run. token=hunter2" } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: "tests/run.sh: Nothing was run. token=hunter2" }) }, ["[masked]"]],
+    ["a run that was ended before it counted its files", { ...FOUND, ran: FAILED, output: { at: at(20), printed: CUT_SHORT } }, { ...LOST, why: "not-counted" }, ["before it counted"]],
+    ["a run whose test says that nothing was run", { ...FOUND, ran: FAILED, output: { at: at(20), printed: `a check: Nothing was run.\n${CUT_SHORT}` } }, { ...LOST, why: "not-counted" }, ["before it counted"]],
   ],
-  [["a file written as the run began", { ...FOUND, output: { ...FOUND.output, at: at(10) } }], ["a file written as it ended", FOUND], ["a run that failed, whatever it printed", { ...FOUND, ran: { ...FOUND.ran, passed: false }, output: { at: at(15), printed: "" } }]]);
+  [["a file written as the run began", { ...FOUND, output: { ...FOUND.output, at: at(10) } }], ["a file written as it ended", FOUND], ["a run that failed and counted its files", { ...FOUND, ran: FAILED, output: { at: at(15), printed: printedBy(["a.test.sh"], 1) } }]]);
 
 const pairsOf = (release: readonly number[], version: readonly number[], limit: MeasuredPair["limit"] = LIMIT): readonly MeasuredPair[] =>
   [...release.map((seconds, index) => ({ pair: index + 1, of: "last-release" as const, seconds, limit })), ...version.map((seconds, index) => ({ pair: index + 1, of: "this-version" as const, seconds, limit }))];

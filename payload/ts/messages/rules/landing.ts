@@ -57,10 +57,12 @@ export const NOT_TIMED: { readonly [Is in Facts["missed-limits-are-there-to-meas
   "no-release": ({ missed }) => `it missed these time limits: ${missed.join(", ")}. There is no last release to measure them beside once more, and the principal's direction goes over a failure alone. Have what is too slow mended`,
   "failed": ({ why }) => `its timed tests failed there, and ${why === "" ? "why is not known" : NOT_AGAIN[why]}. Have what they name mended, or the principal releases over the failure`,
 };
-const NO_RESULT: { readonly [Why in Facts["timed-tests-have-a-result"]["why"]]: (file: string) => string } = {
+const NO_RESULT: { readonly [Why in Facts["timed-tests-have-a-result"]["why"]]: (file: string, said: string) => string } = {
   "absent": (file) => `it wrote no file at ${file}`,
   "not-read": (file) => `${file} cannot be read. See that it can`,
   "other-time": (file) => `${file} was not last written while that run went on, so what it holds is not that run's own`,
+  "nothing-run": (_file, said) => `nothing was run. The runner said:\n${said}\nSee that this no longer holds`,
+  "not-counted": (file, said) => `it ended before it counted its files, so what it did not come to is not known; ${file} holds what it printed${said === "" ? "" : `. The runner said:\n${said}\nSee that this no longer holds`}`,
   "judged-nothing": (file) => `it judged no file, or not every one, as on a busy machine; ${file} says which`,
 };
 const NOT_AGAIN: { readonly [Why in Exclude<Facts["missed-limits-are-there-to-measure"]["why"], "">]: string } = {
@@ -192,7 +194,7 @@ export const wordings: Wordings<Facts> = {
 
   "release-waits-for-the-timed-tests": (facts) => `bionic: ${short(facts.commit)} is not released, because ${NOT_TIMED[facts.is](facts)}.`,
   "missed-limits-are-there-to-measure": (facts) => `bionic: no time limit is measured again, because ${facts.commit === "" ? "" : `of ${short(facts.commit)} this is known: `}${NOT_TIMED[facts.is](facts)}.`,
-  "timed-tests-have-a-result": ({ commit, command, file, why }) =>
-    `bionic: what the last run of the timed tests on ${short(commit)} showed is not known, and that is not taken for a pass: ${NO_RESULT[why](file)}. Have the same command typed again, once nothing else is at work:\n${command}`,
+  "timed-tests-have-a-result": ({ commit, command, file, why, said }) =>
+    `bionic: what the last run of the timed tests on ${short(commit)} showed is not known, and that is not taken for a pass: ${NO_RESULT[why](file, said)}. Have the same command typed again, once nothing else is at work:\n${command}`,
   "missed-time-limit-is-cleared": (facts) => `bionic: the missed time limit ${facts.limit} stands: ${limitStands(facts)}.`,
 };

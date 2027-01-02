@@ -1,7 +1,7 @@
 // The timed tests: the tests of a project's own runner that hold a duration to a limit. They are run alone, at a commit the full test run
 // passed on or that was released over its failure, and a limit that was missed is measured once more beside the last release, since a busy machine misses one too.
 import type { Id } from "../../core/ids.ts";
-import { maskCommand } from "../../core/mask.ts";
+import { maskCommand, type MaskedText } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { short } from "../../core/text/commit.ts";
 import { pathIn } from "../../core/text/paths.ts";
@@ -82,6 +82,8 @@ const againCommand = (outputs: string, commit: Commit, release: string, missed: 
 
 /** Whether a command that was kept is one of the timed tests. Only one that a tool names is kept. */
 export const isOfTheTimedTests = (kept: string): boolean => kept.startsWith(`${TIMED} `);
+/** Whether a command of the timed tests that was kept measures again what an earlier run missed. */
+export const measuresAgain = (kept: string): boolean => kept.startsWith(`${TIMED} ${PAIRED} `);
 /** Whether a typed command is one that a tool names for the timed tests of a commit, to the letter. Whether those are the limits that were missed is asked where its run is read. */
 export function isNamedForTheTimedTests(typed: string, { outputs, commit }: { readonly outputs: string; readonly commit: Commit }): boolean {
   if (typed === firstCommand(outputs, commit)) return true;
@@ -97,6 +99,11 @@ export type TimedResult = "passed" | "limits-missed" | "other-failure" | "cleare
 const RESULTS: Readonly<Record<TimedResult, Pick<TimedTestRun, "passed" | "isAgain">>> = {
   passed: { passed: true, isAgain: false }, "limits-missed": { passed: false, isAgain: false }, "other-failure": { passed: false, isAgain: false }, cleared: { passed: true, isAgain: true }, "not-cleared": { passed: false, isAgain: true },
 };
+/** What a run is recorded as that was read and is no result, so that it is known once the next run of its command has written over what it printed. */
+export const NO_RESULT = "no-result";
+/** The readings of those runs at a commit: the file each was read from, and when. Such a run counts as one that was never made. */
+export const readWithoutResult = ({ evidence }: Pick<RunState, "evidence">, at: Commit): readonly { readonly file: string | null; readonly at: Timestamp }[] =>
+  evidence.filter(({ name, value, commit }) => name === "timed-test-run" && value === NO_RESULT && commit === at);
 const isResult = (words: string): words is TimedResult => Object.hasOwn(RESULTS, words);
 /** The runs whose output was read, from the run's record. */
 export const timedTestRunsOf = ({ evidence }: Pick<RunState, "evidence">): readonly TimedTestRun[] =>
@@ -281,8 +288,9 @@ interface ReadTimedTests {
 export const limitsMeasured = ({ passed, failedBefore, printed }: ReportedTimedTests, again: readonly string[]): readonly MeasuredLimit[] =>
   again.map((limit) => ({ limit, runPassed: passed && !failedBefore, measured: pairsIn(printed, limit) }));
 /**
- * The runner ends as a run that passed also where a busy machine had it judge nothing, and says so only in what it prints. And a run that
- * passed shows nothing of the limits one before it missed: a command typed until it passes would clear each of them.
+ * The runner ends as a run that passed also where a busy machine had it judge nothing, and as one that failed where it refuses to start
+ * any test. Only what it prints tells either from a run that judged its files. And a run that passed shows nothing of the limits one before
+ * it missed: a command typed until it passes would clear each of them.
  */
 export const resultOfTheTimedTests = chooses({
   name: "result-of-the-timed-tests",
@@ -291,7 +299,7 @@ export const resultOfTheTimedTests = chooses({
   decide: (ran: ReportedTimedTests): ReadTimedTests | null => {
     const { passed, failedBefore, printed, again } = ran;
     const [, judged, failed] = OF_THE_RUN.exec(printed) ?? [];
-    if (passed && (judged === undefined || Number(judged) === 0 || Number(failed) > 0)) return null;
+    if (judged === undefined || (passed && (Number(judged) === 0 || Number(failed) > 0))) return null;
     if (again !== null) {
       const limits = limitsMeasured(ran, again).filter((one) => missedTimeLimitIsCleared.decide(one) !== null).map(({ limit }) => limit);
       return { result: limits.length === 0 ? "cleared" : "not-cleared", limits };
@@ -312,18 +320,34 @@ interface FoundOutput {
   readonly endedAt: Timestamp;
   readonly ran: Omit<ReportedTimedTests, "printed">;
 }
-type NoResult = { readonly commit: string; readonly command: string; readonly file: string; readonly why: "absent" | "not-read" | "other-time" | "judged-nothing" };
+/** Why a file does not say what the run printed. */
+type NotItsOwn = "absent" | "not-read" | "other-time";
+export function printedByTheRun({ output, begunAt, endedAt }: Pick<FoundOutput, "output" | "begunAt" | "endedAt">): { readonly printed: string } | { readonly why: NotItsOwn } {
+  if (output === null) return { why: "absent" };
+  if (output === "not-read") return { why: "not-read" };
+  return output.at < begunAt || output.at > endedAt ? { why: "other-time" } : { printed: output.printed };
+}
+type NoResult = {
+  readonly commit: string; readonly command: string; readonly file: string;
+  readonly why: NotItsOwn | "nothing-run" | "not-counted" | "judged-nothing";
+  /** The runner's own words, where it gave no count. */
+  readonly said: MaskedText | "";
+};
+/** The lines the runner speaks in itself, and not through a test. */
+const runnersOwn = (printed: string): string => printed.split("\n").filter((line) => line.startsWith(`${RUNNER}: `)).join("\n");
 /** Where it is not known which limits were missed, that is said, and never that none was. */
 export const timedTestsHaveAResult = refuses({
   name: "timed-tests-have-a-result",
-  decides: "What a run of the timed tests printed is read only from a file that was last written while that run went on, and only where the run judged something. Otherwise it is not known which limits were missed, and the command is typed again.",
+  decides: "What a run of the timed tests printed is read only from a file that was last written while that run went on, and only where the run judged something. Otherwise it is not known which limits were missed, and the command is typed again. A run that was read and judged nothing is as one never made.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ commit, command, file, output, begunAt, endedAt, ran }: FoundOutput): NoResult | null => {
-    const no = (why: NoResult["why"]): NoResult => ({ commit, command, file, why });
-    if (output === null) return no("absent");
-    if (output === "not-read") return no("not-read");
-    if (output.at < begunAt || output.at > endedAt) return no("other-time");
-    return resultOfTheTimedTests.decide({ ...ran, printed: output.printed }) === null ? no("judged-nothing") : null;
+    const no = (why: NoResult["why"], said: NoResult["said"] = ""): NoResult => ({ commit, command, file, why, said });
+    const own = printedByTheRun({ output, begunAt, endedAt });
+    if ("why" in own) return no(own.why);
+    if (resultOfTheTimedTests.decide({ ...ran, ...own }) !== null) return null;
+    if (OF_THE_RUN.test(own.printed)) return no("judged-nothing");
+    const said = runnersOwn(own.printed);
+    return no(/nothing was run/i.test(said) ? "nothing-run" : "not-counted", maskCommand({ raw: said }));
   },
 });
 

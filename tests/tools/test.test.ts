@@ -91,6 +91,9 @@ const slow = (...names: readonly string[]): string => `${names.map((name) => `ti
 /** Five pairs of each limit: of the last release, and of this version. */
 const pairs = (release: number, version: number, ...names: readonly string[]): string =>
   `${names.flatMap((name) => [1, 2, 3, 4, 5].flatMap((pair) => [`timed: ${name} ${release} 10 last ${pair}`, `timed: ${name} ${version} 10 this ${pair}`])).join("\n")}\nspeed.test.sh: 9/9 passed, 0 failed\nGating: 1 passed, 0 failed\n`;
+/** What the runner prints where it starts no test, with the code of a failure. */
+const ORDER = "tests/run.sh: refused — the user's order stands: \"no tests today\" (given 2026-12-31). Nothing was run.\ntests/run.sh: only the user lifts it, in their own words; ask the user.";
+const SETTLED = "tests/run.sh: refused — the proof of 0123abcd is settled (green); a run nothing owes is the person's.\ntests/run.sh: owed, and run: any run in a row's own tree. Nothing was run.";
 const BUSY = "Gating: 0 passed, 1 failed\nFailed:\n    - speed.test.sh (not measured, the machine was busy)\n";
 
 const outputOf = (one: World, which: "first" | "again"): string => join(one.project, ".bionic/state", `timed-tests-${which}-${short(headOf(one.project))}.log`);
@@ -283,18 +286,73 @@ describe("test measure-again", () => {
     expect(evidenceIn(one)).toEqual([recorded(one, "other-failure", [])]);
   }, LIMIT);
 
-  const unread: Readonly<Record<string, readonly ["absent" | "not-read" | "other-time" | "judged-nothing", Omit<Ends, "meanwhile">, ((file: string) => void)?]>> = {
+  const noResult = (one: World, { command, which = "first", why, said = "" }: { readonly command: string; readonly which?: "first" | "again"; readonly why: "nothing-run" | "not-counted" | "judged-nothing"; readonly said?: string }): string =>
+    ruled("timed-tests-have-a-result", { commit: headOf(one.project), command, file: outputOf(one, which), why, said: maskCommand({ raw: said }) });
+  const without: Readonly<Record<string, readonly [Ends, Omit<Parameters<typeof noResult>[1], "command">]>> = {
+    "the runner refused under an order of the user's": [{ passed: false, prints: ORDER }, { why: "nothing-run", said: ORDER }],
+    "the runner refused on a settled commit": [{ passed: false, prints: SETTLED }, { why: "nothing-run", said: SETTLED }],
+    "ended before it counted its files": [{ passed: false, prints: "timed: start 11 10\nspeed.test.sh: 8/9 passed, 1 failed\n" }, { why: "not-counted" }],
+    "passed and judged nothing, on a busy machine": [{ passed: true, prints: BUSY }, { why: "judged-nothing" }],
+  };
+  for (const [what, [ends, says]] of Object.entries(without)) {
+    test(`a run that ${what} is as one never made: its command is named again, and one that passes after it passed`, async () => {
+      const one = project();
+      const due = not(nothingThere(one, "first"), told(one, "first", firstOf(one)));
+      {
+        await using claude = open(one);
+        await timed(claude, one, ends);
+        expect(await measureAgain(claude)).toEqual(not(noResult(one, { ...says, command: firstOf(one) })));
+        expect(evidenceIn(one)).toEqual([recorded(one, "no-result", [])]);
+        expect(await regressionStatus(claude)).toEqual(done(passedHere(one), stands(one, "first"), told(one, "first", firstOf(one))));
+        expect(await measureAgain(claude)).toEqual(due);
+      }
+      expect(await restarted(one, measureAgain)).toEqual(due);
+      await using claude = open(one);
+      // A reading is told from the report of a later run by the second.
+      Bun.sleepSync(1100);
+      await typed(claude, one, firstOf(one), { passed: true, prints: ok(["start"]) });
+      expect(await measureAgain(claude)).toEqual(done(message("timed-tests-read", { commit: headOf(one.project), result: "passed", limits: [], file: outputOf(one, "first") })));
+      expect(evidenceIn(one)).toEqual([recorded(one, "no-result", []), recorded(one, "passed", [])]);
+    }, LIMIT);
+  }
+  test("a second measure the runner refused is not the one a missed limit has, which is named again", async () => {
+    const one = project();
+    await using claude = open(one);
+    await timed(claude, one, { passed: false, prints: slow("start") });
+    await measureAgain(claude);
+    for (const prints of [ORDER, SETTLED]) {
+      await typed(claude, one, againOf(one, "start"), { passed: false, prints });
+      expect(await measureAgain(claude)).toEqual(not(noResult(one, { command: againOf(one, "start"), which: "again", why: "nothing-run", said: prints })));
+      expect(await measureAgain(claude)).toEqual(done(told(one, "again", againOf(one, "start"))));
+      Bun.sleepSync(1100);
+    }
+    await typed(claude, one, againOf(one, "start"), { passed: true, prints: pairs(9, 9, "start") });
+    expect((await measureAgain(claude))[0]).toStartWith(message("timed-tests-read", { commit: headOf(one.project), result: "cleared", limits: [], file: outputOf(one, "again") }));
+    expect(evidenceIn(one)).toEqual([recorded(one, "limits-missed", ["start"]), recorded(one, "no-result", [], "again"), recorded(one, "no-result", [], "again"), recorded(one, "cleared", [], "again")]);
+  }, LIMIT);
+  test("a run that was refused takes nothing from a failure before it", async () => {
+    const one = project();
+    await using claude = open(one);
+    await timed(claude, one, { passed: false, prints: slow("start") });
+    await typed(claude, one, firstOf(one), { passed: false, prints: ORDER });
+    await measureAgain(claude);
+    Bun.sleepSync(1100);
+    await typed(claude, one, firstOf(one), { passed: true, prints: ok(["start"]) });
+    await measureAgain(claude);
+    expect(evidenceIn(one)).toEqual([recorded(one, "no-result", []), recorded(one, "other-failure", [])]);
+  }, LIMIT);
+
+  const unread: Readonly<Record<string, readonly ["absent" | "not-read" | "other-time", Omit<Ends, "meanwhile">, ((file: string) => void)?]>> = {
     "a file that was taken away": ["absent", { passed: false, prints: slow("start") }, (file) => unlinkSync(file)],
     "a file nobody can read": ["not-read", { passed: false, prints: slow("start") }, (file) => chmodSync(file, 0o000)],
     "a file from before the run": ["other-time", { passed: false, prints: slow("start") }, (file) => utimesSync(file, 1_700_000_000, 1_700_000_000)],
     "a file that was changed after the run": ["other-time", { passed: true, prints: ok(["start"]) }, (file) => utimesSync(file, 1_900_000_000, 1_900_000_000)],
-    "a run that passed and judged nothing, on a busy machine": ["judged-nothing", { passed: true, prints: BUSY }],
   };
   for (const [what, [why, ends, meanwhile]] of Object.entries(unread)) {
     test(`which limits were missed is not known from ${what}: nothing is recorded, and the same command is named again`, async () => {
       const one = project();
       const file = outputOf(one, "first");
-      const isSaid = not(ruled("timed-tests-have-a-result", { commit: headOf(one.project), command: firstOf(one), file, why }));
+      const isSaid = not(ruled("timed-tests-have-a-result", { commit: headOf(one.project), command: firstOf(one), file, why, said: "" }));
       {
         await using claude = open(one);
         await timed(claude, one, { ...ends, ...(meanwhile === undefined ? {} : { meanwhile: () => meanwhile(file) }) });

@@ -6,7 +6,7 @@ import { agentsHeld } from "../../domain/agents/entries.ts";
 import { failedTestsAt, headState } from "../../domain/evidence/test-runs.ts";
 import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, placesBeforeTheNextFullTestRun } from "../../domain/landing/full-test-runs.ts";
 import {
-  limitsMeasured, missedLimitsAreThereToMeasure, missedTimeLimitIsCleared, resultOfTheTimedTests, standOfTheTimedTests, timedTestsHaveAResult, type TimedTests,
+  limitsMeasured, missedLimitsAreThereToMeasure, missedTimeLimitIsCleared, NO_RESULT, printedByTheRun, resultOfTheTimedTests, standOfTheTimedTests, timedTestsHaveAResult, type TimedTests,
 } from "../../domain/landing/timed-tests.ts";
 import { runCanBeRead } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
@@ -117,18 +117,19 @@ async function resultRead(run: RunState, { timed: { commit, command, again }, ti
   // Asked after the reading, so a change made meanwhile shows too.
   const changed = changeOf(file);
   const output = !text.ok || (text.value !== null && changed === null) ? "not-read" : text.value === null || changed === null ? null : { at: changed, printed: text.value };
-  const none = consult(READ, { commit, command, file, output, begunAt, endedAt, ran }, openedIn(READ, called), "never");
-  const printed = { ...ran, printed: output === null || output === "not-read" ? "" : output.printed };
+  const notAResult = consult(READ, { commit, command, file, output, begunAt, endedAt, ran }, openedIn(READ, called), "never");
+  const own = printedByTheRun({ output, begunAt, endedAt });
+  if ("why" in own) return not(...notAResult);
+  const printed = { ...ran, ...own };
   const read = resultOfTheTimedTests.decide(printed);
-  if (none.length > 0 || read === null) return not(...none);
-
-  const { result, limits } = read;
-  const fault = notKept(await addToRun(run.run, session, { kind: "evidence-recorded", step: run.step, name: "timed-test-run", value: result, failed: limits, commit, file }, called, call));
-  if (fault !== null) return not({ message: "timed-tests-not-recorded", facts: { commit, fault } });
+  const limits = read?.limits ?? [];
+  const fault = notKept(await addToRun(run.run, session, { kind: "evidence-recorded", step: run.step, name: "timed-test-run", value: read?.result ?? NO_RESULT, failed: limits, commit, file }, called, call));
+  if (fault !== null) return not(...notAResult, { message: "timed-tests-not-recorded", facts: { commit, fault } });
+  if (read === null) return not(...notAResult);
   const after = await runOf(run.run, store);
   if (after === null) throw new Error(`the run ${run.run} was taken away while it was read`);
   const measured: Says = [
-    { message: "timed-tests-read", facts: { commit, result, limits, file } },
+    { message: "timed-tests-read", facts: { commit, result: read.result, limits, file } },
     ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
   ];
   const seen = await branchNow(after, called);

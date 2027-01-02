@@ -6,7 +6,7 @@ import { maskCommand } from "../core/mask.ts";
 import type { Timestamp } from "../core/time.ts";
 import { startOfTheReleaseRange } from "../domain/close-out/release-check.ts";
 import { type HeadState, type MadeTestRun, type NamedTestRun, testRunAt } from "../domain/evidence/test-runs.ts";
-import { outputOfTheTimedTests, stateOfTheTimedTests, TIMED_TEST, type TimedTests, timedTestRunsOf, versionOwingTimedTests } from "../domain/landing/timed-tests.ts";
+import { measuresAgain, outputOfTheTimedTests, readWithoutResult, stateOfTheTimedTests, TIMED_TEST, type TimedTests, timedTestRunsOf, versionOwingTimedTests } from "../domain/landing/timed-tests.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
@@ -56,7 +56,7 @@ export async function timedTestsOf({ run, project, configuration, header, head, 
   const outputs = folderOfOutputs(project).path;
   const commit = versionOwingTimedTests(state);
   const runs = timedTestRunsOf(run);
-  const settled = commit === null ? [] : made.filter((one) => hasPassed(one, commit) !== null);
+  const settled = commit === null ? [] : withAResult(commit);
   const timed = stateOfTheTimedTests.decide({
     head, state, runs, outputs, isQuiet, underWay: underWay === null ? null : underWay.run.intended.state?.commit ?? commit ?? head,
     hasTimedTests: commit === null ? false : await hasTimedTests(commit), reported: new Set(settled.map((one) => one.run.intended.command)),
@@ -64,6 +64,16 @@ export async function timedTestsOf({ run, project, configuration, header, head, 
   });
   return { timed, reported: timed.is === "not-read" ? reportOf(timed) : null };
 
+  /**
+   * The runs that showed something of that commit, without those that were read and are no result. A reading names the file and not the run,
+   * so it is of the last run that wrote there and was reported by then.
+   */
+  function withAResult(at: Commit): readonly MadeTestRun[] {
+    const shown = made.filter((one) => hasPassed(one, at) !== null);
+    const without = new Set(readWithoutResult(run, at).map((read) => shown.findLast(({ run: { intended, reported } }) =>
+      reported !== null && reported.at <= read.at && outputOfTheTimedTests(outputs, at, measuresAgain(intended.command)) === read.file)));
+    return shown.filter((one) => !without.has(one));
+  }
   /** Null where the run shows nothing of that commit. */
   function hasPassed(one: MadeTestRun, at: Commit): boolean | null {
     const found = testRunAt({ command: one.run.intended.command, configuration }, at, [one]);
