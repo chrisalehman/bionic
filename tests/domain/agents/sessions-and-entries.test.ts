@@ -350,6 +350,9 @@ describe("activation", () => {
     [["a page whose activation was kept", { page: "canonical-sdlc", kept: done }]]);
   rule(declared.noActivationWithoutFolder, wordings["no-activation-without-folder"],
     [["an activation for what is no folder", { folder: "/gone", found: false }, { folder: "/gone" }, ["/gone"]]], [["one for a folder", { folder: "/here", found: true }]]);
+  rule(declared.activationIsForThisProject, wordings["activation-is-for-this-project"],
+    [["an activation for a folder of another project", { folder: "/other", project: "/own", isOfProject: false }, { folder: "/other", project: "/own" }, ["/other", "/own", "Open a session there"]]],
+    [["one for a folder of the session's own", { folder: "/own/src", project: "/own", isOfProject: true }]]);
   rule(declared.noWorkInInactiveSession, wordings["no-work-in-inactive-session"],
     [["a tool that works for a session in which bionic is not active", { session: stateOf({}) }, { session: "own" }, ["/bionic:canonical-sdlc"]]],
     [["one in an active session", { session: stateOf({ own: [[1, { kind: "session-activated", page: "canonical-sdlc" }]] }) }]]);

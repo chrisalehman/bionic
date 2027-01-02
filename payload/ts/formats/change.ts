@@ -17,6 +17,8 @@ export type Change =
   | (Kept<SingleValueFormat<unknown>> & { readonly change: "replace-value"; readonly value: unknown })
   /** Afterwards there is no such file. */
   | (Kept<SingleValueFormat<unknown>> & { readonly change: "clear-value" })
+  /** Afterwards the folder in which this file lies is gone, with all it holds. */
+  | (Kept<RecordFormat<unknown> | SingleValueFormat<unknown>> & { readonly change: "clear-folder" })
   | (Kept<DocumentFormat<unknown>> & { readonly change: "write-document"; readonly document: Rendered<unknown> })
   /** Keeps a document's bytes under their digest. Where they are kept already, nothing changes. */
   | (Kept<CopyFormat> & { readonly change: "keep-copy"; readonly bytes: Uint8Array })
@@ -44,6 +46,12 @@ export const addEntry = <T, Kind extends string>(format: RecordFormat<T, Kind>, 
 export const claimName = <T, Kind extends string>(format: OneUseFormat<T, Kind>, ids: IdsOf<NoInfer<Kind>>, value: NoInfer<T>): Change => ({ change: "claim-name", format, ids, value });
 export const replaceValue = <T, Kind extends string>(format: SingleValueFormat<T, Kind>, ids: IdsOf<NoInfer<Kind>>, value: NoInfer<T>): Change => ({ change: "replace-value", format, ids, value });
 export const clearValue = <Kind extends string>(format: SingleValueFormat<unknown, Kind>, ids: IdsOf<NoInfer<Kind>>): Change => ({ change: "clear-value", format, ids });
+/** Of a file whose folder is that of one thing, by its id. Any other folder holds what is no one thing's, the whole store above all, so to ask for it is a fault of the program. */
+export function clearFolder<Kind extends string>(format: RecordFormat<unknown, Kind> | SingleValueFormat<unknown, Kind>, ids: IdsOf<NoInfer<Kind>>): Change {
+  const folder = format.place.names.at(-2);
+  if (folder === undefined || typeof folder === "string") throw new Error(`the folder of ${format.name} is that of no one thing`);
+  return { change: "clear-folder", format, ids };
+}
 export const writeDocument = <T, Kind extends string>(format: DocumentFormat<T, Kind>, ids: IdsOf<NoInfer<Kind>>, document: Rendered<NoInfer<T>>): Change => ({ change: "write-document", format, ids, document });
 export const keepCopy = (format: CopyFormat, bytes: Uint8Array): Change => ({ change: "keep-copy", format, ids: { digest: format.digestOf(bytes) }, bytes });
 export const copyOut = <Kind extends string>(format: (RecordFormat<unknown, Kind> | DocumentFormat<unknown, Kind>) & CopiedOut, ids: IdsOf<NoInfer<Kind>>): Change => ({ change: "copy-out", format, ids });

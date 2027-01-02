@@ -4,6 +4,7 @@ import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { pathOf, write } from "../formats/format.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { wordingOfMessage } from "../messages/message.ts";
+import type { OnHeard } from "../operations/activation.ts";
 import type { Means } from "../operations/apply.ts";
 import { ownIdentity } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
@@ -39,7 +40,8 @@ export function lateEntries({ store, clock }: Means): OnLate {
  * It is the handler's own answer where that comes before the deadline. A handler that fails fails this call too, unless it had told of
  * a refusal: the harness is then given a failed answer, on which an event that fails closed blocks.
  */
-export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<EventResult> {
+export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, means: Means, unwanted: AbortSignal, late: OnLate = () => {}, heard: OnHeard = () => {}): Promise<EventResult> {
+  heard(input);
   const { clock } = means;
   const seconds = deadlineOf(name);
   const deadline = clock.passed() + seconds;
