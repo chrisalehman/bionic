@@ -20,7 +20,7 @@ import { isAtWork } from "../../domain/steps/asked.ts";
 import type { AskForOpinion } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
-import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions } from "../agents-named.ts";
+import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions, notReadTold } from "../agents-named.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectHere } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
@@ -32,10 +32,7 @@ import { addToSession } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
 
-/** The sessions of which not every entry could be read, as they are told of. */
-const notReadTold = (sessions: ReadonlySet<SessionId>): Says => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
-
-/** The same of an agent that was looked for on this session's list: one of them may have it, whether it is on the list or not. */
+/** What `notReadTold` says, of an agent that was looked for on this session's list: one of them may have it, whether it is on the list or not. */
 const doubtOf = (entry: AgentEntry | null, sessions: ReadonlySet<SessionId>): Says =>
   entry === null || sessions.size === 0 ? notReadTold(sessions) : [{ message: "agent-perhaps-taken-over", facts: { agent: agentName(entry), sessions: [...sessions] } }];
 

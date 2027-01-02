@@ -2,6 +2,7 @@
 import type { RunName, SessionId } from "../core/ids.ts";
 import { agentName, agentsHeld, isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
+import type { DeclaredMessage } from "../messages/message.ts";
 import type { Store } from "../system/store.ts";
 import { otherSessionsOf, sessionOf } from "./sessions.ts";
 
@@ -46,3 +47,6 @@ export async function agentsOfRun(run: RunName, asking: SessionId, store: Store)
   const { session, others, notRead } = await allSessions(asking, store);
   return { agents: agentsHeld([session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run), notRead };
 }
+
+/** What is said of the sessions of which not every entry could be read, and nothing where each was. */
+export const notReadTold = (sessions: ReadonlySet<SessionId>): readonly DeclaredMessage[] => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
