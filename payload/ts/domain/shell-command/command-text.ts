@@ -5,7 +5,7 @@ import type { RawText } from "../../core/calls.ts";
 import { ASSIGNS, type Command, commandsOf, type Compound, type Held, type Place, type Read, readOf, type Redirected, type Scan, type Word } from "../../core/command-words.ts";
 import { nameIn } from "../../core/text/paths.ts";
 import { isListed, optionsAt, textOf } from "./options.ts";
-import { AS_TYPED, FEEDS, type Front, FRONTS, IN_THIS_SHELL, SSH_TAKES } from "./programs.ts";
+import { AS_TYPED, FEEDS, type Front, FRONTS, IN_THIS_SHELL, SSH_TAKES, VERSION } from "./programs.ts";
 import { type ShellWords, shellWords } from "./shell-words.ts";
 import type { Argument, Assignment, GivenWord, ParsedCommand, PrefixCommand, Redirection, ShellCommand, ToldOption, Unread } from "./types.ts";
 
@@ -28,11 +28,6 @@ function programName(typed: string): string {
 }
 /** The name a command is known by, from the word that names its program. Empty where only the shell knows it. */
 export const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
-/** A program's name, with its folder or without, less the version a runner of packages takes behind it. */
-export const withoutVersion = (named: string): string => {
-  const name = nameIn(named);
-  return named.slice(0, named.length - name.length) + name.replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
-};
 
 /** What a command does of itself: its name and its words, `builtin` taken off. Empty where only the shell knows the name. */
 export function doer({ program, arguments: words }: Pick<ShellCommand, "program" | "arguments">): { readonly name: string; readonly words: readonly Argument[] } {
@@ -64,7 +59,7 @@ interface Started {
 function started(words: readonly Argument[], from: number): Started | undefined {
   const [program, second, third] = words.slice(from, from + 3);
   if (!isGiven(program)) return undefined;
-  const typed = withoutVersion(nameOf(program)).replace(/^(?:python|pypy)[\d.]*$/, "python").replace(/^bundler$/, "bundle");
+  const typed = nameOf(program).replace(VERSION, "").replace(/^(?:python|pypy)[\d.]*$/, "python").replace(/^bundler$/, "bundle");
   const tool = typed === "uv" && isGiven(second) && second.value === "tool" && isGiven(third) && third.value === "run";
   const front = FRONTS.get(tool ? "uvx" : typed);
   if (front === undefined) return undefined;

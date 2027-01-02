@@ -55,28 +55,20 @@ export type TestScript = {
   readonly name: string | null;
 });
 
-/** What the text gives a name, and where it first does so. */
+/** A place where a text gives a name its value. */
 interface Given {
+  readonly name: string;
   readonly from: number;
-  readonly values: Argument[];
-  /** False where something gives it a value the text does not say. */
-  isSaid: boolean;
+  /** One of these. Empty where the text does not say what it is. */
+  readonly values: readonly Argument[];
 }
-function givenIn({ commands }: CommandsRun): ReadonlyMap<string, Given> {
-  const given = new Map<string, Given>();
-  for (const { command } of commands) {
-    const { name: program, words: [variable, , ...listed] } = doer(command);
-    for (const name of setBy(command)) {
-      if (name === undefined) continue;
-      const values = program === "for" && textOf(variable) === name ? listed : command.assignments.flatMap((one) => (one.name === name ? [one.value] : []));
-      const one = given.get(name) ?? { from: command.from, values: [], isSaid: true };
-      for (const value of values) one.values.push(value);
-      one.isSaid &&= values.length > 0;
-      given.set(name, one);
-    }
-  }
-  return given;
-}
+const givenIn = ({ commands }: CommandsRun): ReadonlyMap<string, readonly Given[]> => Map.groupBy(commands.flatMap(({ command }) => {
+  const { name: program, words: [variable, , ...listed] } = doer(command);
+  return setBy(command).flatMap((name): readonly Given[] => (name === undefined ? [] : [{
+    name, from: command.from,
+    values: program === "for" && textOf(variable) === name ? listed : command.assignments.flatMap((one) => (one.name === name ? [one.value] : [])),
+  }]));
+}), ({ name }) => name);
 
 /** What a word ends on, behind all that the shell fills in. */
 function endOf({ read: { text, places }, holds }: Word): string {
@@ -102,7 +94,7 @@ const VARIABLE = /(?:^|\/)\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})$/;
  * given a variable of which the text does not say that it names none; of any other such name it is not said. Null for what is neither the
  * runner nor a file of tests, whatever the project names for its tests, and where it runs none.
  */
-function testScriptOf({ command, where }: RunCommand, given: ReadonlyMap<string, Given>): TestScript | "perhaps" | null {
+function testScriptOf({ command, where }: RunCommand, given: ReadonlyMap<string, readonly Given[]>): TestScript | "perhaps" | null {
   const { name, words } = doer(command);
   const told = shellWords(name, words);
   // What a shell is given, or a program that is typed as a path.
@@ -119,8 +111,9 @@ function testScriptOf({ command, where }: RunCommand, given: ReadonlyMap<string,
   const [, bare, braced] = VARIABLE.exec(path) ?? [];
   const variable = bare ?? braced;
   if (variable === undefined) return mayNameTest(file.word) ? "perhaps" : null;
-  const known = given.get(variable);
-  return known?.isSaid === true && known.from < command.from && !known.values.some(mayBeTest) ? null : { is: "file", path, name: null };
+  const [first, ...more] = given.get(variable) ?? [];
+  const namesNone = first !== undefined && first.from < command.from && [first, ...more].every(({ values }) => values.length > 0 && !values.some(mayBeTest));
+  return namesNone ? null : { is: "file", path, name: null };
 }
 
 /** A word as it was typed where the shell fills in none of it: the program may stand in the word of an option, as in `-mpytest`. */

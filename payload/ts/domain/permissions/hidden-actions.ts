@@ -2,8 +2,8 @@
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
 import { nameIn } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { nameOf, readCommand, withoutVersion } from "../shell-command/command-text.ts";
-import { FEEDS, SHELLS } from "../shell-command/programs.ts";
+import { nameOf, readCommand } from "../shell-command/command-text.ts";
+import { FEEDS, SHELLS, VERSION } from "../shell-command/programs.ts";
 import type { Argument, ShellCommand } from "../shell-command/types.ts";
 import { commandsRun, doer } from "../shell-command/where.ts";
 import { OUTWARD_PROGRAMS } from "./host-changes.ts";
@@ -33,7 +33,7 @@ export const typed = (one: Argument): string => (one.is === "given" ? one.value 
 /** The program that does the work of a command, without its version, and the words it is given. */
 export function programOf(command: ShellCommand): { readonly name: string; readonly words: readonly string[] } {
   const { name, words } = doer(command);
-  return { name: withoutVersion(name), words: words.map(typed) };
+  return { name: name.replace(VERSION, ""), words: words.map(typed) };
 }
 
 /** A command of the project's list, read once for every command that is held against it. */
@@ -154,7 +154,7 @@ const startsSomething = (name: string): boolean => name === "git" || OUTWARD_PRO
 export type Handed = { readonly is: "tail" | "word"; readonly text: string };
 
 /** A text with each program by its name alone: it is the same one in whatever folder, and that may be what only the shell knows. */
-const withoutFolders = (text: string): string => text.replace(/(?:\$\([^()]*\)|`[^`]*`|[^\s;&|=])+/g, (path) => (startsSomething(withoutVersion(nameIn(path))) ? nameIn(path) : path));
+const withoutFolders = (text: string): string => text.replace(/(?:\$\([^()]*\)|`[^`]*`|[^\s;&|=])+/g, (path) => (startsSomething(nameIn(path).replace(VERSION, "")) ? nameIn(path) : path));
 /** What a command that no list knows is handed, in the order it stands there. A shell's own texts are read with the command and stand in none of these. */
 export function handedOn(command: ShellCommand, gitCommand: string | null, listed: readonly ProjectAction[]): readonly Handed[] {
   const { name, words } = doer(command);
@@ -163,7 +163,7 @@ export function handedOn(command: ShellCommand, gitCommand: string | null, liste
   const handed: Handed[] = [];
   for (const [at, one] of words.entries()) {
     const word = typed(one);
-    const program = withoutVersion(one.is === "given" ? nameOf(one) : nameIn(word));
+    const program = (one.is === "given" ? nameOf(one) : nameIn(word)).replace(VERSION, "");
     if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map((each) => (each.is === "given" ? shellWord(each.value) : each.word.text))].join(" ") }];
     const whole = withoutFolders(one.word.read.text);
     if (/[\s;&|]/.test(whole)) for (const text of [whole, whole.replace(/^[^=]*=/, ""), whole.replace(/^-./, "")]) handed.push({ is: "word", text });

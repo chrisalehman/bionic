@@ -396,6 +396,7 @@ table("the kind of a command", kind, [
   ["the runner in a folder only the shell knows", "bash $D/tests/run.sh; \"$D\"/tests/run.sh --only a.test.sh; bash $D/tests/run.sh --list", "test-run test-run -"],
   ["a variable the text gives a value that names no test", "T=$(mktemp); bash $T; U=$(mktemp -d)/a.sh; bash $U; V=$D/b.sh; bash \"$V\"; for f in *.py; do bash $f; done", "- - - - - - - - - -"],
   ["a variable the text gives a value that may name one, or names it too late", "for f in tests/*.test.sh; do bash $f; done; for g in *; do bash tests/$g; done; A=$(ls b); bash $A; read B; bash $B; bash ${C}; C=a$X.sh; bash $1; bash $E.sh; bash tests/*", "- test-run - test-run - - test-run - test-run test-run - perhaps-test-run perhaps-test-run perhaps-test-run"],
+  ["a variable the text gives two values, of which the second may name a test", "T=$(mktemp); T=$D/a.test.sh; bash $T; U=$(mktemp); U=$(mktemp -d)/b.sh; bash $U", "- - - test-run - - - - -"],
   ["a script of which the end of the name is typed", "bash $X/run.sh; bash $(a b/c)/a.test.sh; bash $X.sh; bash *.test.sh; bash $X/a.sh; bash $X.py; bash $X/b$Y", "perhaps-test-run - test-run perhaps-test-run test-run - - perhaps-test-run"],
   ["a file that is named and not run", "cat a.test.sh; ls tests/run.sh; grep a tests/run.sh; a.test.sh; git add tests/run.sh", "- - - - -"],
   ["the usual programs for tests", "pytest; jest a; vitest run; npm test; pnpm test; yarn test; cargo test; go test ./...; make test; make check", Array.from({ length: 10 }, () => "test-run").join(" ")],

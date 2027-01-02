@@ -25,6 +25,8 @@ export interface Front extends Options {
 
 const LOCKS = { first: "lock" } as const;
 const PACKAGES = { ofPackages: true } as const;
+/** What such a runner takes behind the name of a program: the version that is asked for. */
+export const VERSION = /(?<=.)(?:(?:==|[<>~![])[^]*|@[^@]*)$/;
 
 /** With these npm is handed a text. Behind one that has none in its own word the text stands in the program's place. */
 const CALL = { attached: "-c --call" } as const;
