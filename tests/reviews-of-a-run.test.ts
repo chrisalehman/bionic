@@ -287,7 +287,7 @@ describe("what became of a cause", () => {
 test("a criterion is said to be met by the test a page names beside it, as the design names that test or once did", async () => {
   const table = "\n| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | tests/a.test.ts § ONE |\n| AC-1.2 | CONFIRMED | tests/b.test.ts § TWO |\n| AC-1.3 | CONFIRMED | tests/c.test.ts § THREE |\n";
   const one = page("met.md", `${reading(at.base, at.fix, "evidence", "pass")}${table}`, "evidence", at.fix, "pass");
-  const corrected: Entry = { kind: "criterion-test-changed", criterion: "AC-1.2", from: "tests/b.test.ts § TWO", to: "tests/b.test.ts § OTHER", direction: PROMPT };
+  const corrected: Entry = { kind: "criterion-test-changed", criterion: "AC-1.2", from: "tests/b.test.ts § TWO", to: "tests/b.test.ts § OTHER", why: null, direction: PROMPT };
   const [read] = readings((await reviewed([one, corrected], { tests: [{ file: "tests/a.test.ts", title: "ONE" }] })).evidence);
   expect(read?.criterionResults.map(({ criterion, test: named }) => [criterion, named?.title ?? null])).toEqual([["AC-1.1", "ONE"], ["AC-1.2", "TWO"], ["AC-1.3", null]]);
   expect([read?.from.commit, read?.scope]).toEqual([at.base, "piece"]);

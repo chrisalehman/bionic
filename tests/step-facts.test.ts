@@ -292,7 +292,7 @@ describe("CRITERIA", () => {
     const commit = committed(one.project, { [SUITE]: 'test("POND", () => {});\ntest("LAKE", () => {});\n' });
     keepTestRun(one, commit, 5, "passed");
     expect(criterion(await factsOf(one), "AC-1").state).toBe("shown");
-    keepInRun(one, at(6), [{ kind: "criterion-test-changed", criterion: "AC-1", from: `${SUITE} § POND`, to: `${SUITE} § LAKE`, direction: PROMPT }]);
+    keepInRun(one, at(6), [{ kind: "criterion-test-changed", criterion: "AC-1", from: `${SUITE} § POND`, to: `${SUITE} § LAKE`, why: null, direction: PROMPT }]);
     expect(criterion(await factsOf(one), "AC-1").state).toBe("not-shown");
     const page = docs(one, "record/evidence.md");
     put(page, [`reviewed: ${base}..${commit}`, "question: evidence", "result: pass", "scope: whole", "causes: 0", `AC-1: confirmed, by ${SUITE} § LAKE`, ""].join("\n"));
