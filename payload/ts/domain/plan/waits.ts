@@ -66,6 +66,9 @@ function tasksOf(wait: WaitsFor, task: Task, { tasks }: Plan): readonly TaskId[]
   return [...tasks.values()].filter((other) => other.id !== task.id && isFor(other)).map(({ id }) => id);
 }
 
+/** The approvals a task waits for by what its own cell names. */
+export const approvalsNamedBy = ({ needs }: Pick<Task, "needs">): readonly string[] => needs.flatMap((need) => (need.on === "approval" ? [need.name] : []));
+
 /** What every task waits for: first what its cell names, in that order, then what its kind adds. */
 export function waitsOf(plan: Plan): ReadonlyMap<TaskId, readonly Wait[]> {
   return new Map([...plan.tasks.values()].map((task) => {

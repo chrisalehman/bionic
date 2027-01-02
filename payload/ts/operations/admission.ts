@@ -6,6 +6,7 @@ import type { Timestamp } from "../core/time.ts";
 import type { MachineNow } from "../domain/admission/capacity.ts";
 import { loadIsMeasuredAgain } from "../domain/admission/load-rules.ts";
 import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, reservationsLapse, type slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
+import { startJoinsItsReservation } from "../domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf } from "../domain/admission/slots.ts";
 import type { SlotRequest } from "../domain/admission/types.ts";
 import type { Refusal } from "../domain/declared.ts";
@@ -18,9 +19,12 @@ import { type MeasuredCost, measuredCosts } from "../formats/home-store/measured
 import { coresOfTheMachine, measureCoresInUse, memoryInUse } from "../system/load.ts";
 import { isRunning, ownIds, readProcesses } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
+import type { Deadline } from "../system/start.ts";
 import type { Store } from "../system/store.ts";
 import { apply, type Working } from "./apply.ts";
+import type { InputOf } from "./asked.ts";
 import { failsOnUnread, type OnUnread, recordAt, valueAt } from "./kept.ts";
+import { SYSTEM_MS } from "./sessions.ts";
 
 // ---- what is kept of the machine
 
@@ -31,9 +35,6 @@ export const admissionEntries = (store: Store): Promise<readonly AdmissionEntry[
 export const costsMeasured = (store: Store): Promise<readonly MeasuredCost[]> => recordAt(measuredCosts, {}, store, passesDamage);
 /** The cores in use as they were kept last, which may be long ago. Null where none can be read, which is not an idle machine. */
 export const coresInUseKept = (store: Store): Promise<CoresInUse | null> => valueAt(coresInUse, {}, store, () => {});
-
-/** The longest the system is waited for when it is asked for the memory in use, or for the processes that run. */
-const SYSTEM_MS = 3000;
 
 export interface MachineAsked {
   /** As `settledEntries` gives them. */
@@ -58,32 +59,30 @@ export async function machineNow({ entries, costs, askedAt, isShortOfCores }: Ma
 
 // ---- a slot
 
-interface HostAndEntries {
-  readonly host: ProcessIdentity;
+interface RecordNow {
   readonly entries: readonly AdmissionEntry[];
   /** What has ended in the record without anybody's saying so, for whoever adds to it to note there. */
   readonly ends: Parameters<typeof endSlots>[0];
+  /** The process that hosts this one, which holds the slots of the work it runs. Null where the system did not tell it. */
+  readonly host: ProcessIdentity | null;
 }
-/** The process that hosts this one, which holds the slots of the work it runs, and the record. */
-async function hostAndEntries({ clock, store }: Working): Promise<HostAndEntries> {
+async function recordNow(now: Timestamp, store: Store, deadline = deadlineIn(SYSTEM_MS)): Promise<RecordNow> {
   const entries = await admissionEntries(store);
   const holders = holdersAskedAfter.decide({ entries });
   const { host } = ownIds();
-  const running = await readProcesses([host, ...holders.map(({ pid }) => pid)], deadlineIn(SYSTEM_MS));
-  const own = running.ok ? running.value.get(host)?.who : undefined;
-  if (!running.ok || own === undefined) throw new Error("the system did not tell which process the work would run in, so nothing could hold its slot");
+  const running = await readProcesses([host, ...holders.map(({ pid }) => pid)], deadline);
   return {
-    host: own, entries,
+    entries, host: running.ok ? running.value.get(host)?.who ?? null : null,
     ends: [
-      ...reservationsLapse.decide({ entries, now: clock.now() }),
-      ...deadHoldersNoted.decide({ entries, holders: holders.map((harness) => ({ harness, alive: isRunning(harness, running.value) ? "alive" : "dead" })) }),
+      ...reservationsLapse.decide({ entries, now }),
+      ...deadHoldersNoted.decide({ entries, holders: holders.map((harness) => ({ harness, alive: !running.ok ? "unknown" : isRunning(harness, running.value) ? "alive" : "dead" })) }),
     ],
   };
 }
-/** The record as it stands once what has lapsed in it and whose holder is dead is noted there. It writes nothing: the next request notes it. */
-export async function settledEntries(working: Working): Promise<readonly AdmissionEntry[]> {
-  const { entries, ends } = await hostAndEntries(working);
-  return [...entries, ...ends.map((entry) => ({ at: working.clock.now(), entry }))];
+/** The record as it stands once what has lapsed in it and whose holder is dead is noted there. It writes nothing: the next request notes it. Where the system does not tell what runs, no holder is taken for dead. */
+export async function settledEntries(now: Timestamp, store: Store, deadline?: Deadline): Promise<readonly AdmissionEntry[]> {
+  const { entries, ends } = await recordNow(now, store, deadline);
+  return [...entries, ...ends.map((entry) => ({ at: now, entry }))];
 }
 
 /** Work that asks for a slot: what it is, the cores it is to be promised, and the room that is decided on. */
@@ -92,7 +91,8 @@ export type WorkAsking = Pick<SlotRequest, "work" | "cores" | "room">;
 export async function requestSlot(asked: WorkAsking, working: Working): Promise<SlotRequest["request"]> {
   const request = parseId("slot-request", asked.work.call);
   if (!request.ok) throw new Error(`the call ${asked.work.call} gives no id for a slot`);
-  const { host, ends } = await hostAndEntries(working);
+  const { host, ends } = await recordNow(working.clock.now(), working.store);
+  if (host === null) throw new Error("the system did not tell which process the work would run in, so nothing could hold its slot");
   await endSlots(ends, working);
   const fault = await added({ kind: "slot-requested", request: request.value, ...asked, harness: host }, working);
   if (fault !== null) throw new Error(`no slot was asked for: ${fault}`);
@@ -108,6 +108,13 @@ export async function requestForAgent({ lone, ...asked }: WorkAsking & { readonl
   const atItsPlace = { entries: await admissionEntries(working.store), request, lone };
   await endSlots(agentWorkGivesItsRequestBack.decide(atItsPlace), working);
   return { request, refusals: consult([noAgentWorkWithoutRoom] as const, atItsPlace, [], "never") };
+}
+
+/** Makes the reservation of an agent's start that agent's slot, where a rule of admission control says it is. One that is not joined lapses by itself. */
+export async function joinSlot(started: Omit<InputOf<typeof startJoinsItsReservation>, "entries">, working: Working): Promise<void> {
+  const entry = startJoinsItsReservation.decide({ ...started, entries: await admissionEntries(working.store) });
+  const fault = entry === null ? null : await added(entry, working);
+  if (fault !== null) throw new Error(`the agent ${started.agent} was not joined to its slot: ${fault}`);
 }
 
 /** Ends these slots, as a rule of admission control chose them. Of two ends of one slot the first counts, so nobody is waited for. */

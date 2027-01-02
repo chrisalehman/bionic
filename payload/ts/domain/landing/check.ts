@@ -5,7 +5,7 @@ import type { MaskedText } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { Halt } from "../run/types.ts";
 import { tasksBefore } from "./queue.ts";
@@ -55,6 +55,8 @@ interface Commands {
   /** The project's own command for a landing, as its configuration has it. */
   readonly command: string | null;
 }
+/** What the project's own command for a landing begins with. */
+export const OF_A_LANDING = "BIONIC_LANDING_BASE=";
 /**
  * The project's command may end well though the release check before it did not, so the second is started only where the first passed. Each is
  * given whole to a shell of its own, for one that divides, comments out or joins would end the line both stand on.
@@ -65,10 +67,10 @@ export const commandOfALandingCheck = chooses({
   appliesTo: "tool",
   decide: ({ base, commit, releaseCheck, command }: Commands): string | null => {
     const parts = [
-      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [`sh -c ${shellWord(releaseCheck)}`]),
-      ...(command === null || isBlank(command) ? [] : [`BIONIC_LANDING_BASE=${base} BIONIC_LANDING_HEAD=${commit} sh -c ${shellWord(command)}`]),
+      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [["sh", "-c", releaseCheck]]),
+      ...(command === null || isBlank(command) ? [] : [[`${OF_A_LANDING}${base}`, `BIONIC_LANDING_HEAD=${commit}`, "sh", "-c", command]]),
     ];
-    return parts.length === 0 ? null : parts.join(" && ");
+    return parts.length === 0 ? null : typedIn(parts);
   },
 });
 

@@ -7,6 +7,7 @@ import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../p
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
+import { placesTaken } from "../../../payload/ts/domain/admission/who-starts.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../../../payload/ts/domain/agents/types.ts";
@@ -262,6 +263,15 @@ describe("the writing agents of a run that are at work", () => {
   });
 });
 
+test("a place is taken by each agent at work, by its name, and by each begun task no agent was started for", () => {
+  const [one, two] = [idOf("task", "T1"), idOf("task", "T2")];
+  const taken = (...agents: readonly AgentEntry[]) => placesTaken({ run: null, agents, begun: [one, two], entries: [] });
+  const ended = agentA([10, "closed"]);
+  expect(taken()).toEqual([one, two]);
+  expect(taken({ ...agentA(), name: "digger", task: one }, { ...ended, task: two })).toEqual(["digger"]);
+  expect(taken(ended)).toEqual([one, two]);
+});
+
 describe("the times of heavy commands", () => {
   const times = (...entries: readonly AdmissionEntry[]) => timesOfCommands(entries, at(100));
   test("those let in have run since they asked, and those that wait have waited since then", () => {
@@ -298,6 +308,22 @@ describe("message-takes-a-slot", () => {
     expect(takes([start("b")])).toBe(A1);
   });
   test("one to nobody the run has joined takes nothing", () => expect(takes([], null)).toBeNull());
+});
+
+describe("start-joins-its-reservation", () => {
+  tried.add(declared.startJoinsItsReservation.name);
+  const joins = (entries: readonly AdmissionEntry[], inBackground = true) => declared.startJoinsItsReservation.decide({ entries, call: call("call-a"), agent: agent("a1"), inBackground });
+  test("the reservation of an agent's start becomes its slot, whatever else stands", () => {
+    expect(joins([start("b"), start("a"), command("c")])).toEqual({ kind: "reservation-joined", request: id("a"), agent: agent("a1") });
+  });
+  for (const [what, entries, inBackground] of [
+    ["an agent that was waited for, which has ended by then", [start("a")], false],
+    ["one whose reservation has lapsed", [start("a"), lapsed("a")], true],
+    ["one whose reservation was given back", [start("a"), givenBack("a")], true],
+    ["one that is joined already", [start("a"), joined("a", "a1")], true],
+    ["one that asked for no slot", [start("b"), message("m", "a1")], true],
+    ["a heavy command of the same call", [asks("a", { kind: "heavy-command", session: SESSION, call: call("call-a") })], true],
+  ] as const) test(`${what}: nothing is added`, () => expect(joins(entries, inBackground)).toBeNull());
 });
 
 describe("slots-of-closed-agents-given-back", () => {

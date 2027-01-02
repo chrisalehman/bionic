@@ -176,7 +176,7 @@ export const prototypeShowsNoCriterion = condition({
 });
 
 /** The approval by which the text every session of bionic's is given may grow. */
-const GROWTH = "doctrine-growth";
+export const GROWTH = "doctrine-growth";
 export interface GrowingStep extends ApprovedStep {
   /** By how much the text every session is given is longer with this commit, and the files that are. In any other project it does not grow. */
   readonly grown: { readonly bytes: number; readonly files: readonly string[] };

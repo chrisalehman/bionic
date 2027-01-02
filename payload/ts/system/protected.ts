@@ -49,7 +49,7 @@ export function whereLies({ access, path }: Change, project: Project): Lies {
  * Every spot a path may mean. The disk reads a `..` behind a link from where the link leads, and a program that folds the path first
  * reads it from where the link stands. And a write goes through a link at the end, where a removal or a rename takes the link itself.
  */
-function spotsOf(path: string): readonly Result<string, Unread>[] {
+export function spotsOf(path: string): readonly Result<string, Unread>[] {
   return [path, resolve(path)].flatMap((one) => {
     const above = resolved(dirname(one));
     return [resolved(one), above.ok ? succeeded(join(above.value, basename(one))) : above];

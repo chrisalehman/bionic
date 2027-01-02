@@ -16,6 +16,7 @@ import type { RunState } from "../domain/run/types.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { bytesOf, readAnyText } from "../system/files.ts";
 import type { Store } from "../system/store.ts";
+import type { InputOf } from "./asked.ts";
 import { type Checkout, known } from "./checkout.ts";
 import { runOfPlan } from "./runs.ts";
 
@@ -41,7 +42,6 @@ export async function documentAt(path: string): Promise<WrittenDocument | null> 
 
 // ---- the rules its text is held to
 
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 type Stop = Parameters<typeof consult>[3];
 /** A document by its head. */
 export interface DocumentWritten extends InputOf<typeof documentHasContent>, Omit<InputOf<typeof headIsUnderstood>, "isPlan"> {}
@@ -88,7 +88,6 @@ export interface PlanText {
 export async function planWritten(text: PlanText, store: Store): Promise<PlanWritten> {
   const found = await runOfPlan(text.at, store);
   const written = await planOfRun(text, found.is === "read" ? found.run : null);
-  // How far a run that cannot be read has come is not known, and then nothing is held against it.
   return found.is === "not-read" ? { ...written, progress: null } : written;
 }
 /** The same for whoever has read the run that was begun for it. */
