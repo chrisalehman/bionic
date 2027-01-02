@@ -29,12 +29,8 @@ canonical-sdlc-evidence-gate-2	49	before a file write	refused by head-has-its-se
 canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate	25	before a shell command	refused -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	26	before a shell command	refused -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	28	before a shell command	none -> refused by no rule: Error: git did not say at which commit the project stands
+canonical-sdlc-evidence-gate	28	before a shell command	none -> refused by commit-is-judged-by-a-sound-plan
 canonical-sdlc-evidence-gate	29	before a file write	none -> refused by head-has-its-settings
-canonical-sdlc-evidence-gate	30	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	31	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	40	before a shell command	none -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	41	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate	42	before a shell command	refused by override-is-offered, run-can-be-read -> refused by requirements-are-there
@@ -52,10 +48,6 @@ canonical-sdlc-evidence-gate	57	before a shell command	refused by commit-is-judg
 canonical-sdlc-evidence-gate	58	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered, plan-has-criteria -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	59	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered, plan-has-criteria -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	60	before a shell command	none -> refused by step-has-its-full-test-run
-canonical-sdlc-evidence-gate	61	before a shell command	refused by override-is-offered, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	62	before a shell command	refused by override-is-offered, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	63	before a shell command	refused by override-is-offered, release-goes-where-its-epic-does, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	64	before a shell command	refused by override-is-offered, release-goes-where-its-epic-does, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	69	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	70	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	71	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
@@ -69,26 +61,7 @@ canonical-sdlc-evidence-gate	78	before a shell command	refused by commit-lands-w
 canonical-sdlc-evidence-gate	79	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	80	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	81	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
-canonical-sdlc-evidence-gate	84	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	85	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered -> none
-canonical-sdlc-evidence-gate	86	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	87	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	88	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	89	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	90	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	91	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	92	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	93	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	94	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	95	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	96	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	97	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	98	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	99	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	100	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	101	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	102	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	103	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	104	before a shell command	none -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-evidence-gate	110	before a shell command	none -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-governing-skill	105	before a file write	none -> refused by setting-choice-is-recorded

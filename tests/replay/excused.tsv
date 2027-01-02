@@ -12,6 +12,8 @@ canonical-sdlc-evidence-gate	21	before a shell command	refused by difference 12,
 canonical-sdlc-evidence-gate	22	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
 canonical-sdlc-evidence-gate	23	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
 canonical-sdlc-evidence-gate	24	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
+canonical-sdlc-evidence-gate	25	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> refused by commit-is-judged-by-a-sound-plan
+canonical-sdlc-evidence-gate	26	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> refused by commit-is-judged-by-a-sound-plan
 canonical-sdlc-evidence-gate	27	before a file write	refused by difference 12, beside call-has-an-open-run, override-is-offered -> refused by head-has-its-settings
 canonical-sdlc-governing-skill	20	before a file write	refused by difference 12, beside override-is-offered -> none
 canonical-sdlc-governing-skill	21	before a file write	refused by difference 12, beside override-is-offered -> none
