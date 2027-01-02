@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { coresForWork, counted } from "../../payload/ts/domain/admission/capacity.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
@@ -65,7 +66,7 @@ describe("machine share", () => {
   });
   test("where the principal is notified stays as setup left it", async () => {
     const { where } = twoRuns();
-    const notifications: MachineSettings["notifications"] = { topicFile: "/home/a/topics", topicName: "a", titlePrefix: "b", reader: { is: "confirmed", topic: "0".repeat(64) } } as never;
+    const notifications: MachineSettings["notifications"] = { topicFile: "/home/a/topics", topicName: "a", titlePrefix: "b", reader: { is: "confirmed", topic: digestOf("a topic") } };
     keepSettings(where, { sharePercent: 70, coresKeptBack: 1, notifications });
     await using claude = inSession(where, OF_PAYMENTS);
     expect(await answer(claude, "machine_share", { share: 60 })).toEqual(share(true, 60, 1));
@@ -118,7 +119,8 @@ describe("machine probe", () => {
     for (const _ of ["once", "after the core was started again"]) {
       await using claude = inSession(where, ALONE);
       const [words, failed] = await answer(claude, "machine_probe");
-      expect([failed, words]).toEqual([false, expect.stringMatching(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9.]+ GB of memory in use.*\\. [0-9.]+ GB free on the project's disk\\.$`))]);
+      expect(failed).toBe(false);
+      expect(words).toMatch(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9.]+ GB of memory in use.*\\. [0-9.]+ GB free on the project's disk\\.$`));
     }
     expect(settingsOf(where)).toBeNull();
   });

@@ -121,6 +121,15 @@ describe("session pending", () => {
     await using claude = inWorld(underWay());
     expect(await answer(claude, "session_pending")).toEqual(done(message("nothing-pending", { run: RUN })));
   }, LIMIT);
+  test("where the session's own record is damaged that is said, and not that nothing waits", async () => {
+    const one = underWay(LATE);
+    keepLines(one, ["{}"]);
+    await using claude = inWorld(one);
+    for (const tool of ["session_pending", "session_notice"]) {
+      const [words, failed] = await answer(claude, tool);
+      expect([tool, failed, words.includes("damaged at line") ? "" : words]).toEqual([tool, true, ""]);
+    }
+  }, LIMIT);
   test("a session that directs no run has nothing to do for one, and what may be its run and cannot be read is told", async () => {
     const { where } = twoRuns();
     await using claude = inSession(where, ALONE);
@@ -303,6 +312,9 @@ describe("session activate", () => {
     expect([failed, words.includes("EACCES")]).toEqual([true, true]);
     chmodSync(record, 0o600);
     expect(activations(one)).toEqual([]);
+    keepLines(one, ["{}"]);
+    const [damaged, isFailed] = await answer(claude, "session_activate");
+    expect([isFailed, damaged.startsWith("bionic: its rules do not apply"), damaged.includes("damaged at line")]).toEqual([true, true, true]);
   }, LIMIT);
 });
 

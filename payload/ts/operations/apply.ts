@@ -40,9 +40,10 @@ export async function apply(change: Change, { store, over }: Working): Promise<C
     case "replace-value": return inPlace(store, change, write(change.format, change.value));
     case "write-document": return inPlace(store, change, write(change.format, change.document));
     // What another one took away first is gone all the same. A value that was put there meanwhile is a new one, and it stays.
-    case "clear-value": {
+    case "clear-value": case "clear-folder": {
       const { format, ids } = change;
-      const gone = await removeOwned(pathOf(folderOf(store, format), format.place, ids));
+      const { owner, names } = pathOf(folderOf(store, format), format.place, ids);
+      const gone = await removeOwned({ owner, names: change.change === "clear-folder" ? names.slice(0, -1) : names });
       return gone.ok || ("code" in gone.error && gone.error.code === "ENOENT") ? { gave: "done" } : { gave: "failed", why: faultOf(gone.error) };
     }
     default: throw new Error(`nothing carries out a change of the kind ${change.change}`);
@@ -63,4 +64,4 @@ export function folderOf(store: Store, { name, place }: Pick<Format, "name" | "p
 }
 
 /** What went wrong with a file, in the system's own name for it or bionic's, and where. */
-export const faultOf = (fault: { readonly path: string; readonly code?: string | null; readonly why?: string }): string => `${fault.code ?? fault.why ?? "unknown"}, at ${fault.path}`;
+const faultOf = (fault: { readonly path: string; readonly code?: string | null; readonly why?: string }): string => `${fault.code ?? fault.why ?? "unknown"}, at ${fault.path}`;

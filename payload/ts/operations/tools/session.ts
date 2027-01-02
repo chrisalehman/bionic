@@ -1,24 +1,22 @@
 // What the tools on a session do: which sessions worked on a run, what waits to be done in the one the session directs, what its last
 // held turn was told of, what it leaves undone and why, the session's activation by hand, and the removal of what dead sessions left.
 import { consult } from "../../core/consult.ts";
-import type { OwnedPath, RunName, SessionId } from "../../core/ids.ts";
+import type { RunName, SessionId } from "../../core/ids.ts";
 import { activationIsForThisProject, deadSessionsCleanedUp, noActivationWithoutFolder, noCleanupWithNothingDead } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import { actionStandsToBeAcknowledged, factsOf, type NewsAndActions, newsAndActions, type Seen } from "../../domain/monitor/news-and-actions.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
-import { notKept } from "../../formats/change.ts";
-import { pathOf } from "../../formats/format.ts";
+import { clearFolder, notKept } from "../../formats/change.ts";
 import { liveSession } from "../../formats/home-store/live-session.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { removeOwned } from "../../system/files.ts";
 import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { opening } from "../activation.ts";
-import { faultOf, folderOf, type Means } from "../apply.ts";
+import { apply, type Means, type Working } from "../apply.ts";
 import type { Called, ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectOf } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, tried } from "../kept.ts";
@@ -52,7 +50,9 @@ interface Standing extends NewsAndActions {
 }
 /** What stands in the run the session directs, or what is answered where nothing can be said of it. */
 async function standingIn(session: SessionId, means: Means): Promise<Standing | ToolAnswer> {
-  const { of } = await whatIsSeen({ session, running: null }, means);
+  const read = await tried(whatIsSeen({ session, running: null }, means));
+  if (!read.ok) return didNot({ message: "session-not-read", facts: { fault: read.error } });
+  const { of } = read.value;
   if (of.is === "none") {
     // One that cannot be read may be this session's.
     const { unread } = await runsOf(means.store);
@@ -140,7 +140,9 @@ export async function activateByHand(root: string | null, { call, caller: { sess
   const refusals = consult([noActivationWithoutFolder, activationIsForThisProject] as const, { folder, found, project: main, isOfProject }, [], "at-first-refusal");
   if (refusals.length > 0) return didNot(...refusals);
 
-  if (isActive(await sessionOf(session, working.store))) return did({ message: "session-is-active", facts: { session, project: main } });
+  const state = await tried(sessionOf(session, working.store));
+  if (!state.ok) return didNot({ message: "session-not-activated", facts: { session, fault: state.error } });
+  if (isActive(state.value)) return did({ message: "session-is-active", facts: { session, project: main } });
   const kept = await addToSession(session, { kind: "session-activated", page: BY_HAND }, working, call);
   const fault = notKept(kept);
   if (fault !== null) return didNot({ message: "session-not-activated", facts: { session, fault } });
@@ -152,16 +154,13 @@ export async function activateByHand(root: string | null, { call, caller: { sess
 
 /** What a session keeps, each in a folder of its own. The record stands last: a removal that stops half-way leaves it, so that the next one finds the session again. */
 const KEPT = [turnRequest, liveSession, sessionRecord] as const;
-const folderOfSession = (format: (typeof KEPT)[number], session: SessionId, store: Store): OwnedPath => {
-  const { owner, names } = pathOf(folderOf(store, format), format.place, { session });
-  return { owner, names: names.slice(0, -1) };
-};
 
 /**
  * Removes what sessions left whose process is dead, and says of every other one why it stays. What stands of a session in the folder
  * that all projects share is removed with it, and is no reason to look at a session: it may be another project's.
  */
-export async function cleanUp(isDryRun: boolean, { caller: { session }, store }: Called): Promise<ToolAnswer> {
+export async function cleanUp(isDryRun: boolean, { caller: { session }, ...working }: Called): Promise<ToolAnswer> {
+  const { store } = working;
   const ids = await idsKept(sessionRecord.place, store);
   const liveness = await livenessOfSessions(ids, store);
   const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, tookFrom: await tookFrom(one, ids, store) })));
@@ -172,7 +171,7 @@ export async function cleanUp(isDryRun: boolean, { caller: { session }, store }:
   const faults: Says[number][] = [];
   const removed: SessionId[] = [];
   for (const one of removable) {
-    const fault = isDryRun ? null : await removalOf(one, store);
+    const fault = isDryRun ? null : await removalOf(one, working);
     if (fault === null) removed.push(one);
     else faults.push({ message: "session-not-removed", facts: { session: one, fault } });
   }
@@ -194,10 +193,10 @@ async function tookFrom(session: SessionId, all: readonly SessionId[], store: St
 }
 
 /** Why what the session left is still there, or null where all of it is gone. */
-async function removalOf(session: SessionId, store: Store): Promise<string | null> {
+async function removalOf(session: SessionId, working: Working): Promise<string | null> {
   for (const format of KEPT) {
-    const gone = await removeOwned(folderOfSession(format, session, store));
-    if (!gone.ok) return faultOf(gone.error);
+    const fault = notKept(await apply(clearFolder(format, { session }), working));
+    if (fault !== null) return fault;
   }
   return null;
 }

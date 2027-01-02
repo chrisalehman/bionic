@@ -8,6 +8,7 @@ export type Facts = {
   readonly "session-of-run": { readonly run: string; readonly session: string; readonly since: string; readonly directs: boolean };
 
   readonly "session-without-run": {};
+  readonly "session-not-read": { readonly fault: string };
   readonly "nothing-pending": { readonly run: string };
   /** What stands in the run. `held`: an open question holds it. `news`: it is there to be known, and no turn is held for it. */
   readonly "pending-action": { readonly action: string; readonly about: string; readonly stands: "to-do" | "held" | "news" };
@@ -47,6 +48,7 @@ export const wordings: Wordings<Facts> = {
   "session-of-run": ({ run, session, since, directs }) => `${session} took up the run ${run} at ${since}${directs ? " and directs it" : ""}.`,
 
   "session-without-run": () => "bionic: this session directs no run, so nothing waits in it.",
+  "session-not-read": ({ fault }) => `bionic: whether anything waits in this session is not known, because not all of it could be read: ${fault}.`,
   "nothing-pending": ({ run }) => `bionic: nothing waits to be done in the run ${run}.`,
   "pending-action": ({ action, about, stands }) => `${STANDS[stands]}: ${named(action, about)}.`,
   "action-acknowledged": ({ action, about, why }) => `bionic: recorded that nothing is done for ${named(action, about)}: ${why}. It is told no more until what it says changes.`,
