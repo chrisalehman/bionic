@@ -9,11 +9,11 @@ import { type Configuration, readConfiguration } from "../formats/documents/conf
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import type { Environment } from "../system/environment.ts";
 import { bytesOf } from "../system/files.ts";
-import { askGit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { COMMANDS, type GitCommand } from "../system/git.ts";
 import { namedFrom, resolved, standing } from "../system/paths.ts";
-import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
+import { askInTime } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
 
 // ---- where a path leads
@@ -62,8 +62,6 @@ export function memoryWritten(places: readonly Place[], claudeHome: string): rea
 }
 
 const NO_REPOSITORY: PushPlace = { branch: null, branches: new Set(), tags: new Set(), settings: [] };
-/** The longest one command of git's is waited for. */
-const ANSWER_MS = 20_000;
 /** What git says of the folder a push runs in. Null where the text of the command names no one folder, or none is there. */
 export async function placeOfAPush(folder: string | null): Promise<PushPlace | null> {
   if (folder === null || known(standing(ledTo(folder)))?.isDirectory() !== true) return null;
@@ -74,7 +72,7 @@ export async function placeOfAPush(folder: string | null): Promise<PushPlace | n
 }
 /** What git answered. Null where it refused, as in a folder that is in no repository: git then refuses the push too. */
 async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
-  const answer = await askGit(command, deadlineIn(ANSWER_MS));
+  const answer = await askInTime(command);
   if (answer.ok) return answer.value;
   if (answer.error.why === "refused") return null;
   throw new Error(`git did not say where a push goes: ${answer.error.why}`);

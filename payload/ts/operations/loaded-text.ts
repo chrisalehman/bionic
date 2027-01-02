@@ -4,11 +4,10 @@
 import { isRooted, isWithin, pathIn, unfolded } from "../core/text/paths.ts";
 import type { Commit as TypedCommit, Staging } from "../domain/shell-command/types.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
-import { askGit, COMMANDS, type GitCommand, type SizedFile } from "../system/git.ts";
+import { COMMANDS, type GitCommand, type SizedFile } from "../system/git.ts";
 import { resolved, standing } from "../system/paths.ts";
-import { deadlineIn } from "../system/signals.ts";
 import { known } from "./checkout.ts";
-import { ask } from "./run-read.ts";
+import { ask, askInTime } from "./git-answers.ts";
 
 /** The text a session or an agent is given, from the top of bionic's source. A `*` stands for a part of one name. */
 export const LOADED_TEXT = [
@@ -45,11 +44,9 @@ export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }
 }
 const NOTHING: FactsOfAStep["grown"] = { bytes: 0, files: [] };
 
-/** The longest one command of git's is waited for. */
-const ANSWER_MS = 20_000;
 /** Without the answer nobody knows whether the text grows. */
 async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives> {
-  const answer = await askGit(command, deadlineIn(ANSWER_MS));
+  const answer = await askInTime(command);
   if (!answer.ok) throw new Error(`git did not say how long the text is that every session is given: ${answer.error.why}`);
   return answer.value;
 }

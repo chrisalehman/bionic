@@ -6,6 +6,7 @@ import { nameIn, pathIn } from "../core/text/paths.ts";
 import type { AddedContext, Refusal } from "../domain/declared.ts";
 import { readHeader } from "../domain/plan/header.ts";
 import type { PlanHeader, Task } from "../domain/plan/types.ts";
+import { stateOfTask } from "../domain/report/work.ts";
 import type { Commit } from "../domain/shell-command/types.ts";
 import { commitLandsWhereItCanBeTold, conditionRules, type PlaceOfACommit, releaseGoesWhereItsEpicDoes, stepOfACommit, taskOfACommitIsNotAhead } from "../domain/steps/condition-rules.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
@@ -15,7 +16,7 @@ import { failsOnUnread, recordAt } from "./kept.ts";
 import { loadedTextGrownBy } from "./loaded-text.ts";
 import { documentAt, documentsOf } from "./plan-written.ts";
 import type { RunUnderWay } from "./run-read.ts";
-import { planUnderWay, stateIn, stepFacts } from "./step-facts.ts";
+import { planUnderWay, stepFacts } from "./step-facts.ts";
 
 export const COMMIT_RULES = [commitLandsWhereItCanBeTold, taskOfACommitIsNotAhead, ...conditionRules];
 const PLACE = [commitLandsWhereItCanBeTold] as const;
@@ -71,7 +72,7 @@ async function judgedAt(worktree: string | null, commit: Commit, under: RunUnder
   const { run, begun } = under;
   const { plan: { tasks, header } } = await planUnderWay(under);
   const task = worktree === null ? null : await taskOf(worktree, under, tasks);
-  const placed = { step: run.step, tasks: task === null ? [] : [{ id: task.id, step: task.step, kind: task.kind, is: stateIn(run, task.id) }] };
+  const placed = { step: run.step, tasks: task === null ? [] : [{ id: task.id, step: task.step, kind: task.kind, is: stateOfTask(run, task.id).is }] };
   const { heldTo } = stepOfACommit.decide(placed);
   if (heldTo === null) return { refusals: consult(AHEAD, placed, [], "never"), context: [] };
 

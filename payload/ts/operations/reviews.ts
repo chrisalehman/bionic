@@ -4,7 +4,7 @@
 import { byBytes } from "../core/text/order.ts";
 import type { NamedTest } from "../domain/evidence/criterion.ts";
 import { type NamesOnAPage, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
-import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type ReviewedQuestion, type ReviewLink } from "../domain/evidence/reviews.ts";
+import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink } from "../domain/evidence/reviews.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
 import type { Finding } from "../domain/evidence/types.ts";
 import { testNamedIn } from "../domain/plan/criteria.ts";
@@ -14,8 +14,8 @@ import { type ReadingLines, readReviewPage } from "../formats/documents/review-p
 import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import { readBytes } from "../system/files.ts";
-import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
-import { deadlineIn } from "../system/signals.ts";
+import { type Commit, COMMANDS } from "../system/git.ts";
+import { ask } from "./git-answers.ts";
 import { pointedFrom } from "./plan-written.ts";
 
 export interface AskedReviews {
@@ -30,12 +30,13 @@ export interface AskedReviews {
 }
 
 /** Each question the plan asks for, in the order they are dealt, with all that bears on it. */
-export async function questionsReviewed(asked: AskedReviews): Promise<readonly ReviewedQuestion[]> {
+export async function questionsReviewed(asked: AskedReviews): Promise<readonly QuestionAsRead[]> {
   const { run, plan: { header: { rigor, scale } } } = asked;
   const [branch, readings] = await Promise.all([branchOf(asked), readingsOf(asked)]);
   // What the plan does not say is taken for the most that it could ask.
   return dealtQuestions({ rigor: rigor ?? "double", scale: scale ?? "wave" }).map(({ question, scopes }) => ({
-    question, branch, wholeToo: scopes.includes("whole"), links: linksOf(question, readings, run),
+    question, branch, wholeToo: scopes.includes("whole"), links: linksOf(question, readings.map(({ reading }) => reading), run),
+    isUnread: readings.findLast(({ reading }) => reading.question === question)?.isRead === false,
   }));
 }
 
@@ -47,14 +48,6 @@ function linksOf(question: ReviewQuestion, readings: readonly Reading[], { waive
   ];
   const at = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
   return links.toSorted((one, other) => byBytes(at(one), at(other)));
-}
-
-/** The longest one command of git's is waited for. */
-const GIT_MS = 20_000;
-/** What git answered. Null where it refused or could not be asked. */
-async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
-  const answer = await askGit(command, deadlineIn(GIT_MS));
-  return answer.ok ? answer.value : null;
 }
 
 // ---- the working branch
@@ -113,9 +106,14 @@ type Recorded = EntryOf<RunEntry, "review-recorded">;
 interface ReadEntry {
   readonly entry: Recorded;
   readonly page: ReviewPage;
+  /** Whether the page could be read. Where it could not, what stands for it says so of a reading that failed. */
+  readonly isRead: boolean;
+}
+interface ReadReading extends Pick<ReadEntry, "isRead"> {
+  readonly reading: Reading;
 }
 
-async function readingsOf(asked: AskedReviews): Promise<readonly Reading[]> {
+async function readingsOf(asked: AskedReviews): Promise<readonly ReadReading[]> {
   const { run: { reviews } } = asked;
   const files = [...new Set(reviews.map(({ file }) => file))];
   const pages = new Map(await Promise.all(files.map(async (file) => [file, await versionsOf(file, reviews.filter((one) => one.file === file))] as const)));
@@ -124,9 +122,10 @@ async function readingsOf(asked: AskedReviews): Promise<readonly Reading[]> {
   const read = reviews.flatMap((entry): readonly ReadEntry[] => {
     // An entry with a question nobody is dealt says nothing of any.
     const question = oneOf(REVIEW_QUESTIONS, entry.question);
-    return question === undefined ? [] : [{ entry, page: pageOf(entry, question, pages.get(entry.file)?.get(entry) ?? [], names) ?? pageNotRead(question, entry.commit) }];
+    const page = question === undefined ? null : pageOf(entry, question, pages.get(entry.file)?.get(entry) ?? [], names);
+    return question === undefined ? [] : [{ entry, page: page ?? pageNotRead(question, entry.commit), isRead: page !== null }];
   });
-  return read.map((one) => readingOf(one, read, asked.run));
+  return read.map((one) => ({ isRead: one.isRead, reading: readingOf(one, read, asked.run) }));
 }
 
 /** The tests of the criteria as they are and as they once were: a review may have been written before the test was corrected. */
