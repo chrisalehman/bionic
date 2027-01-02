@@ -10,7 +10,7 @@ import type { CutLine } from "../../../payload/ts/domain/evidence/rules.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
   branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
-  noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
+  commitWasAskedAbout, noCommitOverAnUnadmittedOne, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
 import { checkRules, releaseCheckIsTakenFromTheWorkingBranch,commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, queueRules } from "../../../payload/ts/domain/landing/queue.ts";
@@ -27,6 +27,7 @@ import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { RunState } from "../../../payload/ts/domain/run/types.ts";
 import { toldByAnother, unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
+import type { SessionEntry } from "../../../payload/ts/formats/records/session-record.ts";
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -289,6 +290,16 @@ rule(noLandingOfNothing, wordings["no-landing-of-nothing"],
 rule(noLandingOfUnadmittedCommit, wordings["no-landing-of-unadmitted-commit"],
   [["a commit no rule was asked about", { task: T1, unadmitted: [A, B] }, { task: "T1", commits: [A, B] }, ["T1", A, B]]],
   [["a change each commit of which was let through", { task: T1, unadmitted: [] }]]);
+rule(noCommitOverAnUnadmittedOne, wordings["no-commit-over-an-unadmitted-one"],
+  [["a commit over two no rule was asked about", { unadmitted: [A, B] }, { commits: [A, B] }, [A, B, "by hand"]]],
+  [["a commit over none", { unadmitted: [] }]]);
+test("a commit was asked about where its own call was let through with one, and not where another call was or this one with something else", () => {
+  tried.add(commitWasAskedAbout.name);
+  const [own, other] = [idOf("tool-call", "toolu_1"), idOf("tool-call", "toolu_2")];
+  const through = (call: typeof own | null, action: string): SessionEntry => ({ at: at(1), core: { pid: 1, startedAt: at(0) }, session: OWN, call, override: null, entry: { kind: "action-let-through", action, object: maskCommand({ raw: "git commit -m x" }) } });
+  expect(commitWasAskedAbout.decide({ entries: [through(own, "push"), through(own, "commit")], call: own })).toBe(true);
+  for (const entries of [[], [through(other, "commit")], [through(null, "commit")], [through(own, "push")]]) expect(commitWasAskedAbout.decide({ entries, call: own })).toBe(false);
+});
 rule(changeIsNotOfWhatStandsAlready, wordings["change-is-not-of-what-stands-already"],
   [["a change a second opinion says stands in the code already", { task: T1, opinion: { stands: "src/a.ts:12", reason: "It reads the same file again." } }, { task: "T1", stands: "src/a.ts:12", reason: "It reads the same file again." }, ["T1", "src/a.ts:12", "It reads the same file again."]]],
   [

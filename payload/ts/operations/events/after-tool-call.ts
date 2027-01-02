@@ -1,7 +1,8 @@
-// What the event after a tool call does: it joins an agent that was started to the entry made before its call, and tells an agent the
-// instructions it has yet to be shown. It can refuse nothing, and the harness goes on where it is lost. So whatever a rule rests on was
-// recorded before the call, such as the plan a file write gave the session, and nothing is recorded of that again.
-import type { AgentStartCall } from "../../core/calls.ts";
+// What the event after a tool call does: it keeps what a shell call showed, joins an agent that was started to the entry made before its
+// call, and tells an agent the instructions it has yet to be shown. It can refuse nothing, and the harness goes on where it is lost. So
+// whatever a rule rests on was recorded before the call, such as the plan a file write gave the session or that a commit was let through,
+// and nothing is recorded of that again.
+import type { AgentStartCall, ShellCommandCall, ShellReport } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
@@ -19,6 +20,7 @@ import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt, valueAt } from "../kept.ts";
 import { openRunOfCall } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
+import { shellCallEnded } from "../shell-call-ended.ts";
 
 /** A tool call that did not fail, as the harness reports it. */
 export interface ReportedEnd {
@@ -26,17 +28,24 @@ export interface ReportedEnd {
   /** The agent that made the call. Null for the main thread. */
   readonly agent: AgentId | null;
   readonly toolCall: ToolCallId;
-  /** Null for a call that set no agent to work. `agent` is the one that was started, and null where the report names none. */
-  readonly started: { readonly call: AgentStartCall; readonly agent: AgentId | null } | null;
+  /** The folder the session stands in after the call. */
+  readonly folder: string;
+  readonly ended:
+    | { readonly of: "shell-command"; readonly call: Pick<ShellCommandCall, "command">; readonly report: ShellReport }
+    /** `agent` is the one that was started, and null where the report names none. */
+    | { readonly of: "agent-start"; readonly call: AgentStartCall; readonly agent: AgentId | null }
+    | { readonly of: "file-write" | "other" };
 }
 /** What the event works with. `deadline` is the moment from which on its answer is not given. */
 export interface UntilDeadline extends Working {
   readonly deadline: number;
 }
 
-export async function afterCall({ started, agent, ...by }: ReportedEnd, working: UntilDeadline): Promise<readonly AddedContext[]> {
-  if (started !== null && started.call.how === "new" && started.agent !== null) await joinToItsEntry({ ...by, agent: started.agent, inBackground: started.call.background }, working);
-  return agent === null ? [] : told({ ...by, agent }, working);
+/** What an agent is told comes last, for it is recorded as shown, and nothing after that may fail. */
+export async function afterCall({ ended, agent, folder, ...by }: ReportedEnd, working: UntilDeadline): Promise<readonly AddedContext[]> {
+  if (ended.of === "agent-start" && ended.call.how === "new" && ended.agent !== null) await joinToItsEntry({ ...by, agent: ended.agent, inBackground: ended.call.background }, working);
+  const showed = ended.of === "shell-command" ? await shellCallEnded({ ...by, agent, folder, command: ended.call.command, end: { failed: false, report: ended.report } }, working) : [];
+  return [...showed, ...(agent === null ? [] : await told({ ...by, agent }, working))];
 }
 
 // ---- an agent that was started
