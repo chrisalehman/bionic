@@ -184,8 +184,8 @@ export interface CriterionOfRun {
 }
 /**
  * The criteria of a run, with the plan they are judged by, its approvals, its working branch, the full test runs made of it and its reviews.
- * The head is null in a repository that has no commit yet: nothing was then shown of a version, and every criterion stands so. It throws
- * where git could not be asked, since nothing is then known of any.
+ * The head is null in a repository that has no commit yet: no test run counts there for any of them. It throws where git could not be asked,
+ * since nothing is then known.
  */
 export async function criteriaOfRun(under: RunUnderWay) {
   const { run, begun } = under;
