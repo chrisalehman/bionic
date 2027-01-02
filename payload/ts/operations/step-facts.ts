@@ -98,7 +98,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
     // No entry says yet that a test file landed failing, so none is known to be owed.
     owed: [],
     records: values.adrs, absent: records.is === "named" ? records.records.filter((record) => !isThere(pointsTo(record))) : [],
-    integrations, merge: await mergeOf({ main, head, integration: header.integrationBranch }), isParked: isParked(document), isMerged: integrations.length > 0,
+    integrations, merge: (await mergeOf({ main, head, integration: header.integrationBranch })).is, isParked: isParked(document), isMerged: integrations.length > 0,
     standing: await standingWorktrees(asked, plan),
     evidence: run.evidence.flatMap((one) => evidenceIn(one) ?? []), deployTarget: header.deployTarget,
     evident: judged, judged,
@@ -178,14 +178,19 @@ const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<F
 
 // ---- the branch the release goes to
 
+export interface SeenMerge {
+  readonly is: FactsOfAStep["merge"];
+  /** Where the branch stands. Null where that is not known. */
+  readonly at: Commit | null;
+}
 /** Whether the branch holds the head, as it was last fetched where the project has an `origin`. */
-async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
-  if (integration === null) return "no-branch";
+export async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<SeenMerge> {
+  if (integration === null) return { is: "no-branch", at: null };
   const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
-  if (!remote.ok) return "not-known";
+  if (!remote.ok) return { is: "not-known", at: null };
   const tip = await ask(COMMANDS.commitAt(main, { name: `${remote.value === null ? "refs/heads" : "refs/remotes/origin"}/${integration}` }));
   const isHeld = tip === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
-  return isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen";
+  return { is: isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen", at: tip };
 }
 
 // ---- the criteria
