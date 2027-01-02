@@ -20,8 +20,11 @@ import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { slotsOf } from "../payload/ts/domain/admission/slots.ts";
+import { admissionEntries, settledEntries } from "../payload/ts/operations/admission.ts";
 import { judgeStart } from "../payload/ts/operations/events/before-agent-start.ts";
 import { clock } from "../payload/ts/system/clock.ts";
+import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
@@ -384,6 +387,17 @@ describe("THE MACHINE", () => {
     expect((await heardOf(claude, one, { call: "toolu_2" })).decision).toBe("none");
     const ends = admissionOf(one).entries.filter(({ kind }) => kind !== "slot-requested");
     expect(ends).toEqual([{ kind: "reservation-lapsed", request: idOf("slot-request", "old") }, { kind: "holder-dead", request: idOf("slot-request", "dead") }]);
+  }, LIMIT);
+  test("a slot is no longer counted once its holder is dead or its reservation has lapsed, and where it cannot be told what runs only the lapsed one is not", async () => {
+    const one = ready({});
+    const slot = (request: string) => ({ kind: "slot-requested", request: idOf("slot-request", request), harness: CORE, cores: 1, room: { inUse: 0, capacity: 8 } }) as const;
+    const [session, call] = [idOf("session", OTHER), idOf("tool-call", "toolu_old")];
+    keepInAdmission(one, [lineIn(at(1), { ...slot("lapsed"), work: { kind: "agent-start", session, call } }), lineIn(at(1), { ...slot("dead"), work: { kind: "agent-message", session, call, agent: idOf("agent", "a5") } })]);
+    const store = await storeOf(one);
+    const stands = async (deadline?: ReturnType<typeof deadlineIn>) => slotsOf(await settledEntries(at(60), store, deadline)).map(({ request: { request } }) => String(request));
+    expect(slotsOf(await admissionEntries(store))).toHaveLength(2);
+    expect(await stands()).toEqual([]);
+    expect(await stands(deadlineIn(0))).toEqual(["dead"]);
   }, LIMIT);
   test("where the machine has no room one more agent that writes is refused, and the only one is not", async () => {
     const tasks = [row("T1"), row("T2")];
