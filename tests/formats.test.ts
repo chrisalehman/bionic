@@ -174,7 +174,8 @@ describe("ADDED-LATER", () => {
   // Every other member of every format is required, and a mark set on one more would let a damaged line be read as a whole one.
   test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
     expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
-      "run-record.entry<approval-given>.commit", "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
+      "run-record.entry<approval-given>.commit", "run-record.entry<landing-returned>.direction", "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
+      "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
     ]);
   });
@@ -237,7 +238,7 @@ describe("ROUND", () => {
   test("text comes back as it was, whatever characters it holds", () => {
     const said = ["", "a|b\tc", "one\ntwo\r\nthree", "“quoted” \"plain\" \\ 日本 🏦", "\u0000\u001f\u2028\u2029", "\ud83c", "{\"format\":\"run-record\"}"];
     for (const words of said) {
-      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words } };
+      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words, direction: null } };
       const line = write(runRecord, entry);
       expect([line.indexOf("\n"), line.includes("\r")]).toEqual([line.length - 1, false]);
       expect(read(runRecord, succeeded(bytesOf(line)))).toEqual({ ok: true, value: { found: true, entries: [entry], damaged: [] } });

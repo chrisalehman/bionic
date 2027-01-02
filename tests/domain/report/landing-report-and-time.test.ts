@@ -77,7 +77,7 @@ const started = (task: Task, worktree: string | null = `tree-${task}`): Entry =>
 const ready = (task: Task): Entry => ({ kind: "task-ready", task, commit: A });
 const prepared = (task: Task, commit: Commit): Entry => ({ kind: "landing-prepared", task, commit, base: A, how: "queue" });
 const landed = (task: Task, commit: Commit, how: "queue" | "by-hand" = "queue"): Entry => ({ kind: "landed", task, commit, how });
-const returned = (task: Task, reason: string): Entry => ({ kind: "landing-returned", task, reason });
+const returned = (task: Task, reason: string): Entry => ({ kind: "landing-returned", task, reason, direction: null });
 const dropped = (task: Task): Entry => ({ kind: "task-dropped", task, reason: "not wanted", direction: null });
 const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
 const withdrawn = (of: string, early = false): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
@@ -86,7 +86,7 @@ const closed = (name: string, how: "answered" | "cause-gone" = "answered"): Entr
 const over = (how: "finished" | "abandoned" = "finished"): Entry => ({ kind: "run-closed", how, reason: null });
 const halt: Entry = { kind: "halt-given", words: "stop", direction: PROMPT };
 const haltEnded: Entry = { kind: "halt-ended", direction: PROMPT };
-const byHand = (action: string): Entry => ({ kind: "manual-action", action, reason: "no tool does it" });
+const byHand = (action: string): Entry => ({ kind: "manual-action", action, reason: "no tool does it", direction: null });
 
 let calls = 0;
 const END = { kind: "agent-entry-closed", how: "ended" } as const;

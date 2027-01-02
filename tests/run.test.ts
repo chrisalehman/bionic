@@ -86,7 +86,7 @@ function madeEntry(pick: Draws["pick"], below: Draws["below"]): Entry {
   const direction = pick([yes, { how: "waiting-reply", reply, said: "yes" } as const]);
   return pick<Entry>([
     { kind: "task-started", task, worktree: null }, { kind: "task-ready", task, commit }, { kind: "landing-prepared", task, commit, base: commit, how: "by-hand" },
-    { kind: "landed", task, commit, how: "queue" }, { kind: "landing-returned", task, reason: "red" }, { kind: "task-dropped", task, reason: "not wanted", direction: pick([null, direction]) },
+    { kind: "landed", task, commit, how: "queue" }, { kind: "landing-returned", task, reason: "red", direction: pick([null, direction]) }, { kind: "task-dropped", task, reason: "not wanted", direction: pick([null, direction]) },
     { kind: "reply-awaited", reply, turn: below(9), digest: idOf("digest", "d".repeat(64)), replies: ["yes"], sentence: "Is it?", replyLine: "Reply: yes" }, { kind: "reply-shown", reply },
     { kind: "decision-put", decision, question: pick(["a?", "b?"]), options: [], recommended: null }, { kind: "decision-ruled", decision, ruling: pick(["a", "b"]), direction: pick([null, direction]) },
     { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
