@@ -16,7 +16,7 @@ import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay
 import type { Plan } from "../plan/types.ts";
 import { type ReadingOfRun, runCanBeRead } from "../run/rules.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
-import { entryOfAction, messageOf, pendingActionHasItsMoment, tellingsOf, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
+import { entryOfAction, isDue, messageOf, pendingActionHasItsMoment, tellingsOf, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
 import type { News, PendingAction } from "./types.ts";
 import {
   type AddedTask, addedTaskIsRegistered, type AgentOnNoList, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold,
@@ -286,7 +286,7 @@ export const turnEndsWithNothingDue = refuses({
   decides: "The orchestrator's turn does not end while an action is due. It is held once for all of them and no more, and never for an agent that could be stopped or for what an open question holds.",
   appliesTo: "turn-end", override: "never", measuredAfresh: [],
   decide: ({ now, actions, heldBefore }: TurnEnd): { readonly actions: readonly string[] } | null => {
-    const due = actions.filter(({ due: at, isHeld, message }) => !isHeld && at <= now && message.message !== finishedAgentIsStopped.name);
+    const due = actions.filter((action) => isDue(action, now) && action.message.message !== finishedAgentIsStopped.name);
     return heldBefore || due.length === 0 ? null : { actions: due.map(entryOfAction) };
   },
 });
@@ -296,7 +296,7 @@ export const actionIsToldAtAPrompt = chooses({
   decides: "A prompt that starts a turn brings the orchestrator each action no turn was told of, and one that a turn was told of once its next moment has come. One that an open question holds is brought once, for the question itself is put again.",
   appliesTo: "prompt",
   decide: ({ now, action, told }: { readonly now: Timestamp; readonly action: WeighedAction<AnyMessage>; readonly told: RunState["pendingActionsTold"] }): boolean =>
-    tellingsOf(action, told).length === 0 || (!action.isHeld && action.due <= now),
+    tellingsOf(action, told).length === 0 || isDue(action, now),
 });
 
 /** How many things a prompt brings of each sort, and how many more stand that the harness would cut off. */

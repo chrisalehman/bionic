@@ -80,3 +80,4 @@ export interface ProcessIdentity {
   readonly pid: number;
   readonly startedAt: Timestamp;
 }
+export const isSameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean => one.pid === other.pid && one.startedAt === other.startedAt;

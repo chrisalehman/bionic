@@ -1,4 +1,5 @@
 // What the event at a submitted prompt says, beside what a rule says.
+import { RECORDED_BY_ITS_TOOL } from "../phrases.ts";
 import type { Wordings } from "../wording.ts";
 
 export type Facts = {
@@ -30,9 +31,9 @@ export const wordings: Wordings<Facts> = {
   "reply-used-already": ({ answer }) => `bionic: the answer “${answer}” was recorded before this prompt, so nothing more was recorded.`,
   "reply-refused": ({ answer }) => `bionic: this prompt is the principal's answer “${answer}”, and nothing was recorded from it. This is why:`,
   "reply-not-recorded": ({ answer, fault }) =>
-    `bionic: this prompt is the principal's answer “${answer}”, and it could not be recorded: ${fault}. Nothing counts as answered. Make the call of the tool that records the answer: it asks the principal at the approval prompt.`,
+    `bionic: this prompt is the principal's answer “${answer}”, and it could not be recorded: ${fault}. Nothing counts as answered. ${RECORDED_BY_ITS_TOOL}`,
   "reply-not-recorded-notice": ({ answer }) => `bionic did not record your answer “${answer}”. Claude is told why.`,
   "prompt-not-read": ({ fault }) =>
-    `bionic: whether this prompt answers a question that waits could not be looked up: ${fault}. Nothing was recorded from it. If it is an answer, make the call of the tool that records it: it asks the principal at the approval prompt.`,
+    `bionic: whether this prompt answers a question that waits could not be looked up: ${fault}. Nothing was recorded from it, so if it is an answer, it is not on record yet. ${RECORDED_BY_ITS_TOOL}`,
   "prompt-not-whole": ({ part, fault }) => `bionic: ${NOT_DONE[part]}: ${fault}.`,
 };

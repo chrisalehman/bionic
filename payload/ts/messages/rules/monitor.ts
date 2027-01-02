@@ -49,6 +49,7 @@ function finished({ task, agent, commit, waits }: Facts["finished-task-is-landed
   return `${who}. It was not said ready. Have it said with landing submit.${held}`;
 }
 
+const OR_LEAVE_IT = "or acknowledge with session acknowledge what you leave, and say why.";
 export const wordings: Wordings<Facts> = {
   "late-agent-is-at-work": ({ agent, minutes }) => `bionic: ${agent} is past the ${minutes} min of its brief and at work. There is nothing to do: leave it at its work.`,
   "late-agent-is-looked-at": ({ agent, minutes }) => `bionic: ${agent} is past the ${minutes} min of its brief, has not delivered and shows no work. Look whether it runs, and send it a message.`,
@@ -84,10 +85,10 @@ export const wordings: Wordings<Facts> = {
   "action-stands-to-be-acknowledged": ({ action, about, others }) =>
     `Nothing was recorded: no ${action}${about === "" ? "" : ` about ${about}`} stands, or it is acknowledged as it stands. ${others.length === 0 ? "" : `What stands under that name is about ${others.join(", ")}. `}Give one of those session pending lists.`,
   "turn-ends-with-nothing-due": ({ actions }) =>
-    `bionic: this turn ends while this is to be done: ${actions.join("; ")}. Do it now, or acknowledge with session acknowledge what you leave, and say why. After this one time bionic lets the turn end.`,
+    `bionic: this turn ends while this is to be done: ${actions.join("; ")}. Do it now, ${OR_LEAVE_IT} After this one time bionic lets the turn end.`,
   "prompt-is-told-what-stands": ({ actions, news, left }) => {
     const sorts = [...(actions === 0 ? [] : [`${actions} ${actions === 1 ? "thing is" : "things are"} to be done`]), ...(news === 0 ? [] : [`${news} ${news === 1 ? "is" : "are"} news`])];
-    const toDo = actions === 0 ? "" : " Do each, or acknowledge with session acknowledge what you leave, and say why.";
+    const toDo = actions === 0 ? "" : ` Do each, ${OR_LEAVE_IT}`;
     const more = left === 0 ? "" : ` ${left} more ${left === 1 ? "does" : "do"} not fit here: session pending lists everything.`;
     return `bionic: what follows on the run comes from bionic and not from the principal, who does not see it${sorts.length === 0 ? "" : `: ${sorts.join(", and ")}`}.${toDo}${more}`;
   },

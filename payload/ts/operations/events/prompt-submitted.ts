@@ -7,7 +7,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { SessionState } from "../../domain/agents/types.ts";
 import { actionIsToldAtAPrompt, type FoundMessage, newsAndActions, promptIsToldWhatStands } from "../../domain/monitor/news-and-actions.ts";
 import { runCanBeRead, sessionHearsItsOpening } from "../../domain/run/rules.ts";
-import type { RunQuestion, RunState } from "../../domain/run/types.ts";
+import type { RunState } from "../../domain/run/types.ts";
 import { personSitsAtTheProcess, promptIsReadAsAReply, replyToAQuestionNotShown } from "../../domain/steps/decision-rules.ts";
 import type { TypedReply } from "../../domain/steps/types.ts";
 import { clearValue, notKept } from "../../formats/change.ts";
@@ -17,13 +17,12 @@ import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import type { Said } from "../../messages/said.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import type { Store } from "../../system/store.ts";
 import { type FoundSession, sessionFound } from "../activation.ts";
 import { apply, type Means, type Working } from "../apply.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt } from "../kept.ts";
 import { openingText } from "../opening-text.ts";
 import { recordTypedAnswer } from "../principals-answers.ts";
-import { questionsNow } from "../questions.ts";
+import { questionsForThePrincipal } from "../questions.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
@@ -147,7 +146,7 @@ async function takenUp({ session, agent, folder, text }: Submitted, { own, activ
   // What waits beside it is read from the plan, the reviews and git, so only where the prompt is a reply if nothing does.
   const alone = promptIsReadAsAReply.decide({ ...asked, questions: [] });
   const isReply = alone.fits === "waiting-reply" || alone.fits === "reply-not-shown";
-  const reply = isReply && run !== null ? promptIsReadAsAReply.decide({ ...asked, questions: [...await waitingForThePrincipal(run, session, working.store), ...own.questions.map(() => null)] }) : alone;
+  const reply = isReply && run !== null ? promptIsReadAsAReply.decide({ ...asked, questions: [...(await questionsForThePrincipal(run, session, working.store)).map(({ about }) => about), ...own.questions.map(() => null)] }) : alone;
   if (reply.fits === "waiting-reply" && run !== null) return { reply, ...await recorded(run, reply, { ...working, session }) };
   const answer = reply.fits === "typed-command" ? await takeUpTyped({ session, folder, typed: reply }, working) : null;
   return { reply, says: answer?.says ?? [], notice: null };
@@ -163,11 +162,6 @@ async function recorded(run: RunState, reply: Parameters<typeof recordTypedAnswe
     case "not-recorded": return { says: [{ message: "reply-not-recorded", facts: { answer, fault: came.fault } }], notice: notRecorded };
     case "used-already": return { says: [{ message: "reply-used-already", facts: { answer } }], notice: null };
   }
-}
-/** What each question of the run is about that waits for the principal now. */
-async function waitingForThePrincipal(run: RunState, session: SessionId, store: Store): Promise<readonly RunQuestion["about"][]> {
-  const waiting = new Set((await questionsNow(run, session, store)).flatMap(({ wait }) => (wait.waitsOn === "principal" ? [wait.question.question] : [])));
-  return run.questions.flatMap(({ question, about }) => (waiting.has(question) ? [about] : []));
 }
 
 // ---- what stands in the run

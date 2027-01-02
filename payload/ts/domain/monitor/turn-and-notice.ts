@@ -57,6 +57,9 @@ const minutesOf = (seconds: number): number => Math.floor(seconds / MINUTE);
 /** The gap after something was done so many times: the first one, doubled with each time after, up to the longest. */
 export const repeatGap = (first: number, longest: number, times: number): number => Math.min(first * 2 ** (times - 1), longest);
 
+/** Whether an action is to be taken now. One that an open question holds is not, for the answer may make it needless. */
+export const isDue = ({ due, isHeld }: Pick<WeighedAction<AnyMessage>, "due" | "isHeld">, now: Timestamp): boolean => !isHeld && due <= now;
+
 type Standing = Pick<PendingAction<AnyMessage>, "message" | "about" | "since">;
 /** When a turn was told of the action, since it stands. */
 export const tellingsOf = ({ message, about, since }: Standing, told: RunState["pendingActionsTold"]): readonly Timestamp[] =>
@@ -95,7 +98,7 @@ const idleSessionIsGivenATurn = chooses({
   decides: "An idle session with something due is asked for one turn at a time: a request that stands is never renewed, and it is taken away once nothing is due.",
   appliesTo: "monitor",
   decide: (pass: Pass<AnyMessage>): PassDecision<AnyMessage>["turnRequest"] => {
-    const isAnythingDue = pass.actions.some(({ due, isHeld }) => !isHeld && due <= pass.now);
+    const isAnythingDue = pass.actions.some((action) => isDue(action, pass.now));
     if (pass.requestedAt !== null) return isAnythingDue ? "leave" : "take-away";
     return isAnythingDue && !isInTurn(pass) ? "ask" : "leave";
   },

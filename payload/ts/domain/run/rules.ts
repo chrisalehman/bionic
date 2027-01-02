@@ -1,5 +1,5 @@
 // The rules on what has happened in a run, which run a session works on, and what stands on the run by the principal's direction.
-import { parseId, type ProcessIdentity, type RunName, type SessionId } from "../../core/ids.ts";
+import { isSameProcess, parseId, type ProcessIdentity, type RunName, type SessionId } from "../../core/ids.ts";
 import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
@@ -245,7 +245,7 @@ export const sessionHearsItsOpening = chooses({
   name: "session-hears-its-opening",
   decides: "What a session hears as it opens is told at the first prompt of Claude Code's process, whichever of its sessions that prompt is in, and at no later one.",
   appliesTo: "prompt",
-  decide: ({ core, before }: TurnsByCore): boolean => !before.some(({ pid, startedAt }) => pid === core.pid && startedAt === core.startedAt),
+  decide: ({ core, before }: TurnsByCore): boolean => !before.some((one) => isSameProcess(one, core)),
 });
 
 export const sessionIsToldItsRun = tells({

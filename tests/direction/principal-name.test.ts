@@ -7,14 +7,14 @@ import { appendFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { replyUse } from "../../payload/ts/formats/claims/reply-use.ts";
 import { questionOfApproval } from "../../payload/ts/operations/put-to-principal.ts";
-import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { digestAt, headOf, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
-import { ago, ATTENDED, inWorld, keep, message, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
+import { ago, ATTENDED, inWorld, keep, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
+import { message, ruled } from "../support/tool-answers.ts";
 
 const LIMIT = 60_000;
 type OfRun = ReturnType<typeof runEntriesOf>[number];
@@ -63,9 +63,9 @@ const isUsed = (one: World, reply = "r1"): boolean => existsSync(keptAt(one, rep
 const approvedWith = (one: World, said: string): OfRun =>
   ({ kind: "approval-given", of: "step1", documents: [digestAt(requirementsAt(one))], commit: headOf(one), early: false, direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said } });
 /** The one line to the principal, and what the orchestrator is told so that it does not record the same again. */
-const TO_PRINCIPAL = message({ message: "reply-recorded-notice", facts: { answer: LONG } });
-const toOrchestrator = (one: World): string => [message({ message: "reply-recorded", facts: { answer: LONG } }), message({ message: "approval-was-given", facts: { of: "step1", commit: headOf(one), amends: false } })].join("\n\n");
-const notShown = (answer: string): string => wordingOfRule({ rule: "reply-to-a-question-not-shown", facts: { answer } });
+const TO_PRINCIPAL = message("reply-recorded-notice", { answer: LONG });
+const toOrchestrator = (one: World): string => [message("reply-recorded", { answer: LONG }), message("approval-was-given", { of: "step1", commit: headOf(one), amends: false })].join("\n\n");
+const notShown = (answer: string): string => ruled("reply-to-a-question-not-shown", { answer });
 
 interface How {
   readonly more?: Readonly<Record<string, unknown>>;
@@ -193,8 +193,8 @@ describe("PRINCIPAL-NAME", () => {
     mkdirSync(dirname(folder), { mode: 0o500 });
     const { says, notices } = saidIn(await submitted(one, LONG));
     expect(recordedBy(one)).toEqual([]);
-    expect(says).toStartWith(message({ message: "reply-not-recorded", facts: { answer: LONG, fault: `EACCES, at ${folder}` } }));
-    expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer: LONG } })]);
+    expect(says).toStartWith(message("reply-not-recorded", { answer: LONG, fault: `EACCES, at ${folder}` }));
+    expect(notices).toEqual([message("reply-not-recorded-notice", { answer: LONG })]);
   }, LIMIT);
 
   // No operation records these by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
@@ -211,15 +211,15 @@ describe("PRINCIPAL-NAME", () => {
         const { says, notices } = saidIn(await submitted(one, answer));
         expect(before).toBeGreaterThan(0);
         expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
-        expect(says).toStartWith([message({ message: "reply-refused", facts: { answer } }), message({ message: "answer-not-read", facts: { answer } })].join("\n\n"));
-        expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer } })]);
+        expect(says).toStartWith([message("reply-refused", { answer }), message("answer-not-read", { answer })].join("\n\n"));
+        expect(notices).toEqual([message("reply-not-recorded-notice", { answer })]);
       }, LIMIT);
     }
   });
 
   test("where the plan is gone, what else waits is not known: a reply is said not to be read, and another prompt says nothing of it", async () => {
     const without = (): World => { const one = asks(between()); unlinkSync(planAt(one)); return one; };
-    const unread = message({ message: "prompt-not-read", facts: { fault: `the plan of the run ${RUN} was taken away while it was read` } });
+    const unread = message("prompt-not-read", { fault: `the plan of the run ${RUN} was taken away while it was read` });
     for (const said of [LONG, SHORT]) {
       const one = without();
       expect([said, saidIn(await submitted(one, said)).says.startsWith(unread), recordedBy(one), isUsed(one)]).toEqual([said, true, [], false]);
@@ -233,7 +233,7 @@ describe("PRINCIPAL-NAME", () => {
     const { says, notices } = saidIn(await submitted(one, LONG));
     expect(recordedBy(one)).toEqual([]);
     expect(isUsed(one)).toBe(false);
-    expect(says).toStartWith([message({ message: "reply-refused", facts: { answer: LONG } }), wordingOfRule({ rule: "approval-is-of-what-was-put", facts: { of: "step1" } })].join("\n\n"));
-    expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer: LONG } })]);
+    expect(says).toStartWith([message("reply-refused", { answer: LONG }), ruled("approval-is-of-what-was-put", { of: "step1" })].join("\n\n"));
+    expect(notices).toEqual([message("reply-not-recorded-notice", { answer: LONG })]);
   }, LIMIT);
 });

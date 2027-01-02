@@ -9,12 +9,12 @@ import { PAGES_THAT_TAKE_A_RUN_UP } from "../payload/ts/operations/tools/run-cou
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
-import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { idOf } from "./formats/samples.ts";
 import type { ClaudeCode } from "./stub/claude-code.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { approvalOfPlan, beginRun, committed, keepInRun, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
-import { ACTIVE, ago, between, DECISIONS, entriesOf, inWorld, keep, LATE, LATE_IS_TOLD, message, MINUTE, NOTHING, onThePlan, OPENING, PRINT, prompted, requestAt, saidIn, saying, stands, toldOf, turnsOf, worded } from "./support/submitted-prompt.ts";
+import { ACTIVE, ago, between, DECISIONS, entriesOf, inWorld, keep, LATE, LATE_IS_TOLD, MINUTE, NOTHING, onThePlan, OPENING, PRINT, prompted, requestAt, saidIn, saying, stands, toldOf, turnsOf } from "./support/submitted-prompt.ts";
+import { message, ruled } from "./support/tool-answers.ts";
 import type { World } from "./start/planted.ts";
 
 /** Milliseconds for one test: a case starts the core, and git some dozens of times. */
@@ -95,7 +95,7 @@ describe("a typed command", () => {
     keep(one, 5 * MINUTE, LATE);
     await inWorld(one, async (claude) => {
       const { says } = saidIn(await prompted(claude, COMMAND));
-      const [begun = ""] = message({ message: "run-taken-up", facts: { run: "a", plan: planAt(one), step: 0, isFinished: false, halt: "", instructions: [], waiting: [], page: "" } }).split("\n");
+      const [begun = ""] = message("run-taken-up", { run: "a", plan: planAt(one), step: 0, isFinished: false, halt: "", instructions: [], waiting: [], page: "" }).split("\n");
       expect(says).toContain(begun);
       expect(says).toEndWith([stands({ actions: 1 }), LATE_IS_TOLD].join("\n\n"));
       expect(entriesOf(one).map(({ kind }) => kind)).toContain("session-activated");
@@ -133,7 +133,7 @@ describe("a reply to a question that never stood on the screen", () => {
   const REPLY = idOf("reply", "r1");
   const DIGEST = idOf("digest", "a".repeat(64));
   const waits: ToldOfRun = { kind: "reply-awaited", reply: REPLY, turn: 3, digest: DIGEST, replies: ["D7: 1", "D7: 2"], sentence: "Which pond?", replyLine: "D7: 1 or D7: 2" };
-  const notShown = (answer: string): string => wordingOfRule({ rule: "reply-to-a-question-not-shown", facts: { answer } });
+  const notShown = (answer: string): string => ruled("reply-to-a-question-not-shown", { answer });
   test("is told of in the one wording, before what stands in the run, and another prompt is not", async () => {
     const one = between();
     keepInRun(one, ago(5 * MINUTE), [waits]);
@@ -172,7 +172,7 @@ describe("what stands in the run", () => {
     const one = between(LATE);
     keepInRun(one, ago(MINUTE), [{ kind: "task-started", task, worktree: null }, { kind: "landed", task, commit, how: "queue" } satisfies ToldOfRun]);
     await inWorld(one, async (claude) => {
-      expect(saidIn(await prompted(claude))).toEqual(saying(...OPENING, stands({ actions: 1, news: 1 }), LATE_IS_TOLD, worded("landed-task-is-told", { task, commit })));
+      expect(saidIn(await prompted(claude))).toEqual(saying(...OPENING, stands({ actions: 1, news: 1 }), LATE_IS_TOLD, ruled("landed-task-is-told", { task, commit })));
       expect(toldOf(one)).toEqual(["late-answer-is-told before-shell-command", "landed-task-is-told T-9"]);
       expect(saidIn(await prompted(claude))).toEqual(NOTHING);
     });
@@ -203,7 +203,7 @@ describe("what stands in the run", () => {
     put(join(one.project, ".bionic/config.yaml"), `regression-command: ${COMMAND}\n`);
     keepInRun(one, ago(50 * MINUTE), [...approvalOfPlan(one), { kind: "step-taken", step: 4 }]);
     keep(one, 60 * MINUTE, ACTIVE, onThePlan(one));
-    const due = (commit: string): readonly string[] => [stands({ actions: 1 }), worded("full-test-run-is-told", { run: "full", commit, command: COMMAND })];
+    const due = (commit: string): readonly string[] => [stands({ actions: 1 }), ruled("full-test-run-is-told", { run: "full", commit, command: COMMAND })];
     await inWorld(one, async (claude) => {
       await opened(claude);
       const head = committed(one.project, { "src/pond.ts": "1\n" });
@@ -224,17 +224,17 @@ describe("what stands in the run", () => {
       expect(told).toBeGreaterThan(5);
       expect(told).toBeLessThan(events.length);
       expect(says.length).toBeLessThanOrEqual(10_000);
-      expect(says).toBe([stands({ actions: told, left: events.length - told }), ...events.slice(0, told).map((event) => worded("late-answer-is-told", { event, times: 1 }))].join("\n\n"));
+      expect(says).toBe([stands({ actions: told, left: events.length - told }), ...events.slice(0, told).map((event) => ruled("late-answer-is-told", { event, times: 1 }))].join("\n\n"));
       // The rest was never told, so the next prompt brings it.
-      expect(saidIn(await prompted(claude)).says).toContain(worded("late-answer-is-told", { event: events[told] ?? "", times: 1 }));
+      expect(saidIn(await prompted(claude)).says).toContain(ruled("late-answer-is-told", { event: events[told] ?? "", times: 1 }));
     });
   }, LIMIT);
 });
 
 describe("a run that cannot be read", () => {
   type Facts = { readonly record: "read" | "absent" | "not-read"; readonly plan: "read" | "absent" | "not-read" };
-  const cannotBeRead = (facts: Facts): readonly string[] => [stands({ actions: 1 }), worded("run-can-be-read", { run: RUN, ...facts })];
-  const notLookedUp = (fault: string): string => message({ message: "prompt-not-read", facts: { fault } });
+  const cannotBeRead = (facts: Facts): readonly string[] => [stands({ actions: 1 }), ruled("run-can-be-read", { run: RUN, ...facts })];
+  const notLookedUp = (fault: string): string => message("prompt-not-read", { fault });
   const recordOf = (one: World): string => keptAt(one, runRecord.place, { run: RUN });
   test("is told of as any action is, where its plan is gone or may not be read", async () => {
     for (const [harm, plan] of [[(one: World) => unlinkSync(planAt(one)), "absent"], [(one: World) => chmodSync(planAt(one), 0), "not-read"]] as const) {
@@ -273,7 +273,7 @@ describe("a run that cannot be read", () => {
 });
 
 describe("a store that cannot be read or written", () => {
-  const notDone = (part: "stands" | "request" | "turn" | "first", fault: string): string => message({ message: "prompt-not-whole", facts: { part, fault } });
+  const notDone = (part: "stands" | "request" | "turn" | "first", fault: string): string => message("prompt-not-whole", { part, fault });
   const recordOf = (one: World): string => keptAt(one, sessionRecord.place, { session: SESSION });
   test("with a damaged line in the session's record nothing is read as a reply or told of the run, and each is said", async () => {
     const one = between(LATE);
@@ -281,7 +281,7 @@ describe("a store that cannot be read or written", () => {
     const fault = `sessions/${SESSION}/record.jsonl is damaged at line 12`;
     await inWorld(one, async (claude) => {
       const { says } = saidIn(await prompted(claude, "D7: 2"));
-      expect(says).toContain([message({ message: "prompt-not-read", facts: { fault } }), notDone("stands", fault), notDone("turn", fault)].join("\n\n"));
+      expect(says).toContain([message("prompt-not-read", { fault }), notDone("stands", fault), notDone("turn", fault)].join("\n\n"));
       expect(says).toContain(DECISIONS);
     });
   }, LIMIT);

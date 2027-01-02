@@ -1,6 +1,6 @@
 // The rules on slots: whether a request is let in, what ends a slot or a reservation, and which holders are asked after. What ends one
 // is given as the entries to add to the record. An end that stands twice in it changes nothing, so two readers may add the same.
-import type { AgentId, ProcessIdentity, ToolCallId } from "../../core/ids.ts";
+import { type AgentId, isSameProcess, type ProcessIdentity, type ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
@@ -138,14 +138,13 @@ export const reservationsLapse = chooses({
 
 // ---- the processes that hold slots
 
-const isSame = (one: ProcessIdentity, other: ProcessIdentity): boolean => one.pid === other.pid && one.startedAt === other.startedAt;
 export const holdersAskedAfter = chooses({
   name: "holders-asked-after",
   decides: "The system is asked only about the processes that hold a slot or a reservation now, each once, and never again about one that is noted as dead.",
   appliesTo: "tool",
   decide: ({ entries }: OfRecord): readonly ProcessIdentity[] => {
     const holders = slotsOf(entries).map(({ request }) => request.harness);
-    return holders.filter((holder, place) => holders.findIndex((one) => isSame(one, holder)) === place);
+    return holders.filter((holder, place) => holders.findIndex((one) => isSameProcess(one, holder)) === place);
   },
 });
 export const deadHoldersNoted = chooses({
@@ -153,7 +152,7 @@ export const deadHoldersNoted = chooses({
   decides: "Each slot and each reservation of a process that is dead is noted so, once, and holds nothing from then on; a process nobody could ask about counts as alive.",
   appliesTo: "tool",
   decide: ({ entries, holders }: OfRecord & { readonly holders: readonly SlotHolder[] }): readonly SlotEnd[] =>
-    ended("holder-dead", slotsOf(entries).filter(({ request }) => holders.some(({ harness, alive }) => alive === "dead" && isSame(harness, request.harness)))),
+    ended("holder-dead", slotsOf(entries).filter(({ request }) => holders.some(({ harness, alive }) => alive === "dead" && isSameProcess(harness, request.harness)))),
 });
 
 export const slotRules = [
