@@ -129,7 +129,7 @@ describe("WITHDRAW", () => {
     await using claude = open(one);
     const { id, result } = await call(claude, WITHDRAW, { task: "T1" });
     expect(result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: ["T2"] } })));
-    expect(returned(one)).toEqual([{ kind: "landing-returned", task: T1, reason: says({ message: "landing-taken-back", facts: {} }), direction: byTheCall(id) }]);
+    expect(returned(one)).toEqual([{ kind: "landing-returned", task: T1, reason: "withdrawn", direction: byTheCall(id) }]);
     await claude.endCore();
     expect((await call(claude, WITHDRAW, { task: "T1" })).result).toEqual(refused(["no-withdrawal-of-task-not-queued", { task: "T1", queue: ["T2"] }]));
     expect(returned(one)).toHaveLength(1);
