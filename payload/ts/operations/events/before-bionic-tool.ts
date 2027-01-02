@@ -15,6 +15,7 @@ import { callHasAnOpenRun, movingARunAsks, namedRunIsOfTheProject, runOfACall, r
 import type { RunOfCall } from "../../domain/run/types.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
+import { resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { keepCaller } from "../caller.ts";
@@ -46,13 +47,13 @@ export async function beforeTool(call: BeforeTool, working: Working): Promise<An
   const about = called.onlyReads ? await readingOf(called, who, working.store) : { run: who.own, refusals: [] };
   const mayNot = [...turnedAway, ...about.refusals];
   const refusals = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
-  const questions = refusals.length > 0 ? [] : [...consult([directingCallAsks] as const, { called }, [], "never"), ...(await questionsOfMoving(call, working.store))];
+  const questions = [...consult([directingCallAsks] as const, { called }, [], "never"), ...(await questionsOfMoving(call, working.store))];
 
   const notKept = await keepCaller(toolCall, {
     session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: about.run.found === "one" ? about.run.run : null,
     tool: called.tool, refusals, questions,
   }, working);
-  return { refusals: [...refusals, ...notKept], questions, messages: turnedAway.length === 0 ? [] : notReadOf(called, who) };
+  return { refusals: [...refusals, ...notKept], questions, messages: turnedAway.length > 0 || called.mayCall === "main-thread" ? notReadOf(called, who) : [] };
 }
 
 /** What is known of the one who calls. */
@@ -91,10 +92,10 @@ function turnedAwayBy({ tool, mayCall, arguments: given }: CalledTool, who: Who)
   const guarded = isMainThread && mayCall !== "anyone" && mayCall !== "orchestrator-or-any-agent";
   return consult([noToolWithAgentsNotToldApart, toolIsForItsCaller] as const, { ...input, agents: who.state.value.agents, guarded }, [], "at-first-refusal");
 }
-/** What could not be read, where that may be why the caller was turned away. */
-function notReadOf({ tool }: CalledTool, { state, own, project: { unread } }: Who): readonly DeclaredMessage[] {
+/** What could not be read, where that may be why the caller was turned away, or where a run is to be taken up and it may be that one. */
+function notReadOf({ tool, mayCall }: CalledTool, { state, own, project: { unread } }: Who): readonly DeclaredMessage[] {
   if (!state.ok) return [{ message: "caller-not-told", facts: { tool, why: state.error } }];
-  return own.found === "none" && unread.length > 0 ? [{ message: "runs-not-read", facts: { runs: unread } }] : [];
+  return (own.found === "none" || mayCall === "main-thread") && unread.length > 0 ? [{ message: "runs-not-read", facts: { runs: unread } }] : [];
 }
 
 interface Reading {
@@ -107,7 +108,8 @@ async function readingOf({ arguments: given }: CalledTool, { own, project: { run
   const named = textOf(given["run"]);
   if (named === null) return { run: runOfAReading.decide({ named, own, open }), refusals: [] };
   const id = parseId("run", named);
-  const isOfProject = id.ok && (await idsKept(runBegun.place, store)).includes(id.value);
+  const kept = await tried(idsKept(runBegun.place, store));
+  const isOfProject = id.ok && (!kept.ok || kept.value.includes(id.value));
   return {
     run: runOfAReading.decide({ named: id.ok && isOfProject ? id.value : null, own, open }),
     refusals: consult([namedRunIsOfTheProject] as const, { named, isOfProject, open }, [], "never"),
@@ -117,7 +119,10 @@ async function readingOf({ arguments: given }: CalledTool, { own, project: { run
 /** To take up an open run that another session directs is to move it, and whoever is asked for that is told which session it is taken from. */
 async function questionsOfMoving({ session, folder, bionicTool: { mayCall, arguments: given } }: BeforeTool, store: Store): Promise<readonly Question[]> {
   const plan = mayCall === "main-thread" ? textOf(given["plan"]) : null;
-  const run = plan === null ? null : await runOfPlan(pathIn(folder, plan), store);
+  const at = plan === null ? null : resolved(pathIn(folder, plan));
+  // Where it cannot be told which run is the plan's, it is said which runs cannot be read, and the tool cannot take such a one up.
+  const found = at?.ok === true ? await tried(runOfPlan(at.value, store)) : null;
+  const run = found?.ok === true ? found.value : null;
   return run === null || run.closed !== null ? [] : consult([movingARunAsks] as const, { session, run }, [], "never");
 }
 

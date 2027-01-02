@@ -5,14 +5,16 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { runOf } from "../../payload/ts/operations/runs.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { ALONE, before, inSession, left, OF_PAYMENTS, PAYMENTS, plainCall, twoRuns } from "../support/two-runs.ts";
+import { ALONE, before, inSession, left, OF_PAYMENTS, PAYMENTS, plainCall, REFUNDS, twoRuns } from "../support/two-runs.ts";
 import { lineOf } from "./offered.ts";
 
 const PRINT = { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" };
@@ -65,6 +67,29 @@ describe("NAMED", () => {
       expect([recordOf(where) === then, await orchestratorOf(where)]).toEqual([true, OF_PAYMENTS]);
       // The yes brings the call to its tool, which then has the name to move.
       expect([tool, (await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" })).ran]).toEqual([tool, true]);
+    }
+  });
+
+  test("a plan is looked for from the folder the call is made in", async () => {
+    const { where } = twoRuns();
+    planOf(where);
+    mkdirSync(join(where.project, "docs/plans"), { recursive: true });
+    await using claude = inSession(where, ALONE);
+    const asked = async (cwd: string, plan: string): Promise<string> => (await claude.happened("PreToolUse", `${OWN_TOOL}run_bind`, { tool_input: { plan }, tool_use_id: `toolu_from_${plan.length}`, cwd })).reasons.join();
+    expect(await asked(join(where.project, "docs/plans"), `../../${bind.plan}`)).toEndWith(`\n\n${moving}`);
+    expect(await asked(join(where.project, "docs/plans"), bind.plan)).not.toContain(moving);
+  });
+
+  test("a run that cannot be read holds up no other: a run is begun or moved as before, and Claude is told which cannot be read", async () => {
+    const { where } = twoRuns();
+    planOf(where);
+    writeFileSync(keptAt(where, runBegun.place, { run: REFUNDS }), "{ damaged");
+    const unread = [wordingOfMessage({ message: "runs-not-read", facts: { runs: [`runs/${REFUNDS}/begun.json was not read: damaged`] } })];
+    await using own = inSession(where, OF_PAYMENTS);
+    await using other = inSession(where, ALONE);
+    for (const [claude, plan, moves] of [[own, bind.plan, false], [other, bind.plan, true], [other, "new.plan.md", false]] as const) {
+      const { heard } = await before(claude, "run_bind", { plan });
+      expect([plan, heard.decision, heard.reasons.join().endsWith(moving), heard.context]).toEqual([plan, "asked", moves, unread]);
     }
   });
 

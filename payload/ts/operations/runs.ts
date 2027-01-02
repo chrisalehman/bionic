@@ -31,11 +31,21 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
  */
 export const runOf = async (run: RunName, store: Store): Promise<RunState | null> => (await readRun(run, store))?.state ?? null;
 
-/** The run that was begun for a plan, whichever session directs it. */
+/**
+ * The run that was begun for a plan, whichever session directs it. The plan is named by its resolved path. A run that is found is given
+ * whatever else is damaged; where none is, a beginning that cannot be read may be the very one, so this fails.
+ */
 export async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
-  const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
+  const unread: string[] = [];
+  const begun = await valuesOf(await idsKept(runBegun.place, store), async (run) => {
+    const one = await tried(valueAt(runBegun, { run }, store, failsOnUnread));
+    if (!one.ok) unread.push(one.error);
+    return one.ok ? one.value : null;
+  });
   const [run] = [...begun].find(([, one]) => holds(one.plan, plan)) ?? [];
-  return run === undefined ? null : runOf(run, store);
+  if (run !== undefined) return runOf(run, store);
+  if (unread.length > 0) throw new Error(unread.join("; "));
+  return null;
 }
 
 export interface RunsOfProject {

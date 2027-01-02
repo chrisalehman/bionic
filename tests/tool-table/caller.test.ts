@@ -3,7 +3,8 @@
 // runs open.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { toolCallClaim } from "../../payload/ts/formats/claims/tool-call-claim.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
@@ -147,6 +148,20 @@ describe("CALLER", () => {
     expect((await before(other, "task_start", plainCall("task_start"))).heard).toMatchObject({ decision: "none", context: [] });
     // Given by its name it is one of the project's all the same, and the tool says what is wrong with it.
     expect((await before(other, "run_show", { run: PAYMENTS })).heard.decision).toBe("none");
+  });
+
+  test("where it cannot be listed which runs there are, a run that is named goes on to its tool, which says what is wrong", async () => {
+    const own = twoRuns();
+    const runs = dirname(dirname(keptAt(own.where, runRecord.place, { run: PAYMENTS })));
+    chmodSync(runs, 0);
+    try {
+      await using claude = inSession(own.where, OF_PAYMENTS);
+      const { id, heard } = await before(claude, "run_show", { run: PAYMENTS });
+      expect<unknown>([heard.decision, left(own.where, id)?.run]).toEqual(["none", PAYMENTS]);
+      expect((await before(claude, "run_show", { run: "two words" })).heard.decision).toBe("refused");
+    } finally {
+      chmodSync(runs, 0o700);
+    }
   });
 
   test("a name the table does not show is refused at the event, and leaves no file", async () => {

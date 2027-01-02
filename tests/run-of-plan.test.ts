@@ -26,6 +26,16 @@ test("a plan has the run that was begun for it, with what its record holds, whic
   expect(await of("plans/one.plan.md")).toBeNull();
 });
 
+test("a run that is there is found beside one that cannot be read, and a plan that has none is then not said to have none", async () => {
+  const where = world();
+  keepRun(where, "invoices", { at: at(0), plan: "other.plan.md", entries: [] });
+  keepRun(where, "payments", { at: at(0), plan: "one.plan.md", entries: [directedBy("s-1")] });
+  writeFileSync(keptAt(where, runBegun.place, { run: "invoices" }), "{ damaged");
+  const store = await storeOf(where);
+  expect(String((await runOfPlan(join(where.project, "one.plan.md"), store))?.run)).toBe("payments");
+  await expect(runOfPlan(join(where.project, "new.plan.md"), store)).rejects.toThrow("runs/invoices/");
+});
+
 test("where one run's beginning cannot be read, no plan is said to have none", async () => {
   const where = world();
   keepRun(where, "payments", { at: at(0), plan: "one.plan.md", entries: [directedBy("s-1")] });
