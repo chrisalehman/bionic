@@ -1,12 +1,11 @@
 // How the call of a tool is answered: the caller is taken up, the arguments are read by the tool's line, and then its handler is asked.
 import type { ToolCallId } from "../core/ids.ts";
-import { wordingOfMessage } from "../messages/message.ts";
-import { wordingOfRule } from "../messages/rule.ts";
+import { wordingOfSaid } from "../messages/said.ts";
 import type { Wording } from "../messages/wording.ts";
 import type { Means, Working } from "../operations/apply.ts";
-import { takeCaller } from "../operations/caller.ts";
+import { type Called, takeCaller, type ToolAnswer } from "../operations/caller.ts";
 import { formText } from "./arguments.ts";
-import { type Called, NOT_BUILT, type ToolAnswer, type ToolCourse, type ToolHandler } from "./handler.ts";
+import { NOT_BUILT, type ToolCourse, type ToolHandler } from "./handler.ts";
 import { HANDLERS } from "./handlers.ts";
 import { type GivenTo, isToolName, readCall, TABLE, type ToolName } from "./table.ts";
 
@@ -17,19 +16,25 @@ interface ToolCall {
   /** Null where the call names none. */
   readonly id: ToolCallId | null;
 }
-/** One wording for each rule that refused, or the one of what the tool did or did not do. */
+/** One wording for each thing there is to say: what a rule said, and what the tool did or did not do. */
 interface Answered {
   readonly says: readonly Wording[];
   readonly failed: boolean;
 }
 
 const handled = async <Given>(tool: ToolName, handler: ToolHandler<Given> | typeof NOT_BUILT, course: ToolCourse<Given>): Promise<ToolAnswer> =>
-  handler === NOT_BUILT ? { did: false, says: { message: "tool-not-built", facts: { tool } } } : handler(course);
+  handler === NOT_BUILT ? { did: false, says: [{ message: "tool-not-built", facts: { tool } }] } : handler(course);
 
 async function answerOf<Name extends ToolName>(tool: Name, given: ToolCall["arguments"], called: Called): Promise<ToolAnswer> {
   const read = readCall(tool, given);
-  if (!read.ok) return { did: false, says: { message: "tool-arguments-unread", facts: { tool, takes: TABLE[tool].forms.map(formText), unread: read.error.arguments } } };
+  if (!read.ok) return { did: false, says: [{ message: "tool-arguments-unread", facts: { tool, takes: TABLE[tool].forms.map(formText), unread: read.error.arguments } }] };
   return handled<GivenTo[Name]>(tool, HANDLERS[tool], { ...called, given: read.value });
+}
+
+/** An answer without a word would leave its reader to guess, so a tool that gives one is at fault, and it throws. */
+export function worded({ did, says }: ToolAnswer): Answered {
+  if (says.length === 0) throw new Error("a tool answered nothing");
+  return { says: says.map(wordingOfSaid), failed: !did };
 }
 
 /**
@@ -40,7 +45,6 @@ export async function answerToolCall({ tool, arguments: given, id }: ToolCall, m
   if (!isToolName(tool)) return null;
   const working: Working = { ...means, over: unwanted };
   const call = await takeCaller(id, tool, working);
-  if (!call.ok) return { says: call.error.map((one) => wordingOfRule(one)), failed: true };
-  const { did, says } = await answerOf(tool, given, { ...working, ...call.value });
-  return { says: [wordingOfMessage(says)], failed: !did };
+  if (!call.ok) return worded({ did: false, says: call.error });
+  return worded(await answerOf(tool, given, { ...working, ...call.value, opened: [] }));
 }
