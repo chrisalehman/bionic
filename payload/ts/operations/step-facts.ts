@@ -20,7 +20,7 @@ import type { Plan, Step, Task } from "../domain/plan/types.ts";
 import { approvalsNamedBy } from "../domain/plan/waits.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
+import { APPROVED_AT, approvalIn, approvalOf, RELEASE } from "../domain/steps/approvals.ts";
 import { type AskedStep, environmentsIn, isDue } from "../domain/steps/asked.ts";
 import { GROWTH } from "../domain/steps/condition-rules.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
@@ -68,7 +68,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep & { rea
   const values = document.head.values;
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
 
-  const judged = judgedCriteria({ asked, plan, criteria, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
+  const judged = judgedCriteria({ asked, plan, criteria, isSeen: (criterion) => isSeen(criterion, run) });
   const states = judged.map(({ criterion, state }) => ({ criterion, state }));
 
   const tasks = [...plan.tasks.values()];
@@ -198,7 +198,7 @@ export async function criteriaOfRun(under: RunUnderWay) {
   const { document, plan } = planned;
   const { header } = plan;
   const [approvals, design, branch] = await Promise.all([
-    approvalsOf(under, header), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
+    approvalsOf(under, plan), designOf(document, begun.plan, (pointer) => pointedFrom(pointer, { main })), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
   ]);
   const head = branch.head ?? await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" }));
   const command = head === null ? null : await commandOf(main, head, configuration.values);
@@ -255,6 +255,8 @@ interface JudgedCriteria {
   /** Whether the principal said that they saw it. */
   readonly isSeen: (criterion: string) => boolean;
 }
+/** Only the approval itself says so, and a yes that was given in advance is none. */
+const isSeen = (criterion: string, { approvals: given }: RunState): boolean => approvalOf({ of: criterion, given, now: [] }).is === "standing";
 type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
 const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, tasks, state, word }) => ({
   criterion: id, tier, state: state.is, isSeen: isSeen(id),
@@ -288,7 +290,7 @@ function testOf(criterion: Criterion, { criterionTests }: RunState, readings: re
 }
 
 /** Which of these tests a commit holds: the file is there, and the title stands in it. Where there is no commit, none is held. */
-async function heldAt(commit: Commit | null, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
+export async function heldAt(commit: Commit | null, main: string, tests: readonly NamedTest[]): Promise<(test: NamedTest) => boolean> {
   if (commit === null) return () => false;
   const files = new Map(await Promise.all([...new Set(tests.map(({ file }) => file))].map(async (path) => [path, await ask(COMMANDS.fileAt(main, { commit, path }))] as const)));
   return ({ file, title }) => files.get(file)?.raw.includes(title) === true;

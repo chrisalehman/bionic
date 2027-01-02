@@ -1,12 +1,14 @@
 // Everything that happened in a run, in the order it happened. What the run has come to is worked out from it and stored nowhere.
 import { fixedName } from "../../core/ids.ts";
+import { ALLOWANCES } from "../documents/head.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, directionAtPrompt, directionToBegin, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
+import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, type Shape, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
 const permission = id("permission");
+const earlyApproval = id("early-approval");
 const opinion = id("opinion");
 const question = id("open-question");
 const ruling = id("ruling");
@@ -43,6 +45,33 @@ const about = variants("is", {
  */
 const wayToLand = oneOf("queue", "by-hand");
 
+const allowance = oneOf(...ALLOWANCES);
+/** What an answer to a decision gives beside the ruling, as soon as it is given. */
+const grantsOf = <Answer>(answer: Shape<Answer>) => listOf(variants("what", {
+  "approval": { answer, approval: text, words: text },
+  "allowance": { answer, allowance, to: wholeNumber },
+  /** The plan whose change the principal was shown, so that no answer adopts another text. */
+  "plan": { answer, shown: digest },
+  /** The version, and each bad result of it that the decision showed. */
+  "release-over": { answer, commit, bad: listOf(members({ of: text, says: text })) },
+  /** By its name, and by the file of its review and its number there. */
+  "cause": { answer, cause: text, review: digest, number: wholeNumber, resolution: oneOf("fix", "defer") },
+}));
+const YES_OR_NO = oneOf("yes", "no");
+const wordsOfADecision = { holds: listOf(text), undoing: oneOf("easy", "costly", "never"), undoingWhy: text, principle: orNull(text), facts: listOf(text), why: text, changed: orNull(text) };
+/** A decision with every word it was put in, so that it can be shown and put again, and each answer does what the principal was shown. */
+const wholeDecision = variants("form", {
+  "options": { ...wordsOfADecision, measures: listOf(text), options: listOf(members({ text, patch: flag, values: listOf(text) })), recommends: wholeNumber, grants: grantsOf(wholeNumber) },
+  "yes-or-no": { ...wordsOfADecision, yes: text, no: text, recommends: YES_OR_NO, grants: grantsOf(YES_OR_NO) },
+});
+/** How a decision was settled. `own` is the orchestrator's, with what it rests on and the minutes it adds. */
+const settledDecision = variants("how", {
+  "option": { option: wholeNumber },
+  "yes-or-no": { answer: YES_OR_NO },
+  "rejected": { words: text },
+  "own": { rule: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text) },
+});
+
 const shape = members({
   ...entryHead,
   entry: variants("kind", {
@@ -63,13 +92,16 @@ const shape = members({
     "reply-awaited": { reply, turn: wholeNumber, digest, replies: listOf(wordedText), sentence: wordedText, replyLine: wordedText },
     /** Added a second time it changes nothing. */
     "reply-shown": { reply },
-    /** The commit it was given at, which a yes to no document counts for. Null where that is not kept. */
-    "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, direction },
+    /**
+     * The commit it was given at, which a yes to no document counts for. Null where that is not kept. An early one has a number, and its
+     * digests are of the text of each task that waited for it, for the document it is of is not there yet.
+     */
+    "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, number: addedOrNull(earlyApproval), direction },
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
-    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
+    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text), whole: addedOrNull(wholeDecision) },
     /** The direction is null where the orchestrator ruled itself. */
-    "decision-ruled": { decision, ruling: text, direction: orNull(direction) },
+    "decision-ruled": { decision, ruling: text, settled: addedOrNull(settledDecision), direction: orNull(direction) },
     /** A ruling in the principal's words on what no decision asks yet. It stands until it is withdrawn or the run is closed. */
     "standing-ruling-given": { ruling, words: text, direction },
     "standing-ruling-withdrawn": { ruling, direction },
@@ -87,9 +119,11 @@ const shape = members({
     "instruction-ended": { instruction, how: oneOf("withdrawn", "settled"), home: addedOrNull(home), direction: addedOrNull(direction) },
     /** Its use is named by the call the principal was asked about, which the direction holds. */
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
-    "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
+    /** The words are the principal's. Null where they were not kept. */
+    "standing-permission-given": { permission, action: text, object: text, words: addedOrNull(text), direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
-    "allowance-raised": { allowance: text, to: wholeNumber, direction },
+    /** The minutes it adds to the run. Null where nobody said. */
+    "allowance-raised": { allowance: text, to: wholeNumber, adds: addedOrNull(wholeNumber), direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction: directionAtPrompt },
     /** `why` the design's test was no longer the right one. Null in an entry from before it was kept. */
     "criterion-test-changed": { criterion: text, from: text, to: text, why: addedOrNull(wordedText), direction },
@@ -132,7 +166,10 @@ const shape = members({
      */
     "diagnosis-recorded": { question: text, missed: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text), decided: wordedText },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
-    "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
+    /** The reason is what the agent said, or why no answer came. */
+    "opinion-given": { opinion, result: text, reason: addedOrNull(text), file: orNull(absolutePath) },
+    /** The text stands as it is over what the opinion objects to, for this reason. */
+    "opinion-kept": { opinion, reason: text },
 
     // ---- the rest
 

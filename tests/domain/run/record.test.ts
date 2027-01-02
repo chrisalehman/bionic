@@ -67,10 +67,11 @@ const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, 
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
 const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
-const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], commit: null, early, direction });
+const approval = (early: boolean, direction: Directed = yes, of = "plan"): Entry => ({ kind: "approval-given", of, documents: [PLAN], commit: null, early, number: null, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
-const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null });
-const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, direction });
+const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null, whole: null });
+const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
+const ownRuling: Entry = { kind: "decision-ruled", decision: D1, ruling: "the smallest one", settled: { how: "own", rule: "the smallest one", cause: "two would do", belongs: "the ledger", adds: 0, kept: null }, direction: null };
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
 const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
@@ -79,11 +80,12 @@ const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: 
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
 const forbids: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "never touch the ledger", direction: yes };
 const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
-const permission = (object: string): Entry => ({ kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push", object, direction: yes });
+const permission = (object: string, id = "P1"): Entry => ({ kind: "standing-permission-given", permission: idOf("permission", id), action: "push", object, words: "that one, yes", direction: yes });
+const early = (number: string | null, of = "deploy-db"): Entry => ({ kind: "approval-given", of, documents: [PLAN], commit: null, early: true, number: number === null ? null : idOf("early-approval", number), direction: yes });
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
-const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, direction: yes });
+const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, adds: null, direction: yes });
 const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
 const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
@@ -94,7 +96,8 @@ const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests f
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
-const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "it is", file: null };
+const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "objects", reason: "it builds what is there", file: null };
+const opinionKept = (reason: string): Entry => ({ kind: "opinion-kept", opinion: idOf("opinion", "O1"), reason });
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
@@ -112,8 +115,10 @@ interface Case {
   /** The entries that do not count, by their place. */
   readonly not?: Readonly<Record<number, NotCounted["why"]>>;
 }
-const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, shown: isShown, used: null }]]) });
-const decided = (decision: Held | undefined, by: Held | null | undefined): Gives => ({ decisions: new Map([[D1, { ...decision, ruled: by }]]) });
+const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
+/** A decision as it was put last, with each time before. */
+const decided = (decision: Held | undefined, by: Held | null | undefined, ...earlier: readonly (readonly [Held | undefined, Held | null | undefined])[]): Gives =>
+  ({ decisions: new Map([[D1, { ...decision, isAsked: true, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
 const nothing = (): Gives => ({});
@@ -149,6 +154,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "approval-given": [
     { does: "the early approval and the approval itself both stand", entries: [approval(true), approval(false)], gives: (early, itself) => ({ approvals: [itself, early] }) },
     { does: "given again, the last stands", entries: [approval(false), approval(false)], gives: (_, last) => ({ approvals: [last] }) },
+    { does: "an early one given again under a number of its own, the last stands", entries: [early("S1"), early("S2")], gives: (_, last) => ({ approvals: [last] }) },
+    { does: "an early one whose number a ruling or a permission has does not count", entries: [ruling, early("S1"), permission("branch a", "S2"), early("S2"), early("S3")], gives: (one, _, two, __, three) => ({ standingRulings: [one], permissions: [two], approvals: [three] }), not: { 1: "stands-already", 3: "stands-already" } },
     { does: "by a reply that waited and was shown, it stands", entries: [waits, shown, approval(false, byReply)], gives: (one, _, given) => ({ ...replies(one, true), approvals: [given] }) },
     { does: "by a reply that was not shown, it does not", entries: [waits, approval(false, byReply)], gives: (one) => replies(one, false), not: { 1: "reply-not-shown" } },
     { does: "by a reply shown only later, it does not", entries: [waits, approval(false, byReply), shown], gives: (one) => replies(one, true), not: { 1: "reply-not-shown" } },
@@ -161,7 +168,9 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "decision-put": [
     { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
-    { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (_, __, again) => decided(again, null) },
+    { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (one, by, again) => decided(again, null, [one, by]) },
+    { does: "each time it was put is kept, in their order", entries: [put("a?"), put("b?"), ruled("b", yes), put("c?")], gives: (one, two, by, again) => decided(again, null, [one, null], [two, by]) },
+    { does: "put again, what its last answer approved is approved no more", entries: [put("a?"), approval(false, yes, "D1"), put("b?"), approval(false)], gives: (one, _, again, other) => ({ ...decided(again, null, [one, null]), approvals: [other] }) },
   ],
   "decision-ruled": [
     { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
@@ -170,10 +179,16 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the orchestrator's own never stands over the principal's", entries: [put("a?"), ruled("a", yes), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a second ruling of the same hand does not count", entries: [put("a?"), ruled("a", null), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a ruling on a decision that was not put is none", entries: [ruled("a", yes)], gives: nothing, not: { 0: "names-nothing" } },
+    {
+      does: "what the orchestrator took by itself stands without a question, and is no time it was put", entries: [ownRuling],
+      gives: (by) => ({ decisions: new Map([[D1, { at: by?.["at"], decision: D1, question: "two would do", options: [], recommended: null, whole: null, isAsked: false, ruled: by, earlier: [] }]]) }),
+    },
+    { does: "once that is put, it waits for the principal as for the first time", entries: [ownRuling, put("a?")], gives: (_, one) => decided(one, null) },
     { does: "by a reply that was not shown, it is none of the principal's", entries: [put("a?"), ruled("a", byReply)], gives: (one) => decided(one, null), not: { 1: "reply-not-shown" } },
   ],
   "standing-ruling-given": [
     { does: "it stands, also once the run was closed and opened again", entries: [ruling, closes, opensAgain], gives: (one) => ({ standingRulings: [one] }) },
+    { does: "of two given one number the first has it, whatever it is", entries: [ruling, forbids, permission("branch a", "S1")], gives: (one) => ({ standingRulings: [one] }), not: { 1: "stands-already", 2: "stands-already" } },
   ],
   "standing-ruling-withdrawn": [
     { does: "the ruling is gone", entries: [ruling, rulingBack("S1")], gives: nothing },
@@ -208,7 +223,10 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "with no instruction there is nothing to end", entries: [orderEnds("I1", "settled")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "override-given": [{ does: "each one is held with its commit", entries: [overridden(C1), overridden(C2)], gives: (...all) => ({ overrides: all }) }],
-  "standing-permission-given": [{ does: "given again, the last stands", entries: [permission("branch a"), permission("branch b")], gives: (_, last) => ({ permissions: [last] }) }],
+  "standing-permission-given": [
+    { does: "of two given one number the first has it", entries: [permission("branch a"), permission("branch b")], gives: (one) => ({ permissions: [one] }), not: { 1: "stands-already" } },
+    { does: "a number is no other one's, also once it was taken back", entries: [permission("branch a"), permissionBack(yes), permission("branch b"), permission("branch c", "P2")], gives: (...all) => ({ permissions: [all[3]] }), not: { 2: "stands-already" } },
+  ],
   "standing-permission-withdrawn": [
     { does: "the permission is gone", entries: [permission("branch a"), permissionBack(yes)], gives: nothing },
     { does: "it counts also where its reply was not shown", entries: [permission("branch a"), permissionBack(byReply)], gives: nothing },
@@ -267,12 +285,17 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     },
   ],
   "opinion-asked": [
-    { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null }] }) },
-    { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null }] }) },
+    { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null, kept: null }] }) },
+    { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null, kept: null }] }) },
   ],
   "opinion-given": [
-    { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given }] }) },
+    { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given, kept: null }] }) },
     { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "opinion-kept": [
+    { does: "the last reason why the text was kept stands beside the answer", entries: [opinion("one?"), opinionGiven, opinionKept("a"), opinionKept("b")], gives: (asked, given, _, kept) => ({ opinions: [{ asked, given, kept }] }) },
+    { does: "nothing is kept over an answer that did not come", entries: [opinion("one?"), opinionKept("a")], gives: (asked) => ({ opinions: [{ asked, given: null, kept: null }] }), not: { 1: "names-nothing" } },
+    { does: "nor over a question nobody asked", entries: [opinionKept("a")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "manual-action": [
     { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) },
@@ -370,7 +393,7 @@ describe("the rules", () => {
   });
 
   test("approved-text-is-kept refuses where no copy of an approved text is kept, and lets pass where each is", () => {
-    const given = { at: moment(1), of: "plan", documents: [PLAN, DESIGN], commit: null, early: false, direction: yes };
+    const given = { at: moment(1), of: "plan", documents: [PLAN, DESIGN], commit: null, early: false, number: null, direction: yes };
     expect(approvedTextIsKept.consult({ run, approval: given, kept: new Set([PLAN]) })).toEqual({ rule: "approved-text-is-kept", says: "refuse", facts: { run: "payments", approved: "plan", missing: [DESIGN] } });
     expect(approvedTextIsKept.decide({ run, approval: given, kept: new Set(given.documents) })).toBeNull();
   });

@@ -15,7 +15,7 @@ import { storeOf, type World } from "../start/planted.ts";
 import { git } from "../support/host.ts";
 import { committed, withNoCommit } from "../support/run-on-disk.ts";
 import { document, type Entry, expectNothingRecorded, headOf, keepInPayments, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan } from "../support/run-with-criteria.ts";
-import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
+import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled, twice } from "../support/tool-answers.ts";
 import { inSession, OF_PAYMENTS, PAYMENTS } from "../support/two-runs.ts";
 
 const SUITE = "tests/pond.test.ts";
@@ -32,7 +32,8 @@ function atWork(): World {
   committed(where.project, { [SUITE]: 'test("POND", () => {});\ntest("LAKE", () => {});\n' });
   return where;
 }
-const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return await answer(claude, tool, given); };
+/** What a tool answers, without the offer to have a refusal let through that follows some of them. */
+const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return offered(await answer(claude, tool, given)).answer; };
 /** A reason of blanks is refused by the form of the arguments, before any rule on it is asked. */
 const unread = (tool: string, takes: string): Answer => not(message("tool-arguments-unread", { tool, takes: [takes], unread: ["why"] }));
 /** A refutation by a review that read everything so far. */
@@ -213,7 +214,7 @@ describe("criterion waive", () => {
     expect(did).toBe(true);
     expect(says).toMatchObject([
       { message: "criterion-was-waived", facts: { criterion: "AC-1", why: GIVEN.why, commit: headOf(where), questions: [] } },
-      { message: "criterion-not-recorded", facts: { what: "question", criterion: "may-go", fault: containing("no longer wanted") } },
+      { message: "question-not-closed", facts: { question: "may-go", fault: containing("no longer wanted") } },
     ]);
     expect([waivers(where).length, entriesIn(where, PAYMENTS, "open-question-closed")]).toEqual([1, []]);
   }, LIMIT);
@@ -238,6 +239,19 @@ describe("criterion waive", () => {
     expectNothingRecorded(atWork(), { tool: "criterion_waive", given: GIVEN, notRecorded: "bionic: it could not be made sure that the waiver of AC-1" }), LIMIT);
   test("it is the orchestrator's alone", async () => expectOnlyTheOrchestrator(withPlan(), "criterion_waive", GIVEN), LIMIT);
 });
+
+// ---- what comes before the principal's yes
+
+test("the principal is asked for no yes that the tool would then refuse, and for one that it would take", async () => {
+  const where = atWork();
+  await using claude = inSession(where, OF_PAYMENTS);
+  const unknown = ruled("criterion-is-of-the-requirements", { unknown: ["AC-9"], criteria: ALL });
+  for (const [tool, given] of [["criterion_set-test", { criterion: "AC-1", test: LAKE, why: "the wrong one" }], ["criterion_waive", { criterion: "AC-1", why: "not this year" }]] as const) {
+    const [refused, asked] = [await call(claude, tool, { ...given, criterion: "AC-9" }), await call(claude, tool, given, "person-no")];
+    expect([tool, refused.before.decision, refused.before.reasons, refused.ran]).toEqual([tool, "refused", [unknown], false]);
+    expect([tool, asked.before.decision, asked.ran]).toEqual([tool, "asked", false]);
+  }
+}, LIMIT);
 
 // ---- where it stands
 

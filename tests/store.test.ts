@@ -11,9 +11,13 @@ import { createInterface } from "node:readline";
 import { readJson } from "../payload/ts/claude-code/protocol.ts";
 import { fixedName, type OwnedPath, type OwningFolder } from "../payload/ts/core/ids.ts";
 import { failed, succeeded } from "../payload/ts/core/result.ts";
+import { keepCopy } from "../payload/ts/formats/change.ts";
 import { closeOutCall } from "../payload/ts/formats/claims/close-out-call.ts";
+import { documentCopy } from "../payload/ts/formats/claims/document-copy.ts";
 import { read, type RecordRead, write } from "../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { apply } from "../payload/ts/operations/apply.ts";
+import { clock } from "../payload/ts/system/clock.ts";
 import { protectedStoreInHome } from "../payload/ts/system/owned.ts";
 import { makeStore, namesKept, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
 import { code, fileCalls, sources, UNREAD } from "./shape/sources.ts";
@@ -521,6 +525,17 @@ describe("KEPT", () => {
       expect(await putWhole(at, text)).toEqual({ ok: true, value: "written" });
       expect([readFileSync(pathOf(at), "utf8"), modeOf(pathOf(at)), readdirSync(dirname(pathOf(at)))]).toEqual([text, "600", ["file.json"]]);
     }
+  });
+
+  test("a copy of a document is kept under its digest once: kept again it is there already, and another document has its own", async () => {
+    const store = valueOf(await makeStore(world()));
+    const working = { store, clock, over: new AbortController().signal };
+    const of = (text: string): OwnedPath => ({ owner: store.protected, names: [fixedName("copies"), documentCopy.digestOf(new TextEncoder().encode(text))] });
+    for (const text of ["# One\n", "# One\n", "# Two\n"]) {
+      expect(await apply(keepCopy(documentCopy, new TextEncoder().encode(text)), working)).toEqual({ gave: "done" });
+      expect([readFileSync(pathOf(of(text)), "utf8"), modeOf(pathOf(of(text)))]).toEqual([text, "600"]);
+    }
+    expect(readdirSync(dirname(pathOf(of("# One\n")))).length).toBe(2);
   });
 
   test("a file that is not there, one that holds nothing and one that cannot be read are three answers", async () => {

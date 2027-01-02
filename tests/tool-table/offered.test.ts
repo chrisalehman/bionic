@@ -122,6 +122,7 @@ describe("OFFERED", () => {
       "orchestrator-named": ["run_bind", "run_resume"],
       "setting-chosen": ["run_set", "landing_set-check"],
       "approval-given": ["approval_record", "decision_rule"],
+      "approval-withdrawn": ["approval_record", "standing_withdraw"],
       "waiver-given": ["decision_rule", "criterion_waive", "review_waive"],
       "instruction-given": ["instruction_add", "agent_rule"],
       "instruction-ended": ["instruction_withdraw", "instruction_settle"],

@@ -6,8 +6,8 @@ import { access, chmod, mkdir, readdir, readFile, realpath, rename, rm, stat, un
 import { dirname, join } from "node:path";
 import type { OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { locate, type NotOwned } from "./owned.ts";
-import { codeOf, holdsGit, isSame, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
+import { liesInProtectedStore, locate, type NotOwned } from "./owned.ts";
+import { codeOf, holdsGit, isSame, namedFrom, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- reading
 
@@ -16,6 +16,9 @@ export const readBytes = (path: string): Promise<Result<Uint8Array | null, Unrea
 
 /** A text as a file would hold it, for what reads a kept file's bytes and is asked about a file that is still to be written. */
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+/** What bytes say. A letter that cannot be read stands for itself, so that one of them hides nothing of the rest. */
+export const textIn = (bytes: Uint8Array): string => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
 /** A file's text, or null where there is none. Bytes that are no text are an error, since a letter in their place would hide the damage. */
 export async function readText(path: string): Promise<Result<string | null, Unread>> {
@@ -40,7 +43,7 @@ export async function readAnyText(path: string): Promise<Result<string | null, U
   if (!there.ok) return there;
   if (there.value?.isFile() !== true) return succeeded(null);
   const bytes = await readBytes(real.value);
-  return !bytes.ok ? bytes : succeeded(bytes.value === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.value));
+  return !bytes.ok ? bytes : succeeded(bytes.value === null ? null : textIn(bytes.value));
 }
 
 // ---- writing
@@ -106,13 +109,30 @@ export const makeFolderAbove = (at: OwnedPath): Promise<Result<string, NotOwned 
 async function folderMade(at: OwnedPath, which: (path: string) => string): Promise<Result<string, NotOwned | Unwritten>> {
   const place = locate(at);
   if (!place.ok) return place;
-  const path = which(place.value.path);
+  return madeFolder(which(place.value.path));
+}
+async function madeFolder(path: string): Promise<Result<string, Unwritten>> {
   try {
     await mkdir(path, { recursive: true, mode: FOLDER });
     return succeeded(path);
   } catch (error) {
     return failed({ path, code: codeOf(error) });
   }
+}
+
+/**
+ * Makes a folder for documents of the project, with the folders above it that are not there, and gives the path it leads to. Documents are
+ * the person's: no folder of them is bionic's, so nothing bionic removes can reach them, and a folder of them may be a link to another one
+ * of the project. None is made outside the project, in git's own folder, or where a protected store may stand.
+ */
+export async function makeDocumentFolder(path: string, project: string): Promise<Result<string, Unwritten>> {
+  const [top, at] = [resolved(project), resolved(path)];
+  if (!top.ok) return top;
+  if (!at.ok) return at;
+  const named = namedFrom(top.value, at.value, [".git"]);
+  if (named === null) return failed({ path, code: "not-in-the-project" });
+  if (named.slice(top.value.length).split("/").includes(".git") || liesInProtectedStore(at.value)) return failed({ path, code: "protected-place" });
+  return madeFolder(at.value);
 }
 
 // ---- the removal

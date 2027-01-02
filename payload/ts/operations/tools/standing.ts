@@ -1,0 +1,162 @@
+// What the tools on what the principal gives in advance do: a ruling on what no decision asks yet, a permission for one action on one
+// thing, and a yes to an approval that is not reached. Each stands until it is withdrawn or the run is closed.
+import { consult } from "../../core/consult.ts";
+import { maskCommand } from "../../core/mask.ts";
+import { failed, type Result, succeeded } from "../../core/result.ts";
+import { endNumber } from "../../core/text/numbers.ts";
+import type { Refusal } from "../../domain/declared.ts";
+import { projectActions } from "../../domain/permissions/actions.ts";
+import { permittedActionIsListed, permittedThingIsOne, standingWordIsThereToWithdraw, standingWordsAreOnOneLine } from "../../domain/permissions/standing.ts";
+import { readPlan, soundOf } from "../../domain/plan/reader.ts";
+import type { Plan } from "../../domain/plan/types.ts";
+import type { RunState } from "../../domain/run/types.ts";
+import { isGivenFor, tasksWaitingFor, textOfTask } from "../../domain/steps/approvals.ts";
+import type { Way } from "../../domain/steps/direction.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
+import { localMoment } from "../../system/clock.ts";
+import { textIn } from "../../system/files.ts";
+import { addAndRead } from "../added.ts";
+import { unlessRead } from "../approvals-given.ts";
+import { askedBy } from "../asked.ts";
+import { type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { askEarly } from "../early-approvals.ts";
+import type { Judging } from "../evidence-files.ts";
+import { giveInAdvance } from "../numbered.ts";
+import { refusalsMet } from "../overrides.ts";
+import { runUnderWay } from "../run-read.ts";
+import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
+
+const judgedBy = <Found>(refused: readonly Said[], found: Found): Result<Found, ToolAnswer> => (refused.length > 0 ? failed(not(...refused)) : succeeded(found));
+
+// ---- a ruling
+
+const OF_A_RULING = [standingWordsAreOnOneLine] as const;
+interface Ruling {
+  readonly text: string;
+}
+async function mayRule({ text }: Ruling, called: CallToCome): Judging<OpenRun> {
+  const own = await openRunOf(called);
+  return own.ok ? judgedBy(consult(OF_A_RULING, { words: maskCommand({ raw: text }) }, openedIn(OF_A_RULING, called), "never"), own.value) : own;
+}
+export const refusalsOfRuling = async (given: Ruling, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayRule(given, called));
+export async function rule(given: Ruling, called: Called): Promise<ToolAnswer> {
+  const own = await mayRule(given, called);
+  if (!own.ok) return own.error;
+  const direction = directed(called);
+  const number = await giveInAdvance("ruling", (ruling) => ({ kind: "standing-ruling-given", ruling, words: given.text, direction }), own.value.run.run, called);
+  return number.ok ? did({ message: "ruling-stands", facts: { number: number.value } }) : not({ message: "given-in-advance-not-recorded", facts: { what: "ruling", fault: number.error } });
+}
+
+// ---- a permission
+
+const OF_A_PERMISSION = [standingWordsAreOnOneLine, permittedActionIsListed, permittedThingIsOne] as const;
+interface Permission {
+  readonly text: string;
+  readonly action: string;
+  readonly on: string;
+}
+async function mayPermit({ text, action, on }: Permission, called: CallToCome): Judging<{ readonly open: OpenRun; readonly object: string }> {
+  const own = await openRunOf(called);
+  if (!own.ok) return own;
+  const under = await runUnderWay(own.value.run, called.caller.session, called.store);
+  const unread = unlessRead(under);
+  if (unread !== null) return failed(unread);
+  const { commands, faults } = askedBy(textIn(under.configuration.bytes));
+  // A secret is covered before any rule sees the text, so no refusal shows it.
+  const object = maskCommand({ raw: on });
+  const input = { words: maskCommand({ raw: text }), text, action, on: object, own: projectActions(commands, faults) };
+  return judgedBy(consult(OF_A_PERMISSION, input, openedIn(OF_A_PERMISSION, called), "never"), { open: own.value, object });
+}
+export const refusalsOfPermit = async (given: Permission, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayPermit(given, called));
+export async function permit(given: Permission, called: Called): Promise<ToolAnswer> {
+  const may = await mayPermit(given, called);
+  if (!may.ok) return may.error;
+  const { open, object } = may.value;
+  const [direction, { action, text: words }] = [directed(called), given];
+  const number = await giveInAdvance("permission", (permission) => ({ kind: "standing-permission-given", permission, action, object, words, direction }), open.run.run, called);
+  return number.ok ? did({ message: "permission-stands", facts: { number: number.value, action, on: object } }) : not({ message: "given-in-advance-not-recorded", facts: { what: "permission", fault: number.error } });
+}
+
+// ---- an approval before its time
+
+export async function approveEarly(names: readonly string[], called: Called): Promise<ToolAnswer> {
+  const own = await openRunOf(called);
+  return own.ok ? askEarly(names, own.value, called) : own.error;
+}
+
+// ---- what stands, and how it ends
+
+type Entry = RunEntry["entry"];
+type At = Pick<RunState["permissions"][number], "at">;
+/** One thing that stands by what the principal gave in advance, by the number it is known by. Null where the record kept none. */
+type Standing = At & { readonly number: number | null } & (
+  | { readonly is: "ruling"; readonly entry: RunState["standingRulings"][number] }
+  | { readonly is: "permission"; readonly entry: RunState["permissions"][number] }
+  | { readonly is: "early-approval"; readonly entry: RunState["approvals"][number] }
+);
+/** All that stands on a run, in the order it was given in. */
+function standingOn({ standingRulings, permissions, approvals }: RunState): readonly Standing[] {
+  return [
+    ...standingRulings.map((entry) => ({ is: "ruling", number: endNumber(entry.ruling), at: entry.at, entry } as const)),
+    ...permissions.map((entry) => ({ is: "permission", number: endNumber(entry.permission), at: entry.at, entry } as const)),
+    ...approvals.flatMap((entry) => (entry.early ? [{ is: "early-approval", number: entry.number === null ? null : endNumber(entry.number), at: entry.at, entry } as const] : [])),
+  ].toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0));
+}
+
+const OF_AN_END = [standingWordIsThereToWithdraw] as const;
+interface Ending {
+  readonly number: number;
+}
+function mayEndIn({ number }: Ending, run: RunState, called: CallToCome): Result<Standing, ToolAnswer> {
+  const standing = standingOn(run);
+  const refused = consult(OF_AN_END, { number, given: standing.flatMap((one) => one.number ?? []) }, openedIn(OF_AN_END, called), "never");
+  const one = standing.find((each) => each.number === number);
+  if (one === undefined && refused.length === 0) throw new Error("nothing with this number stands and no rule refused it");
+  return one === undefined ? failed(not(...refused)) : succeeded(one);
+}
+async function mayWithdraw(given: Ending, called: CallToCome): Judging<{ readonly open: OpenRun; readonly one: Standing }> {
+  const own = await openRunOf(called);
+  if (!own.ok) return own;
+  const one = mayEndIn(given, own.value.run, called);
+  return one.ok ? succeeded({ open: own.value, one: one.value }) : one;
+}
+export const refusalsOfWithdrawal = async (given: Ending, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayWithdraw(given, called));
+function endOf(one: Standing, direction: Way<"permission-prompt">): Entry {
+  switch (one.is) {
+    case "ruling": return { kind: "standing-ruling-withdrawn", ruling: one.entry.ruling, direction };
+    case "permission": return { kind: "standing-permission-withdrawn", permission: one.entry.permission, direction };
+    case "early-approval": return { kind: "approval-withdrawn", of: one.entry.of, early: true, direction };
+  }
+}
+export async function withdraw(given: Ending, called: Called): Promise<ToolAnswer> {
+  const may = await mayWithdraw(given, called);
+  if (!may.ok) return may.error;
+  const { open, one } = may.value;
+  const added = await addAndRead(open.run, endOf(one, directed(called)), called);
+  if (!added.ok) return not({ message: "given-in-advance-not-recorded", facts: { what: "withdrawal", fault: added.error } });
+  // Another call may have withdrawn it since the run was read, and then the rule refuses this one by the run as it stands now.
+  const again = added.value.counts ? null : mayEndIn(given, added.value.run, called);
+  return again?.ok === false ? again.error : did({ message: "given-in-advance-was-withdrawn", facts: { number: given.number, what: one.is } });
+}
+
+export async function list(called: Called): Promise<ToolAnswer> {
+  const found = await runAskedAbout(called);
+  if (!found.ok) return found.error;
+  const { run, plan: document } = found.value;
+  const plan = document === null ? null : soundOf(readPlan(document));
+  const standing = standingOn(run);
+  return did(...standing.length === 0 ? [{ message: "nothing-given-in-advance", facts: { run: run.run } } as const] : standing.map((one) => told(one, plan)));
+}
+function told({ number, at, ...one }: Standing, plan: Plan | null): Said {
+  const when = { number: number ?? 0, given: localMoment(at) };
+  switch (one.is) {
+    case "ruling": return { message: "ruling-of-run", facts: { ...when, words: one.entry.words } };
+    case "permission": return { message: "permission-of-run", facts: { ...when, action: one.entry.action, on: one.entry.object, words: one.entry.words ?? "" } };
+    case "early-approval": {
+      const { of } = one.entry;
+      const waiting = plan === null ? [] : tasksWaitingFor(of, plan);
+      const changed = waiting.filter((task) => !isGivenFor(one.entry, textOfTask(task)));
+      return { message: "early-approval-of-run", facts: { ...when, of, tasks: waiting.map(({ id }) => id), changed: changed.map(({ id }) => id) } };
+    }
+  }
+}

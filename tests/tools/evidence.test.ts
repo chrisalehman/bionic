@@ -14,7 +14,7 @@ import { committed, withNoCommit } from "../support/run-on-disk.ts";
 import {
   document, type Entry, expectNothingRecorded, headOf, keepInPayments, keepShownFailure, keepTestRun, type KeptTestRun, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan,
 } from "../support/run-with-criteria.ts";
-import { answer, type Answer, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
+import { answer, type Answer, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled, twice } from "../support/tool-answers.ts";
 import { ALONE, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS } from "../support/two-runs.ts";
 
 const ALL = "sh all.sh";
@@ -28,7 +28,8 @@ const FAILED: KeptTestRun["report"] = { as: "failed", exitLine: "Exit code 1" };
 function atWork(configuration = CONFIGURATION): World {
   return withPlan({ criteria: CRITERIA, configuration }).where;
 }
-const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return await answer(claude, tool, given); };
+/** What a tool answers, without the offer to have a refusal let through that follows some of them. */
+const ask = async (where: World, tool: Parameters<typeof answer>[1], given: Parameters<typeof answer>[2]): Promise<Answer> => { await using claude = inSession(where, OF_PAYMENTS); return offered(await answer(claude, tool, given)).answer; };
 const evidence = (where: World) => entriesIn(where, PAYMENTS, "evidence-recorded");
 type Recorded = Extract<Entry, { kind: "evidence-recorded" }>;
 const root = ({ project }: World) => idOf("commit", git(project, "rev-list", "--max-parents=0", "HEAD"));
