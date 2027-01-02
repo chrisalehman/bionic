@@ -216,6 +216,7 @@ describe("BRANCH", () => {
     const before = head(one);
     keepInRun(one, at(2), [evidence("release-check", "passed", { commit: before }), { kind: "approval-given", of: "release", documents: [], commit: before, early: false, direction: PROMPT }]);
     withNoCommit(one);
+    expect(() => git(one.project, "cat-file", "-e", before)).toThrow();
     const found = await factsOf(one);
     expect(found).toMatchObject({ head: null, faults: 0, state: { is: "never-run" }, releaseCheck: "behind", merge: "not-known", approvedAt: before, since: "not-read" });
     expect(criterion(found, "AC-1")).toMatchObject({ state: "not-shown", isDue: true });
