@@ -68,7 +68,7 @@ async function mainThread({ run, checkout }: Asking, scratch: readonly string[])
   const plan = await orNotJudged("run-not-read", planUnderWay(under));
   if (!plan.ok) return plan;
   // Only its plan says what is the run's, so without one the grant is that of a session that directs none.
-  if (plan.value.text === null) return succeeded({ ...ofSession, unread: { because: "run-not-read", fault: `no plan stands at ${under.begun.plan}` } });
+  if (plan.value.text === null) return succeeded({ ...ofSession, unread: { because: "run-not-read", fault: under.begun.plan } });
   const { plan: { header: { workingBranch, requirements, design } } } = plan.value;
 
   const worktrees = await orNotJudged("record-not-read", ofRun(under, checkout));

@@ -6,7 +6,6 @@ import type { AgentId, SessionId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
-import { isActive } from "../../domain/agents/session-state.ts";
 import type { JoinedAgentEntry } from "../../domain/agents/types.ts";
 import type { Refusal } from "../../domain/declared.ts";
 import { grantOf, requestedFiles } from "../../domain/permissions/grants.ts";
@@ -14,23 +13,20 @@ import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, reservedActionIsNotGranted,
 } from "../../domain/permissions/requests.ts";
 import type { TouchedFile } from "../../domain/permissions/reserved.ts";
-import { entriesOfKind } from "../../domain/run/entries.ts";
 import { readCommand } from "../../domain/shell-command/command-text.ts";
 import { filesTouched } from "../../domain/shell-command/files-touched.ts";
 import type { CommandsRun, FileAccess, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
-import { sessionRecord } from "../../formats/records/session-record.ts";
 import { type Environment, readEnvironment } from "../../system/environment.ts";
 import { resolved } from "../../system/paths.ts";
 import { spotsOf } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import { actionsIn, changing, permissionFor, runOfTheCall, settingsWritten } from "../actions-asked.ts";
+import { sessionFound } from "../activation.ts";
 import { askerOf, type FoundAsker, type NotJudged, orNotJudged } from "../asker.ts";
 import { namedPath, placeOf } from "../asked.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
-import { recordAt } from "../kept.ts";
 import { configurationOf, type RunUnderWay } from "../run-read.ts";
-import { sessionOf } from "../sessions.ts";
 
 export interface AskedPermission {
   readonly session: SessionId;
@@ -91,7 +87,7 @@ async function gathered(asked: AskedPermission, store: Store): Promise<Found> {
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
   const checkout = await checkoutAsked(project.value);
-  const { isKnownActive, session } = await sessionAsked(asked, store);
+  const { isActive, session } = await sessionAsked(asked, store);
   const { values } = await configurationOf(checkout.ok ? checkout.value.main : project.value.folder);
 
   const { requested: request, folder, agent, permission } = asked;
@@ -100,7 +96,7 @@ async function gathered(asked: AskedPermission, store: Store): Promise<Found> {
   const typed = request.of === "call" && request.call.kind === "shell-command" ? typedIn(request.call.command, folder, environment) : null;
   const run = session.ok ? session.value.run : () => Promise.reject(new Error(session.error.fault));
   return {
-    asked, environment, session, checkout, typed, named, isActive: isKnownActive, isOn: values["permission-answers"] !== false, permission, requested: request.of, isAgent: agent !== null,
+    asked, environment, session, checkout, typed, named, isActive, isOn: values["permission-answers"] !== false, permission, requested: request.of, isAgent: agent !== null,
     ...(checkout.ok ? await whatIsNotFree({ asked, typed, named, checkout: checkout.value, run }) : FREE),
   };
 }
@@ -113,12 +109,12 @@ interface SessionAsked {
   readonly entry: JoinedAgentEntry | null;
   readonly run: () => Promise<RunUnderWay | null>;
 }
-/** A session whose record is damaged is active where what is sound of it says so. Where nothing says so, bionic claims no word in it. */
-async function sessionAsked({ session, agent }: AskedPermission, store: Store): Promise<Pick<Found, "session"> & { readonly isKnownActive: boolean }> {
-  const read = await orNotJudged("record-not-read", sessionOf(session, store));
-  if (!read.ok) return { isKnownActive: entriesOfKind(await recordAt(sessionRecord, { session }, store, () => {}), "session-activated").length > 0, session: read };
-  const entry = agent === null ? null : entryOfAgent(agent, read.value.agents.entries.values());
-  return { isKnownActive: isActive(read.value), session: succeeded({ entry, run: runOfTheCall(read.value, entry, store) }) };
+/** Where nothing says that the session is active, bionic claims no word in it. */
+async function sessionAsked({ session, agent }: AskedPermission, store: Store): Promise<Pick<Found, "session" | "isActive">> {
+  const { found, active: isActive } = await sessionFound(session, store);
+  if (!found.ok) return { isActive, session: failed({ because: "record-not-read", fault: found.error }) };
+  const entry = agent === null ? null : entryOfAgent(agent, found.value.agents.entries.values());
+  return { isActive, session: succeeded({ entry, run: runOfTheCall(found.value, entry, store) }) };
 }
 
 function typedIn(command: Parameters<typeof readCommand>[0], folder: string, { home }: Environment): Typed {

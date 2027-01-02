@@ -96,13 +96,14 @@ afterAll(async () => {
 
 // ---- a request, in the words of neither side
 
-/** A place in a text, which each side puts its own folder in for. */
-const PLACES = { project: "", tree: `/.worktrees/${TREE}`, run: "/.worktrees/run", other: `/.worktrees/${OTHER}`, record: "/.bionic/docs/record", docs: "/.bionic/docs" } as const;
-type PlaceName = keyof typeof PLACES | "scratch" | "far" | "home" | "own";
+/** The places in a text, which each side puts its own folder in for. */
+const inProject = (project: string) => ({
+  project, tree: `${project}/.worktrees/${TREE}`, run: `${project}/.worktrees/run`, other: `${project}/.worktrees/${OTHER}`, record: `${project}/.bionic/docs/record`, docs: `${project}/.bionic/docs`,
+});
+type PlaceName = keyof ReturnType<typeof inProject> | "scratch" | "far" | "home" | "own";
 function placesOf(one: World): Readonly<Record<PlaceName, string>> {
   const top = topOf(one);
-  const inside = Object.fromEntries(Object.entries(PLACES).map(([name, path]) => [name, `${one.project}${path}`])) as Record<keyof typeof PLACES, string>;
-  return { ...inside, scratch: join(top, "scratch"), far: join(top, "far"), home: join(top, "home"), own: join(top, "temp", `bionic-3-scratch-${userInfo().uid}`, SESSION) };
+  return { ...inProject(one.project), scratch: join(top, "scratch"), far: join(top, "far"), home: join(top, "home"), own: join(top, "temp", `bionic-3-scratch-${userInfo().uid}`, SESSION) };
 }
 type Places = ReturnType<typeof placesOf>;
 const isPlace = (name: string, places: Places): name is PlaceName => Object.hasOwn(places, name);
@@ -211,7 +212,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "the plan of the run is gone, and the main thread writes in its folder for passing files": { in: "a plan that is gone", does: writes("{scratch}/a.txt"), says: "allowed" },
   "the plan of the run is gone, and the main thread writes in the run's checkout": {
     in: "a plan that is gone", does: writes("{project}/src/a.ts"), says: outside("{project}/src/a.ts", "write", UNBOUND),
-    beside: ({ docs }) => ({ rule: "permission-request-can-be-judged", says: "refuse", facts: { because: "run-not-read", fault: `no plan stands at ${docs}/plans/a.plan.md` } }),
+    beside: ({ docs }) => ({ rule: "permission-request-can-be-judged", says: "refuse", facts: { because: "run-not-read", fault: `${docs}/plans/a.plan.md` } }),
   },
   // what is never granted
   "a file is read": { by: "reader", does: reads("{project}/src/a.ts"), says: "allowed" },
@@ -224,9 +225,9 @@ const CASES: Readonly<Record<string, Case>> = {
   "a path that leads round in a circle": { by: "writer", does: writes("{tree}/loop"), says: lost("{tree}/loop", "write", WRITER) },
   "git's own folder": { does: writes("{project}/.git/config"), says: shared("{project}/.git/config", "write", LEAD, "git") },
   "a document that is not the run's": { does: writes("{docs}/specs/b.spec.md"), says: shared("{docs}/specs/b.spec.md", "write", LEAD, "shared") },
-  "the whole project is removed": { does: "rm -rf {project}", says: "left", shell: ["denied", "the file that says when the principal is asked goes with it, and that is theirs to permit"] },
-  "a folder of the grant is removed": { does: "rm -rf {scratch}", says: outside("{scratch}", "delete", LEAD, "the-folder-itself") },
-  "what is in a folder of the grant is removed": { does: "rm -rf {scratch}/old", says: "allowed" },
+  "the whole project is removed": { does: "rm --recursive {project}", says: "left", shell: ["denied", "the file that says when the principal is asked goes with it, and that is theirs to permit"] },
+  "a folder of the grant is removed": { does: "rm --recursive {scratch}", says: outside("{scratch}", "delete", LEAD, "the-folder-itself") },
+  "what is in a folder of the grant is removed": { does: "rm --recursive {scratch}/old", says: "allowed" },
   // where a link leads
   "a write through a link that leads out of the grant": { by: "writer", does: writes("{tree}/out/a.ts"), says: outside("{far}/a.ts", "write", WRITER) },
   "a write through a folder that is a link into the grant": { by: "writer", does: writes("{far}/into/a.ts"), says: "allowed" },
@@ -257,6 +258,11 @@ async function answered(one: World, claude: ClaudeCode, asked: Case): Promise<{ 
 }
 const ALLOWED = { decision: "allowed", reasons: [] } as const;
 const LEFT = { decision: "none", reasons: [] } as const;
+/** A denial whose one reason holds these words. */
+function expectDenied({ decision, reasons: [reason, ...others] }: Awaited<ReturnType<typeof answered>>, words: string): void {
+  expect([decision, others]).toEqual(["refused", []]);
+  expect(reason).toContain(words);
+}
 const denied = (...refusals: readonly Refusal[]) => ({ decision: "refused", reasons: [refusals.map((one) => wordingOfRule(one)).join("\n\n")] }) as const;
 const said = ({ says, beside }: Case, places: Places) => (says === "allowed" ? ALLOWED : says === "left" ? LEFT : denied(says(places), ...(beside === undefined ? [] : [beside(places)])));
 const kindOf = (says: Case["says"]): "allowed" | "left" | "denied" => (typeof says === "function" ? "denied" : says);
@@ -344,7 +350,7 @@ describe("where the store cannot be read", () => {
     const one = prepared("a run");
     const claude = openIn(one);
     chmodSync(planAt(one), 0o000);
-    expect(await answered(one, claude, SCRATCH)).toMatchObject({ decision: "refused", reasons: [expect.stringContaining(`the run of this session cannot be read (it cannot be told what stands at ${planAt(one)}: EACCES)`)] });
+    expectDenied(await answered(one, claude, SCRATCH), `the run of this session cannot be read (it cannot be told what stands at ${planAt(one)}: EACCES)`);
   });
   test("a project of which it cannot be told where it lies is denied, and a command in it that would ask the principal is denied too", async () => {
     const one = prepared("no run");
@@ -365,15 +371,15 @@ describe("where the store cannot be read", () => {
     const one = prepared("a run");
     const claude = openIn(one);
     appendFileSync(keptAt(one, worktreeOwner.place, { worktree: TREE }), "\nnot a line of it");
-    expect(await answered(one, claude, { ...SCRATCH, by: "writer" })).toMatchObject({ decision: "refused", reasons: [expect.stringContaining("what bionic keeps of this session cannot be read")] });
-    expect(await answered(one, claude, SCRATCH)).toMatchObject({ decision: "refused", reasons: [expect.stringContaining("what bionic keeps of this session cannot be read")] });
+    expectDenied(await answered(one, claude, { ...SCRATCH, by: "writer" }), "what bionic keeps of this session cannot be read");
+    expectDenied(await answered(one, claude, SCRATCH), "what bionic keeps of this session cannot be read");
     expect(await answered(one, claude, { ...SCRATCH, by: "reader" })).toEqual(ALLOWED);
   });
   test("a run that was begun and cannot be read denies the main thread of a session", async () => {
     const one = prepared("a run");
     const claude = openIn(one);
     writeFileSync(keptAt(one, runBegun.place, { run: RUN }), "{");
-    expect(await answered(one, claude, SCRATCH)).toMatchObject({ decision: "refused", reasons: [expect.stringContaining("the run of this session cannot be read")] });
+    expectDenied(await answered(one, claude, SCRATCH), "the run of this session cannot be read");
   });
   test("a store that is not there leaves it to the principal", async () => {
     const one = prepared("a run");
@@ -414,12 +420,10 @@ describe("the shell's answer to the same request", () => {
     readonly what: string;
   }
   const cases: readonly Made[] = Object.entries(CASES).map(([what, one]) => ({ what, ...one }));
-  const HELD: Readonly<Record<keyof typeof AGENTS, readonly [name: string, deliverable: string] | null>> = {
-    writer: ["digger", ""], reader: ["walker", ".bionic/docs/record/a/R1.md"], vague: ["looker", ".bionic/docs/record/a"], "without its worktree": ["last", ""], stranger: null,
-  };
+  const HELD: readonly (readonly [by: By, name: string, deliverable: string])[] = [["writer", "digger", ""], ["reader", "walker", ".bionic/docs/record/a/R1.md"], ["vague", "looker", ".bionic/docs/record/a"], ["without its worktree", "last", ""]];
   const PLAN = ["---", "canonical_sdlc_version: 15", "intent: build", "rigor: double", "scale: wave", "working-branch: work", "integration-branch: trunk", ...HEAD, "---", "", "# A plan", ""].join("\n");
   /** The places as the shell's side names them, which puts its own folder in for each. */
-  const NAMED: Places = { ...Object.fromEntries(Object.entries(PLACES).map(([name, path]) => [name, `@TOP@/project${path}`])) as Record<keyof typeof PLACES, string>, record: "@TOP@/project/.bionic/docs/record/a", scratch: "@TOP@/scratch", far: "@TOP@/far", home: "@TOP@/home", own: "@TOP@/temp/none-of-the-shells" };
+  const NAMED: Places = { ...inProject("@TOP@/project"), record: "@TOP@/project/.bionic/docs/record/a", scratch: "@TOP@/scratch", far: "@TOP@/far", home: "@TOP@/home", own: "@TOP@/temp/none-of-the-shells" };
   let asked: Promise<readonly Compared<Made, string>[]> | undefined;
   const shell = (): Promise<readonly Compared<Made, string>[]> => (asked ??= shellAnswers<Made, string>({
     commit: FINAL_BUILD, load: ["payload/scripts/lib/loader.sh", "payload/scripts/lib/run.sh", "payload/scripts/lib/roster.sh", "tests/lib/run-log.sh"], inputs: cases, parts: 2,
@@ -450,7 +454,7 @@ describe("the shell's answer to the same request", () => {
       const { tool, input } = inputOf(made, NAMED);
       return {
         args: [made.in ?? "a run"],
-        files: { plan: PLAN, agents: Object.entries(HELD).flatMap(([by, held]) => (held === null ? [] : [`${held[0]}\t${AGENTS[by as By]}\t${held[1]}\n`])).join("") },
+        files: { plan: PLAN, agents: HELD.map(([by, name, deliverable]) => `${name}\t${AGENTS[by]}\t${deliverable}\n`).join("") },
         input: JSON.stringify({
           session_id: SESSION, transcript_path: "@TOP@/none.jsonl", hook_event_name: "PermissionRequest", tool_name: tool, tool_input: input, scratchpad_dir: NAMED.scratch,
           cwd: filled(made.from ?? "{project}", NAMED), permission_mode: made.mode ?? "bypassPermissions", ...(made.by === undefined ? {} : { agent_id: AGENTS[made.by], agent_type: typeOf(made.by) }),
