@@ -16,7 +16,6 @@ import type { AgentEntry, Brief, Delivery, Liveness, SessionState } from "../dom
 import { type CommitsSince, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun, type WorkUnderWay } from "../domain/landing/full-test-runs.ts";
-import { RUNNER } from "../domain/landing/timed-tests.ts";
 import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-actions.ts";
 import type { SeenAgent, SeenWorktree, StatedInterval } from "../domain/monitor/what-stands.ts";
 import { timeBetweenPasses } from "../domain/monitor/what-stands.ts";
@@ -28,6 +27,7 @@ import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState } from "../domain/run/types.ts";
+import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
