@@ -7,7 +7,7 @@ import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
-import { lengthOfMessages } from "../../messages/length.ts";
+import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { makeFolder, readText } from "../../system/files.ts";
@@ -128,11 +128,7 @@ const byName = (pages: readonly PageText[]): Told => pages.map(({ path }) => ({ 
 
 // ---- its length
 
-/**
- * The harness hands on a text of up to 10,000 UTF-16 units, and of a longer one a part, which would read as if it were the whole.
- */
-const LONGEST = 9500;
 /** The first of the forms of one text that is short enough. The last only names what is to be read. */
 function shortEnough(...forms: readonly [Told, ...Told[]]): Told {
-  return forms.find((form) => lengthOfMessages(form) <= LONGEST) ?? forms.at(-1) ?? [];
+  return forms.find((form) => lengthOfMessages(form) <= LONGEST_TEXT) ?? forms.at(-1) ?? [];
 }
