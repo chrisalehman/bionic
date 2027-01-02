@@ -56,6 +56,15 @@ const takes = (name: ToolName, values: Readonly<Record<string, unknown>>): boole
 /** The tools the table of renames puts in a page of the release. */
 const expected = (page: string): number => RENAMES.filter(({ was, now }) => page.includes(was) && mentionsIn(now).length > 0).length;
 
+/**
+ * What a wording shows as a shell's command and nobody is told to run. Whoever gives a second opinion on a decision judges it in the form in
+ * which the question was measured, and that form is a command of a shell.
+ */
+const SHOWN = [
+  "its --cause argument is the problem, its --decided argument is what was decided, and its --belongs argument is where the change goes",
+  "`ruling-call --cause ${asWord(question.cause)} --decided ${asWord(question.decided)} --belongs ${asWord(question.belongs)}`",
+];
+
 describe("CALLS", () => {
   const RELEASED = releasedPages();
 
@@ -87,7 +96,8 @@ describe("CALLS", () => {
     for (const [path, text] of RELEASED) expect({ path, runs: placesIn(renamed(text, RENAMES)).map((place) => place.text) }).toEqual({ path, runs: [] });
     const wordings = sources("payload/ts/messages");
     expect(wordings.size).toBeGreaterThan(20);
-    for (const [path, text] of wordings) expect({ path, runs: runsBionic(code(text)) }).toEqual({ path, runs: false });
+    for (const shown of SHOWN) expect([...wordings].filter(([, text]) => runsBionic(shown) && code(text).includes(shown)).map(([path]) => path)).toEqual(["payload/ts/messages/second-opinion.ts"]);
+    for (const [path, text] of wordings) expect({ path, runs: runsBionic(SHOWN.reduce((rest, shown) => rest.replace(shown, ""), code(text))) }).toEqual({ path, runs: false });
     for (const [path, text] of standingPages()) {
       const open = placesIn(text).length;
       if (open > 0) console.log(`still holds a command line: ${path}: ${open}`);
