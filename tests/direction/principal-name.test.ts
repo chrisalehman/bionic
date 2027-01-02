@@ -35,12 +35,20 @@ interface Waits {
   readonly turn?: number;
   readonly replies?: readonly string[];
   readonly shown?: boolean;
+  /** What the question is about. */
+  readonly asked?: Extract<OfRun, { readonly kind: "open-question-asked" }>;
 }
+const OF_THE_REQUIREMENTS: NonNullable<Waits["asked"]> = {
+  kind: "open-question-asked", question: questionOfApproval("step1"), words: "the requirements", about: { is: "approval", approval: "step1", changes: null },
+};
+const OF_A_DECISION: NonNullable<Waits["asked"]> = {
+  kind: "open-question-asked", question: idOf("open-question", "D7"), words: "How deep is the well?", about: { is: "decision", decision: idOf("decision", "D7") },
+};
 /** The question whether the requirements are right, put in the turn that ended last, or another one. */
-function asks(one: World, { reply = "r1", turn = 3, replies = [LONG], shown = true }: Waits = {}): World {
+function asks(one: World, { reply = "r1", turn = 3, replies = [LONG], shown = true, asked = OF_THE_REQUIREMENTS }: Waits = {}): World {
   const id = idOf("reply", reply);
   const waiting: readonly OfRun[] = [
-    { kind: "open-question-asked", question: questionOfApproval("step1"), words: "the requirements", about: { is: "approval", approval: "step1", changes: null } },
+    asked,
     { kind: "reply-awaited", reply: id, turn, digest: digestAt(requirementsAt(one)), replies, sentence: "Are the requirements right?", replyLine: `Reply: ${replies.join(" or ")}` }, ...(shown ? [{ kind: "reply-shown", reply: id } as const] : []),
   ];
   keepInRun(one, ago(5 * MINUTE), waiting);
@@ -174,6 +182,18 @@ describe("PRINCIPAL-NAME", () => {
     expect(recordedBy(one)).toEqual([]);
     expect(says).toStartWith(message({ message: "reply-not-recorded", facts: { answer: LONG, fault: `EACCES, at ${folder}` } }));
     expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer: LONG } })]);
+  }, LIMIT);
+
+  // No operation records a decision by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
+  test("an exact reply to a decision is not read yet: nothing is recorded, and both are told", async () => {
+    const answer = "D7: 1";
+    const one = asks(between(), { replies: [answer, "D7: 2"], asked: OF_A_DECISION });
+    const before = runEntriesOf(one).length;
+    const { says, notices } = saidIn(await submitted(one, answer));
+    expect(before).toBeGreaterThan(0);
+    expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
+    expect(says).toStartWith([message({ message: "reply-refused", facts: { answer } }), message({ message: "answer-not-read", facts: { answer } })].join("\n\n"));
+    expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer } })]);
   }, LIMIT);
 
   test("after the document the question names has changed nothing is recorded, and both are told", async () => {
