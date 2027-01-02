@@ -59,23 +59,36 @@ const ROW = /^[ \t]*[|]/;
 /** The columns of the table that says something of each criterion: the criterion, and what is said of it. */
 const SAYS = ["ac", "verdict"] as const;
 const OF_A_CRITERION = /^([A-Za-z]+-[0-9][0-9.]*):(.*)$/s;
-/**
- * What is said of the criteria stands in a table with one column for the criterion and one for what is said. The last such table counts, and the
- * first row of a criterion in it. A criterion that is not in it may have a line of its own, of which the last counts.
- */
-function criterionResultsIn(lines: readonly BodyLine[]): ReadingLines["criterionResults"] {
+/** One row of a table that says something of each criterion, by its line. What a cell does not say is empty. */
+export interface ResultRow {
+  readonly line: number;
+  readonly criterion: string;
+  readonly says: string;
+}
+/** Each table with one column for the criterion and one for what is said of it, with every row that says something, in their order. */
+export function resultTablesIn(lines: readonly BodyLine[]): readonly (readonly ResultRow[])[] {
   const prose = lines.map((one) => ({ ...one, isRow: one.is === "prose" && ROW.test(one.text) }));
-  const tables = prose.flatMap(({ isRow }, at) => {
+  return prose.flatMap(({ isRow }, at) => {
     if (!isRow || prose[at - 1]?.isRow === true) return [];
     const end = prose.findIndex((one, other) => other > at && !one.isRow);
     const table = tableIn({ line: 0, level: 0, title: "", lines: prose.slice(at, end < 0 ? undefined : end) }, "ac");
-    return table !== null && SAYS.every((column) => table.columns.includes(column)) ? [table] : [];
+    if (table === null || !SAYS.every((column) => table.columns.includes(column))) return [];
+    const rows = table.rows.map(({ line, cells }): ResultRow => {
+      const [criterion = "", says = ""] = SAYS.map((column) => cells[table.columns.indexOf(column)]);
+      return { line, criterion, says };
+    });
+    const without = table.faults.flatMap(({ line, how }) => (how === "no-key" ? [{ line, criterion: "", says: "" }] : []));
+    return [[...rows, ...without].toSorted((one, other) => one.line - other.line)];
   });
-  const table = tables.at(-1);
+}
+/**
+ * What is said of the criteria stands in such a table. The last one counts, and the first row of a criterion in it. A criterion that is not
+ * in it may have a line of its own, of which the last counts.
+ */
+function criterionResultsIn(lines: readonly BodyLine[]): ReadingLines["criterionResults"] {
   const found = new Map<string, ReadingLines["criterionResults"][number]>();
-  for (const { line, cells } of table?.rows ?? []) {
-    const [criterion = "", says = ""] = SAYS.map((column) => cells[table?.columns.indexOf(column) ?? -1]);
-    if (!found.has(criterion)) found.set(criterion, { criterion, says, line: lines.find((one) => one.line === line)?.text ?? "" });
+  for (const { line, criterion, says } of resultTablesIn(lines).at(-1) ?? []) {
+    if (criterion !== "" && !found.has(criterion)) found.set(criterion, { criterion, says, line: lines.find((one) => one.line === line)?.text ?? "" });
   }
   const inTable = new Set(found.keys());
   for (const { is, text } of lines) {
