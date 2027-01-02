@@ -10,6 +10,7 @@
   "agent": null,
   "run": "wave-02-payments",
   "tool": "task_land",
+  "folder": "/work/shop",
   "answer": {
     "is": "no-objection"
   }
