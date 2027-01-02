@@ -48,5 +48,5 @@ export async function answerToolCall({ tool, arguments: given, id }: ToolCall, m
   const working: Working = { ...means, over: unwanted };
   const call = await takeCaller(id, tool, working);
   if (!call.ok) return worded({ did: false, says: call.error });
-  return worded(await answerOf(tool, given, { ...working, ...call.value }));
+  return worded(await answerOf(tool, given, { ...working, ...call.value, opened: [] }));
 }
