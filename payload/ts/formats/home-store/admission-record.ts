@@ -6,6 +6,11 @@ import { agent, call, session } from "../parts.ts";
 import { amount, id, members, orNull, processIdentity, timestamp, type ValueOf, variants } from "../shape.ts";
 
 const request = id("slot-request");
+const room = members({
+  inUse: amount,
+  /** The cores there were room for. */
+  capacity: amount,
+});
 
 const shape = members({
   at: timestamp,
@@ -19,12 +24,13 @@ const shape = members({
       /** The cores it is promised. */
       cores: amount,
       /** What it was decided on, and null where the cores in use could not be read: it is then let in only where nothing else is. */
-      room: orNull(members({
-        inUse: amount,
-        /** The cores there were room for. */
-        capacity: amount,
-      })),
+      room: orNull(room),
     },
+    /**
+     * The room as whoever made the request saw it later, while the request waited to be let in: from here on it is decided on this, at
+     * the place it had. None is added once it is let in.
+     */
+    "room-seen": { request, room: orNull(room) },
     /** The reservation is the agent's slot from here on. Of a join and a lapse the first one stands. */
     "reservation-joined": { request, agent },
     "reservation-lapsed": { request },
