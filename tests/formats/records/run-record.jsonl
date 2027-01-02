@@ -1,5 +1,5 @@
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0100","override":null,"entry":{"kind":"orchestrator-named","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","direction":{"how":"typed-command","said":"/bionic:canonical-sdlc payments"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0100","override":null,"entry":{"kind":"orchestrator-named","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","from":null,"direction":{"how":"typed-command","said":"/bionic:canonical-sdlc payments"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:01:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0101","override":null,"entry":{"kind":"setting-chosen","setting":"rigor","value":"double","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
@@ -199,7 +199,7 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:58:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0158","override":null,"entry":{"kind":"close-out-call-ended","closeOut":"1"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:58:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","call":"toolu_01Sample0162","override":null,"entry":{"kind":"orchestrator-named","session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","direction":{"how":"permission-prompt","call":"toolu_01Sample0162"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:58:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","call":"toolu_01Sample0162","override":null,"entry":{"kind":"orchestrator-named","session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","from":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","direction":{"how":"permission-prompt","call":"toolu_01Sample0162"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0159","override":null,"entry":{"kind":"run-closed","how":"abandoned","reason":"the bank took its offer back\nand the work has no use"}}
 

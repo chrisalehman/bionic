@@ -390,6 +390,8 @@ interface Run {
   readonly file: (path: string) => { readonly path: string; readonly digest: Digest };
   readonly approved: ReadonlyMap<string, Digest>;
   readonly say: (entry: RunSays) => void;
+  /** The session that directs it by now. */
+  readonly directs: () => SessionId | null;
   /** Leaves out the last start of a task that was said. */
   readonly takeBack: (task: Id<"task">) => void;
   /** Says it in the record of the session whose agent it is about, or of the one the call is of. */
@@ -576,7 +578,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     if (run.so.step === 9 && delivered !== "no") run.say({ kind: "run-closed", how: "finished", reason: delivered });
   },
   abandon: (line, run) => run.say({ kind: "run-closed", how: "abandoned", reason: line.get("why") }),
-  bind: (line, run) => run.say({ kind: "orchestrator-named", session: idOf(parseId("session", line.need("session")), NO_ID), direction: { how: "typed-command", said: words(run, line.get("by")) } }),
+  bind: (line, run) => run.say({ kind: "orchestrator-named", session: idOf(parseId("session", line.need("session")), NO_ID), from: run.directs(), direction: { how: "typed-command", said: words(run, line.get("by")) } }),
   ask: (line, run) => {
     run.say(askingOfRun(line, run) ?? { kind: "notification-sent", about: line.need("key"), failure: null });
   },
@@ -981,9 +983,10 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
       const run = idOf(parseId("run", name), NO_ID);
       sayIn(session, at, null, { kind: "session-plan-set", plan, run });
       if (directs.get(name) === session) return;
-      if (directs.has(name)) note("member the one orchestrator");
+      const from = directs.get(name) ?? null;
+      if (from !== null) note("member the one orchestrator");
       directs.set(name, session);
-      changes.push(addEntry(runRecord, { run }, { ...headOf(at, session, null), entry: { kind: "orchestrator-named", session, direction: { how: "typed-command", said: words({ note }) } } }));
+      changes.push(addEntry(runRecord, { run }, { ...headOf(at, session, null), entry: { kind: "orchestrator-named", session, from, direction: { how: "typed-command", said: words({ note }) } } }));
     });
   }
   for (const carry of later) each(carry);
@@ -1042,6 +1045,7 @@ function carryRun(name: string, { plan, record, log, at }: KeptRun, { project, a
           note("member digest of a page that is gone");
           return { path: whole, digest: digestOf(whole) };
         },
+        directs: () => directs.get(name) ?? null,
         say: (entry) => {
           if (entry.kind === "orchestrator-named") directs.set(name, entry.session);
           const change = addEntry(runRecord, { run }, { ...head, entry });

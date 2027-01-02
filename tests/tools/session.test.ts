@@ -43,11 +43,11 @@ const ago = (seconds: number): Timestamp => valueOf(timestampAt(Date.now() / 100
 // ---- the sessions of a run
 
 describe("session list", () => {
-  const moved: RunEntry["entry"] = directedBy(ALONE);
+  const moved: RunEntry["entry"] = directedBy(ALONE, OF_PAYMENTS);
   const line = (of: string, since: Timestamp, directs: boolean): string => message("session-of-run", { run: PAYMENTS, session: of, since, directs });
 
   test("it gives each session that took up the run once, by its first time, and says which directs it, also after the core was started again", async () => {
-    const { where } = twoRuns([[at(60), moved], [at(120), directedBy(OF_PAYMENTS)]]);
+    const { where } = twoRuns([[at(60), moved], [at(90), directedBy(OF_REFUNDS, OF_PAYMENTS)], [at(120), directedBy(OF_PAYMENTS, ALONE)]]);
     const all = done(line(OF_PAYMENTS, at(0), true), line(ALONE, at(60), false));
     expect(await twice(where, OF_PAYMENTS, "session_list")).toEqual([all, all]);
   });

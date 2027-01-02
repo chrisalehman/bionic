@@ -31,5 +31,5 @@ export function keepRun(where: World, run: string, { at, session = SESSION, plan
   const lines = entries.map((one) => (isTimed(one) ? one : [at, one] as const)).map(([when, entry]) => `\n${write(runRecord, { ...head, at: when, call: null, override: null, entry })}`);
   writeFileSync(keptAt(where, runRecord.place, { run }), lines.join(""));
 }
-/** The entry by which a run names the session that directs it. */
-export const directedBy = (session: string): RunEntry["entry"] => ({ kind: "orchestrator-named", session: idOf("session", session), direction: { how: "typed-command", said: "begin" } });
+/** The entry by which a run names the session that directs it, and the one it is taken from, where another did. */
+export const directedBy = (session: string, from: string | null = null): RunEntry["entry"] => ({ kind: "orchestrator-named", session: idOf("session", session), from: from === null ? null : idOf("session", from), direction: { how: "typed-command", said: "begin" } });

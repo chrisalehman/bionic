@@ -35,6 +35,7 @@ import { storeOf, type World, world } from "./start/planted.ts";
 import { admissionOf, keepInAdmission, lineIn, slotOf } from "./support/admission-record.ts";
 import { git } from "./support/host.ts";
 import { atWork, CONFIGURATION, handed, lastPassOf, LATE, LATE_ACTION, ownFile, planText, question, requestedIn, runUnderWay, sender, session, type Setting, started, TASKS, taskStarted, TESTS, type Told, withPhone, workingAt } from "./support/monitored-run.ts";
+import { directedBy } from "./support/recorded-run.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 import { at } from "./support/rule-cases.ts";
@@ -351,6 +352,14 @@ describe("SEEN", () => {
     expect((await seenAt(one, 30)).of).toMatchObject({
       is: "damaged", run: RUN, seen: { reading: { record: "not-read" }, run: { pendingActionsTold: [{ action: "x", about: "y" }], approvals: [] }, work: null },
     });
+  });
+  test("the session that took a run up last has it, though the line by which the one before it did is damaged", async () => {
+    const one = runUnderWay();
+    appendFileSync(keptAt(one, runRecord.place, { run: RUN }), "\nno entry\n");
+    keepInRun(one, at(2), [directedBy("s-3", "s-2")]);
+    expect((await seenAt(one, 30)).of).toEqual({ is: "none" });
+    keepInRun(one, at(3), [directedBy(SESSION, "s-3")]);
+    expect((await seenAt(one, 30)).of).toMatchObject({ is: "damaged", run: RUN });
   });
   test("a run whose beginning is gone is absent, and nothing more is said of it", async () => {
     const one = repositoryWorld();

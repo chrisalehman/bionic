@@ -13,7 +13,6 @@ import { clearFolder, notKept } from "../../formats/change.ts";
 import { pathOf } from "../../formats/format.ts";
 import { liveSession } from "../../formats/home-store/live-session.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
-import { runRecord } from "../../formats/records/run-record.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
@@ -34,10 +33,9 @@ type Says = ToolAnswer["says"];
 export async function sessionsOfRun(called: Called): Promise<ToolAnswer> {
   const found = await runAskedAbout(called);
   if (!found.ok) return found.error;
-  const { run, orchestrator } = found.value.run;
-  const taken = entriesOfKind(await recordAt(runRecord, { run }, called.store, failsOnUnread), "orchestrator-named");
-  const first = new Map(taken.toReversed().map(({ session, at }) => [session, at]));
-  const sessions = [...new Set(taken.map(({ session }) => session))];
+  const { run, orchestrator, takenUp } = found.value.run;
+  const first = new Map(takenUp.toReversed().map(({ session, at }) => [session, at]));
+  const sessions = [...new Set(takenUp.map(({ session }) => session))];
   if (sessions.length === 0) return did({ message: "run-without-sessions", facts: { run } });
   return did(...sessions.map((session) => ({ message: "session-of-run", facts: { run, session, since: first.get(session) ?? "", directs: session === orchestrator } }) as const));
 }

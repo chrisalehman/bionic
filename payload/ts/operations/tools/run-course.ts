@@ -67,16 +67,15 @@ interface MayTakeUp {
   /** The runs of the project that could not be read: the session may direct one of them. */
   readonly unread: readonly string[];
 }
-async function mayTakeUp(run: RunState, { session, put, store }: TakingUp): Promise<MayTakeUp> {
+async function mayTakeUp(run: RunState, { session, put, store }: TakingUp, from = movingOf(session, run).moves?.from ?? null): Promise<MayTakeUp> {
   const { runs, unread } = await runsOf(store);
-  const from = movingOf(session, run).moves?.from ?? null;
   return { unread, mayNot: consult(TAKEN_UP, { run: run.run, orchestrator: run.orchestrator, closed: run.closed, session, asked: run.run, runs, from, put }, [], "at-first-refusal") };
 }
 
 /**
  * The session directs the run from here on. Each entry is added only where it does not stand yet, so the same call again changes nothing
- * and does what an earlier one left undone. Of two sessions that take one run up at once the later entry counts, so it is looked at once
- * more, and the other is told.
+ * and does what an earlier one left undone. Of two sessions that take one run up at once the first entry counts, so the run is read again
+ * behind it, and the other is told.
  */
 async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswer> {
   const { mayNot } = await mayTakeUp(run, by);
@@ -91,20 +90,26 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
     if (fault !== null) return notRecorded("activation", fault);
   }
   if (run.orchestrator !== session) {
-    const fault = notKept(await addToRun(run.run, session, { kind: "orchestrator-named", session, direction }, by, call));
+    const fault = notKept(await addToRun(run.run, session, { kind: "orchestrator-named", session, from: run.orchestrator, direction }, by, call));
     if (fault !== null) return notRecorded("orchestrator", fault);
+    const after = await readAgain(run, store);
+    if (after.orchestrator !== session) return not(...(await mayTakeUp(after, { ...by, put: null }, after.orchestrator)).mayNot);
   }
   if ((await sessionOf(session, store)).plan?.run !== run.run) {
     const fault = notKept(await addToSession(session, { kind: "session-plan-set", plan, run: run.run }, by, call));
     if (fault !== null) return notRecorded("session", fault);
   }
 
-  const now = await runNamed(run.run, store);
-  if (now.is !== "read") throw new Error(`the run ${run.run} could not be read once it was taken up`);
-  const taken = await mayTakeUp(now.run, { ...by, put: null });
+  const now = await readAgain(run, store);
+  const taken = await mayTakeUp(now, { ...by, put: null });
   if (taken.mayNot.length > 0) return not(...taken.mayNot);
-  const waiting = await waitingIn(now.run, by);
-  return did(takenUp(now.run, { plan, page, waiting: waiting.ok ? waiting.value : [] }), ...(waiting.ok ? [] : [{ message: "questions-not-known", facts: { run: run.run, fault: waiting.error } } as const]), ...toldOfUnread(taken.unread));
+  const waiting = await waitingIn(now, by);
+  return did(takenUp(now, { plan, page, waiting: waiting.ok ? waiting.value : [] }), ...(waiting.ok ? [] : [{ message: "questions-not-known", facts: { run: run.run, fault: waiting.error } } as const]), ...toldOfUnread(taken.unread));
+}
+async function readAgain({ run }: RunState, store: Working["store"]): Promise<RunState> {
+  const now = await runNamed(run, store);
+  if (now.is !== "read") throw new Error(`the run ${run} could not be read once it was taken up`);
+  return now.run;
 }
 /** The questions that wait for the principal and for nothing else, or in words why that is not known. A run that is closed waits for nobody. */
 async function waitingIn(run: RunState, { session, store }: TakingUp): Promise<Result<readonly string[], string>> {

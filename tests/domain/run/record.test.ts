@@ -41,7 +41,7 @@ const begun: RunFacts["begun"] = { at: moment(0), core, session, bionic: "3.0.0"
 const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"] = new Map()): RunState => stateOf({ run, begun, entries, replyUses });
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
-  run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
+  run, begunAt: moment(0), orchestrator: null, takenUp: [], step: 0, settings: [],
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
@@ -62,6 +62,7 @@ const T4 = idOf("task", "T4");
 const T5 = idOf("task", "T5");
 const D1 = idOf("decision", "D1");
 
+const takesUp = (one: string, from: string | null): Entry => ({ kind: "orchestrator-named", session: idOf("session", one), from: from === null ? null : idOf("session", from), direction: { how: "typed-command", said: "/bionic:run" } });
 const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, replies: ["yes", "no"], sentence: "Is it?", replyLine: "Reply: yes · no" };
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
@@ -120,7 +121,9 @@ const nothing = (): Gives => ({});
 /** For each kind the record has. A kind with no case here does not compile. */
 const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "orchestrator-named": [
-    { does: "the session named last directs the run", entries: [{ kind: "orchestrator-named", session, direction: { how: "typed-command", said: "/bionic:run" } }, { kind: "orchestrator-named", session: idOf("session", "s-2"), direction: yes }], gives: () => ({ orchestrator: "s-2" }) },
+    { does: "the session named last directs the run", entries: [takesUp("s-1", null), takesUp("s-2", "s-1")], gives: (...all) => ({ orchestrator: "s-2", takenUp: all }) },
+    { does: "of two that take it up at once from nobody the first directs it", entries: [takesUp("s-1", null), takesUp("s-2", null)], gives: (one) => ({ orchestrator: "s-1", takenUp: [one] }), not: { 1: "stands-already" } },
+    { does: "of two that take it up at once from a third the first directs it, and goes on to be asked for it", entries: [takesUp("s-1", null), takesUp("s-2", "s-1"), takesUp("s-3", "s-1"), takesUp("s-3", "s-2")], gives: (one, two, _, again) => ({ orchestrator: "s-3", takenUp: [one, two, again] }), not: { 2: "stands-already" } },
   ],
   "setting-chosen": [
     { does: "the last choice of a setting stands", entries: [setting("single"), setting("double")], gives: (_, last) => ({ settings: [last] }) },

@@ -61,7 +61,7 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
 }
 
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
-  let orchestrator: RunState["orchestrator"] = null;
+  const takenUp: EntryOf<RunEntry, "orchestrator-named">[] = [];
   let step: Step = 0;
   let halt: Halt | null = null;
   let closed: RunState["closed"] = null;
@@ -108,7 +108,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
     switch (entry.kind) {
       case "orchestrator-named":
-        orchestrator = entry.session;
+        // Of two sessions that take the run up at once both saw the one before. It is the first's from its entry on.
+        if (entry.from !== (takenUp.at(-1)?.session ?? null)) return "stands-already";
+        takenUp.push(said(at, entry));
         return null;
       case "setting-chosen":
         settings.set(entry.setting, said(at, entry));
@@ -312,7 +314,8 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   return {
     run,
     begunAt: begun.at,
-    orchestrator,
+    orchestrator: takenUp.at(-1)?.session ?? null,
+    takenUp,
     step,
     settings: [...settings.values()],
     halt,

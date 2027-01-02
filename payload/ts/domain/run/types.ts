@@ -86,7 +86,8 @@ export interface NotCounted {
   /**
    * `names-nothing`: it ends, answers or goes on with something the record does not hold. `not-known`: no step or no limit has that
    * name. `reply-not-shown`: its direction is a reply that the record does not hold to have waited in front of the principal.
-   * `stands-already`: the decision is ruled, the task has landed, or the instruction has its home, or its number is another's.
+   * `stands-already`: the decision is ruled, the task has landed, another session has taken the run up, or the instruction has its home,
+   * or its number is another's.
    */
   readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "stands-already";
 }
@@ -100,6 +101,8 @@ export interface RunState {
   readonly begunAt: Timestamp;
   /** The one session that directs the run. Null where the record names none, and then nobody does. */
   readonly orchestrator: SessionId | null;
+  /** Each time a session took the run up, in the order of the record. The last of them directs it. */
+  readonly takenUp: readonly EntryOf<RunEntry, "orchestrator-named">[];
   readonly step: Step;
   readonly settings: readonly SettingChoice[];
 

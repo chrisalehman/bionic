@@ -12,7 +12,8 @@ import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/recor
 import type { DeclaredMessage } from "../../payload/ts/messages/message.ts";
 import type { Called, ToolAnswer } from "../../payload/ts/operations/caller.ts";
 import { CONFIGURATION } from "../../payload/ts/operations/run-read.ts";
-import { advance, declareManual, goOn, halt, PAGES_THAT_TAKE_A_RUN_UP, set, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
+import { advance, bind, declareManual, goOn, halt, PAGES_THAT_TAKE_A_RUN_UP, set, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
+import { runOf } from "../../payload/ts/operations/runs.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import type { Refusal } from "../../payload/ts/domain/declared.ts";
 import { idOf } from "../formats/samples.ts";
@@ -21,6 +22,7 @@ import { type ClaudeCode, shell } from "../stub/claude-code.ts";
 import { MEASURES_NOTHING_ITSELF } from "../support/admission-record.ts";
 import { headOf, open, TESTS, worldOf } from "../support/guarded-command.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { directedBy } from "../support/recorded-run.ts";
 import { at } from "../support/rule-cases.ts";
 import { put, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
@@ -49,6 +51,16 @@ function begunOf(where: World, run: string) {
   const found = valueOf(read(runBegun, bytesAt(keptAt(where, runBegun.place, { run }))));
   return found.found ? found.value : null;
 }
+/** An entry the second run's session makes in the record of the first run. */
+const addToRecord = (where: World, entry: RunEntry["entry"]): void =>
+  appendFileSync(keptAt(where, runRecord.place, { run: PAYMENTS }), `\n${write(runRecord, { at: at(9), core: CORE, session: idOf("session", OF_REFUNDS), call: null, override: null, entry })}`);
+const project = process.env["CLAUDE_PROJECT_DIR"];
+afterEach(() => { if (project === undefined) delete process.env["CLAUDE_PROJECT_DIR"]; else process.env["CLAUDE_PROJECT_DIR"] = project; });
+/** What an operation gives in the project of this world. */
+function inProject<T>({ project }: World, work: () => T): T {
+  process.env["CLAUDE_PROJECT_DIR"] = project;
+  return work();
+}
 /** All that is recorded of a run and of a session, as text. */
 const recorded = (where: World, run: string, session: string): readonly string[] =>
   [keptAt(where, runBegun.place, { run }), keptAt(where, runRecord.place, { run }), keptAt(where, sessionRecord.place, { session })].map((path) => (existsSync(path) ? readFileSync(path, "utf8") : ""));
@@ -60,6 +72,8 @@ const calledIn = async (where: World): Promise<Called> => ({
   store: await storeOf(where), clock, over: new AbortController().signal, call: idOf("tool-call", "toolu_direct"), folder: where.project, opened: [], asked: null,
   caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, direction: null,
 });
+/** The principal's yes to what this call asked them. */
+const yesIn = (call: Called["call"]): Called["direction"] => directionFoundIn({ how: "permission-prompt", call, answer: { is: "question", question: "May it?", moves: null } });
 const TAKEN = { step: 0, isFinished: false, halt: "", instructions: [], waiting: [], page: "" } as const;
 const takenUp = (where: World, run: string, plan: string, more: Partial<Extract<DeclaredMessage, { readonly message: "run-taken-up" }>["facts"]> = {}): Answer =>
   done(message("run-taken-up", { ...TAKEN, run, plan: join(where.project, plan), ...more }));
@@ -210,15 +224,12 @@ describe("run bind", () => {
   test("the yes covers the move that was asked about and no other: what changed since is asked again", async () => {
     const { where } = setOut();
     await using claude = inSession(where, ALONE);
-    const moved = (session: string): RunEntry["entry"] => ({ kind: "orchestrator-named", session: idOf("session", session), direction: { how: "typed-command", said: "begin" } });
-    const add = (entry: RunEntry["entry"]): void =>
-      appendFileSync(keptAt(where, runRecord.place, { run: PAYMENTS }), `\n${write(runRecord, { at: at(9), core: CORE, session: idOf("session", OF_REFUNDS), call: null, override: null, entry })}`);
 
     const first = await before(claude, "run_bind", { plan: OWN_PLAN });
-    add(moved(OF_REFUNDS));
+    addToRecord(where, directedBy(OF_REFUNDS, OF_PAYMENTS));
     const why = ruled("yes-covers-the-move", { run: PAYMENTS, why: "another-session", from: OF_REFUNDS, asked: OF_PAYMENTS });
     expect(await sent(claude, "run_bind", { plan: OWN_PLAN }, first.id)).toEqual(not(why));
-    expect(lastOf(where)?.entry).toEqual(moved(OF_REFUNDS));
+    expect(lastOf(where)?.entry).toEqual(directedBy(OF_REFUNDS, OF_PAYMENTS));
 
     // Asked about the beginning of a run that another session has begun since.
     const second = await before(claude, "run_bind", { plan: NEW_PLAN });
@@ -226,6 +237,25 @@ describe("run bind", () => {
     keepLines(where, [lineOf(at(0), { kind: "session-activated", page: "canonical-sdlc" }, other.session)], other.session);
     expect((await answer(other, "run_bind", { plan: NEW_PLAN }))[1]).toBe(false);
     expect(await sent(claude, "run_bind", { plan: NEW_PLAN }, second.id)).toEqual(not(ruled("yes-covers-the-move", { run: NEW, why: "not-asked", from: other.session, asked: "" })));
+  });
+
+  test("of two sessions that take a run up at the same moment the first directs it, and the other is told and has no run", async () => {
+    for (const directs of [OF_PAYMENTS, null]) {
+      const { where } = setOut();
+      if (directs === null) writeFileSync(keptAt(where, runRecord.place, { run: PAYMENTS }), "");
+      const other = directedBy(OF_REFUNDS, directs);
+      const called = await calledIn(where);
+      const from = directs === null ? null : { run: idOf("run", PAYMENTS), from: idOf("session", directs) };
+      // The other session's entry comes once this one has found that it may, and as its own is made.
+      const before = { ...clock, now: () => { if (entries(where).length < (directs === null ? 1 : 2)) addToRecord(where, other); return clock.now(); } };
+      const answer = await inProject(where, () => bind({ plan: join(where.project, OWN_PLAN), beginAgain: false }, {
+        ...called, clock: before, caller: { ...called.caller, session: idOf("session", ALONE), run: null }, asked: { question: "May it?", moves: from }, direction: yesIn(called.call),
+      }));
+      expect(answer).toMatchObject({ did: false, says: [{ rule: "yes-covers-the-move", facts: { run: PAYMENTS, why: "not-asked", from: OF_REFUNDS } }] });
+      expect(entries(where).slice(-2)).toMatchObject([other, { kind: "orchestrator-named", session: ALONE, from: directs }]);
+      expect(inSessionRecord(where, ALONE)).toEqual([{ kind: "session-activated", page: "canonical-sdlc" }]);
+      expect((await runOf(idOf("run", PAYMENTS), called.store))?.orchestrator).toBe(idOf("session", OF_REFUNDS));
+    }
   });
 });
 
@@ -278,8 +308,6 @@ describe("run resume", () => {
 
 describe("the typed command", () => {
   const [PAGE_NAME = ""] = PAGES_THAT_TAKE_A_RUN_UP;
-  const project = process.env["CLAUDE_PROJECT_DIR"];
-  afterEach(() => { if (project === undefined) delete process.env["CLAUDE_PROJECT_DIR"]; else process.env["CLAUDE_PROJECT_DIR"] = project; });
   async function typed(where: World, said: string, session: string = ALONE): ReturnType<typeof takeUpTyped> {
     process.env["CLAUDE_PROJECT_DIR"] = where.project;
     return takeUpTyped({ session: idOf("session", session), folder: where.project, typed: { fits: "typed-command", said } }, { store: await storeOf(where), clock, over: new AbortController().signal });
@@ -356,7 +384,7 @@ describe("run halt and run continue", () => {
 });
 
 describe("a word of the principal's that two calls take back at once", () => {
-  const given = (tool: string) => ({ call: idOf("tool-call", tool), direction: directionFoundIn({ how: "permission-prompt", call: idOf("tool-call", tool), answer: { is: "question", question: "May it?", moves: null } }) });
+  const given = (tool: string) => ({ call: idOf("tool-call", tool), direction: yesIn(idOf("tool-call", tool)) });
   const byTwo = async (where: World, act: (called: Called) => Promise<ToolAnswer>) => {
     const called = await calledIn(where);
     return (await Promise.all(["toolu_one", "toolu_two"].map((tool) => act({ ...called, ...given(tool) })))).toSorted((one, other) => Number(other.did) - Number(one.did));

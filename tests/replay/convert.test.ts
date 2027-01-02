@@ -141,7 +141,7 @@ describe("CONVERT", () => {
       ["ev=step|n=8|cleanup=|delivered=v1", [{ kind: "step-taken", step: 8 }]],
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
-      [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
+      [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, from: null, direction: { how: "typed-command", said: "engage" } }]],
       ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, direction: byPrompt }]],
       ["ev=cancel|of=approval|key=step3|use=toolu_9", [{ kind: "approval-withdrawn", of: "plan", early: false, direction: byPrompt }]],
       ["ev=approval|key=D7|said=the first|use=toolu_9", [{ kind: "decision-ruled", decision: "D7", ruling: "the first", direction: byPrompt }]],

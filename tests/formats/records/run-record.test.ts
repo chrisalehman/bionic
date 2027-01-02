@@ -93,7 +93,7 @@ describe("ORCHESTRATOR-NAMED", () => {
     const index = entries.findIndex(({ entry }) => entry.kind === "orchestrator-named");
     const whole = entries[index];
     if (whole === undefined) throw new Error("the sample names no orchestrator");
-    expect(whole.entry).toEqual({ kind: "orchestrator-named", session: idOf("session", "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11"), direction: { how: "typed-command", said: "/bionic:canonical-sdlc payments" } });
+    expect(whole.entry).toEqual({ kind: "orchestrator-named", session: idOf("session", "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11"), from: null, direction: { how: "typed-command", said: "/bionic:canonical-sdlc payments" } });
     for (const none of [undefined, null]) {
       expect(without(index, withMember("direction", none))).toEqual(lostAt(index, whole, "entry.direction"));
     }
@@ -111,6 +111,7 @@ describe("DIRECTION", () => {
   const narrower = new Map<Kind, readonly Way[]>([
     ["override-given", ["permission-prompt"]],
     ["standing-permission-given", ["permission-prompt"]],
+    ["action-permitted", ["permission-prompt"]],
     ["cause-resolved", ["permission-prompt"]],
     ["orchestrator-named", ["typed-command", "permission-prompt"]],
   ]);
@@ -130,6 +131,7 @@ describe("DIRECTION", () => {
     type HowOf<K extends Kind> = Of<K> extends { readonly direction: infer D } ? Exclude<D, null> extends { readonly how: infer How } ? How : never : never;
     expectTypeOf<HowOf<"override-given">>().toEqualTypeOf<"permission-prompt">();
     expectTypeOf<HowOf<"standing-permission-given">>().toEqualTypeOf<"permission-prompt">();
+    expectTypeOf<HowOf<"action-permitted">>().toEqualTypeOf<"permission-prompt">();
     expectTypeOf<HowOf<"cause-resolved">>().toEqualTypeOf<"permission-prompt">();
     expectTypeOf<HowOf<"orchestrator-named">>().toEqualTypeOf<"typed-command" | "permission-prompt">();
     expectTypeOf<HowOf<"halt-given">>().toEqualTypeOf<"waiting-reply" | "permission-prompt">();

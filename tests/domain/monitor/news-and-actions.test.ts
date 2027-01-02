@@ -299,7 +299,7 @@ rule(restingRunGoesOn, wordings["resting-run-goes-on"], [
 // ---- the one function
 
 const EMPTY: RunState = {
-  run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, step: 4, settings: [],
+  run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, takenUp: [], step: 4, settings: [],
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],

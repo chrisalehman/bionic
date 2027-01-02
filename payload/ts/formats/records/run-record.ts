@@ -47,7 +47,8 @@ const shape = members({
   ...entryHead,
   entry: variants("kind", {
     /** The one session that directs the run from here on. It is named only when the principal directs that the run begins or is resumed there. */
-    "orchestrator-named": { session, direction: directionToBegin },
+    /** `from` is the session that directed the run as this one took it up, and null where none did. Where another directs it by then, the entry does not count. */
+    "orchestrator-named": { session, from: orNull(session), direction: directionToBegin },
     "setting-chosen": { setting: text, value: text, direction },
     "setting-withdrawn": { setting: text, direction },
     "step-taken": { step: wholeNumber },
@@ -89,7 +90,7 @@ const shape = members({
     "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
-    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
+    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction: directionAtPrompt },
     /** `why` the design's test was no longer the right one. Null in an entry from before it was kept. */
     "criterion-test-changed": { criterion: text, from: text, to: text, why: addedOrNull(wordedText), direction },
     /** One about nothing the record knows more of is null there, and waits for the principal. */
