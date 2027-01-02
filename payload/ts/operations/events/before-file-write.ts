@@ -28,7 +28,7 @@ import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { askedBy, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
-import { checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
+import { checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
@@ -122,15 +122,14 @@ const listsOnDocument = (judged: Judged): readonly Asked[] => {
 async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
   const session = await sessionOf(write.session, store);
   const environment = readEnvironment();
-  const project = projectOf(environment);
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
+  const project = projectHere(environment);
   const named = namedPath(write.fileWrite.path, { folder: write.folder, home: environment.home });
-  const ofStore: Found["store"] = { touched: [{ access: "write", path: named, lies: whereLies({ access: "write", path: named }, project.value).lies }], store: store.protected.path };
+  const ofStore: Found["store"] = { touched: [{ access: "write", path: named, lies: whereLies({ access: "write", path: named }, project).lies }], store: store.protected.path };
   if (!isActive(session)) return { store: ofStore, active: null };
 
-  const at = placeOf(named, checkoutOf(project.value));
+  const at = placeOf(named, checkoutOf(project));
   const [who, settings, document] = await Promise.all([whoWrites(write, at, session, store), settingsWritten(write, at), documentWritten(write, at, store)]);
-  return { store: ofStore, active: { who, memory: memoryWritten([at], project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
+  return { store: ofStore, active: { who, memory: memoryWritten([at], project.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
 /** What the change would make of a text, and null where it does not fit it. The harness then makes no change at all. */

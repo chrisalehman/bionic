@@ -11,6 +11,7 @@ import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../domain/permissions/callers.ts";
 import type { CalledTool, Caller } from "../../domain/permissions/types.ts";
 import { callHasAnOpenRun, namedRunIsOfTheProject, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
+import { openAmong } from "../../domain/run/session.ts";
 import type { RunOfCall } from "../../domain/run/types.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
@@ -19,7 +20,7 @@ import type { Working } from "../apply.ts";
 import { keepCaller, type ToolToCome } from "../caller.ts";
 import { idsKept, tried } from "../kept.ts";
 import { saidBefore } from "../overrides.ts";
-import { type RunsOfProject, runsOf } from "../runs.ts";
+import { type RunsOfProject, runsOf, toldOfUnread } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
 import { movingOf, NOTHING_TAKEN_UP, takenUpBy } from "../taking-up.ts";
 
@@ -103,7 +104,7 @@ function turnedAwayBy({ tool, mayCall, arguments: given }: CalledTool, who: Who)
 /** What could not be read, where that may be why the caller was turned away, or where a run is to be taken up and it may be that one. */
 function notReadOf({ tool, mayCall }: CalledTool, { state, own, project: { unread } }: Who): readonly DeclaredMessage[] {
   if (!state.ok) return [{ message: "caller-not-told", facts: { tool, why: state.error } }];
-  return (own.found === "none" || mayCall === "main-thread") && unread.length > 0 ? [{ message: "runs-not-read", facts: { runs: unread } }] : [];
+  return own.found === "none" || mayCall === "main-thread" ? toldOfUnread(unread) : [];
 }
 
 interface Reading {
@@ -112,7 +113,7 @@ interface Reading {
 }
 /** The run a tool that only reads is about. A run it was given is one of the project also where it cannot be read, which is for the tool to say. */
 async function readingOf({ arguments: given }: CalledTool, { own, project: { runs } }: Who, store: Store): Promise<Reading> {
-  const open = runs.filter(({ closed }) => closed === null).map(({ run }) => run);
+  const open = openAmong(runs);
   const named = textOf(given["run"]);
   if (named === null) return { run: runOfAReading.decide({ named, own, open }), refusals: [] };
   const id = parseId("run", named);

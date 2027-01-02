@@ -14,7 +14,7 @@ import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import type { Means, Working } from "./apply.ts";
 import { recordAt, tried } from "./kept.ts";
-import { runsOf } from "./runs.ts";
+import { runsOf, toldOfUnread } from "./runs.ts";
 import { addToSession, sessionOf } from "./sessions.ts";
 import { runningVersion } from "./tools/setup.ts";
 
@@ -61,7 +61,7 @@ async function openRuns(session: SessionId, { clock, store }: Means): Promise<Op
   const { runs, unread } = await runsOf(store);
   const directing = runs.flatMap(({ orchestrator, closed }) => (orchestrator === null || closed !== null ? [] : [orchestrator]));
   const context = consult([openRunsAreTold] as const, { session, active: true, runs, living: await livingAmong(directing, store), now: clock.now() }, [], "never");
-  return { context, messages: unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } }] };
+  return { context, messages: toldOfUnread(unread) };
 }
 
 /** The longest the system is waited for when it is asked which processes run. */
