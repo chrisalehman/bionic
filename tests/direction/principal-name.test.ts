@@ -3,7 +3,7 @@
 // each way in which nothing may be recorded stands beside the same world in which the reply is.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
 import { replyUse } from "../../payload/ts/formats/claims/reply-use.ts";
 import { questionOfApproval } from "../../payload/ts/operations/put-to-principal.ts";
@@ -12,7 +12,7 @@ import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
-import { keepInRun, RUN, runEntriesOf } from "../support/run-on-disk.ts";
+import { keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { digestAt, headOf, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
 import { ago, ATTENDED, inWorld, keep, message, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
 
@@ -216,6 +216,16 @@ describe("PRINCIPAL-NAME", () => {
       }, LIMIT);
     }
   });
+
+  test("where the plan is gone, what else waits is not known: a reply is said not to be read, and another prompt says nothing of it", async () => {
+    const without = (): World => { const one = asks(between()); unlinkSync(planAt(one)); return one; };
+    const unread = message({ message: "prompt-not-read", facts: { fault: `the plan of the run ${RUN} was taken away while it was read` } });
+    for (const said of [LONG, SHORT]) {
+      const one = without();
+      expect([said, saidIn(await submitted(one, said)).says.startsWith(unread), recordedBy(one), isUsed(one)]).toEqual([said, true, [], false]);
+    }
+    expect(saidIn(await submitted(without(), "go on")).says).not.toContain(unread);
+  }, LIMIT);
 
   test("after the document the question names has changed nothing is recorded, and both are told", async () => {
     const one = asks(between());
