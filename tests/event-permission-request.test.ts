@@ -61,11 +61,11 @@ function prepared(where: Where): World {
   });
   for (const by of ["writer", "reader", "vague", "without its worktree"] as const) keepJoin(one, `toolu_${AGENTS[by]}`, AGENTS[by], at(3));
   keepBrief(one, "b-reader", `Expected artifact: ${REPORT}`);
-  keepBrief(one, "b-vague", "Expected artifact: .bionic/docs/record");
+  keepBrief(one, "b-vague", "Expected artifact: .bionic/docs/record/walks");
   const { project } = one;
   git(project, "worktree", "add", "-q", "-b", `wt/${OTHER}`, join(project, ".worktrees", OTHER));
   const top = topOf(one);
-  for (const folder of ["scratch/old", "temp", "far", "home/.ssh"]) mkdirSync(join(top, folder), { recursive: true });
+  for (const folder of ["scratch/old", "temp", "far", "home/.ssh", "project/.bionic/docs/record/walks"]) mkdirSync(join(top, folder), { recursive: true });
   for (const file of ["src/a.ts", ".bionic/docs/specs/a.spec.md", ".bionic/docs/specs/a.requirements.md", ".bionic/docs/specs/b.spec.md", REPORT]) put(join(project, file), "x\n");
   symlinkSync(join(project, ".worktrees", TREE), join(top, "far/into"));
   mkdirSync(join(project, ".worktrees", TREE, "sub"));
@@ -206,7 +206,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "an agent removes a file of the record of its run": { by: "writer", does: "rm {record}/R1.md", says: outside("{record}/R1.md", "delete", WRITER, "may-only-add") },
   "an agent without a worktree writes its report": { by: "reader", does: writes("{record}/R1.md"), says: "allowed" },
   "an agent without a worktree writes another file of the record": { by: "reader", does: writes("{record}/R2.md"), says: outside("{record}/R2.md", "write", READER) },
-  "an agent whose brief names a folder for its report": { by: "vague", does: writes("{record}/R1.md"), says: outside("{record}/R1.md", "write", NO_REPORT) },
+  "an agent whose brief names a folder for its report": { by: "vague", does: writes("{record}/walks/R1.md"), says: outside("{record}/walks/R1.md", "write", NO_REPORT) },
   "an agent whose worktree is gone": { by: "without its worktree", does: writes("{project}/.worktrees/24-T9/a.ts"), says: outside("{project}/.worktrees/24-T9/a.ts", "write", NO_REPORT) },
   "an agent on no list": { by: "stranger", does: writes("{scratch}/a.txt"), says: () => ({ rule: "permission-request-can-be-judged", says: "refuse", facts: { because: "agent-not-recorded", fault: "a9" } }) },
   "the plan of the run is gone, and the main thread writes in its folder for passing files": { in: "a plan that is gone", does: writes("{scratch}/a.txt"), says: "allowed" },
@@ -235,6 +235,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a removal of a link that stands in the grant and leads to a folder of it": { by: "writer", does: "rm {tree}/out/sub", says: outside("{far}/sub", "delete", WRITER), shell: ["allowed", LINK] },
   // which of two reasons is told
   "credentials, and a file outside": { by: "writer", does: "cat ~/.ssh/id_rsa > {far}/a", says: reserved("credentials", "writing-agent") },
+  "credentials, and a file of bionic's own": { does: "cat ~/.ssh/id_rsa > {project}/.bionic/state/a", says: reserved("credentials", "orchestrator") },
   "a file of bionic's own, and a program nobody knows": { does: "make; echo a > {project}/.bionic/state/a", says: own("{project}/.bionic/state/a", "write", LEAD, 1) },
   "a program nobody knows, and a path that leads round in a circle": { by: "writer", does: "make; echo a > {tree}/loop", says: unknown("program-not-known", "make", WRITER, 1) },
   "a path that leads round in a circle, and git's own folder": { by: "writer", does: "echo a > {project}/.git/config; echo a > {tree}/loop", says: lost("{tree}/loop", "write", WRITER, 1) },
