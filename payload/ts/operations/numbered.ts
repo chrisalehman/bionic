@@ -32,7 +32,7 @@ function nameOf<Kind extends string>({ kind, letter }: Pick<Numbered<Kind>, "kin
   return name.value;
 }
 /** What a call adds its entries by. */
-export type Adding = Omit<Called, "folder" | "asked" | "direction">;
+export type Adding = Omit<Called, "folder" | "asked" | "direction" | "opened">;
 
 /** Adds a thing to the run's record under a number of its own, and gives its name, or why it has none. Nothing is added to a record that cannot be read. */
 export async function addNumbered<Kind extends string>(of: Numbered<Kind>, run: RunName, { call, caller: { session }, ...working }: Adding): Promise<Result<Id<Kind>, string>> {
