@@ -48,7 +48,8 @@ export interface HandedTask {
   readonly is: TaskState["is"];
   /** The agents on the list for it that are open. */
   readonly agents: readonly string[];
-  readonly worktree: string | null;
+  /** Its folder, or its id where its record does not say that or cannot be read. */
+  readonly worktree: { readonly named: string; readonly isRead: boolean } | null;
 }
 /** The commit that a landing under way would move the working branch to. */
 export interface HandedLanding {
@@ -62,7 +63,8 @@ export type HandedRun =
     readonly step: Step;
     readonly working: HandedBranch;
     readonly integration: HandedBranch;
-    readonly isTested: boolean;
+    /** Whether a full test run goes on, or why that is not known. */
+    readonly isTested: boolean | { readonly unread: string };
     readonly landings: readonly HandedLanding[];
     readonly tasks: readonly HandedTask[];
   }
@@ -109,12 +111,14 @@ const DELIVERY: { readonly [Is in Delivery["is"]]: string } = {
   "at-work": "at work", "owed": "owes what its brief asks", "delivered": "delivered", "waived": "its brief asks for no file", "waits-for-answer": "waits for an answer",
 };
 const agentSaid = ({ name, role, delivery, brief, progress }: HandedAgent): string => `${name} · ${role ?? "no role named"} · ${delivery === null ? "what it owes is not known, for its brief cannot be read" : DELIVERY[delivery]} · brief: ${brief ?? "none"} · progress: ${progress ?? (delivery === null ? "not known" : "none named")}`;
-const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${STATE_OF_TASK[is]} · agent: ${listed(agents)} · worktree: ${worktree ?? "none"}`;
+const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${STATE_OF_TASK[is]} · agent: ${listed(agents)} · worktree: ${worktree === null ? "none" : worktree.isRead ? worktree.named : `${worktree.named}, whose record cannot be read`}`;
 function runSaid(run: HandedRun): readonly string[] {
   const { plan, working, integration } = run;
   if (run.is === "open") {
+    const { isTested } = run;
     return [
-      ...all("Running", [...(run.isTested ? ["a full test run"] : []), ...run.landings.map(({ task, commit }) => `the landing of ${task}, prepared at ${short(commit)}`)]),
+      ...(typeof isTested === "boolean" ? [] : [`- Full test run: whether one goes on is not known: ${isTested.unread}`]),
+      ...all("Running", [...(isTested === true ? ["a full test run"] : []), ...run.landings.map(({ task, commit }) => `the landing of ${task}, prepared at ${short(commit)}`)]),
       `- Plan: ${plan}`, `- Step: ${run.step}`, `- Working branch: ${branch(working)}`, `- Integration branch: ${branch(integration)}`, ...all("Open tasks", run.tasks.map(taskSaid)),
     ];
   }

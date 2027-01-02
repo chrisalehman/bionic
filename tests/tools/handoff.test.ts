@@ -9,6 +9,7 @@ import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { RULINGS_LISTED, stateOfAHandoff } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
 import { inWords } from "../../payload/ts/operations/tools/report.ts";
@@ -177,6 +178,15 @@ describe("the forms a page has", () => {
     const state = under(pageOf(one).text, "State");
     expect(state[0]).toMatch(/^- Status: not known, for not all of the run can be read: .*w2/);
     expect(state[2]).toBe("  - How deep is the pond to be?");
+    expect(state.find((line) => line.startsWith("- Full test run"))).toMatch(/^- Full test run: whether one goes on is not known: .*w2/);
+  }, LIMIT);
+
+  test("a worktree whose record is damaged is named by its id beside the task that is at work there, as one that cannot be read", async () => {
+    const one = atWork();
+    put(keptAt(one, worktreeOwner.place, { worktree: "w2" }), "\n{ damaged\n\n{ more\n");
+    await using claude = claudeIn(one);
+    expect(await handedOn(claude)).toMatchObject({ result: { failed: false } });
+    expect(under(pageOf(one).text, "State").filter((line) => line.startsWith("  - T"))).toEqual(["  - T2 · at work · agent: reeds · worktree: w2, whose record cannot be read", expect.stringContaining("T3")]);
   }, LIMIT);
 
   test("what could not be read stands on the page as that, and never as what is not there", async () => {

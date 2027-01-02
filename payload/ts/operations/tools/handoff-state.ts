@@ -1,6 +1,6 @@
 // What a handoff says of where the work stands: the folder as git has it, the agents this session holds, the questions that are open, and
 // the run with its tasks and branches. It is read once, and nothing is decided from it.
-import type { RunName, SessionId } from "../../core/ids.ts";
+import type { RunName, SessionId, WorktreeId } from "../../core/ids.ts";
 import { isUnder, pathIn } from "../../core/text/paths.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { readBrief } from "../../domain/agents/brief-reader.ts";
@@ -15,15 +15,15 @@ import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
-import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { heldQuestionSaid, lackSaid, statusLine } from "../../messages/tell/report.ts";
 import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { isFile } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
+import { lastOfWorktree } from "../asked.ts";
 import type { Checkout } from "../checkout.ts";
 import { askInTime } from "../git-answers.ts";
-import { failsOnUnread, recordAt, tried, valueAt } from "../kept.ts";
+import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
 import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
@@ -103,19 +103,23 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
   const { run, begun, store } = under;
   const { plan } = await planUnderWay(under);
   const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const { followed } = await followedBranchOf(under, plan, agents);
+  const tested = await tried(followedBranchOf(under, plan, agents));
   const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);
   const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
   return {
-    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: followed.underWay,
+    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value.followed.underWay : { unread: tested.error },
     working: await branchToHand(main, plan.header.workingBranch), integration: await branchToHand(main, plan.header.integrationBranch),
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
       const worktree = "started" in state ? state.started.worktree : null;
-      const made = worktree === null ? undefined : (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
-      return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: made === undefined ? worktree : shown(made.path, main) };
+      return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: worktree === null ? null : await worktreeToHand(worktree, main, store) };
     })),
   };
+}
+
+async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promise<HandedTask["worktree"]> {
+  const last = await tried(lastOfWorktree(id, store));
+  return { named: last.ok && last.value !== undefined ? shown(last.value.path, main) : id, isRead: last.ok };
 }
 
 async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, plan: WrittenDocument | null, main: string): Promise<HandedRun> {
