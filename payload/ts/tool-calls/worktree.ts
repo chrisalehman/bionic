@@ -1,8 +1,9 @@
 // The handlers of worktree's tools.
-import { type HandlersIn, NOT_BUILT } from "./handler.ts";
+import { assignWorktree, createWorktree, removeWorktree } from "../operations/tools/worktree.ts";
+import type { HandlersIn } from "./handler.ts";
 
 export const worktree = {
-  worktree_create: NOT_BUILT,
-  worktree_assign: NOT_BUILT,
-  worktree_remove: NOT_BUILT,
+  worktree_create: createWorktree,
+  worktree_assign: assignWorktree,
+  worktree_remove: removeWorktree,
 } as const satisfies HandlersIn<"worktree">;
