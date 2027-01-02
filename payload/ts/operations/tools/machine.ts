@@ -4,13 +4,12 @@ import { coresForWork, counted, freeCores, keptBackOf, type Machine, shareOf } f
 import { coresKeptBackAreThere } from "../../domain/admission/load-rules.ts";
 import { type ChangeResult, notKept, replaceValue } from "../../formats/change.ts";
 import { type MachineSettings, machineSettings } from "../../formats/home-store/machine-settings.ts";
-import { readEnvironment } from "../../system/environment.ts";
 import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../../system/load.ts";
 import type { Store } from "../../system/store.ts";
 import { costsMeasured, machineNow, settledEntries } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { projectOf } from "../checkout.ts";
+import { projectHere } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 
 // ---- the settings of the machine
@@ -52,9 +51,7 @@ export async function shareOfTheMachine({ share, keptBack }: Share, called: Call
 
 /** Nothing of it is kept: what the next start rests on is measured at that start. */
 export async function freeNow(working: Called): Promise<ToolAnswer> {
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`${project.error.name} holds no whole path in the environment`);
-  const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working), costsMeasured(working.store), freeDiskAt(project.value.folder)]);
+  const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working), costsMeasured(working.store), freeDiskAt(projectHere().folder)]);
   // A figure that was kept earlier says nothing of this moment, so the cores are measured.
   const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
   const { cores, load } = now;

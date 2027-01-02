@@ -12,15 +12,14 @@ import { liveSession } from "../../formats/home-store/live-session.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
-import { readEnvironment } from "../../system/environment.ts";
 import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { opening } from "../activation.ts";
 import { apply, type Working } from "../apply.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { checkoutOf, known, projectOf } from "../checkout.ts";
+import { checkoutOf, known, projectHere } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, tried } from "../kept.ts";
-import { addToRun, runAskedAbout, runsOf } from "../runs.ts";
+import { addToRun, runAskedAbout, runsOf, toldOfUnread } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession, livenessOfSessions, sessionOf } from "../sessions.ts";
 
@@ -56,7 +55,7 @@ async function standingIn(called: Called): Promise<Standing | ToolAnswer> {
   if (of.is === "none") {
     // One that cannot be read may be this session's.
     const { unread } = await runsOf(called.store);
-    return did({ message: "session-without-run", facts: {} }, ...(unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const]));
+    return did({ message: "session-without-run", facts: {} }, ...toldOfUnread(unread));
   }
   if (of.is === "several") return not(...consult(OF_ONE_RUN, { of: { found: "several", runs: of.runs }, runs: [] }, openedIn(OF_ONE_RUN, called), "never"));
   const cannot = consult(RUN_IS_READ, readingOf(of), openedIn(RUN_IS_READ, called), "never");
@@ -134,10 +133,9 @@ const ACTIVATION = [noActivationWithoutFolder, activationIsForThisProject] as co
 /** The root is a folder of the project this session's store is of, for no event of this session reads what another project's store holds. */
 export async function activateByHand(root: string | null, called: Called): Promise<ToolAnswer> {
   const { session } = called.caller;
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`${project.error.name} holds no whole path in the environment`);
-  const { main, gitFolder } = checkoutOf(project.value);
-  const folder = known(resolved(root ?? project.value.folder));
+  const project = projectHere();
+  const { main, gitFolder } = checkoutOf(project);
+  const folder = known(resolved(root ?? project.folder));
   const found = known(standing(folder))?.isDirectory() === true;
   const isOfProject = found && known(gitFolderOver(folder)) === gitFolder && (gitFolder !== null || holds(main, folder));
   const refusals = consult(ACTIVATION, { folder, found, project: main, isOfProject }, openedIn(ACTIVATION, called), "at-first-refusal");
