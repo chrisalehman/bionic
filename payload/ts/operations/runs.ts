@@ -3,9 +3,9 @@
 import type { RunName, SessionId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { runOfCall } from "../domain/run/session.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
+import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";

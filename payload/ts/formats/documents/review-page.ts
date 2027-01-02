@@ -17,7 +17,7 @@ export interface ReadingLines {
   /** The answers of a structure review: to a check of the page it was given, and to a call it was asked about. */
   readonly answers: readonly { readonly of: "check" | "call"; readonly id: string; readonly answer: string; readonly reason: string }[];
   /** What it says of each criterion, once for each, and the whole line, which may name the test. */
-  readonly criteria: readonly { readonly criterion: string; readonly says: string; readonly line: string }[];
+  readonly criterionResults: readonly { readonly criterion: string; readonly says: string; readonly line: string }[];
   /** What each line says that counts the causes. */
   readonly counts: readonly string[];
   readonly causes: readonly { readonly cause: string; readonly severity: string; readonly reach: string; readonly title: string }[];
@@ -63,7 +63,7 @@ const OF_A_CRITERION = /^([A-Za-z]+-[0-9][0-9.]*):(.*)$/s;
  * What is said of the criteria stands in a table with one column for the criterion and one for what is said. The last such table counts, and the
  * first row of a criterion in it. A criterion that is not in it may have a line of its own, of which the last counts.
  */
-function criteriaIn(lines: readonly BodyLine[]): ReadingLines["criteria"] {
+function criterionResultsIn(lines: readonly BodyLine[]): ReadingLines["criterionResults"] {
   const prose = lines.map((one) => ({ ...one, isRow: one.is === "prose" && ROW.test(one.text) }));
   const tables = prose.flatMap(({ isRow }, at) => {
     if (!isRow || prose[at - 1]?.isRow === true) return [];
@@ -72,7 +72,7 @@ function criteriaIn(lines: readonly BodyLine[]): ReadingLines["criteria"] {
     return table !== null && SAYS.every((column) => table.columns.includes(column)) ? [table] : [];
   });
   const table = tables.at(-1);
-  const found = new Map<string, ReadingLines["criteria"][number]>();
+  const found = new Map<string, ReadingLines["criterionResults"][number]>();
   for (const { line, cells } of table?.rows ?? []) {
     const [criterion = "", says = ""] = SAYS.map((column) => cells[table?.columns.indexOf(column) ?? -1]);
     if (!found.has(criterion)) found.set(criterion, { criterion, says, line: lines.find((one) => one.line === line)?.text ?? "" });
@@ -124,7 +124,7 @@ function readingIn(lines: readonly BodyLine[]): ReadingLines {
       }
     }
   }
-  return { range, head, answers, criteria: criteriaIn(lines), counts, causes, places, parts, older };
+  return { range, head, answers, criterionResults: criterionResultsIn(lines), counts, causes, places, parts, older };
 }
 
 const OPENS_A_READING = /^reviewed:[ \t]/;
