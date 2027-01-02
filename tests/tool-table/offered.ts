@@ -2,7 +2,7 @@
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { MAY_CALL } from "../../payload/ts/messages/rules/permissions.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
-import { type Line, PROJECT_COMMANDS, type ProjectCommand } from "../../payload/ts/tool-calls/line.ts";
+import { canDirect, type Line, PROJECT_COMMANDS, type ProjectCommand } from "../../payload/ts/tool-calls/line.ts";
 import { COMMAND_NAMES, type Group, GROUPS, nameOf, spoken, TABLE, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 
 const groupOf = (name: ToolName): Group => nameOf(name).group;
@@ -23,7 +23,7 @@ export const SUMS = {
   orchestratorOrOwnAgent: toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent").length,
   orchestratorOrAnyAgent: toolsThat(({ mayCall }) => mayCall === "orchestrator-or-any-agent").length,
   mainThread: toolsThat(({ mayCall }) => mayCall === "main-thread").length,
-  carriesDirection: toolsThat(({ carriesDirection }) => carriesDirection).length,
+  canDirect: toolsThat(canDirect).length,
 } as const;
 
 /** A tool that only reads and is told no run: what it reads belongs to none. */
@@ -41,8 +41,8 @@ function groupOnPage(group: Group): readonly string[] {
     cells("Tool", "What it does", "Its arguments", "Who may call it", "Only reads", "Can record your direction"),
     cells("---", "---", "---", "---", "---", "---"),
     ...names.map((name) => {
-      const { says, forms, mayCall, onlyReads, carriesDirection } = lineOf(name);
-      return cells(inCode(spoken(name)), says, forms.map((form) => formText(form)).map((one) => (one === "" ? "none" : inCode(one))).join("<br>or "), MAY_CALL[mayCall], marked(onlyReads), marked(carriesDirection));
+      const { says, forms, mayCall, onlyReads } = lineOf(name);
+      return cells(inCode(spoken(name)), says, forms.map((form) => formText(form)).map((one) => (one === "" ? "none" : inCode(one))).join("<br>or "), MAY_CALL[mayCall], marked(onlyReads), marked(canDirect(lineOf(name))));
     }),
     "",
   ];
@@ -69,7 +69,7 @@ const TO_RULE: readonly string[] = [
   "**`standing withdraw` can record your direction.** The design's table did not mark it. The run's record requires your direction to withdraw a ruling and to withdraw a permission, and a ruling you withdraw may be one that forbids something. 2.16.0 asked you first and recorded your answer.",
   "**`criterion set-test` can record your direction.** The design's table did not mark it. The run's record requires your direction when the test that shows a criterion is changed. 2.16.0 did not ask you: it recorded the change as the orchestrator's, and the change counted once the evidence review confirmed it or you approved a design that had it. If you want that back, the entry must lose its direction before the tool is built.",
   "**`release publish` cannot record your direction.** The design's table marked it. The run's record has no entry of this tool that requires it, and D115 says the tool records none: it needs the approval of the release that is already recorded. 2.16.0 took the orchestrator's own command as your word and did not ask you.",
-  `**The sum of the tools that can record your direction is ${SUMS.carriesDirection}, where the design's table came to 27.** It is worked out from the table, and a test holds each mark to the entries of the run's record. The four lines above are the only tools whose mark differs from the design's.`,
+  `**The sum of the tools that can record your direction is ${SUMS.canDirect}, where the design's table came to 27.** It is worked out from the table, and a test holds each mark to the entries of the run's record. The four lines above are the only tools whose mark differs from the design's.`,
   "**`evidence add-inherited` takes one argument, `test`:** the test file that failed in the full test run. Claude runs it at the commit the plan starts from, through the shell tool, and this tool reads that run. bionic starts no test itself.",
   "**`landing submit` is the tool that prepares the merged tree** for the landing check. The command of the check is given by `task show`, because a tool that gives a command only reads.",
   "**`run log` takes what the old question took:** `last` for the newest entries, `kinds` for the kinds of entry, `lines` for a part of the record by its line numbers.",
@@ -93,7 +93,7 @@ export const PAGE: string = [
   `- ${SUMS.orchestratorOrOwnAgent} may be called by ${MAY_CALL["orchestrator-or-own-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent"))}.`,
   `- ${SUMS.orchestratorOrAnyAgent} may be called by ${MAY_CALL["orchestrator-or-any-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-any-agent"))}.`,
   `- ${SUMS.mainThread} may be called by ${MAY_CALL["main-thread"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "main-thread"))}. They begin a run or take one up, and a session directs none until then.`,
-  `- ${SUMS.carriesDirection} can record your direction: an approval, a ruling or an instruction under your name. Each of these asks you at the permission prompt, unless you typed the exact reply yourself.`,
+  `- ${SUMS.canDirect} can record your direction: an approval, a ruling or an instruction under your name. A call of one of these that would put something under your name asks you at the permission prompt, each time. A call of the same tool that would not is the orchestrator's own and asks you nothing.`,
   `- ${SUMS.anyoneReads - READS_OF_NO_RUN.length} of the ${SUMS.anyoneReads} that only read take a run's name, which may be left out. ${READS_OF_NO_RUN.length} take none: ${listed(READS_OF_NO_RUN)}.`,
   "",
   "bionic starts no test itself. A tool gives the exact command, and Claude types it. Each command is given by one tool:",

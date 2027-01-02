@@ -1,85 +1,35 @@
 // The table of tools, whole: what Claude is offered is what stands in it, and what Claude is offered is taken. Each call goes through
-// the stub, in one session, since no call rests on another.
+// the stub, in the session that directs a run and with the principal's yes, since no call rests on another.
 import "../preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { BIONIC_VERSION } from "../../payload/ts/core/version.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { isObject, type Plan } from "../../payload/ts/formats/shape.ts";
-import { argumentsSchema, type Form, readArguments } from "../../payload/ts/tool-calls/arguments.ts";
+import { argumentsSchema, readArguments } from "../../payload/ts/tool-calls/arguments.ts";
 import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { toolIsForItsCaller } from "../../payload/ts/domain/permissions/callers.ts";
 import type { MayCall } from "../../payload/ts/domain/permissions/types.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
-import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
+import { canDirect, PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
 import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, spoken, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { JOB_LIST } from "../../tools/ts/job-list.ts";
 import { notInNames } from "../shape/glossary.ts";
-import { session, SHIPPED } from "../start/planted.ts";
+import { SHIPPED } from "../start/planted.ts";
+import { type Arguments, callIn, mapped, sample, single, SINGLES, taken, variantPlans } from "../support/sample-calls.ts";
+import { inSession, madeIn, OF_PAYMENTS, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, SUMS, toolsThat } from "./offered.ts";
 
-const claude = session();
+const claude = inSession(twoRuns().where, OF_PAYMENTS);
 afterAll(() => claude.close());
 
-type Arguments = Readonly<Record<string, unknown>>;
-interface Values {
-  readonly takes: readonly unknown[];
-  readonly not: readonly unknown[];
-}
-/** For each kind of single value: values it takes, and values near them that it does not. */
-const SINGLES: Readonly<Record<string, Values>> = {
-  "text": { takes: ["some words"], not: ["", "  \n", 7] },
-  "absolute path": { takes: ["/some/folder"], not: ["some/folder", ""] },
-  "timestamp": { takes: ["2026-10-20T16:43:24Z"], not: ["2026-10-20", "yesterday"] },
-  "whole number": { takes: [0, 12], not: [-1, 1.5, "12"] },
-  "flag": { takes: [true, false], not: ["true", 1] },
-  "mark": { takes: [true], not: [false, "true", 1] },
-  "number from 1": { takes: [1, 30], not: [0, -1, 1.5, "1"] },
-  "answer to a decision": { takes: [1, "yes", "no"], not: [0, "maybe", true] },
-  "percentage": { takes: [1, 100], not: [0, 101, "92"] },
-  "step": { takes: [0, 9], not: [10, -1, "5"] },
-  "span of time": { takes: ["90m", "2h"], not: ["soon", "90", ""] },
-  "how often the full test run is made": { takes: ["yes", "no", "end", "5"], not: ["sometimes", "0", 5] },
-  "name for git": { takes: ["work/one", "2f45ba492"], not: ["--force", "two words", ""] },
-  "web address": { takes: ["https://code.invalid/pull/7"], not: ["code.invalid/pull/7", "file:///etc", "https://code.invalid/two words"] },
-  "finding": { takes: ["record/wave/critic.md#3", "record/wave/critic.md#AC-1.2"], not: ["record/wave/critic.md", "#3", "critic.md#"] },
-  "criterion's test": { takes: ["tests/one.test.ts § ONE"], not: ["tests/one.test.ts", "§ ONE", "tests/one.test.ts § "] },
-};
-function single(of: string): Values {
-  const own = SINGLES[of];
-  if (own !== undefined) return own;
-  if (of.endsWith(" id")) return { takes: ["T7"], not: ["../T7", "", 7] };
-  throw new Error(`this test knows no value of the kind ${of}`);
-}
-
-const mapped = <From, To>(of: Readonly<Record<string, From>>, make: (one: From, name: string) => To): Readonly<Record<string, To>> =>
-  Object.fromEntries(Object.entries(of).map(([name, one]) => [name, make(one, name)]));
 const without = (of: Arguments, left: string): Arguments => Object.fromEntries(Object.entries(of).filter(([name]) => name !== left));
-/** Each object a word of a variants' plan makes. */
-const variantPlans = (plan: Extract<Plan, { readonly is: "variants" }>): readonly Extract<Plan, { readonly is: "members" }>[] =>
-  Object.entries(plan.variants).map(([word, parts]) => ({ is: "members", members: { [plan.by]: { is: "word", words: [word] }, ...parts } }));
-
 /** The kinds of entry in a run's record that have a place for the principal's direction. */
 const entryPlan = runRecord.shape.is === "members" ? runRecord.shape.members["entry"] : undefined;
 const DIRECTED_KINDS: readonly string[] = entryPlan?.is === "variants" ? Object.keys(entryPlan.variants).filter((kind) => Object.hasOwn(entryPlan.variants[kind] ?? {}, "direction")) : [];
 
-/** Values the plan takes: between them, each value of every kind within it and each closed word. */
-function taken(plan: Plan): readonly unknown[] {
-  switch (plan.is) {
-    case "one": return single(plan.of).takes;
-    case "word": return plan.words;
-    case "or-null": return taken(plan.plan);
-    case "list": return taken(plan.plan).map((one) => [one]);
-    case "members": {
-      const whole = mapped(plan.members, sample);
-      return [whole, ...Object.entries(plan.members).flatMap(([name, part]) => taken(part).slice(1).map((one) => ({ ...whole, [name]: one })))];
-    }
-    case "variants": return variantPlans(plan).flatMap(taken);
-  }
-}
-const sample = (plan: Plan): unknown => taken(plan)[0];
 /** The kinds of single value within the plan. */
 function kindsIn(plan: Plan): readonly string[] {
   switch (plan.is) {
@@ -107,11 +57,7 @@ function wrong(plan: Plan): readonly unknown[] {
     case "variants": return variantPlans(plan).flatMap(wrong);
   }
 }
-/** A call in this form with every argument, or only with those it needs. */
-const callIn = (form: Form, which: "every" | "needed"): Arguments =>
-  Object.fromEntries(Object.entries(form).filter(([, one]) => which === "every" || one.needed).map(([name, { shape }]) => [name, sample(shape)]));
-
-const call = async (name: string, given: Arguments): Promise<{ readonly text: string; readonly failed: boolean }> => (await claude.call(`${OWN_TOOL}${name}`, given)).result;
+const call = async (name: string, given: Arguments): Promise<{ readonly text: string; readonly failed: boolean }> => (await claude.call(`${OWN_TOOL}${name}`, given, { answers: "person-yes" })).result;
 const isTaken = (name: ToolName, given: Arguments): boolean => readCall(name, given).ok;
 
 describe("OFFERED", () => {
@@ -153,10 +99,10 @@ describe("OFFERED", () => {
   });
 
   test("the sums of the table", () => {
-    const { carriesDirection, ...sums } = SUMS;
+    const { canDirect: directing, ...sums } = SUMS;
     expect(sums).toEqual({ tools: 102, groups: 22, anyone: 39, anyoneReads: 32, anyoneWrites: 7, orchestrator: 55, orchestratorOrOwnAgent: 2, orchestratorOrAnyAgent: 4, mainThread: 2 });
     // Which tools they are follows from the run's record, in the test below.
-    expect(carriesDirection).toBe(toolsThat((line) => line.carriesDirection).length);
+    expect(directing).toBe(toolsThat(canDirect).length);
   });
 
   test("the tools that can record the principal's direction are those whose entries have a place for it, and the ten that still lack one", () => {
@@ -165,7 +111,7 @@ describe("OFFERED", () => {
       "question_close", "instruction_withdraw", "instruction_settle", "landing_withdraw", "landing_manual", "landing_set-check", "release_correct",
       "setup_run", "setup_dependency", "setup_remove",
     ];
-    expect(toolsThat(({ carriesDirection }) => carriesDirection)).toEqual(TOOL_NAMES.filter((name) => lineOf(name).directed.length > 0 || NO_PLACE.includes(name)));
+    expect(toolsThat(canDirect)).toEqual(TOOL_NAMES.filter((name) => lineOf(name).directed.length > 0 || NO_PLACE.includes(name)));
     expect(NO_PLACE.filter((name) => lineOf(name).directed.length > 0)).toEqual([]);
     // Every kind of entry with a place for it is some tool's, so the one tool that adds a kind cannot be left unmarked. An action is permitted where it is asked about, by no tool.
     const adding = DIRECTED_KINDS.map((kind) => [kind, toolsThat(({ directed }) => directed.some((one) => one === kind))] as const);
@@ -198,7 +144,7 @@ describe("OFFERED", () => {
 
   test("a tool that only reads is anyone's, records no direction, and takes a run that may be left out, but for seven that read nothing of a run", () => {
     const reading = toolsThat(({ onlyReads }) => onlyReads);
-    expect(reading.filter((name) => lineOf(name).mayCall !== "anyone" || lineOf(name).carriesDirection)).toEqual([]);
+    expect(reading.filter((name) => lineOf(name).mayCall !== "anyone" || canDirect(lineOf(name)))).toEqual([]);
     expect(READS_OF_NO_RUN).toEqual(["session_pending", "session_notice", "machine_probe", "evidence_check", "setup_list", "setup_doctor", "setup_version"]);
     // `decision list` can be asked about every run, and is then told none.
     expect(reading.filter((name) => !READS_OF_NO_RUN.includes(name) && !lineOf(name).forms.every((form) => form["run"]?.needed === false))).toEqual(["decision_list"]);
@@ -262,7 +208,7 @@ describe("OFFERED", () => {
         ? { text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false }
         : { text: `bionic: ${name} did nothing, because it is not built yet.`, failed: true };
       for (const form of lineOf(name).forms) {
-        for (const which of ["every", "needed"] as const) expect([name, await call(name, callIn(form, which))]).toEqual([name, answer]);
+        for (const which of ["every", "needed"] as const) expect([name, await call(name, madeIn(form, which))]).toEqual([name, answer]);
       }
     }
     expect(TOOL_NAMES.filter((name) => HANDLERS[name] !== NOT_BUILT)).toEqual(["setup_version"]);
@@ -368,7 +314,7 @@ describe("OFFERED", () => {
     const rows = PAGE.split("\n").filter((line) => /^\| `\w+ [a-z-]+` \|/.test(line)).map((line) => line.split(" | ").map((cell) => cell.replace(/^\| | \|$/g, "")));
     expect(rows.map(([name]) => name)).toEqual(TOOL_NAMES.map((name) => `\`${spoken(name)}\``));
     const count = (column: number, says: string): number => rows.filter((row) => row[column]?.trim() === says).length;
-    expect([count(3, "anyone"), count(3, "the orchestrator of the run"), count(4, "yes"), count(5, "yes")]).toEqual([SUMS.anyone, SUMS.orchestrator, SUMS.anyoneReads, SUMS.carriesDirection]);
+    expect([count(3, "anyone"), count(3, "the orchestrator of the run"), count(4, "yes"), count(5, "yes")]).toEqual([SUMS.anyone, SUMS.orchestrator, SUMS.anyoneReads, SUMS.canDirect]);
     expect(PAGE).toContain("- 4 may be called by the orchestrator of the run or an agent: `run promote`, `task brief`, `landing submit`, `release propose`.");
     expect(PAGE).toContain("- the full test run: `test regression-status`");
   });

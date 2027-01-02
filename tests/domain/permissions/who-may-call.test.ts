@@ -18,7 +18,7 @@ describe("no-tool-without-caller", () => {
     ["a call nothing was kept of", { file: null }, "not-told-of", "", "bionic was not told of this call before it came"],
     ["a call whose file cannot be read", { file: "unread" }, "unread", "", "cannot be read"],
     ["a call whose file is of another tool", { file: { ...LEFT, tool: "task_start" } }, "of-another-tool", "", "is of another tool"],
-    ["a call that was refused before it came", { file: { ...LEFT, answer: { is: "refusal", rules: ["a-rule"] } } }, "refused-before", "", "Do what that refusal says."],
+    ["a call that was refused before it came", { file: { ...LEFT, answer: { is: "refusal" } } }, "refused-before", "", "Do what that refusal says."],
     ["a call whose file another one took up", { change: { gave: "name-taken" } }, "used-already", "", "a call is carried out once"],
     ["a call whose caller could not be kept", { change: { gave: "failed", why: "EACCES, at /a" } }, "not-kept", "EACCES, at /a", "(EACCES, at /a)"],
   ];

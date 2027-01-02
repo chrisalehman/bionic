@@ -1,9 +1,10 @@
 // What a listed event may hand to its handler, each thing under one name and in bionic's own terms. The adapter reads every one of
 // them from what the harness sent, so no name of the harness's stands here.
 import type {
-  AgentStartCall, BionicToolCall, FailedShellCommand, FileWriteCall, PermissionMode, RawText, Requested, ShellCommandCall, ShellReport, SkillStartCall, TaskStopCall,
+  AgentStartCall, FailedShellCommand, FileWriteCall, PermissionMode, RawText, Requested, ShellCommandCall, ShellReport, SkillStartCall, TaskStopCall,
 } from "../core/calls.ts";
 import type { AgentId, SessionId, ToolCallId } from "../core/ids.ts";
+import type { CalledTool } from "../domain/permissions/types.ts";
 
 /** A tool call that ended without a failure. */
 export type EndedCall =
@@ -35,7 +36,7 @@ export interface Fields {
   readonly agentStart: AgentStartCall;
   readonly taskStop: TaskStopCall;
   readonly skillStart: SkillStartCall;
-  readonly bionicTool: BionicToolCall;
+  readonly bionicTool: CalledTool;
   readonly ended: EndedCall;
   readonly failure: FailedShellCommand;
   readonly requested: Requested;

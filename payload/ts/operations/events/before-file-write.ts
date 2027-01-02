@@ -370,11 +370,12 @@ interface PlanText {
   readonly pointsTo: (pointer: string) => string;
 }
 async function planWritten({ file, document, present, at, pointsTo }: PlanText, store: Store): Promise<PlanWritten> {
-  const run = await runOfPlan(at, store);
+  const found = await runOfPlan(at, store);
+  const run = found.is === "read" ? found.run : null;
   // The design is read by the plan that stands: a waiver is recorded in a run, and a run begins with a plan that is written already.
   const design = present === null ? null : await designOf(documentOf(present), at, pointsTo);
   return {
-    file, document, reading: readPlan(document), progress: progressOf(run),
+    file, document, reading: readPlan(document), progress: found.is === "not-read" ? null : progressOf(run),
     criteria: { plan: document, design: null },
     choices: { plan: document, design, chosen: (run?.settings ?? []).map(({ setting, value, at: when }) => ({ setting, value, by: "the principal", day: when.slice(0, "2026-01-01".length) })) },
   };

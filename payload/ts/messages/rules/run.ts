@@ -25,7 +25,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "session-directs-one-open-run": ({ asked, open }) =>
     `The run ${asked} was not taken up: this session directs ${listed(open)}, which is open, and a session directs one open run at most. Finish or end that one first, or take ${asked} up in another session.`,
   "moving-a-run-asks": ({ run, from }) =>
-    `The run ${run} is directed by the session ${from}. Move it to this session? From then on this session alone directs it, and ${from} may only read.`,
+    `The run ${run} is directed by the session ${from}. Move it to this session? From then on this session alone directs it.`,
   "named-run-is-of-the-project": ({ named, open }) =>
     `Nothing was done: ${named} is no run of this project, and no plan in its folder of documents. ${open.length === 0 ? "No run is open here." : `Open here: ${listed(open)}.`}`,
   "abandoned-run-is-not-resumed": ({ run }) =>
