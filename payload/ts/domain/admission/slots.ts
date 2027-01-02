@@ -1,8 +1,10 @@
 // What the entries of admission control's record add up to: the slots there are, and where a request stands among them. It is asked of
 // the entries alone and of their order, so every session on the machine gets the same answer.
 import type { AgentId } from "../../core/ids.ts";
+import { sum } from "../../core/numbers.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
 import type { JoinedAgentEntry } from "../agents/types.ts";
+import { counted } from "./capacity.ts";
 import type { Slot, SlotRequest } from "./types.ts";
 
 /**
@@ -37,7 +39,7 @@ export function slotsOf(entries: readonly AdmissionEntry[]): readonly Slot[] {
 }
 
 /** The cores promised to these slots. They are counted in full beside the cores in use, for the work may not show there yet. */
-export const coresHeld = (slots: readonly Slot[]): number => slots.reduce((sum, { request }) => sum + request.cores, 0);
+export const coresHeld = (slots: readonly Slot[]): number => sum(slots.map(({ request }) => request.cores));
 
 /** The agent that works in a slot. Null for a command, and for a start that no agent has joined. */
 export function agentOf(slot: Slot): AgentId | null {
@@ -70,9 +72,6 @@ export type AtItsPlace =
   | { readonly answer: "held-already" }
   /** The record does not hold the request, or holds its end. */
   | { readonly answer: "over" };
-
-/** Cores are added up as fractions, which leaves a rest far behind the last digit anybody measures. */
-const counted = (cores: number): number => Number(cores.toFixed(6));
 
 /**
  * Whether a request is let in, by the room it was decided on and the requests before it that have not ended, let in or not. Those after it

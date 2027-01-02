@@ -45,7 +45,12 @@ const everyCommand = ({ commands }: ParsedCommand): readonly ShellCommand[] =>
 const everyUnread = ({ commands }: ParsedCommand): readonly Unread[] =>
   commands.flatMap((one) => (one.is === "unread" ? [one] : [...one.substituted.flatMap(everyUnread), ...(one.runs === null ? [] : everyUnread(one.runs))]));
 
-const isInFunction = (inside: Compound | null): boolean => inside !== null && (inside.kind === "function" || isInFunction(inside.inside));
+/** The compounds a command stands in, from the innermost outwards. */
+export function compoundsAround({ inside }: Pick<ShellCommand, "inside">): readonly Compound[] {
+  const around: Compound[] = [];
+  for (let one = inside; one !== null; one = one.inside) around.push(one);
+  return around;
+}
 /** The name a word begins with, as `a=b` does. */
 const variableIn = (one: Argument): string | undefined => /^(?:-v)?([A-Za-z_]\w*)/.exec(one.word.read.text)?.[1];
 /** The words of a command that say which names it gives a value. */
@@ -88,7 +93,7 @@ interface Everywhere {
 }
 function everywhere(text: ParsedCommand): Everywhere {
   const all = everyCommand(text);
-  const called = all.filter(({ inside }) => isInFunction(inside));
+  const called = all.filter((one) => compoundsAround(one).some(({ kind }) => kind === "function"));
   return {
     moves: called.some((one) => MOVES.has(doer(one).name) || IN_THIS_SHELL.has(doer(one).name)),
     // What parts words stands in `IFS`, and `declare -n` makes one name stand for another.

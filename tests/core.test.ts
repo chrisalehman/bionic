@@ -6,10 +6,11 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall } from "../payload/ts/core/calls.ts";
 import { consult, type NamesIn, type SaidIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
-import { sum } from "../payload/ts/core/numbers.ts";
+import { sum, valueAt } from "../payload/ts/core/numbers.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, stableFacts, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, later, parseTimestamp, secondsBetween, secondsOf, type Timestamp, timestampAt, wholeMinutes } from "../payload/ts/core/time.ts";
+import { some } from "./support/seeded.ts";
 import { valueOf } from "./support/value-of.ts";
 
 describe("RESULT", () => {
@@ -327,6 +328,22 @@ describe("IDS", () => {
 });
 
 test("numbers are added up, and none of them come to nought", () => expect([[2, 3, -1], [7], []].map(sum)).toEqual([4, 7, 0]));
+describe("the value that a share of some numbers is not above", () => {
+  for (const [what, share, values, expected] of [
+    ["the one in the middle, whatever their order", 0.5, [10, 9, 2], 9],
+    ["halfway between the two in the middle", 0.5, [4, 1, 3, 2], 2.5],
+    ["three parts of the way between two", 0.75, [1, 2, 3, 5], 3.5],
+    ["the least", 0, [3, 2], 2], ["the most", 1, [3, 2, 7], 7],
+    ["the only one", 0.75, [1.61], 1.61], ["none of none", 0.5, [], null],
+    // Halfway from one to the other, counted from the first, is 0.28500000000000003, which a promise in hundredths rounds to 0.29.
+    ["half the sum of two, to the last digit", 0.5, [0.47, 0.1], (0.1 + 0.47) / 2],
+  ] as const) test(what, () => expect(valueAt(share, values)).toBe(expected));
+  test("halfway between two measurements in hundredths is half their sum, on every pair", () => {
+    const pairs = some(40, 3000, (_, below) => [(10 + below(890)) / 100, (10 + below(890)) / 100] as const);
+    expect(pairs.filter(([a, b]) => valueAt(0.5, [a, b]) !== (a + b) / 2)).toEqual([]);
+    expect(pairs.filter(([a, b]) => Math.min(a, b) + Math.abs(a - b) * 0.5 !== (a + b) / 2).length).toBeGreaterThan(100);
+  });
+});
 
 describe("TIMESTAMPS", () => {
   const written: readonly (readonly [string, number])[] = [
