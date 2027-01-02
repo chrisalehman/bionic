@@ -3,7 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
 import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
@@ -39,7 +39,7 @@ export const commandOfAFullTestRun = chooses({
   decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
   appliesTo: "tool",
   decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
-    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `sh -c ${shellWord(`${testCommand} ${file}`)}`).join(" && "), by: "files" };
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: typedIn(files.map((file) => ["sh", "-c", `${testCommand} ${file}`])), by: "files" };
     if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
     return hasRunner ? { command: RUNNER, by: "runner" } : null;
   },

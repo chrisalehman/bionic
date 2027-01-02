@@ -1,0 +1,308 @@
+// What the event after a tool call does, from end to end: it joins an agent that was started to the entry made before its call and to the
+// slot kept for it, adds nothing to the plan a write gave the session, and tells an agent the instructions it has yet to be shown. Each
+// case is put to the plugin as it ships, through the stub.
+import "./preload.ts";
+import { describe, expect, test } from "bun:test";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { timestampAt } from "../payload/ts/core/time.ts";
+import { agentJoin } from "../payload/ts/formats/claims/agent-join.ts";
+import { read } from "../payload/ts/formats/format.ts";
+import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { afterCall } from "../payload/ts/operations/events/after-tool-call.ts";
+import { clock } from "../payload/ts/system/clock.ts";
+import { idOf } from "./formats/samples.ts";
+import { storeOf, type World } from "./start/planted.ts";
+import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
+import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
+import { type Entry, heardOf, kept, open, type Setting, worldOf } from "./support/guarded-command.ts";
+import { CORE, keptAt, SESSION } from "./support/recorded-session.ts";
+import { at } from "./support/rule-cases.ts";
+import { keepInRun, planAt, RUN } from "./support/run-on-disk.ts";
+import { valueOf } from "./support/value-of.ts";
+
+const LIMIT = 60_000;
+const WRITER = "bionic:implementor";
+
+// ---- a call that has ended
+
+interface Ended {
+  readonly tool?: string;
+  readonly input?: Readonly<Record<string, unknown>>;
+  readonly response?: unknown;
+  readonly call?: string;
+  /** The agent that made the call. None for the main thread. */
+  readonly by?: string;
+}
+const ends = (claude: ClaudeCode, { tool = "Read", input = { file_path: "/a" }, response = {}, call = "toolu_9", by }: Ended = {}): Promise<Heard> =>
+  claude.happened("PostToolUse", tool, { tool_use_id: call, tool_input: input, tool_response: response, duration_ms: 5, ...(by === undefined ? {} : { agent_id: by, agent_type: WRITER }) });
+/** A start is reported with the agent it started. */
+const startEnds = (claude: ClaudeCode, call: string, agent: string | null, background = true): Promise<Heard> => ends(claude, {
+  tool: "Agent", call, input: { description: "dig", prompt: "dig", subagent_type: WRITER, run_in_background: background }, response: { ...(agent === null ? {} : { agentId: agent }), status: background ? "async_launched" : "completed" },
+});
+const SAID_NOTHING = { decision: "none", reasons: [], context: [], notices: [] };
+const answered = (one: Heard): readonly string[] => one.entries.map(({ came }) => came);
+
+// ---- an agent that was started
+
+const started = (call: string): SessionEntry["entry"] => ({ kind: "agent-started", agentCall: idOf("tool-call", call), name: call, role: WRITER, run: null, task: null, worktree: null, brief: null });
+const takenBack = (call: string): SessionEntry["entry"] => ({ kind: "agent-entry-closed", agentCall: idOf("tool-call", call), how: "not-started" });
+/** The request the start of this call made. */
+const requested = (call: string): string => lineIn(valueOf(timestampAt(Date.now() / 1000)), {
+  kind: "slot-requested", request: idOf("slot-request", call), harness: CORE, cores: 1, room: { inUse: 0, capacity: 8 }, work: { kind: "agent-start", session: idOf("session", SESSION), call: idOf("tool-call", call) },
+});
+const lapsed = (call: string): string => lineIn(at(9), { kind: "reservation-lapsed", request: idOf("slot-request", call) });
+/** A session that made these starts, each with a reservation. */
+function startsOf(calls: readonly string[], setting: Setting = {}, more: readonly string[] = []): World {
+  const one = worldOf({ noRun: true, entries: calls.map(started), ...setting });
+  keepInAdmission(one, [...calls.map(requested), ...more]);
+  return one;
+}
+/** The agent the entry of a call is joined to. */
+function joinedTo(one: World, call: string): string | null {
+  const path = keptAt(one, agentJoin.place, { "tool-call": call });
+  if (!existsSync(path)) return null;
+  const join = valueOf(read(agentJoin, { ok: true, value: new Uint8Array(readFileSync(path)) }));
+  return join.found ? join.value.agent : null;
+}
+const joinsIn = (one: World): readonly unknown[] => admissionOf(one).entries.flatMap((entry) => (entry.kind === "reservation-joined" ? [[String(entry.request), String(entry.agent)]] : []));
+
+describe("an agent that was started", () => {
+  test("is joined to the entry of its call and holds the slot that was kept for it, and the event says nothing", async () => {
+    const one = startsOf(["toolu_1"]);
+    await using claude = open(one);
+    const heard = await startEnds(claude, "toolu_1", "a111");
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect(answered(heard)).toEqual(["answer"]);
+    expect(joinedTo(one, "toolu_1")).toBe("a111");
+    expect(joinsIn(one)).toEqual([["toolu_1", "a111"]]);
+    expect(admissionOf(one).standing).toEqual(["toolu_1"]);
+  }, LIMIT);
+
+  test("is joined once however often its start is reported, and no other agent is joined to its entry after it", async () => {
+    const one = startsOf(["toolu_1"]);
+    await using claude = open(one);
+    for (const agent of ["a111", "a111", "a222"]) expect(answered(await startEnds(claude, "toolu_1", agent))).toEqual(["answer"]);
+    expect([joinedTo(one, "toolu_1"), joinsIn(one)]).toEqual(["a111", [["toolu_1", "a111"]]]);
+  }, LIMIT);
+
+  test("has its slot joined by a second report where the first was lost after the join", async () => {
+    const one = startsOf(["toolu_1"]);
+    await using claude = open(one);
+    await startEnds(claude, "toolu_1", "a111");
+    writeFileSync(admissionAt(one), `\n${requested("toolu_1")}`);
+    // Nobody but the agent the entry is joined to is given that slot.
+    await startEnds(claude, "toolu_1", "a222");
+    expect(joinsIn(one)).toEqual([]);
+    await startEnds(claude, "toolu_1", "a111");
+    expect(joinsIn(one)).toEqual([["toolu_1", "a111"]]);
+  }, LIMIT);
+
+  test("is joined to its own call's entry where two starts are reported at one moment", async () => {
+    const one = startsOf(["toolu_1", "toolu_2"]);
+    await using claude = open(one);
+    await Promise.all([startEnds(claude, "toolu_2", "a222"), startEnds(claude, "toolu_1", "a111")]);
+    expect([joinedTo(one, "toolu_1"), joinedTo(one, "toolu_2")]).toEqual(["a111", "a222"]);
+    expect([...joinsIn(one)].toSorted()).toEqual([["toolu_1", "a111"], ["toolu_2", "a222"]]);
+  }, LIMIT);
+
+  for (const [what, one, agent, background, slots] of [
+    ["an agent that was waited for holds no slot, for it has ended", () => startsOf(["toolu_1"]), "a111", false, 1],
+    ["one whose reservation has lapsed holds none", () => startsOf(["toolu_1"], {}, [lapsed("toolu_1")]), "a111", true, 0],
+  ] as const) test(`${what}, and is joined to its entry all the same`, async () => {
+    const where = one();
+    await using claude = open(where);
+    expect(answered(await startEnds(claude, "toolu_1", agent, background))).toEqual(["answer"]);
+    expect([joinedTo(where, "toolu_1"), joinsIn(where), admissionOf(where).standing.length]).toEqual(["a111", [], slots]);
+  }, LIMIT);
+
+  test("that asked for no slot is joined to its entry, and admission control's record is not made for it", async () => {
+    const one = worldOf({ noRun: true, entries: [started("toolu_1")] });
+    await using claude = open(one);
+    await startEnds(claude, "toolu_1", "a111");
+    expect([joinedTo(one, "toolu_1"), existsSync(admissionAt(one))]).toEqual(["a111", false]);
+  }, LIMIT);
+
+  for (const [what, setting, agent] of [
+    ["no entry was made for the call", { entries: [] }, "a111"],
+    ["the entry was taken back, as its start was refused", { entries: [started("toolu_1"), takenBack("toolu_1")] }, "a111"],
+    ["the report names no agent", {}, null],
+  ] as const) test(`is joined to nothing where ${what}`, async () => {
+    const one = startsOf(["toolu_1", "toolu_2"], { entries: [...setting.entries ?? [started("toolu_1")], started("toolu_2")] });
+    await using claude = open(one);
+    const heard = await startEnds(claude, "toolu_1", agent);
+    expect([answered(heard), heard.context]).toEqual([["answer"], []]);
+    await startEnds(claude, "toolu_2", "a222");
+    expect([joinedTo(one, "toolu_1"), joinedTo(one, "toolu_2")]).toEqual([null, "a222"]);
+    expect(joinsIn(one)).toEqual([["toolu_2", "a222"]]);
+  }, LIMIT);
+
+  test("no message to an agent joins anything, though it is reported with the agent it reached", async () => {
+    const one = startsOf(["toolu_1", "toolu_2"]);
+    await using claude = open(one);
+    await ends(claude, { tool: "SendMessage", call: "toolu_1", input: { to: "a111", message: "dig on" }, response: { agentId: "a111" } });
+    await startEnds(claude, "toolu_2", "a222");
+    expect([joinedTo(one, "toolu_1"), joinedTo(one, "toolu_2"), joinsIn(one)]).toEqual([null, "a222", [["toolu_2", "a222"]]]);
+  }, LIMIT);
+
+  test("where the session's record is damaged the event fails, joins nothing and holds nothing up", async () => {
+    const one = startsOf(["toolu_1"]);
+    appendFileSync(keptAt(one, sessionRecord.place, { session: SESSION }), "\n{}\n");
+    await using claude = open(one);
+    const heard = await startEnds(claude, "toolu_1", "a111");
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect([answered(heard), joinedTo(one, "toolu_1"), admissionOf(one).entries.length]).toEqual([["failure"], null, 1]);
+  }, LIMIT);
+
+  test("where the join cannot be kept the event fails, and the agent is given no slot", async () => {
+    const one = startsOf(["toolu_1"]);
+    const folder = dirname(keptAt(one, agentJoin.place, { "tool-call": "toolu_1" }));
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    chmodSync(folder, 0o500);
+    await using claude = open(one);
+    expect(answered(await startEnds(claude, "toolu_1", "a111"))).toEqual(["failure"]);
+    expect(admissionOf(one).entries).toHaveLength(1);
+  }, LIMIT);
+
+  test("where the slot cannot be joined the event fails, and the agent is joined to its entry all the same", async () => {
+    const one = startsOf(["toolu_1"]);
+    chmodSync(admissionAt(one), 0o400);
+    await using claude = open(one);
+    expect(answered(await startEnds(claude, "toolu_1", "a111"))).toEqual(["failure"]);
+    expect([joinedTo(one, "toolu_1"), joinsIn(one)]).toEqual(["a111", []]);
+  }, LIMIT);
+});
+
+// ---- the plan a write gave the session
+
+test("a write of a plan leaves the one entry that was made before it, and nothing more once it has ended", async () => {
+  const one = worldOf({ noRun: true });
+  const head = ["governing-skill: canonical-sdlc", "sdlc-step: 4", "canonical_sdlc_version: 15", "intent: build", "rigor: double", "scale: wave", "surface_type: cli", "language: none", "has_ui: false", "multi_agent: true", "deploy_target: none", "model_plan: none"];
+  await using claude = open(one);
+  const { before, ran, after } = await claude.call("Write", { file_path: planAt(one), content: `---\n${head.join("\n")}\n---\n# A plan\n\n## Goal\n\nThe pond is dug.\n` });
+  expect([before.reasons, ran]).toEqual([[], true]);
+  expect(after).toMatchObject(SAID_NOTHING);
+  expect(kept(one, "session-plan-set").map(({ plan }) => plan)).toEqual([planAt(one)]);
+}, LIMIT);
+
+// ---- what an agent is told
+
+const T1 = { type: WRITER, joined: { task: "T1" } };
+const UNJOINED = { type: WRITER };
+const instruct = (name: string, task: string | null = null): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", name), words: `Do ${name}.`, task: task === null ? null : idOf("task", task), agent: null, direction: null, own: null });
+const shown = (name: string, agent = "a1"): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", name), agent: idOf("agent", agent) });
+const tells = (...names: readonly string[]): readonly string[] => [wordingOfRule({ rule: "instruction-is-told-to-its-agent", facts: { instructions: names.map((name) => `${name}: Do ${name}.`) } })];
+/** What the run's record says was shown: each instruction, to whom, and by which call. */
+function shownIn(one: World): readonly unknown[] {
+  const { entries } = valueOf(read(runRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, runRecord.place, { run: RUN }))) }));
+  return entries.flatMap(({ entry, call }: RunEntry) => (entry.kind === "instruction-shown" ? [[String(entry.instruction), String(entry.agent), call === null ? null : String(call)]] : []));
+}
+
+describe("an instruction", () => {
+  test("is told to its agent with the next call it makes, of whatever tool, and with none after it", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    await using claude = open(one);
+    expect((await ends(claude, { by: "a1", call: "toolu_7" })).context).toEqual(tells("i1"));
+    expect(shownIn(one)).toEqual([["i1", "a1", "toolu_7"]]);
+    expect((await ends(claude, { by: "a1", call: "toolu_8", tool: "Bash", input: { command: "ls" }, response: { stdout: "" } })).context).toEqual([]);
+    expect(shownIn(one)).toHaveLength(1);
+  }, LIMIT);
+
+  test("is told in its order beside another, in one text, and each is recorded for itself", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i2"), instruct("i1", "T1"), instruct("i3", "T2")] });
+    await using claude = open(one);
+    expect((await ends(claude, { by: "a1" })).context).toEqual(tells("i2", "i1"));
+    expect(shownIn(one)).toEqual([["i2", "a1", "toolu_9"], ["i1", "a1", "toolu_9"]]);
+  }, LIMIT);
+
+  test("once told holds up no commit, which it does until then", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    await using claude = open(one);
+    const commit = () => heardOf(claude, one, "git commit -m x", { by: T1 });
+    expect((await ends(claude, { by: "a1" })).context).toEqual(tells("i1"));
+    const held = wordingOfRule({ rule: "no-commit-under-unread-instructions", facts: { instructions: ["i1: Do i1."] } });
+    expect((await commit()).reasons).not.toContain(held);
+    const untold = worldOf({ by: T1, run: [instruct("i1")] });
+    await using other = open(untold);
+    expect((await heardOf(other, untold, "git commit -m x", { by: T1 })).reasons).toContain(held);
+  }, LIMIT);
+
+  test("that is refused a commit with is shown by that call, and is not told after it", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    await using claude = open(one);
+    await heardOf(claude, one, "git commit -m x", { by: T1 }, { call: "toolu_5" });
+    expect(shownIn(one)).toEqual([["i1", "a1", "toolu_5"]]);
+    expect((await ends(claude, { by: "a1" })).context).toEqual([]);
+  }, LIMIT);
+
+  test("is told by one of two calls that end at one moment, and is told", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1"), instruct("i2")] });
+    await using claude = open(one);
+    const told = await Promise.all(["toolu_7", "toolu_8"].map((call) => ends(claude, { by: "a1", call })));
+    const lines = told.flatMap(({ context }) => context.flatMap((text) => text.split("\n").slice(1)));
+    expect(lines.toSorted()).toEqual(["i1: Do i1.", "i2: Do i2."]);
+  }, LIMIT);
+
+  test("that another call recorded first is left to that call, and the rest are told", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1"), instruct("i2")] });
+    const store = await storeOf(one);
+    // The last thing read before an instruction is recorded is the clock, so this is where the other call comes in between.
+    const overtaken = { ...clock, passed: () => { keepInRun(one, at(5), [shown("i1")]); return 0; } };
+    const told = await afterCall({ session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null }, { clock: overtaken, store, over: new AbortController().signal, deadline: 1 });
+    expect(told.map((one): string => wordingOfRule(one))).toEqual([...tells("i2")]);
+    expect(shownIn(one)).toEqual([["i1", "a1", null], ["i1", "a1", "toolu_9"], ["i2", "a1", "toolu_9"]]);
+  }, LIMIT);
+
+  for (const [what, setting, by, context] of [
+    ["an agent no entry is joined to is told those to everybody", { by: UNJOINED, run: [instruct("i1", "T1"), instruct("i2")] }, "a1", tells("i2")],
+    ["an agent is told one that was shown to another agent", { by: T1, run: [instruct("i1"), shown("i1", "a2")] }, "a1", tells("i1")],
+    ["an agent is told none that is for another task", { by: T1, run: [instruct("i1", "T2")] }, "a1", []],
+    ["an agent is told none that was taken back", { by: T1, run: [instruct("i1"), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn", home: null, direction: null }] }, "a1", []],
+    ["the main thread is told none", { by: T1, run: [instruct("i1")] }, undefined, []],
+    ["nobody is told one of a run that is closed", { by: T1, run: [instruct("i1"), { kind: "run-closed", how: "finished", reason: null }] }, "a1", []],
+    ["nobody is told anything in a session in which bionic is not active", { by: T1, inactive: true, run: [instruct("i1")] }, "a1", []],
+  ] as const satisfies readonly (readonly [string, Setting, string | undefined, readonly string[]])[]) test(what, async () => {
+    const one = worldOf(setting);
+    const before = shownIn(one).length;
+    await using claude = open(one);
+    const heard = await ends(claude, by === undefined ? {} : { by });
+    expect([answered(heard), heard.context]).toEqual([["answer"], context]);
+    expect(shownIn(one)).toHaveLength(before + context.length);
+  }, LIMIT);
+
+  test("is told to nobody where no run is open", async () => {
+    const one = worldOf({ noRun: true, by: T1 });
+    await using claude = open(one);
+    const heard = await ends(claude, { by: "a1" });
+    expect([answered(heard), heard.context]).toEqual([["answer"], []]);
+  }, LIMIT);
+
+  test("is not recorded as shown once the answer is late, so that a commit still waits for it", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    const store = await storeOf(one);
+    const call = { session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null };
+    const told = (deadline: number) => afterCall(call, { clock, store, over: new AbortController().signal, deadline });
+    expect(await told(clock.passed())).toEqual([]);
+    expect(shownIn(one)).toEqual([]);
+    await using claude = open(one);
+    expect((await heardOf(claude, one, "ls", { by: T1 })).decision).toBe("none");
+    expect((await heardOf(claude, one, "git commit -m x", { by: T1 })).reasons).toContain(wordingOfRule({ rule: "no-commit-under-unread-instructions", facts: { instructions: ["i1: Do i1."] } }));
+    const other = worldOf({ by: T1, run: [instruct("i1")] });
+    expect(await afterCall(call, { clock, store: await storeOf(other), over: new AbortController().signal, deadline: clock.passed() + 60 })).toHaveLength(1);
+    expect(shownIn(other)).toHaveLength(1);
+  }, LIMIT);
+
+  test("is not told where the run's record is damaged: the event fails, and holds nothing up", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    const record = keptAt(one, runRecord.place, { run: RUN });
+    appendFileSync(record, "\n{}\n");
+    const text = readFileSync(record, "utf8");
+    await using claude = open(one);
+    const heard = await ends(claude, { by: "a1" });
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect(answered(heard)).toEqual(["failure"]);
+    expect(readFileSync(record, "utf8")).toBe(text);
+  }, LIMIT);
+});
