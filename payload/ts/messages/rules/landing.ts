@@ -52,7 +52,7 @@ export const NOT_TIMED: { readonly [Is in Facts["missed-limits-are-there-to-meas
   "first": () => "its timed tests have not run there. They are run alone, once no task is at work",
   "under-way": () => "its timed tests are running. Ask again once they have their result",
   "again": ({ missed, release }) => `it missed these time limits: ${missed.join(", ")}. They are to be measured once more, beside the last release ${short(release)}, once no task is at work`,
-  "not-read": () => "what its last run of the timed tests printed has not been read yet. `test measure-again` reads it",
+  "not-read": () => "what its last run of the timed tests printed has not been read yet. Call test measure-again, which reads it",
   "not-known": () => "git did not say whether its tests are timed, or which release was the last. Ask again",
   "no-release": ({ missed }) => `it missed these time limits: ${missed.join(", ")}. There is no last release to measure them beside once more, and the principal's direction goes over a failure alone. Have what is too slow mended`,
   "failed": ({ why }) => `its timed tests failed there, and ${why === "" ? "why is not known" : NOT_AGAIN[why]}. Have what they name mended, or the principal releases over the failure`,
