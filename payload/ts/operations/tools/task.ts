@@ -145,6 +145,11 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
 
 /** The worktrees of a task that still stand. */
 const worktreesOfTask = async (task: TaskId, under: RunUnderWay): Promise<readonly TaskWorktree[]> => (await worktreesOfRun(under)).filter((one) => one.task === task);
+/** Where the work of a task is: the worktree it was started in, for only that one holds what was done, or else any made for it. */
+function worktreeOfTheWork(task: TaskId, worktrees: readonly TaskWorktree[], { run }: RunUnderWay): TaskWorktree | undefined {
+  const state = stateOfTask(run, task);
+  return worktrees.find(({ id }) => "started" in state && id === state.started.worktree) ?? worktrees[0];
+}
 
 interface Beginning {
   /** Whether the release was merged, which is asked for a correction alone. */
@@ -157,7 +162,7 @@ async function beginningOf(task: Task, { under, plan: { header } }: Work, head: 
   const { run, begun: { project } } = under;
   const merged: SeenMerge = task.kind !== "correction" ? { is: "seen", at: head } : head === null ? { is: "not-known", at: null } : await mergeOf({ main: project, head, integration: header.integrationBranch });
   if (task.kind === "integrate" || !writesCode(task)) return { merge: merged.is, worktree: "none-needed" };
-  const standing = (await worktreesOfTask(task.id, under)).at(-1);
+  const standing = worktreeOfTheWork(task.id, await worktreesOfTask(task.id, under), under);
   return { merge: merged.is, worktree: standing ?? (merged.at === null ? "none-to-begin-at" : { base: merged.at, branch: branchForTheTask(task, { run: run.run, epic: header.epic }) }) };
 }
 
@@ -213,7 +218,7 @@ export async function showTask({ given: { task }, ...called }: Called & { readon
   return did(
     listed(task, work, order, held.length === 0), ...held, ...(planned === undefined ? [] : [rowOf(planned)]),
     ...worktrees.map(({ path, branch: on, base, agentName: agent }): Said => ({ message: "worktree-of-task", facts: { path, branch: on, base, agent: agent ?? "" } })),
-    ...(planned === undefined ? [] : [await testRunOf(planned, worktrees.at(-1)?.path ?? null, under)]), ...await checkOf(task, work), ...notReadTold(work.notRead),
+    ...(planned === undefined ? [] : [await testRunOf(planned, worktreeOfTheWork(task, worktrees, under)?.path ?? null, under)]), ...await checkOf(task, work), ...notReadTold(work.notRead),
   );
 }
 const rowOf = (task: Task): Said => ({ message: "task-in-plan", facts: { task: task.id, does: task.does, serves: servedBy(task), files: task.files.map(({ path }) => path), artifact: task.artifact ?? "" } });

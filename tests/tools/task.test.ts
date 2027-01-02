@@ -269,7 +269,7 @@ describe("SHOW", () => {
 
   test("its test run is one command for the test files it names, and it is said where that is typed", async () => {
     const files = "a.ts, tests/a.test.ts, tests/b.test.ts";
-    const one = worldOf({ configuration: RUNS, tasks: [row("T1", { files }), row("T2")], worktrees: { "T1-pond": { agent: "digger-T1", task: "T1" } } });
+    const one = worldOf({ configuration: RUNS, tasks: [row("T1", { files }), row("T2")], worktrees: { "T1-pond": { agent: "digger-T1", task: "T1" }, "T1-well": { task: "T1" }, "A-T1": { task: "T1" } }, run: [started(T1, "T1-pond")] });
     await using claude = open(one);
     const { text } = await show(claude);
     expect(text).not.toContain("It serves");
@@ -639,15 +639,15 @@ describe("START", () => {
     expect(begun(one)).toHaveLength(1);
   }, LIMIT);
 
-  test("a task whose agent is gone goes on in the worktree it has, under the next name, and waits for nothing again", async () => {
-    const one = readyWorld({ worktrees: { "T1-pond": { agent: "T1", task: "T1" } }, run: [started(T1, "T1-pond")], tasks: [row("T1", { deps: "T2", files: "a.ts", artifact: ARTIFACT, does: "Dig · complexity: complex" }), row("T2"), ...section("T1", REUSE)] });
+  test("a task whose agent is gone goes on in the worktree it was started in, whichever others it has, under the next name, and waits for nothing again", async () => {
+    const one = readyWorld({ worktrees: { "T1-pond": { agent: "T1", task: "T1" }, "T1-well": { task: "T1" }, "A-T1": { task: "T1" } }, run: [started(T1, "T1-pond")], tasks: [row("T1", { deps: "T2", files: "a.ts", artifact: ARTIFACT, does: "Dig · complexity: complex" }), row("T2"), ...section("T1", REUSE)] });
     digger(one, "T1", "T1");
     keepLines(one, [lineOf(at(3), { kind: "agent-entry-closed", agentCall: idOf("tool-call", "toolu_T1"), how: "ended" })]);
     await using claude = open(one);
     const { failed, text } = await start(claude);
     expect({ failed, text }).toMatchObject({ failed: false });
     expect(callIn(text)).toMatchObject({ name: "T1-r2", subagent_type: "bionic:senior-implementor", prompt: containing(`Your worktree is ${join(one.project, ".worktrees/T1-pond")}, on the branch wt/T1-pond`) });
-    expect(branches(one)).toEqual(["wt/T1-pond"]);
+    expect(branches(one)).toEqual(["wt/A-T1", "wt/T1-pond", "wt/T1-well"]);
   }, LIMIT);
 
   test("a task that writes no file of the project has no worktree, and the name and the role a call gives are its agent's", async () => {
