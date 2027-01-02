@@ -399,15 +399,17 @@ describe("a question that stood on the screen as the turn ended", () => {
       expect([shownIn(one), turnsEnded(one)]).toEqual([[], [3]]);
     }
   }, LIMIT);
-  test("where the mark cannot be written the fault is told, and the turn is noted as over, as it is", async () => {
+  test("where the mark cannot be written the fault is told and the turn is noted as over, as it is, and a later end marks it", async () => {
     const one = withQuestions();
-    chmodSync(keptAt(one, runRecord.place, { run: RUN }), 0o400);
+    const record = keptAt(one, runRecord.place, { run: RUN });
+    chmodSync(record, 0o400);
     await inWorld(one, async (claude) => {
-      expect(told(await turnEnds(claude))).toEqual(ENDED);
       const { entries, decision } = await turnEnds(claude, shows(DEEP));
-      expect<readonly unknown[]>([entries, decision]).toEqual([[{ tool: "turn-end", came: "failure" }], "none"]);
+      expect<readonly unknown[]>([entries, decision, shownIn(one), turnsEnded(one)]).toEqual([[{ tool: "turn-end", came: "failure" }], "none", [], [3]]);
+      chmodSync(record, 0o600);
+      expect(told(await turnEnds(claude, shows(DEEP)))).toEqual(ENDED);
     });
-    expect([shownIn(one), turnsEnded(one)]).toEqual([[], [3]]);
+    expect(shownIn(one)).toEqual([mark(DEEP)]);
   }, LIMIT);
 });
 
