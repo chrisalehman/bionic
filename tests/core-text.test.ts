@@ -18,6 +18,7 @@ import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { climbs, folderOf, isUnder, isWithin, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
+import { typedIn } from "../payload/ts/core/text/typed-command.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { comparison } from "./compare/tool.ts";
@@ -566,5 +567,9 @@ describe("SHELL-WORD", () => {
   });
   test("one that the shell reads as it is stands without quotes", () => {
     for (const text of ["a", "/a/b-c_d.ts", "--name=a", "refs/heads/a:refs/heads/a", "a@b", "50%", "a+b", "1,2"]) expect(shellWord(text)).toBe(text);
+  });
+  test("a command that is typed has each of its words as one, and begins the next part only where the one before ended well", () => {
+    expect(typedIn([["sh", "-c", "run && more"]])).toBe("sh -c 'run && more'");
+    expect(typedIn([["bash", "a b.sh"], ["sh", "-c", "it's"], ["run", ";"]])).toBe("bash 'a b.sh' && sh -c 'it'\\''s' && run ';'");
   });
 });

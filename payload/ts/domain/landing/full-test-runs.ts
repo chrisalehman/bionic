@@ -4,6 +4,7 @@ import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
 import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
@@ -40,7 +41,7 @@ export const commandOfAFullTestRun = chooses({
   decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
   appliesTo: "tool",
   decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
-    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `sh -c ${shellWord(`${testCommand} ${file}`)}`).join(" && "), by: "files" };
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: typedIn(files.map((file) => ["sh", "-c", `${testCommand} ${file}`])), by: "files" };
     if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
     return hasRunner ? { command: RUNNER, by: "runner" } : null;
   },
@@ -74,13 +75,13 @@ export const commandOfATasksTestRun = chooses({
     const tests = [...new Set(files)].filter((file) => !/[*?]/.test(file) && (isShellTest(file) || patterns.some((one) => one.test(file))));
     const command = testCommand === null || isBlank(testCommand) ? null : testCommand;
     const isTaken = (file: string): boolean => runsTheseAlone && OF_THE_RUNNER.test(file) && (isShellTest(file) || command === null);
-    const ofTheRunner = tests.filter(isTaken).map((file) => shellWord(file.replace(OF_THE_RUNNER, "$1")));
+    const ofTheRunner = tests.filter(isTaken).map((file) => file.replace(OF_THE_RUNNER, "$1"));
     const alone = tests.filter((file) => !isTaken(file)).map((file) => {
-      if (isShellTest(file)) return `bash ${shellWord(file)}`;
-      return command === null ? null : `sh -c ${shellWord(`${command} ${shellWord(file)}`)}`;
+      if (isShellTest(file)) return ["bash", file];
+      return command === null ? null : ["sh", "-c", `${command} ${shellWord(file)}`];
     });
-    const parts = [...(ofTheRunner.length === 0 ? [] : [`${RUNNER} ${THESE_ALONE} ${ofTheRunner.join(" ")}`]), ...alone];
-    return { command: parts.length === 0 || parts.includes(null) ? null : parts.join(" && "), tests };
+    const parts = [...(ofTheRunner.length === 0 ? [] : [[RUNNER, THESE_ALONE, ...ofTheRunner]]), ...alone.filter((one) => one !== null)];
+    return { command: parts.length === 0 || alone.includes(null) ? null : typedIn(parts), tests };
   },
 });
 
