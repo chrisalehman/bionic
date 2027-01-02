@@ -349,6 +349,70 @@ describe("a run that cannot be read", () => {
   }
 });
 
+describe("a question that stood on the screen as the turn ended", () => {
+  const asked = (reply: string, sentence: string) => ({ kind: "reply-awaited", reply: idOf("reply", reply), turn: 3, digest: idOf("digest", "d".repeat(64)), replies: ["yes"], sentence, replyLine: `Reply: yes, ${reply}` }) as const;
+  const [DEEP, WIDE] = [asked("r1", "Is it deep?"), asked("r2", "Is it wide?")];
+  const shows = (...all: readonly Pick<typeof DEEP, "sentence" | "replyLine">[]) => ({ last_assistant_message: all.map(({ sentence, replyLine }) => `${sentence}\n${replyLine}`).join("\n") });
+  const shownIn = (one: World): readonly unknown[] => runEntriesOf(one).filter(({ kind }) => kind === "reply-shown");
+  const mark = ({ reply }: Pick<typeof DEEP, "reply">) => ({ kind: "reply-shown", reply });
+  function withQuestions(...entries: readonly Told[]): World {
+    const one = underWay(NOT_A_PLAN_YET, ...entries);
+    keepInRun(one, ago(4 * MINUTE), [DEEP, WIDE]);
+    return one;
+  }
+
+  test("is marked in the run's record, each by itself, and a second end of a turn adds no mark", async () => {
+    const one = withQuestions();
+    await inWorld(one, async (claude) => {
+      expect(told(await turnEnds(claude, shows(WIDE)))).toEqual(ENDED);
+      expect(shownIn(one)).toEqual([mark(WIDE)]);
+      for (const _ of [1, 2]) expect(told(await turnEnds(claude, shows(DEEP, WIDE)))).toEqual(ENDED);
+    });
+    expect(shownIn(one)).toEqual([mark(WIDE), mark(DEEP)]);
+  }, LIMIT);
+  test("is marked where the beginning of the turn was not seen, and where the rules cannot be asked", async () => {
+    const one = withQuestions();
+    keep(one, 3 * MINUTE, { kind: "turn-ended", turn: 3 });
+    const sessions = join(one.git, "bionic-3/sessions");
+    await inWorld(one, async (claude) => {
+      expect(told(await turnEnds(claude, shows(WIDE)))).toEqual(ENDED);
+      chmodSync(sessions, 0o300);
+      expect((await turnEnds(claude, shows(DEEP))).entries).toEqual([{ tool: "turn-end", came: "failure" }]);
+    });
+    chmodSync(sessions, 0o700);
+    expect(shownIn(one)).toEqual([mark(WIDE), mark(DEEP)]);
+  }, LIMIT);
+  test("is not marked while the turn is held, for it goes on, and is by the message the turn then ends on", async () => {
+    const one = withQuestions(LATE);
+    await inWorld(one, async (claude) => {
+      expect(told(await turnEnds(claude, shows(DEEP)))).toEqual(isHeldFor(LATE_IS_TOLD));
+      expect(shownIn(one)).toEqual([]);
+      expect(told(await turnEnds(claude, { stop_hook_active: true, ...shows(WIDE) }))).toEqual(ENDED);
+    });
+    expect(shownIn(one)).toEqual([mark(WIDE)]);
+  }, LIMIT);
+  test("is not marked in a run that is closed or that another session directs", async () => {
+    for (const entry of [{ kind: "run-closed", how: "finished", reason: null }, { kind: "orchestrator-named", session: idOf("session", "another-session"), direction: { how: "typed-command", said: "go on" } }] as const) {
+      const one = withQuestions();
+      keepInRun(one, ago(MINUTE), [entry]);
+      await inWorld(one, async (claude) => expect(told(await turnEnds(claude, shows(DEEP)))).toEqual(ENDED));
+      expect([shownIn(one), turnsEnded(one)]).toEqual([[], [3]]);
+    }
+  }, LIMIT);
+  test("where the mark cannot be written the fault is told and the turn is noted as over, as it is, and a later end marks it", async () => {
+    const one = withQuestions();
+    const record = keptAt(one, runRecord.place, { run: RUN });
+    chmodSync(record, 0o400);
+    await inWorld(one, async (claude) => {
+      const { entries, decision } = await turnEnds(claude, shows(DEEP));
+      expect<readonly unknown[]>([entries, decision, shownIn(one), turnsEnded(one)]).toEqual([[{ tool: "turn-end", came: "failure" }], "none", [], [3]]);
+      chmodSync(record, 0o600);
+      expect(told(await turnEnds(claude, shows(DEEP)))).toEqual(ENDED);
+    });
+    expect(shownIn(one)).toEqual([mark(DEEP)]);
+  }, LIMIT);
+});
+
 describe("a full test run that is due", () => {
   const COMMAND = "bun run check";
   const plan = (base: string): string => [

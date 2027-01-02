@@ -5,14 +5,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { read } from "../../payload/ts/formats/format.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
-import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
+import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
 import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
 import { planted, session as sessionWith, type World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { MEASURES_NOTHING_ITSELF, quiet } from "./admission-record.ts";
 import { git } from "./host.ts";
-import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "./recorded-session.ts";
+import { keepJoin, keepLines, keptAt, keptLines, lineOf, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
 import { approvalOfPlan, beginRun, keepInRun, keepOwner, keepWorktree, planAt, put, repositoryWorld, RUN } from "./run-on-disk.ts";
 import { valueOf } from "./value-of.ts";
@@ -107,9 +107,8 @@ export async function saidOf(command: Command, setting: Setting = {}, typed: Typ
 }
 
 export function kept<const Kind extends SessionEntry["entry"]["kind"]>(one: World, kind: Kind): readonly Extract<SessionEntry["entry"], { readonly kind: Kind }>[] {
-  const { entries } = valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, sessionRecord.place, { session: SESSION }))) }));
   const isOfKind = (entry: SessionEntry["entry"]): entry is Extract<SessionEntry["entry"], { readonly kind: Kind }> => entry.kind === kind;
-  return entries.map(({ entry }) => entry).filter(isOfKind);
+  return keptLines(one).map(({ entry }) => entry).filter(isOfKind);
 }
 export function testEntries(one: World, worktree: string): readonly TestRunEntry[] {
   const path = keptAt(one, testRuns.place, { worktree });

@@ -177,24 +177,26 @@ describe("instruction list", () => {
     message("instruction-of-run", { instruction, words, byPrincipal: false, to: "every-agent", of: "", home: "none", at: "", withdrawn: false, ...more });
   const RUN: readonly Entry[] = [
     given("I1", "no tabs"), given("I2", "two\nlines", { direction: atPrompt("toolu_0") }), given("I3", "round up", { task: idOf("task", "T4") }), given("I4", "take the other path", { agent: idOf("agent", "a7f3c21") }),
-    given("I5", "from before"), given("I6", "never mind"),
+    given("I5", "from before"), given("I6", "never mind"), given("I7", "dig on", { task: idOf("task", "T4"), agent: idOf("agent", "a7f3c21") }),
     ended("I2", "settled", { home: { is: "requirement", requirement: "REQ-2" } }), ended("I5", "settled"), ended("I1", "withdrawn"), ended("I6", "settled", { home: { is: "carried", path: "next.md" } }), ended("I6", "withdrawn"),
   ];
-  const [ONE, TWO, THREE, FOUR, FIVE, SIX] = [
+  const [ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN] = [
     line("I1", "no tabs", { withdrawn: true }), line("I2", "two\nlines", { byPrincipal: true, home: "requirement", at: "REQ-2" }), line("I3", "round up", { to: "task", of: "T4" }),
     line("I4", "take the other path", { to: "agent", of: "a7f3c21" }), line("I5", "from before", { home: "not-kept" }), line("I6", "never mind", { home: "carried", at: "next.md", withdrawn: true }),
+    // A message to an agent is kept with its task, and is for that agent alone all the same.
+    line("I7", "dig on", { to: "agent", of: "a7f3c21" }),
   ];
 
   test("it gives those that stand, with their words, whom they bind and where they live on, and after the core was started again the same", async () => {
     const { where } = twoRuns(RUN);
-    const standing = done(TWO, THREE, FOUR, FIVE);
+    const standing = done(TWO, THREE, FOUR, FIVE, SEVEN);
     expect(await twice(where, OF_PAYMENTS, "instruction_list")).toEqual([standing, standing]);
   });
   test("asked for those without a home it gives no settled one and none for a single agent, which needs no home, and asked for all it gives the withdrawn ones in their place", async () => {
     const { where } = twoRuns(RUN);
     await using claude = inSession(where, OF_PAYMENTS);
     expect(await answer(claude, "instruction_list", { unsettled: true })).toEqual(done(THREE));
-    expect(await answer(claude, "instruction_list", { all: true })).toEqual(done(ONE, TWO, THREE, FOUR, FIVE, SIX));
+    expect(await answer(claude, "instruction_list", { all: true })).toEqual(done(ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN));
   });
   test("where there are none it says of which there are none", async () => {
     const { where } = twoRuns();

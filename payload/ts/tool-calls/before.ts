@@ -1,6 +1,7 @@
 // What a tool says of its own call before the principal is asked about it: why it would do nothing, so that no yes is asked for what the
 // tool then refuses, and what their question shows beside the arguments. A tool without a line here has nothing to say before.
 import type { BeforeAsking, CallToCome, ToolToCome } from "../operations/caller.ts";
+import { beforeRule } from "../operations/tools/agent-work.ts";
 import { beforeRaise, beforeRecord } from "../operations/tools/approval.ts";
 import { refusalsOfCorrection, refusalsOfWaiver } from "../operations/tools/criterion.ts";
 import { beforeOverride } from "../operations/tools/override.ts";
@@ -12,6 +13,7 @@ import { type GivenTo, isToolName, readCall, type ToolName } from "./table.ts";
 
 type Before<Given> = (given: Given, call: CallToCome) => Promise<BeforeAsking>;
 export const BEFORE: { readonly [Name in ToolName]?: Before<GivenTo[Name]> } = {
+  agent_rule: ({ agent }, call) => beforeRule(agent, call),
   approval_record: async ({ name, undo }, call) => ({ refusals: await beforeRecord(name, undo === true, call), shows: [] }),
   approval_raise: async (given, call) => ({ refusals: await beforeRaise({ ...given, adds: null }, call), shows: [] }),
   override_request: ({ key }, call) => beforeOverride(key, call),
