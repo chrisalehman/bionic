@@ -1,7 +1,7 @@
 // The tools on a release from end to end: what each does where it may, with what git and the run's record hold of it after, each rule on a
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,6 +19,7 @@ import { idOf } from "../formats/samples.ts";
 import { session as sessionWith, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
+import { besideOthers } from "../support/few-at-once.ts";
 import { type Answer as GhAnswer, type Asked, ghStandIn } from "../support/gh-stand-in.ts";
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
@@ -69,7 +70,7 @@ const results = (one: World): readonly unknown[] => entriesOf(one, "evidence-rec
 describe("CHECK", () => {
   const TOOL = "release_check";
 
-  test("before it was run it names the command to the letter, makes the folder the check is read from, starts nothing and records nothing", async () => {
+  besideOthers("before it was run it names the command to the letter, makes the folder the check is read from, starts nothing and records nothing", async () => {
     const one = worldOf(CHECKED);
     await using claude = open(one);
     expect(existsSync(copyOf(one))).toBe(false);
@@ -80,7 +81,7 @@ describe("CHECK", () => {
     expect(await answer(claude, TOOL)).toEqual(notRun(one));
   }, LIMIT);
 
-  test("typed as it was named and reported as passed it is recorded for that commit, once, and the same call says so again", async () => {
+  besideOthers("typed as it was named and reported as passed it is recorded for that commit, once, and the same call says so again", async () => {
     const one = worldOf(CHECKED);
     await using claude = open(one);
     await answer(claude, TOOL);
@@ -93,7 +94,7 @@ describe("CHECK", () => {
     expect(results(one)).toHaveLength(1);
   }, LIMIT);
 
-  test("a check that failed is recorded as failed, and one of a later commit has to be run anew", async () => {
+  besideOthers("a check that failed is recorded as failed, and one of a later commit has to be run anew", async () => {
     const one = worldOf(CHECKED);
     await using claude = open(one);
     await answer(claude, TOOL);
@@ -105,7 +106,7 @@ describe("CHECK", () => {
     expect(await answer(claude, TOOL)).toEqual(notRun(one));
   }, LIMIT);
 
-  test("it is over what came since the last tag of the branch it goes into, and a version that changes its own check is told of it", async () => {
+  besideOthers("it is over what came since the last tag of the branch it goes into, and a version that changes its own check is told of it", async () => {
     const one = worldOf({ ...CHECKED, then: ({ project }) => {
       const last = committed(project, { "check.sh": "exit 0\n", "tools/judge.sh": "1\n" });
       git(project, "branch", "-f", "trunk", last);
@@ -123,7 +124,7 @@ describe("CHECK", () => {
     expect(await answer(claude, TOOL)).toEqual(done(message("release-check-counts", { commit: headOf(one.project), base: last, from: "tag", tag: "v1.9.0" }), weaker));
   }, LIMIT);
 
-  test("where a worktree has the working branch checked out, it is typed there and read there", async () => {
+  besideOthers("where a worktree has the working branch checked out, it is typed there and read there", async () => {
     const one = worldOf({ ...CHECKED, then: ({ project }) => {
       committed(project, { "a.ts": "1\n" });
       git(project, "checkout", "-q", "-b", "elsewhere");
@@ -137,7 +138,7 @@ describe("CHECK", () => {
     expect([testEntries(one, "wave").length, testEntries(one, "main-checkout").length]).toEqual([1, 0]);
   }, LIMIT);
 
-  test("a check over fewer commits is no check of the release: typed by hand it is not even kept", async () => {
+  besideOthers("a check over fewer commits is no check of the release: typed by hand it is not even kept", async () => {
     const one = worldOf({ ...CHECKED, then: ({ project }) => { committed(project, { "a.ts": "1\n" }); committed(project, { "a.ts": "2\n" }); } });
     await using claude = open(one);
     await answer(claude, TOOL);
@@ -146,7 +147,7 @@ describe("CHECK", () => {
     expect(testEntries(one, "main-checkout")).toEqual([]);
   }, LIMIT);
 
-  test("a check that passed and changed the folder it was read from is recorded as failed", async () => {
+  besideOthers("a check that passed and changed the folder it was read from is recorded as failed", async () => {
     const one = worldOf(CHECKED);
     await using claude = open(one);
     await answer(claude, TOOL);
@@ -171,7 +172,7 @@ describe("CHECK", () => {
     },
   };
   for (const [what, { setting, says }] of Object.entries(REFUSED)) {
-    test(`refused, with no folder made and nothing recorded: ${what}`, async () => {
+    besideOthers(`refused, with no folder made and nothing recorded: ${what}`, async () => {
       const one = worldOf(setting);
       await using claude = open(one);
       expect(await answer(claude, TOOL)).toEqual(not(says(one)));
@@ -179,12 +180,12 @@ describe("CHECK", () => {
     }, LIMIT);
   }
 
-  test("a project without a release check owes none", async () => {
+  besideOthers("a project without a release check owes none", async () => {
     const one = worldOf({});
     await using claude = open(one);
     expect(await answer(claude, TOOL)).toEqual(done(message("release-has-no-check", {})));
   }, LIMIT);
-  test("where git is kept back that is said, and nothing is recorded", async () => {
+  besideOthers("where git is kept back that is said, and nothing is recorded", async () => {
     const one = worldOf(CHECKED);
     git(one.project, "config", "core.editor", "an-editor");
     await using claude = open(one);
@@ -206,7 +207,7 @@ describe("WRITE-PART", () => {
   const reviewed = (one: World, seconds: number): string => `- The review of evidence (whole) passed at ${baseOfHead(one)}, ${at(seconds)} (\`evidence.md\`)\n`;
   const baseOfHead = (one: World): string => short(git(one.project, "rev-parse", "HEAD~1"));
 
-  test("the known limits are committed alone into the version's entry on the working branch, and the record names the commit", async () => {
+  besideOthers("the known limits are committed alone into the version's entry on the working branch, and the record names the commit", async () => {
     const one = releaseWorld({ then: (it) => { leaky(it); put(join(it.project, "b.ts"), "not yet\n"); } });
     const before = headOf(one.project);
     await using claude = open(one);
@@ -220,7 +221,7 @@ describe("WRITE-PART", () => {
     expect(partsOf(one)).toHaveLength(1);
   }, LIMIT);
 
-  test("the reviews are written after the approval, and the approval holds over them", async () => {
+  besideOthers("the reviews are written after the approval, and the approval holds over them", async () => {
     const one = releaseWorld({ then: (it) => { keepReading(it, "evidence"); } });
     await using claude = open(one);
     expect(await answer(claude, TOOL, { task: "T8", part: "reviews" })).toEqual(not(ruled("reviews-part-follows-the-approval", { task: "T8" })));
@@ -230,7 +231,7 @@ describe("WRITE-PART", () => {
     expect(partsOf(one)).toEqual([["reviews", "T8", headOf(one.project), "work"]]);
   }, LIMIT);
 
-  test("what a task of its own writes goes on that task's branch, and what is asked from another branch's folder on that one", async () => {
+  besideOthers("what a task of its own writes goes on that task's branch, and what is asked from another branch's folder on that one", async () => {
     const one = releaseWorld({
       worktrees: { entry: { agent: "writer", task: "T7" }, beside: { agent: "other", task: "T1" } },
       run: [{ kind: "task-started", task: idOf("task", "T7"), worktree: idOf("worktree", "entry") }],
@@ -246,7 +247,7 @@ describe("WRITE-PART", () => {
     expect(headOf(main)).toBe(before);
   }, LIMIT);
 
-  test("a branch that no folder has is moved all the same, and a limit that is fixed leaves the entry", async () => {
+  besideOthers("a branch that no folder has is moved all the same, and a limit that is fixed leaves the entry", async () => {
     const one = releaseWorld({ then: ({ project }) => {
       committed(project, { "CHANGELOG.md": changes(`${LIMITS}- By hand.\n\n`) });
       git(project, "checkout", "-q", "trunk");
@@ -278,7 +279,7 @@ describe("WRITE-PART", () => {
     },
   };
   for (const [what, { setting, given, says }] of Object.entries(REFUSED)) {
-    test(`refused, with nothing committed and nothing recorded: ${what}`, async () => {
+    besideOthers(`refused, with nothing committed and nothing recorded: ${what}`, async () => {
       const one = releaseWorld(setting);
       const before = headOf(one.project);
       await using claude = open(one);
@@ -296,7 +297,7 @@ describe("CORRECT", () => {
   const reworded = (text = changes().replace("It holds water.", "It holds all the water.")): Setting => ({ then: (it) => { keepApproval(it); committed(it.project, { "CHANGELOG.md": text, "docs/guide.md": "How to swim\n" }); } });
   const approvedAt = (one: World) => idOf("commit", git(one.project, "rev-parse", "HEAD~1"));
 
-  test("the principal is asked, and on their yes the approval is kept over the change of the entry, once", async () => {
+  besideOthers("the principal is asked, and on their yes the approval is kept over the change of the entry, once", async () => {
     const one = releaseWorld(reworded());
     await using claude = open(one);
     const made = await call(claude, TOOL);
@@ -310,7 +311,7 @@ describe("CORRECT", () => {
     expect(await answer(claude, TOOL)).toEqual(stands);
     expect(entriesOf(one, "release-corrected")).toHaveLength(1);
   }, LIMIT);
-  test("on their no nothing is recorded", async () => {
+  besideOthers("on their no nothing is recorded", async () => {
     const one = releaseWorld(reworded());
     await using claude = open(one);
     await call(claude, TOOL, {}, "person-no");
@@ -332,7 +333,7 @@ describe("CORRECT", () => {
     "a line of another entry": { setting: reworded(changes().replace("It drains.", "It dries.")), says: (one) => ruled("correction-stays-in-its-entry", { version: VERSION, approved: approvedAt(one), line: 9, side: "corrected" }) },
   };
   for (const [what, { setting, says }] of Object.entries(REFUSED)) {
-    test(`refused, with nothing recorded: ${what}`, async () => {
+    besideOthers(`refused, with nothing recorded: ${what}`, async () => {
       const one = releaseWorld(setting);
       await using claude = open(one);
       expect(await answer(claude, TOOL)).toEqual(not(says(one)));
@@ -353,7 +354,7 @@ describe("PUBLISH", () => {
   const carried = (one: World, address = PULL) => ({ address, branch: "work", commit: headOf(one.project), into: "trunk" });
   const reviewsIn = (one: World): string => message("release-part-in-entry", { part: "reviews", version: VERSION, branch: "work", commit: headOf(one.project), items: 3 });
 
-  test("the approved version is pushed with its reviews in the entry, one pull request is opened with the page and the facts, and the record names it", async () => {
+  besideOthers("the approved version is pushed with its reviews in the entry, one pull request is opened with the page and the facts, and the record names it", async () => {
     const one = readyWorld({ then: page });
     const approved = headOf(one.project);
     const gh = ghStandIn(NONE_OPEN);
@@ -369,7 +370,7 @@ describe("PUBLISH", () => {
     for (const part of ["## Summary\n\nIt holds water.", "## Testing\n\n- ", "## Review\n\n- evidence: passed", "## Known limits\n\n- "]) expect(named(create, "--body")).toContain(part);
   }, LIMIT);
 
-  test("gh stands in a folder outside every repository and is told the repository and the branch, and nothing outside the closed list is started", async () => {
+  besideOthers("gh stands in a folder outside every repository and is told the repository and the branch, and nothing outside the closed list is started", async () => {
     const one = readyWorld({ then: page });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
@@ -381,7 +382,7 @@ describe("PUBLISH", () => {
     }
   }, LIMIT);
 
-  test("the same call again, in a core started anew, pushes and opens nothing more", async () => {
+  besideOthers("the same call again, in a core started anew, pushes and opens nothing more", async () => {
     const one = readyWorld({ then: page });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
@@ -396,7 +397,7 @@ describe("PUBLISH", () => {
   }, LIMIT);
 
   const TESTED = `regression-command: ${TESTS}\n`;
-  test("where the project wants a draft it is opened as one, and how it is made ready is said", async () => {
+  besideOthers("where the project wants a draft it is opened as one, and how it is made ready is said", async () => {
     const one = readyWorld({ configuration: `${TESTED}pr-draft: true\n`, then: page });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
@@ -404,7 +405,7 @@ describe("PUBLISH", () => {
     expect(gh.asked().at(-1)?.words).toContain("--draft");
   }, LIMIT);
 
-  test("a pull request that is open for the branch already carries the version, and no page is asked for", async () => {
+  besideOthers("a pull request that is open for the branch already carries the version, and no page is asked for", async () => {
     const one = readyWorld();
     const gh = ghStandIn([{ to: ["pr", "list"], out: JSON.stringify([{ url: PULL }]) }]);
     await using claude = withGh(one, gh);
@@ -415,7 +416,7 @@ describe("PUBLISH", () => {
   /** The record of a pull request that carried an earlier commit of the branch. */
   const carriedBefore = (one: World): void => { keepInRun(one, at(4), [{ kind: "pull-request-recorded", ...carried(one, `${HOSTED}/pull/3`), commit: idOf("commit", baseOf(one)), byHand: false }]); };
   const stateOf = (one: World, state: "OPEN" | "MERGED"): GhAnswer => ({ to: ["pr", "view", "3"], out: JSON.stringify({ state, isDraft: false, headRefOid: baseOf(one), mergeCommit: state === "MERGED" ? { oid: baseOf(one) } : null }) });
-  test("the recorded pull request takes the new commits while it is open, and once it is merged another is opened", async () => {
+  besideOthers("the recorded pull request takes the new commits while it is open, and once it is merged another is opened", async () => {
     for (const state of ["OPEN", "MERGED"] as const) {
       const one = readyWorld({ then: (it) => { page(it); carriedBefore(it); } });
       const gh = ghStandIn([stateOf(one, state), ...NONE_OPEN]);
@@ -427,7 +428,7 @@ describe("PUBLISH", () => {
     }
   }, LIMIT);
 
-  test("one that was opened by hand is recorded, once, and nothing is sent or asked of the host", async () => {
+  besideOthers("one that was opened by hand is recorded, once, and nothing is sent or asked of the host", async () => {
     const one = readyWorld();
     const gh = ghStandIn([]);
     await using claude = withGh(one, gh);
@@ -438,7 +439,7 @@ describe("PUBLISH", () => {
     expect([gh.asked(), pushedTo(one), requests(one)]).toEqual([[], "", [{ kind: "pull-request-recorded", ...carried(one), byHand: true }]]);
   }, LIMIT);
 
-  test("the page follows the project's template, and its proof is filled from what the run shows", async () => {
+  besideOthers("the page follows the project's template, and its proof is filled from what the run shows", async () => {
     const one = readyWorld({ configuration: `${TESTED}pr-template: docs/pr.md\n`, then: (it) => { page(it, "# A pond\n\n## Why\n\nIt is hot.\n"); put(join(it.project, "docs/pr.md"), "## Why\n\n## Proof\n\n| What | How |\n| --- | --- |\n"); } });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
@@ -447,7 +448,7 @@ describe("PUBLISH", () => {
     expect(create === undefined ? "" : named(create, "--body")).toContain("## Why\n\nIt is hot.\n\n## Proof\n\n| What | How |\n| --- | --- |\n| Testing");
   }, LIMIT);
 
-  test("a push the host refuses opens nothing and records no pull request, and is told with git's own words", async () => {
+  besideOthers("a push the host refuses opens nothing and records no pull request, and is told with git's own words", async () => {
     const one = readyWorld({ then: (it) => {
       page(it);
       git(it.project, "push", "-q", bareOf(it), `${git(it.project, "commit-tree", "-m", "of another", "HEAD^{tree}")}:refs/heads/work`);
@@ -459,7 +460,7 @@ describe("PUBLISH", () => {
     expect([failed, text.startsWith(reviewsIn(one)), text.includes(`work at ${short(headOf(one.project))} was not pushed`), text.includes("git refused: ")]).toEqual([true, true, true, true]);
     expect([pushedTo(one), requests(one), gh.asked().map(({ words }) => words[1])]).toEqual([before, [], ["list"]]);
   }, LIMIT);
-  test("a pull request the host does not open is none in the record, what the host said is told without its secrets, and the same call goes on from there", async () => {
+  besideOthers("a pull request the host does not open is none in the record, what the host said is told without its secrets, and the same call goes on from there", async () => {
     const said = "no more today for https://someone:hunter2@host.invalid/it";
     const one = readyWorld({ then: page });
     const gh = ghStandIn([{ to: ["pr", "list"], out: "[]" }, { to: ["pr", "create"], err: said, code: 1 }]);
@@ -519,7 +520,7 @@ describe("PUBLISH", () => {
     },
   };
   for (const [what, { world, given = { version: VERSION }, says, gh = NONE_OPEN }] of Object.entries(REFUSED)) {
-    test(`refused, with nothing committed, pushed, opened or recorded: ${what}`, async () => {
+    besideOthers(`refused, with nothing committed, pushed, opened or recorded: ${what}`, async () => {
       const one = world();
       const [before, of] = [headOf(one.project), requests(one)];
       const host = ghStandIn(gh);
@@ -528,14 +529,14 @@ describe("PUBLISH", () => {
       expect([headOf(one.project), requests(one), host.asked().filter(({ words }) => words[1] === "create"), what === "a project without a remote" ? "" : pushedTo(one)]).toEqual([before, of, [], ""]);
     }, LIMIT);
   }
-  test("a plan with a fault publishes nothing, and each fault is told", async () => {
+  besideOthers("a plan with a fault publishes nothing, and each fault is told", async () => {
     const one = readyWorld({ tasks: [...RELEASE_TASKS, "| T8 | 8 | integrate | Once more | T7 | 30 | - | record/T9.md | - |"], then: page });
     const gh = ghStandIn(NONE_OPEN);
     await using claude = withGh(one, gh);
     const [text, failed] = await answer(claude, TOOL, { version: VERSION });
     expect([failed, text.split("\n\n")[0], text.split("\n\n").length, gh.asked()]).toEqual([true, ruled("commit-is-judged-by-a-sound-plan", { step: 8, faults: 1 }), 2, []]);
   }, LIMIT);
-  test("without gh on the machine nothing is pushed", async () => {
+  besideOthers("without gh on the machine nothing is pushed", async () => {
     const one = readyWorld({ then: page });
     await using claude = open(one);
     expect(await answer(claude, TOOL, { version: VERSION })).toEqual(not(message("release-host-not-answered", { asked: "open-request", why: "no-program", said: "", account: "" })));
@@ -581,7 +582,7 @@ describe("PROPOSE", () => {
   const early = (why: "reviewer-at-work" | "review-not-recorded" | "question-not-read" | "work-can-pass-a-review" | "step-asks-for-more", ...of: readonly string[]): string =>
     ruled("release-is-put-once-only-the-principal-holds-it", { why, of });
 
-  test("it is put with what the run shows and one question, and the record has the version, the question and the reply it waits for", async () => {
+  besideOthers("it is put with what the run shows and one question, and the record has the version, the question and the reply it waits for", async () => {
     const one = proposable();
     await using claude = open(one);
     const made = await call(claude, TOOL);
@@ -598,7 +599,7 @@ describe("PROPOSE", () => {
     expect([proposed(one).length, questions(one).length]).toEqual([1, 4]);
   }, LIMIT);
 
-  test("only its page is shown where no more is asked for, and nothing is recorded", async () => {
+  besideOthers("only its page is shown where no more is asked for, and nothing is recorded", async () => {
     const one = proposable();
     const before = runEntriesOf(one).length;
     await using claude = open(one);
@@ -606,7 +607,7 @@ describe("PROPOSE", () => {
     expect(runEntriesOf(one)).toHaveLength(before);
   }, LIMIT);
 
-  test("one that is approved as it stands is shown and not asked again, also with its reviews written after it, and once code came after it is asked again", async () => {
+  besideOthers("one that is approved as it stands is shown and not asked again, also with its reviews written after it, and once code came after it is asked again", async () => {
     const one = proposable();
     keepApproval(one);
     await using claude = open(one);
@@ -622,10 +623,10 @@ describe("PROPOSE", () => {
     expect(text.split("\n\n").slice(-3)).toEqual([...asks(one, true)]);
   }, LIMIT);
 
-  test("what a step before the close still asks for is told, and nothing is asked of the principal", async () => {
+  besideOthers("what a step before the close still asks for is told, and nothing is asked of the principal", async () => {
     await expectEarly(proposable({ head: [] }), early("step-asks-for-more", "release-names-its-decision-records"), ruled("release-names-its-decision-records", { step: 7, why: "not-said", records: [] }));
   }, LIMIT);
-  test("a reviewer that is still at work is waited for, whichever session started it", async () => {
+  besideOthers("a reviewer that is still at work is waited for, whichever session started it", async () => {
     for (const of of [SESSION, "6a7d1e0f-1111-4222-8333-444455556666"]) {
       const one = proposable();
       keepAgent(one, of, { name: "reader", type: "bionic:critic", run: RUN, task: "T6" });
@@ -636,20 +637,20 @@ describe("PROPOSE", () => {
     await using claude = open(one);
     expect((await answer(claude, TOOL))[1]).toBe(false);
   }, LIMIT);
-  test("a question that nobody read up to this version is read first", async () => {
+  besideOthers("a question that nobody read up to this version is read first", async () => {
     await expectEarly(proposable({ then: (it) => { keepApproval(it); } }, "evidence"), early("question-not-read", "evidence"));
   }, LIMIT);
-  test("a failed review that work can still pass is mended first", async () => {
+  besideOthers("a failed review that work can still pass is mended first", async () => {
     await expectEarly(proposable({ then: (it) => { keepReading(it, "structure", { result: "fail", causes: [{ title: "The bank gives way", becomes: "fix" }], seconds: 20 }); } }), early("work-can-pass-a-review", "structure"));
   }, LIMIT);
-  test("a review of what landed after the release's documents is recorded first", async () => {
+  besideOthers("a review of what landed after the release's documents is recorded first", async () => {
     await expectEarly(proposable({
       tasks: [...RELEASE_TASKS, "| T9 | 8 | review | Read what came since | T8 | 30 | - | record/T9.md | - |"],
       then: (it) => { keepInRun(it, at(3), [{ kind: "task-started", task: idOf("task", "T7"), worktree: null }, { kind: "landed", task: idOf("task", "T7"), commit: headOf(it.project), how: "queue" }]); },
     }), early("review-not-recorded", "T9"));
   }, LIMIT);
 
-  test("a question that still stands open is taken back once the release is too early again", async () => {
+  besideOthers("a question that still stands open is taken back once the release is too early again", async () => {
     const one = proposable();
     await using claude = open(one);
     await answer(claude, TOOL);
@@ -659,14 +660,14 @@ describe("PROPOSE", () => {
     expect(await answer(claude, TOOL)).toEqual(not(early("reviewer-at-work", "reader")));
   }, LIMIT);
 
-  test("the approval of a version whose full test run failed is not asked for, and why is told with its page", async () => {
+  besideOthers("the approval of a version whose full test run failed is not asked for, and why is told with its page", async () => {
     const one = proposable({ then: (it) => { keepFullTestRun(it, "failed", 15); } });
     await using claude = open(one);
     const [text, failed] = await answer(claude, TOOL);
     expect([text.startsWith(pageSaid(one, "not-asked")), text.includes(ruled("head-passes-its-full-test-run", { head: headOf(one.project), why: "failed", ran: headOf(one.project), changed: "" })), failed]).toEqual([true, true, false]);
     expect([proposed(one), questions(one)]).toEqual([[], []]);
   }, LIMIT);
-  test("a review that no work can pass is asked about by a decision, and the release waits for that", async () => {
+  besideOthers("a review that no work can pass is asked about by a decision, and the release waits for that", async () => {
     const gives = { result: "fail", causes: [{ title: "The bank gives way", becomes: "fix" }] } as const;
     const diagnosed: Entry = { kind: "diagnosis-recorded", question: "structure", missed: "a", cause: "b", belongs: "c", adds: 1, kept: null, decided: "d" };
     const spent = proposable({ then: (it) => {
@@ -686,7 +687,7 @@ describe("PROPOSE", () => {
     }
   }, LIMIT);
 
-  test("a known limit the orchestrator would rather have fixed is asked about until the principal let it stand", async () => {
+  besideOthers("a known limit the orchestrator would rather have fixed is asked about until the principal let it stand", async () => {
     const limited = (it: World, seconds: number): void => { keepReading(it, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds }); };
     const one = proposable({ then: (it) => { limited(it, 20); } });
     const cause = `${pageOf(one, "structure")}#1`;
@@ -705,14 +706,14 @@ describe("PROPOSE", () => {
     const [later] = await answer(claude, TOOL, { against: [key] });
     expect([later.includes(asks(one, true)[1] ?? "-"), later.includes("you recommend to fix this before the release")]).toEqual([true, false]);
   }, LIMIT);
-  test("the same version put with another recommendation is kept anew, and with the same one is not", async () => {
+  besideOthers("the same version put with another recommendation is kept anew, and with the same one is not", async () => {
     const one = proposable({ then: (it) => { keepReading(it, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds: 20 }); } });
     const key = `finding:${pageOf(one, "structure")}#1`;
     await using claude = open(one);
     for (const given of [{}, { against: [key] }, { against: [key] }]) expect((await answer(claude, TOOL, given))[1]).toBe(false);
     expect(proposed(one)).toEqual([[], [key]].map((against) => ({ ...ofTheRelease, commit: headOf(one.project), against })));
   }, LIMIT);
-  test("a recommendation against what neither the release nor the run has is refused, also where only the page is asked for", async () => {
+  besideOthers("a recommendation against what neither the release nor the run has is refused, also where only the page is asked for", async () => {
     const one = proposable();
     await using claude = open(one);
     const refused = not(ruled("recommendation-is-of-the-release", { unknown: ["finding:pond"], asked: ["approval:release"] }));
@@ -723,7 +724,7 @@ describe("PROPOSE", () => {
   const criteria = (...rows: readonly string[]): readonly string[] => [
     ...RELEASE_TASKS, "", "## Test design", "", "| requirement | approach | criterion | test-type | test | fails-when | task |", "| --- | --- | --- | --- | --- | --- | --- |", ...rows,
   ];
-  test("a criterion the principal is to see is asked about beside the release", async () => {
+  besideOthers("a criterion the principal is to see is asked about beside the release", async () => {
     const one = proposable({
       head: [...NOTHING_DECIDED, "walk: exempt"], tasks: criteria("| REQ-1 | look at it | AC-1.1 | human | - | it is dark | T1 |"),
       then: (it) => {
@@ -736,19 +737,19 @@ describe("PROPOSE", () => {
     expect(text).toContain(message("release-asks-of-a-criterion", { key: "criterion:AC-1.1", criterion: "AC-1.1", why: "to-be-confirmed", cause: "", sentence: "" }));
     expect(text.split("\n\n").slice(-3)).toEqual([...asks(one)]);
   }, LIMIT);
-  test("a plan that breaks a rule holds the release back, and each fault is told", async () => {
+  besideOthers("a plan that breaks a rule holds the release back, and each fault is told", async () => {
     const one = proposable();
     put(planAt(one), readFileSync(planAt(one), "utf8").replace("| build |", "| no-kind |"));
     await using claude = open(one);
     const [text, failed] = await answer(claude, TOOL);
     expect([text.startsWith(early("step-asks-for-more", "commit-is-judged-by-a-sound-plan")), text.includes("no-kind"), failed]).toEqual([true, true, true]);
   }, LIMIT);
-  test("a criterion of no requirement is named and the release is not put", async () => {
+  besideOthers("a criterion of no requirement is named and the release is not put", async () => {
     const one = proposable({ tasks: criteria("| - | look at it | AC-one | human | - | it is dark | 9 |") });
     await using claude = open(one);
     expect(await answer(claude, TOOL)).toEqual(not(ruled("criterion-names-its-requirement", { criteria: ["AC-one"] })));
   }, LIMIT);
-  test("another approval a task waits for is asked beside it, and a decision's is not", async () => {
+  besideOthers("another approval a task waits for is asked beside it, and a decision's is not", async () => {
     const one = proposable({ tasks: [...RELEASE_TASKS, "| T9 | 8 | integrate | Merge it | T8, approval:merge, approval:D1 | 30 | - | record/T9.md | - |"],
       run: [{ kind: "decision-put", decision: idOf("decision", "D1"), question: "How deep?", options: ["knee", "neck"], recommended: null }] });
     await using claude = open(one);
@@ -756,13 +757,13 @@ describe("PROPOSE", () => {
     expect(text).toContain(message("release-asks-an-approval", { key: "approval:merge", of: "merge", again: false }));
     expect(text).not.toContain("approval:D1");
   }, LIMIT);
-  test("a plan that names no branch to merge into has nothing to put", async () => {
+  besideOthers("a plan that names no branch to merge into has nothing to put", async () => {
     const one = proposable();
     put(planAt(one), readFileSync(planAt(one), "utf8").replace("integration-branch: trunk\n", ""));
     await using claude = open(one);
     expect(await answer(claude, TOOL)).toEqual(not(ruled("release-names-its-branches", { missing: ["integration-branch"], empty: "" })));
   }, LIMIT);
-  test("an agent of the run may put it, and a session that directs no run may not", async () => {
+  besideOthers("an agent of the run may put it, and a session that directs no run may not", async () => {
     const runs = twoRuns();
     await using alone = inSession(runs.where, ALONE);
     expect((await before(alone, TOOL, {})).heard.reasons).toEqual([turnedAway(TOOL, "another-session")]);
@@ -782,7 +783,7 @@ describe("KNOWN LIMITS ANEW", () => {
   }
   const limited = (one: World): void => { keepReading(one, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds: 13 }); };
 
-  test("the entry lists them as they now are, and a release that was approved before is to be approved anew, once", async () => {
+  besideOthers("the entry lists them as they now are, and a release that was approved before is to be approved anew, once", async () => {
     const one = readyWorld({ then: limited });
     const said = await after(one);
     expect(said).toEqual([message("release-part-in-entry", { part: "known-limits", version: VERSION, branch: "work", commit: headOf(one.project), items: 1 }), message("release-to-be-approved-anew", {})]);
@@ -791,11 +792,11 @@ describe("KNOWN LIMITS ANEW", () => {
     expect((await answer(claude, "release_publish", { version: VERSION }))[1]).toBe(true);
     expect(await after(one)).toEqual([]);
   }, LIMIT);
-  test("a release nobody approved yet loses no approval", async () => {
+  besideOthers("a release nobody approved yet loses no approval", async () => {
     const one = readyWorld({ then: limited }, "approval");
     expect(await after(one)).toEqual([message("release-part-in-entry", { part: "known-limits", version: VERSION, branch: "work", commit: headOf(one.project), items: 1 })]);
   }, LIMIT);
-  test("nothing is done before the entry is written, once the release was made, or where the list is as it was", async () => {
+  besideOthers("nothing is done before the entry is written, once the release was made, or where the list is as it was", async () => {
     const before = readyWorld({ then: (it) => { committed(it.project, { "CHANGELOG.md": "# Changes\n" }); limited(it); } });
     const made = readyWorld({ then: limited, run: [{ kind: "task-started", task: idOf("task", "T8"), worktree: null }, { kind: "task-dropped", task: idOf("task", "T8"), reason: "made", direction: null }] });
     for (const one of [before, made, readyWorld()]) {
@@ -804,7 +805,7 @@ describe("KNOWN LIMITS ANEW", () => {
       expect([headOf(one.project), runEntriesOf(one).length]).toEqual([head, count]);
     }
   }, LIMIT);
-  test("where they cannot be written, what was recorded stands and why is told", async () => {
+  besideOthers("where they cannot be written, what was recorded stands and why is told", async () => {
     const one = readyWorld({ then: (it) => { limited(it); put(pageOf(it, "structure"), "another page\n"); } });
     expect(await after(one)).toEqual([message("release-known-limits-are-old", {}), message("release-reviews-unread", { questions: ["structure"] })]);
   }, LIMIT);
@@ -815,7 +816,7 @@ describe("SHOW", () => {
   const section = (heading: string, ...lines: readonly string[]): string => message("release-section", { heading, lines });
   const NOT_KNOWN = "Added by the orchestrator itself: not known, for a plan that was approved is not there any more.";
 
-  test("the facts of the pull request are told section by section, from the record and the reviews, and nothing is recorded", async () => {
+  besideOthers("the facts of the pull request are told section by section, from the record and the reviews, and nothing is recorded", async () => {
     const one = releaseWorld({
       run: [{ kind: "task-started", task: idOf("task", "T1"), worktree: null }],
       then: (it) => {
@@ -836,7 +837,7 @@ describe("SHOW", () => {
     expect(runEntriesOf(one)).toHaveLength(before);
   }, LIMIT);
 
-  test("a task the approved plan had not is the orchestrator's own, and the records the plan names are told", async () => {
+  besideOthers("a task the approved plan had not is the orchestrator's own, and the records the plan names are told", async () => {
     const one = releaseWorld({ head: ["adrs: adrs/adr-007-ponds.md"], then: (it) => {
       const [approved] = entriesOf(it, "approval-given").flatMap((entry) => (entry.kind === "approval-given" ? entry.documents : []));
       const text = readFileSync(planAt(it), "utf8");
@@ -850,7 +851,7 @@ describe("SHOW", () => {
     expect(text).toContain("adr-007-ponds.md");
   }, LIMIT);
 
-  test("the release check is told with its exact command and how it stands, and nothing is made or recorded", async () => {
+  besideOthers("the release check is told with its exact command and how it stands, and nothing is made or recorded", async () => {
     const one = worldOf(CHECKED);
     await using claude = open(one);
     const missing = message("release-check-needs-its-folder", { copy: copyOf(one) });
@@ -864,12 +865,12 @@ describe("SHOW", () => {
     await answer(claude, "release_check");
     expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(message("release-check-seen", { commit: headOf(one.project), base: baseOf(one), from: "run-start", tag: "", isRecorded: true })));
   }, LIMIT);
-  test("a project without a release check has none to show", async () => {
+  besideOthers("a project without a release check has none to show", async () => {
     const one = worldOf({});
     await using claude = open(one);
     expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(message("release-has-no-check", {})));
   }, LIMIT);
-  test("another session of the project may read it, and with no run there is none to tell of", async () => {
+  besideOthers("another session of the project may read it, and with no run there is none to tell of", async () => {
     const one = worldOf({ noRun: true });
     await using claude = open(one);
     const [text, failed] = await answer(claude, TOOL, { part: "pull-request-facts" });
@@ -877,7 +878,7 @@ describe("SHOW", () => {
   }, LIMIT);
 });
 
-test("where nobody can read the project's configuration none of them goes on, since what it asks is not known, and nothing is changed", async () => {
+besideOthers("where nobody can read the project's configuration none of them goes on, since what it asks is not known, and nothing is changed", async () => {
   const one = readyWorld({ configuration: CHECK });
   const before = [headOf(one.project), runEntriesOf(one)];
   chmodSync(join(one.project, ".bionic/config.yaml"), 0);
@@ -888,4 +889,4 @@ test("where nobody can read the project's configuration none of them goes on, si
   for (const [tool, given] of calls) expect([tool, await answer(claude, tool, given)]).toEqual([tool, not(message("release-configuration-not-read", { file: join(one.project, ".bionic/config.yaml") }))]);
   expect([headOf(one.project), runEntriesOf(one)]).toEqual(before);
 }, LIMIT);
-test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_publish", { version: VERSION }); }, LIMIT);
+besideOthers("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_correct", {}); await expectOnlyTheOrchestrator(twoRuns(), "release_publish", { version: VERSION }); }, LIMIT);
