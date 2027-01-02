@@ -1,5 +1,5 @@
 // What the tools on worktrees say, beside what a rule says.
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { type FaultOfGit, faultInWords } from "../fault-of-git.ts";
 import type { Wordings } from "../wording.ts";
 
@@ -28,7 +28,7 @@ export const wordings: Wordings<Facts> = {
   "worktree-has-no-place": ({ parent, path, why }) => `bionic: no worktree was made, because none can be put in ${parent}: ${why}, at ${path}. Name a folder that is there and is no link, or none, and it goes where the worktrees of the project are kept.`,
   "worktree-not-created": ({ path, branch, ...git }) => `bionic: no worktree was made${path === "" ? "" : ` at ${path}`} on the branch ${branch}. ${upper(faultInWords(git))}.`,
   "worktree-not-recorded": ({ path, branch, why }) =>
-    `bionic: git made the worktree ${path} on the branch ${branch}, and whose it is could not be recorded: ${why}. So no agent may work in it. Mend the cause, take both away again with \`git worktree remove ${shellWord(path)}\` and \`git branch -d ${shellWord(branch)}\`, and make the worktree again.`,
+    `bionic: git made the worktree ${path} on the branch ${branch}, and whose it is could not be recorded: ${why}. So no agent may work in it. Mend the cause, take both away again with \`${typedIn([["git", "worktree", "remove", path]])}\` and \`${typedIn([["git", "branch", "-d", branch]])}\`, and make the worktree again.`,
   "worktree-assigned": ({ path, agent, before }) =>
     `bionic: the worktree ${path} is ${agent}'s now${before === "" || before === agent ? "" : `, and ${before} may no longer write in it`}. An agent works in the worktree it was started for: one that is at work already gets no other by this.`,
   "worktree-not-assigned": ({ path, agent, why }) => `bionic: the worktree ${path} was not given to ${agent}, because that could not be recorded: ${why}. Mend the cause and make this call again.`,

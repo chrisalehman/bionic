@@ -26,7 +26,7 @@ import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
 import { namedPath } from "../asked.ts";
-import { byThisCore, type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
@@ -49,7 +49,7 @@ async function saidByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
   if (answer.ok) return answer.value;
   const { why: code, said } = faultOfGit(answer.error);
-  throw new Error(`git did not answer: ${code}${said === "" ? "" : `, ${said}`}`);
+  throw new Error(`no answer of git's: ${code}${said === "" ? "" : `, ${said}`}`);
 }
 
 /** The text of the brief bionic made under an agent's name in a run. Null where it made none. */
@@ -86,9 +86,9 @@ export type Made = { readonly made: NewOwner; /** What the person has to know of
 
 export async function createWorktree({ given, ...called }: Called & { readonly given: ToMake }): Promise<ToolAnswer> {
   const one = await worktreeMade(given, called);
-  if ("refused" in one) return { did: false, says: one.refused };
+  if ("refused" in one) return not(...one.refused);
   const { path, branch, base, agentName, task } = one.made;
-  return { did: true, says: [{ message: "worktree-created", facts: { path, branch, base, agent: agentName ?? "", task: task ?? "" } }, ...one.beside] };
+  return did({ message: "worktree-created", facts: { path, branch, base, agent: agentName ?? "", task: task ?? "" } }, ...one.beside);
 }
 
 export async function worktreeMade(asked: ToMake, called: Called): Promise<Made> {
@@ -160,8 +160,8 @@ async function takenBy({ id, path }: PlaceOfOne, store: Store): Promise<Input<ty
   return { path: taken ?? path, isTaken: taken !== undefined };
 }
 async function branchStanding(branch: string, main: string): Promise<Input<typeof noWorktreeOnExistingBranch>["standing"]> {
-  const head = await saidByGit(COMMANDS.commitAt(main, { name: `refs/heads/${branch}` }));
-  return head === null ? null : { head, subject: maskCommand(await saidByGit(COMMANDS.subjectOf(main, { commit: head }))) };
+  const head = await saidByGit(COMMANDS.headOf(main, { branch }));
+  return head === null ? null : { head: head.commit, subject: maskCommand(head.subject) };
 }
 
 /** The longest the worktrees that stand are measured. What was counted by then is the least they take. */
@@ -180,8 +180,8 @@ type NewOwner = Pick<WorktreeOwner, "run" | "task" | "agentName" | "path" | "bra
 async function recorded(made: NewOwner, { main, gitFolder }: Checkout, called: Called): Promise<Made> {
   const { id, ...owner } = made;
   const fault = await keptOwner(id, owner, called);
-  if (fault !== null) return { refused: [{ message: "worktree-not-recorded", facts: { path: owner.path, branch: owner.branch, why: fault } }] };
-  return { made, beside: gitFolder === null ? [] : await hidden(folderOf(owner.path), main, gitFolder) };
+  if (fault !== null) return { refused: [{ message: "worktree-not-recorded", facts: { path: made.path, branch: made.branch, why: fault } }] };
+  return { made, beside: gitFolder === null ? [] : await hidden(folderOf(made.path), main, gitFolder) };
 }
 /** Says anew whose a worktree is, and why that could not be kept where it could not. */
 const keptOwner = async (worktree: WorktreeId, owner: Omit<NewOwner, "id">, called: Called): Promise<string | null> =>
@@ -230,26 +230,26 @@ async function standingOne(named: string, called: Called): Promise<Standing | { 
 
 export async function assignWorktree({ given: { path: named, agent }, ...called }: Called & { readonly given: { readonly path: string; readonly agent: string } }): Promise<ToolAnswer> {
   const one = await standingOne(named, called);
-  if ("refused" in one) return { did: false, says: one.refused };
+  if ("refused" in one) return not(...one.refused);
   const { id, path, owner } = one;
   const fault = await keptOwner(id, { ...owner, agentName: agent }, called);
-  if (fault !== null) return { did: false, says: [{ message: "worktree-not-assigned", facts: { path, agent, why: fault } }] };
-  return { did: true, says: [{ message: "worktree-assigned", facts: { path, agent, before: owner.agentName ?? "" } }] };
+  if (fault !== null) return not({ message: "worktree-not-assigned", facts: { path, agent, why: fault } });
+  return did({ message: "worktree-assigned", facts: { path, agent, before: owner.agentName ?? "" } });
 }
 
 export async function removeWorktree({ given: { path: named }, ...called }: Called & { readonly given: { readonly path: string } }): Promise<ToolAnswer> {
   const one = await standingOne(named, called);
-  if ("refused" in one) return { did: false, says: one.refused };
+  if ("refused" in one) return not(...one.refused);
   const { id, path, main } = one;
   const holder = worktreesFolder(folderOf(folderOf(path)));
-  if (!holder.ok) return { did: false, says: [{ message: "worktree-not-removed", facts: { path, why: holder.error.why, said: holder.error.path } }] };
+  if (!holder.ok) return not({ message: "worktree-not-removed", facts: { path, why: holder.error.why, said: holder.error.path } });
 
   const changes = await askInTime(COMMANDS.status(path));
-  if (!changes.ok) return { did: false, says: [{ message: "worktree-not-removed", facts: { path, ...faultOfGit(changes.error) } }] };
+  if (!changes.ok) return not({ message: "worktree-not-removed", facts: { path, ...faultOfGit(changes.error) } });
   const branch = await saidByGit(COMMANDS.branchAt(path));
   const unsaved = consult(SAVED, { worktree: path, changed: changes.value.map(({ path: file }) => file) }, openedIn(SAVED, called), "never");
-  if (unsaved.length > 0) return { did: false, says: unsaved };
+  if (unsaved.length > 0) return not(...unsaved);
   const removed = await askInTime(COMMANDS.removeWorktree(main, { at: { owner: holder.value, names: [id] } }));
-  if (!removed.ok) return { did: false, says: [{ message: "worktree-not-removed", facts: { path, ...faultOfGit(removed.error) } }] };
-  return { did: true, says: [{ message: "worktree-removed", facts: { path, branch: branch ?? "" } }] };
+  if (!removed.ok) return not({ message: "worktree-not-removed", facts: { path, ...faultOfGit(removed.error) } });
+  return did({ message: "worktree-removed", facts: { path, branch: branch ?? "" } });
 }

@@ -1,5 +1,5 @@
 // What the rules of `domain/agents/` say.
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/agents/rules.ts";
 import type { NotDelivered } from "../../domain/agents/types.ts";
@@ -138,7 +138,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-command-in-anothers-worktree": inAnothers,
   "no-change-to-what-is-no-worktree": ({ given, found }) => `bionic: nothing was changed, because ${found === "nothing" ? `nothing stands at ${given}` : `${given} is no worktree of this project`}. Name a worktree from the list of this project's worktrees.`,
   "no-change-to-worktree-of-another-run": ({ worktree, madeFor, run }) => (madeFor === ""
-    ? `bionic: nothing was changed, because bionic did not make the worktree ${worktree}, and so nothing says whose work is in it. For an agent of this run, make a new worktree. This one stays with whoever made it: when nobody needs it any more, \`git worktree remove ${shellWord(worktree)}\` removes it, and git itself refuses that while it holds uncommitted work.`
+    ? `bionic: nothing was changed, because bionic did not make the worktree ${worktree}, and so nothing says whose work is in it. For an agent of this run, make a new worktree. This one stays with whoever made it: when nobody needs it any more, \`${typedIn([["git", "worktree", "remove", worktree]])}\` removes it, and git itself refuses that while it holds uncommitted work.`
     : `bionic: nothing was changed, because the worktree ${worktree} was made for the run ${madeFor}, and this call belongs to the run ${run}. Make the call in the session that directs ${madeFor}.`),
   "no-removal-with-uncommitted-work": ({ worktree, changed }) => `bionic: the worktree ${worktree} was not removed, because these changes are in no commit: ${changed.join(", ")}. Commit what is to be kept and undo the rest, and then remove it.`,
   "no-removal-before-landing": ({ worktree, head, landed }) => `bionic: the worktree ${worktree} was not removed. Its head ${head} is not in what landed, ${landed}, so it holds commits made since. Land them too, or remove the worktree once they are kept elsewhere.`,
