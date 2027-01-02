@@ -709,7 +709,8 @@ describe("LIST", () => {
     for (const name of ["a.txt", "brought.txt", "new.txt"]) writeFileSync(join(landing, name), "since\n");
     git(landing, "add", "brought.txt");
     expect(await ask(COMMANDS.changedSinceTheMerge(landing))).toEqual(succeeded(["a.txt", "brought.txt"]));
-    expect(await ask(COMMANDS.status(landing))).toMatchObject({ value: expect.arrayContaining([{ path: "new.txt", state: "untracked" }]) });
+    const status = await ask(COMMANDS.status(landing));
+    expect(status.ok ? status.value : []).toContainEqual({ path: "new.txt", state: "untracked" });
     // A file that was given another name is told by both, and each is named from the top, whichever folder is asked and whatever is set.
     git(landing, "mv", "kept.txt", "moved.txt");
     git(clone, "config", "diff.relative", "true");

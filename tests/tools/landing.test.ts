@@ -32,8 +32,8 @@ type Given = Readonly<Record<string, unknown>>;
 const call = (claude: Caller, tool: string, given: Given = {}): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
 
 type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
-const ruleSays = ([rule, facts]: Said): string => wordingOfRule({ rule, facts } as never);
-const says = (message: DeclaredMessage): string => wordingOfMessage(message as never);
+const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => wordingOfRule({ rule, facts });
+const says = (message: DeclaredMessage): string => wordingOfMessage(message);
 const refused = (...said: readonly Said[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
 const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
 
@@ -921,7 +921,7 @@ describe("WHAT GIT DOES NOT SAY", () => {
     kept(one);
     for (const [tool, given] of [[SUBMIT, { task: "T1" }], ["landing_withdraw", { task: "T1" }], ["landing_manual", { path: ".worktrees/T1-pond", why: "its agent is gone" }]] as const) {
       const { failed, text } = (await call(claude, tool, given)).result;
-      expect([tool, failed, text]).toEqual([tool, true, expect.stringMatching(/^bionic: nothing was landed or changed, because .*core\.editor in /)]);
+      expect([tool, failed, /^bionic: nothing was landed or changed, because .*core\.editor in /.test(text)]).toEqual([tool, true, true]);
     }
     expect(landingsOf(one)).toEqual(before);
     git(one.project, "config", "--unset", "core.editor");
