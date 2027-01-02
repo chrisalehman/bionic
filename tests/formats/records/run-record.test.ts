@@ -219,7 +219,7 @@ describe("WHOSE", () => {
   });
 
   test("what the principal alone may say is not written without their direction", () => {
-    const theirs = entries.flatMap(({ entry }, index) => ("direction" in entry && !["decision-ruled", "instruction-given", "task-dropped", "cause-resolved"].includes(entry.kind) ? [{ index, kind: entry.kind }] : []));
+    const theirs = entries.flatMap(({ entry }, index) => ("direction" in entry && !["decision-ruled", "instruction-given", "task-dropped", "landing-returned", "manual-action", "cause-resolved"].includes(entry.kind) ? [{ index, kind: entry.kind }] : []));
     expect(theirs.length).toBeGreaterThan(10);
     expect(theirs.filter(({ index }) => without(index, withMember("direction", null)).damaged.length === 0)).toEqual([]);
   });
@@ -272,6 +272,10 @@ const ADDED: readonly {
     kind: "evidence-recorded", member: "failed", absent: [], takes: ["tests/a.test.ts"],
     refuses: [...["tests/a.test.ts", null, 7, {}].map((wrong) => [wrong, ""] as const), [[7], "[0]"], [["tests/a.test.ts", null], "[1]"]],
   },
+  ...(["landing-returned", "manual-action"] as const).map((kind) => ({
+    kind, member: "direction", absent: null, takes: { how: "waiting-reply", reply: "r-0009", said: "yes" },
+    refuses: [["yes", ""], [7, ""], [[], ""], [{}, ".how"], [{ how: "typed-command", said: "yes" }, ".how"], [{ how: "permission-prompt", call: 7 }, ".call"]] as const,
+  })),
 ];
 
 describe("ADDED-LATER", () => {

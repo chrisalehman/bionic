@@ -60,7 +60,7 @@ const started = (task: typeof T1, worktree: string | null = `tree-${task}`): Sai
 const ready = (task: typeof T1, commit = A): Said => ({ kind: "task-ready", task, commit });
 const prepared = (task: typeof T1, commit = MERGED, base = B): Said => ({ kind: "landing-prepared", task, commit, base, how: "queue" });
 const landed = (task: typeof T1): Said => ({ kind: "landed", task, commit: MERGED, how: "queue" });
-const returned = (task: typeof T1): Said => ({ kind: "landing-returned", task, reason: "its landing check failed" });
+const returned = (task: typeof T1): Said => ({ kind: "landing-returned", task, reason: "its landing check failed", direction: null });
 const queued = (run: RunState): readonly string[] => landingQueueOf(run).map(({ task }) => task);
 
 // ---- the queue

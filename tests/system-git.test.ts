@@ -111,6 +111,8 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     ],
     subjectOf: [[COMMANDS.subjectOf(clone, { commit: task }), { raw: "a task" }]],
     pushSettings: [[COMMANDS.pushSettings(clone), []]],
+    // The tag is written where git keeps one, since git's own making of it runs a hook.
+    tagsOf: [[COMMANDS.tagsOf(clone, { branch: "main", head: main }), [{ tag: "begun", commit: first, behind: 1 }], () => { writeFileSync(join(clone, ".git/refs/tags/begun"), `${first}\n`); }]],
     lineage: [[COMMANDS.lineage(clone, { from: main, since: first }), [{ commit: main, tree: git(clone, "rev-parse", `${main}^{tree}`), parents: [first] }]], [COMMANDS.lineage(clone, { from: main, since: main }), []]],
     mergedTree: [[COMMANDS.mergedTree(clone, { into: first, commit: task }), git(clone, "rev-parse", `${task}^{tree}`)], [COMMANDS.mergedTree(clone, { into: task, commit: clash }), git(clone, "merge-tree", "--write-tree", task, clash)], [COMMANDS.mergedTree(clone, { into: main, commit: clash }), null]],
     worktrees: [[COMMANDS.worktrees(clone), [{ path: clone, commit: main, branch: "main" }, { path: folder("behind"), commit: first, branch: "behind" }, { path: folder("gone"), commit: first, branch: "gone" }]]],
@@ -636,6 +638,23 @@ describe("LIST", () => {
       process.env["HOME"] = before;
     }
   }, LIMIT);
+
+  test("the tags a branch holds are told each with its commit and how far a head has gone since, and those of elsewhere are not", async () => {
+    const { clone, first, main, task } = repository();
+    git(clone, "tag", "deep/light", first);
+    git(clone, "tag", "-a", "-m", "a release", "noted", "main");
+    git(clone, "tag", "elsewhere", "task");
+    git(clone, "tag", "of-files", "main^{tree}");
+    for (const words of ["one more", "and another"]) git(clone, "commit", "-q", "--allow-empty", "-m", words);
+    const head = at(clone, "main");
+    const light = { tag: "deep/light", commit: first };
+    const noted = { tag: "noted", commit: main };
+    expect(await ask(COMMANDS.tagsOf(clone, { branch: "main", head }))).toEqual(succeeded([{ ...light, behind: 3 }, { ...noted, behind: 2 }]));
+    expect(await ask(COMMANDS.tagsOf(clone, { branch: "main", head: main }))).toEqual(succeeded([{ ...light, behind: 1 }, { ...noted, behind: 0 }]));
+    // A head that went another way holds the first alone.
+    expect(await ask(COMMANDS.tagsOf(clone, { branch: "main", head: task }))).toEqual(succeeded([{ ...light, behind: 1 }, { ...noted, behind: null }]));
+    expect(await ask(COMMANDS.tagsOf(clone, { branch: "none", head }))).toMatchObject({ ok: false, error: { why: "refused" } });
+  }, LIMIT);
   test("the size of a file is that of what is committed or staged, and not of what stands in the worktree", async () => {
     const { clone, main } = repository();
     writeFileSync(join(clone, "a.txt"), "staged, and longer\n");
@@ -773,6 +792,10 @@ describe("EDGE", () => {
       usual: "local\0push.default\nmatching\0global\0remote.A b.c.push\nrefs/heads/*\0command\0submodule.recurse\nfalse\0unknown\0push.followtags\0",
       odd: [["elsewhere\0push.default\nx\0", "elsewhere"], ["local\0user.name\nA\0", "user.name\nA"], ["local\0", ""], ["local\0push.default\nx", "push.default\nx"]],
     },
+    tagsOf: {
+      usual: `${ID}  0 12 v1\n${ID} ${ID} 3 0 a/v2\n`,
+      odd: [[`${ID}  0 12 v1\n${ID} 0 12 v1\n`, `${ID} 0 12 v1`], [`${ID}  0 v1\n`, `${ID}  0 v1`], [`${ID} none 0 1 v1\n`, `${ID} none 0 1 v1`], [`${ID}  0 1 \n`, `${ID}  0 1 `], [`${ID}  0 1 v1`, `${ID}  0 1 v1`]],
+    },
     worktrees: {
       usual: `worktree /a\0HEAD ${ID}\0branch refs/heads/b/c\0\0worktree /d\0HEAD ${ID}\0detached\0locked for a reason\0prunable\0\0worktree /e\0bare\0\0`,
       odd: [
@@ -790,7 +813,7 @@ describe("EDGE", () => {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
-      sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"),
+      sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),
       takesForABranch: COMMANDS.takesForABranch("/", { name: "a/b" }), subjectOf: COMMANDS.subjectOf("/", { commit: some }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));

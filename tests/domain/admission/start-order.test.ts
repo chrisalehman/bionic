@@ -48,7 +48,7 @@ const STARTED = { at: at(100), task: T1, worktree: null };
 const IS: { readonly [Is in TaskState["is"]]: TaskState } = {
   "pending": { is: "pending" }, "working": { is: "working", started: STARTED },
   "ready": { is: "ready", started: STARTED, ready: { at: at(101), task: T1, commit: COMMIT }, place: 1, prepared: null },
-  "returned": { is: "returned", started: STARTED, returned: { at: at(102), task: T1, reason: "red" } },
+  "returned": { is: "returned", started: STARTED, returned: { at: at(102), task: T1, reason: "red", direction: null } },
   "landed": { is: "landed", landed: { at: at(103), task: T1, commit: COMMIT, how: "queue" } },
   "dropped": { is: "dropped", dropped: { at: at(104), task: T1, reason: "not needed", direction: null } },
 };

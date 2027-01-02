@@ -73,7 +73,8 @@ const shape = members({
     /** The commit a landing would move the working branch to, and the head of that branch it was made on. */
     "landing-prepared": { task, commit, base: commit, how: wayToLand },
     "landed": { task, commit, how: wayToLand },
-    "landing-returned": { task, reason: text },
+    /** The direction is theirs where they had the task taken out of the landing queue, and null where its landing failed. */
+    "landing-returned": { task, reason: text, direction: addedOrNull(direction) },
 
     // ---- evidence and reviews
 
@@ -100,8 +101,8 @@ const shape = members({
 
     // ---- the rest
 
-    /** Something done outside bionic's tools. */
-    "manual-action": { action: text, reason: text },
+    /** Something done outside bionic's tools. The direction is null where the orchestrator decided on it alone. */
+    "manual-action": { action: text, reason: text, direction: addedOrNull(direction) },
     "entry-corrected": { of: text, reads: text, reason: text },
     "context-used": { step: wholeNumber, tokens: wholeNumber },
     "pending-action-told": { action: text, about: text },
