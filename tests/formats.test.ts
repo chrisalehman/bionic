@@ -9,11 +9,13 @@ import { join } from "node:path";
 import { fixedName, type Id, type OwningFolder } from "../payload/ts/core/ids.ts";
 import type { MaskedText } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
-import { addEntry, type Change, claimName, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
+import { addEntry, type Change, claimName, clearFolder, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
 import { toolCallClaim } from "../payload/ts/formats/claims/tool-call-claim.ts";
 import { documentCopy } from "../payload/ts/formats/claims/document-copy.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { type Damage, type Format, type NotRead, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
+import { admissionRecord } from "../payload/ts/formats/home-store/admission-record.ts";
+import { machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../payload/ts/formats/records/test-runs.ts";
@@ -175,9 +177,10 @@ describe("ADDED-LATER", () => {
   test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
     expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
       "run-record.entry<approval-given>.commit", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
+      "run-record.entry<criterion-test-changed>.why",
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction", "run-record.entry<landing-returned>.direction",
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<manual-action>.direction",
-      "session-record.entry<refused>.action", "session-record.entry<refused>.said",
+      "session-record.entry<refused>.action", "session-record.entry<refused>.said", "monitor-pass.failed",
     ]);
   });
 });
@@ -342,6 +345,7 @@ describe("CHANGE", () => {
       claimName(toolCallClaim, { "tool-call": call }, claimed),
       replaceValue(turnRequest, { session }, { at: anEntry.at }),
       clearValue(turnRequest, { session }),
+      clearFolder(turnRequest, { session }),
       writeDocument(renderedDocument, { run, document: idOf("document", "brief-T4") }, { head: { document: "brief" }, body: "# T4\n" }),
       keepCopy(documentCopy, bytesOf("")),
       copyOut(runRecord, { run }),
@@ -351,11 +355,17 @@ describe("CHANGE", () => {
       ["claim-name", "tool-call-claim", { "tool-call": call }],
       ["replace-value", "turn-request", { session }],
       ["clear-value", "turn-request", { session }],
+      ["clear-folder", "turn-request", { session }],
       ["write-document", "rendered-document", { run, document: idOf("document", "brief-T4") }],
       // The SHA-256 of no bytes, as its standard gives it.
       ["keep-copy", "document-copy", { digest: idOf("digest", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") }],
       ["copy-out", "run-record", { run }],
     ]);
+  });
+
+  test("only the folder of one thing can be asked to go: one that lies in the store itself, or in a folder of all, has none", () => {
+    expect(() => clearFolder(machineSettings, {})).toThrow("the folder of machine-settings is that of no one thing");
+    expect(() => clearFolder(admissionRecord, {})).toThrow("the folder of admission-record is that of no one thing");
   });
 
   test("whoever applies a change has what it writes and where, from the change alone", () => {

@@ -30,6 +30,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-skill-without-activation": notActivated,
   "no-page-without-activation": notActivated,
   "no-activation-without-folder": ({ folder }) => `bionic: ${folder} is no folder, so nothing was activated. Name the project's folder.`,
+  "activation-is-for-this-project": ({ folder, project }) => `bionic: ${folder} is of another project than this session, which was started in ${project}, so nothing was activated. Open a session there.`,
   "no-work-in-inactive-session": ({ session }) => `bionic: it is not active in this session (${session}), so nothing was done. Use ${MAIN} first.`,
 
   "no-tool-with-agents-not-told-apart": notToldApart,
@@ -73,6 +74,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-added-files-not-understood": ({ notPaths }) => `bionic: the agent was given no file, because this is no path: ${notPaths.join(", ")}. Name each file by its path and give them again.`,
 
   "no-start-for-unknown-task": ({ task, tasks }) => `bionic: the brief is for task ${task}, which the plan does not have. ${tasksOfPlan({ tasks })} Mend the line that begins with "Row:".`,
+  "no-brief-for-unknown-task": ({ task, tasks }) => `bionic: no brief was made for task ${task}, because the plan does not have it. ${tasksOfPlan({ tasks })} Name one of the plan's tasks.`,
   "no-start-under-name-of-several-tasks": ({ name, tasks }) => `bionic: the name ${name} fits more than one task: ${tasks.join(", ")}. Say in the brief which it is for, with a line "Row: " and the task's id.`,
   "no-start-under-name-of-another-task": ({ name, task, ofName }) => `bionic: the agent's name, ${name}, is of task ${ofName.join(", ")}, and its brief is for task ${task}. Start it under a name that ends with -${task}, or with the brief of the other task.`,
   "no-brief-under-name-not-of-its-task": ({ name, task, ofName }) =>

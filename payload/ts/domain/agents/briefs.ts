@@ -120,6 +120,12 @@ export const noStartForUnknownTask = refuses({
     return task === null || plan === null || brief.isPrototype ? null : notOfThePlan(task, plan);
   },
 });
+export const noBriefForUnknownTask = refuses({
+  name: "no-brief-for-unknown-task",
+  decides: "A brief is made for a task of the plan and for nothing else.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ task, plan }: { readonly task: string; readonly plan: PlanTasks }): ReturnType<typeof notOfThePlan> => notOfThePlan(task, plan),
+});
 
 type OfSeveral = { readonly name: string; readonly tasks: readonly string[] };
 export const noStartUnderNameOfSeveralTasks = refuses({
@@ -341,7 +347,7 @@ export const noTurnEndWithUndeclaredFiles = refuses({
 
 export const briefRules = [
   noStartWhereNothingCanBeWritten, noStartWithoutArtifact, noStartWithArtifactOutside, noStartWithoutDuration, noStartWithFilesNotUnderstood, noAddedFilesNotUnderstood,
-  noStartForUnknownTask, noStartUnderNameOfSeveralTasks, noStartUnderNameOfAnotherTask, noBriefUnderNameNotOfItsTask,
+  noStartForUnknownTask, noBriefForUnknownTask, noStartUnderNameOfSeveralTasks, noStartUnderNameOfAnotherTask, noBriefUnderNameNotOfItsTask,
   noStartWithoutItsBrief, noStartWithChangedBrief, noStartWithBriefOfAnother, noStartWithoutSearchForReuse,
   noPrototypeForTask, noPrototypeWithoutItsWorktree, noPrototypeWriteWhereItShips,
   noBriefOverAnotherDocument, noBriefFromChangedSection, noLabelInTaskSection, noBriefNamingUnknownTool,

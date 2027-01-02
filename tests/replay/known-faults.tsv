@@ -1,0 +1,10 @@
+# The recorded calls that show a known fault of 2.16.0 in what it decides, which the new program keeps. A line goes in only for a fault that
+# a landed record names as kept; a call that fails is never listed here. A tab stands between the columns.
+#   test      the test file of the shell the call was recorded in.
+#   n         its number there.
+#   kept in   the record that names the fault as kept.
+#   fault     what is wrong with the decision.
+#   decision  what both decide: none, asked or refused.
+# test	n	kept in	fault	decision
+farm-out-reminder	23	T47, Kept as in 2.16.0	scripts run from a file are not looked into, whatever their lines do	none
+background-suite-guard	46	T47, Kept as in 2.16.0	scripts run from a file are not looked into, whatever their lines do	none

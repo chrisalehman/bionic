@@ -12,7 +12,7 @@ import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { runOf } from "../../payload/ts/operations/runs.ts";
 import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
-import { keptAt } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf as sessionLine } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { ALONE, before, inSession, keepPage, left, OF_PAYMENTS, PAGE, PAYMENTS, plainCall, REFUNDS, turnedAway, twoRuns } from "../support/two-runs.ts";
 import { lineOf } from "./offered.ts";
@@ -43,7 +43,6 @@ describe("NAMED", () => {
 
   test("in a second attended session the prompt names the run and the session that directs it, and the name stays until the prompt is answered", async () => {
     const { where } = twoRuns();
-    const then = recordOf(where);
     await using claude = inSession(where, ALONE);
     for (const [tool, given] of [["run_bind", bind], ["run_bind", { plan: join(where.project, bind.plan) }], ["run_resume", resume], ["run_resume", { handoff: join(where.project, PAGE) }]] as const) {
       const { id, heard } = await before(claude, tool, given);
@@ -54,12 +53,15 @@ describe("NAMED", () => {
       expect(left(where, id)).toMatchObject({ run: null, folder: where.project, answer: { is: "question", question: heard.reasons.join("\n\n"), moves: { run: PAYMENTS, from: OF_PAYMENTS } } });
     }
     for (const [tool, given] of [["run_bind", bind], ["run_resume", resume]] as const) {
+      const { where } = twoRuns();
+      keepLines(where, [sessionLine(at(0), { kind: "session-activated", page: "canonical-sdlc" }, ALONE)], ALONE);
+      const then = recordOf(where);
+      await using claude = inSession(where, ALONE);
       expect((await before(claude, tool, given)).heard.decision).toBe("asked");
       expect([tool, (await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-no" })).ran]).toEqual([tool, false]);
       expect([tool, (await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "another-hook" })).ran]).toEqual([tool, false]);
       expect([recordOf(where) === then, await orchestratorOf(where)]).toEqual([true, OF_PAYMENTS]);
-      // The yes brings the call to its tool, which then has the name to move.
-      expect([tool, (await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" })).ran]).toEqual([tool, true]);
+      expect([tool, (await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" })).ran, await orchestratorOf(where)]).toEqual([tool, true, ALONE]);
     }
   });
 

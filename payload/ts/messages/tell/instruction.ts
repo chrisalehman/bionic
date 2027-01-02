@@ -25,9 +25,9 @@ const NONE: { readonly [Which in Facts["no-instructions"]["which"]]: string } = 
   "standing": "no instruction stands", "unsettled": "no instruction waits for a home", "all": "no instruction was given",
 };
 const TO: { readonly [To in Facts["instruction-of-run"]["to"]]: (of: string) => string } = { "every-agent": () => "every agent", "task": (of) => `every agent of ${of}`, "agent": (of) => `the agent ${of}` };
-function stands({ home, at, withdrawn }: Facts["instruction-of-run"]): string {
+function stands({ to, home, at, withdrawn }: Facts["instruction-of-run"]): string {
   if (withdrawn) return "It was withdrawn and binds nobody.";
-  if (home === "none") return "It has no home yet.";
+  if (home === "none") return to === "agent" ? "It needs no home, for it ends with the work of that agent." : "It has no home yet.";
   return home === "not-kept" ? "It is settled. Where it lives on was not kept." : `It lives on in ${LIVES_ON[home](at)}.`;
 }
 

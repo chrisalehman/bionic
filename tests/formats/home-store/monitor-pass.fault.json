@@ -1,0 +1,16 @@
+{
+  "format": "monitor-pass",
+  "version": 1,
+  "at": "2027-01-04T11:12:00Z",
+  "core": {
+    "pid": 4211,
+    "startedAt": "2027-01-04T09:00:02Z"
+  },
+  "tookMs": 84,
+  "pendingActions": [],
+  "failed": {
+    "passes": 1,
+    "why": "fault",
+    "fault": "sessions/a/session.jsonl is damaged at line 3"
+  }
+}

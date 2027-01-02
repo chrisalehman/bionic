@@ -142,6 +142,8 @@ export interface RunState {
   readonly notifications: readonly EntryOf<RunEntry, "notification-sent">[];
   /** In the order of the record. The run is gone on with from the last. */
   readonly handoffs: readonly EntryOf<RunEntry, "handoff-written">[];
+  /** The commits none of bionic's rules was asked about, without each that an action by hand has named since, in the order they were found. */
+  readonly unadmittedCommits: readonly Id<"commit">[];
 
   readonly closeOutParts: readonly EntryOf<RunEntry, "close-out-part-done">[];
   readonly closeOutCallsEnded: readonly EntryOf<RunEntry, "close-out-call-ended">[];

@@ -5,6 +5,7 @@ import { refuses } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import type { HeldAgent } from "../agents/entries.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
+import { needsAHome } from "../agents/instructions.ts";
 import type { CriterionState } from "../evidence/types.ts";
 import { LAST_STEP, STEP_OF_THE_RELEASE } from "../plan/steps.ts";
 import type { Step } from "../plan/types.ts";
@@ -92,11 +93,11 @@ export const closeOutLeavesNoCriterionOwed = refuses({
 
 export const standingInstructionHasAHome = refuses({
   name: "standing-instruction-has-a-home",
-  decides: "Each instruction that stands at the end of a run was given a place where it lives on. One that could not be read may be one that has none.",
+  decides: "Each instruction that stands at the end of a run for more than one agent was given a place where it lives on. One that could not be read may be one that has none.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: (standing: readonly Instruction[] | "not-read"): { readonly instructions: readonly string[]; readonly words: readonly string[]; readonly isRead: boolean } | null => {
     if (standing === "not-read") return { instructions: [], words: [], isRead: false };
-    const open = standing.filter(({ settled }) => settled === null);
+    const open = standing.filter(needsAHome);
     return open.length === 0 ? null : { instructions: open.map(({ instruction }) => instruction), words: open.map(({ words }) => words), isRead: true };
   },
 });

@@ -29,6 +29,9 @@ function mayMeet(one: string, other: string): boolean {
   return isPattern(one) && isPattern(other) && (a.startsWith(b) || b.startsWith(a));
 }
 
+/** The files a task names, as its row has them: the one that shows it was done, and each it may write. */
+export const filesNamedBy = ({ artifact, files }: Pick<Task, "artifact" | "files">): readonly string[] => [...(artifact === null ? [] : [artifact]), ...files.map(({ path }) => path)];
+
 /** The pairs of entries of two lists that may name one file. */
 export const sharedBy = (one: readonly TaskFile[], other: readonly TaskFile[]): readonly (readonly [TaskFile, TaskFile])[] =>
   one.flatMap((a) => other.flatMap((b): readonly (readonly [TaskFile, TaskFile])[] => (mayMeet(a.path, b.path) ? [[a, b]] : [])));

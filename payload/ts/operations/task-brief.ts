@@ -7,14 +7,14 @@ import { type Digest, digestOf } from "../core/text/digest.ts";
 import { pathIn } from "../core/text/paths.ts";
 import type { Timestamp } from "../core/time.ts";
 import {
-  noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
+  noBriefForUnknownTask, noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
 } from "../domain/agents/briefs.ts";
 import { agentName, filesAdded, isOpen } from "../domain/agents/entries.ts";
 import { nameForTheTask, type PagesRead, pathsOfATask, pinsIn, shellTestsOf, toolsNamedIn } from "../domain/agents/task-brief.ts";
 import type { AgentEntry } from "../domain/agents/types.ts";
 import { ownCallsSince, rangeToRead } from "../domain/evidence/reading-asked.ts";
 import { causeName, type QuestionAsRead, type Reading, readingsIn, type RecordedCause, toldAs } from "../domain/evidence/reviews.ts";
-import { namedTaskCanBeRead, namedTaskIsOfThePlan } from "../domain/plan/drop-rules.ts";
+import { namedTaskCanBeRead } from "../domain/plan/drop-rules.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import { questionsOf } from "../domain/plan/readers.ts";
 import type { Plan, PlanFault, ReviewQuestion, Task } from "../domain/plan/types.ts";
@@ -125,7 +125,7 @@ export interface MadeBrief {
   readonly hasSection: boolean;
 }
 
-const OF_THE_PLAN = [namedTaskIsOfThePlan, namedTaskCanBeRead] as const;
+const OF_THE_PLAN = [noBriefForUnknownTask, namedTaskCanBeRead] as const;
 const OF_ITS_TASK = [noBriefUnderNameNotOfItsTask] as const;
 const OVER = [noBriefOverAnotherDocument] as const;
 const AS_APPROVED = [noBriefFromChangedSection] as const;

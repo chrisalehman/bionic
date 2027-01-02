@@ -15,7 +15,6 @@ import { type Stop, type StopTarget, targetOfStop } from "../../../payload/ts/do
 import * as stops from "../../../payload/ts/domain/agents/stops.ts";
 import type { AgentEntry, Brief, Delivery, JoinedAgentEntry, NotDelivered, SessionState, StopRequest } from "../../../payload/ts/domain/agents/types.ts";
 import * as worktrees from "../../../payload/ts/domain/agents/worktrees.ts";
-import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { bodyOf, readWrittenDocument } from "../../../payload/ts/formats/documents/written-document.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
 import type { List } from "../../../tools/ts/place-lists.ts";
@@ -325,6 +324,8 @@ describe("before an agent starts", () => {
   rule(briefs.noStartForUnknownTask, wordings["no-start-for-unknown-task"],
     [["a brief for no task of the plan", { brief, plan: planOf(T2) }, { task: "T1", tasks: ["T2"] }, ["T1", "T2"]], ["one whose task is no id, in a plan with no task", { brief: readBrief("Row: T.1!"), plan }, { task: "T.1!", tasks: [] }, ["T.1!", "no task"]]],
     [["one for a task of it", { brief, plan: PLAN }], ["one that names none", { brief: silent, plan: PLAN }], ["a session that works on no plan", { brief, plan: null }], ["a prototype", { brief: { ...proto, task: T1 }, plan }]]);
+  rule(briefs.noBriefForUnknownTask, wordings["no-brief-for-unknown-task"],
+    [["a brief for no task of the plan", { task: "T3", plan: PLAN }, { task: "T3", tasks: ["T1", "T2"] }, ["T3", "T1, T2"]], ["one from a plan with no task", { task: "T1", plan }, { task: "T1", tasks: [] }, ["no task"]]], [["one for a task of it", { task: "T1", plan: PLAN }]]);
   const several = planOf(T1, AT1);
   rule(briefs.noStartUnderNameOfSeveralTasks, wordings["no-start-under-name-of-several-tasks"],
     [["a name that fits two tasks, where the brief names neither", { brief: silent, name: "b-a-T1", plan: several }, { name: "b-a-T1", tasks: ["T1", "a-T1"] }, ["b-a-T1", "T1, a-T1", "Row:"]]],
@@ -598,12 +599,12 @@ describe("PLACES", () => {
   const places = placesOf("agents");
   test("each place of the module has the rule that carries it, a reason for none, or the number of a difference", () => {
     expect(places.length).toBeGreaterThan(186);
-    expect(faultsIn(places, allRules)).toEqual([]);
+    expect(faultsIn(places, rules)).toEqual([]);
   });
   test("it finds a place of this part that nothing carries, or that names what is not there", () => {
     const at = places.findIndex(({ file, line }) => file === "payload/scripts/lib/worktree.sh" && line === 386);
     for (const wrong of WRONG_CARRIERS) {
-      expect(faultsIn(places.map((place, index) => (index === at ? { ...place, carriedBy: wrong } : place)), allRules)).toEqual([`payload/scripts/lib/worktree.sh 386: ${wrong === "" ? "nothing carries it" : wrong}`]);
+      expect(faultsIn(places.map((place, index) => (index === at ? { ...place, carriedBy: wrong } : place)), rules)).toEqual([`payload/scripts/lib/worktree.sh 386: ${wrong === "" ? "nothing carries it" : wrong}`]);
     }
   });
 

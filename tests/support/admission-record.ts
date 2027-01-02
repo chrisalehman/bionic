@@ -10,7 +10,7 @@ import { coresInUse } from "../../payload/ts/formats/home-store/cores-in-use.ts"
 import { machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
 import { type MeasuredCost, measuredCosts } from "../../payload/ts/formats/home-store/measured-costs.ts";
 import { idOf } from "../formats/samples.ts";
-import type { World } from "../start/planted.ts";
+import { instead, type World } from "../start/planted.ts";
 import { CORE, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
 import { put } from "./run-on-disk.ts";
@@ -32,6 +32,11 @@ export function quiet(one: World, ...measured: readonly MeasuredCost["entry"][])
   put(join(dirname(home), "settings.json"), write(machineSettings, { sharePercent: 100, coresKeptBack: 0, notifications: null }));
   put(join(home, "costs.jsonl"), measured.map((entry) => `\n${write(measuredCosts, { at: at(0), entry })}`).join(""));
 }
+/**
+ * What is planted in the plugin for such a machine. The core measures the cores in use by itself as it starts and every few seconds, and
+ * would put what this machine is busy with in the place of the figure above. That it does so is tested in tests/restart/pass.test.ts.
+ */
+export const MEASURES_NOTHING_ITSELF = { "ts/operations/monitor-timers.ts": instead("  repeating(clock, () => BETWEEN_MEASURINGS, () => keepCoresInUse(working, look))();\n", "") } as const;
 /** Adds these lines to the record as they are. */
 export function keepInAdmission(one: World, lines: readonly string[]): void {
   mkdirSync(dirname(admissionAt(one)), { recursive: true, mode: 0o700 });

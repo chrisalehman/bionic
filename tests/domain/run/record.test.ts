@@ -45,7 +45,7 @@ const EMPTY: RunState = {
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
-  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
 // ---- what an entry is made of
@@ -97,6 +97,8 @@ const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
+const unasked = (commit: typeof C1): Entry => ({ kind: "commit-not-admitted", commit });
+const byHand = (named: string): Entry => ({ kind: "manual-action", action: `commit ${named}`, reason: "it was read", direction: null });
 
 // ---- the cases
 
@@ -213,7 +215,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
   ],
   "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
-  "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
+  "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", why: null, direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
   "open-question-asked": [{ does: "it waits", entries: [asks("Q1"), asks("Q2")], gives: (...all) => ({ questions: all }) }],
   "open-question-closed": [
     { does: "the question is gone and another stays", entries: [asks("Q1"), asks("Q2"), answered("Q1")], gives: (_, other) => ({ questions: [other] }) },
@@ -269,7 +271,14 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given }] }) },
     { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
   ],
-  "manual-action": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) }],
+  "manual-action": [
+    { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) },
+    { does: "a commit no rule was asked about stands no longer once one names it whole", entries: [unasked(C1), unasked(C2), byHand(C1.slice(0, 12)), byHand(C2)], gives: () => ({ unadmittedCommits: [C1] }) },
+  ],
+  "commit-not-admitted": [
+    { does: "each commit is held once", entries: [unasked(C1), unasked(C2), unasked(C1)], gives: () => ({ unadmittedCommits: [C1, C2] }) },
+    { does: "one that is found again after it was named stands again", entries: [unasked(C1), byHand(C1), unasked(C1)], gives: () => ({ unadmittedCommits: [C1] }) },
+  ],
   "entry-corrected": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "entry-corrected", of: "an entry", reads: "another", reason: "wrong" }], gives: (one) => ({ halt: one }) }],
   "context-used": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "context-used", step: 4, tokens: 1000 }], gives: (one) => ({ halt: one }) }],
   "document-rendered": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "document-rendered", document: idOf("document", "brief-T4"), digest: PLAN }], gives: (one) => ({ halt: one }) }],
@@ -401,6 +410,11 @@ describe("the places of the shell", () => {
     "run-of-a-reading": "AC-2.4",
     "session-directs-one-open-run": "AC-2.4",
     "moving-a-run-asks": "AC-22.3",
+    "yes-covers-the-move": "AC-22.3",
+    "run-of-a-typed-command": "AC-22.3",
+    "name-of-a-run": "AC-2.1",
+    "run-name-is-free": "AC-2.4",
+    "several-steps-are-only-tried": "AC-2.1",
   };
   test("each rule carries a place or comes from a criterion", () => {
     const carrying = new Set(lines.map(carriedBy));

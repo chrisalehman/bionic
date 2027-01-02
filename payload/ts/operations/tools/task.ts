@@ -1,7 +1,7 @@
 // What the tools on tasks do. Each reads the run, its plan as it is in force and its agents, and lets the rules decide before anything is
 // changed. What is changed is an entry of the run's record: the plan stays the person's.
 import { consult } from "../../core/consult.ts";
-import type { TaskId } from "../../core/ids.ts";
+import { parseId, type TaskId } from "../../core/ids.ts";
 import { byBytes } from "../../core/text/order.ts";
 import {
   noCorrectionBeforeTheMerge, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, roleOfATask, taskTellsItsRole,
@@ -10,7 +10,7 @@ import type { TaskStart } from "../../domain/admission/types.ts";
 import { agentTypeOf } from "../../domain/agents/roles.ts";
 import { branchForTheTask } from "../../domain/agents/task-brief.ts";
 import type { Role, TaskWorktree } from "../../domain/agents/types.ts";
-import { commandOfATasksTestRun, noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
+import { noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../../domain/landing/queue.ts";
 import {
   dropFollowsTheApprovedPlan, namedTaskCanBeRead, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork, noStartOfLandedTask, noStartOutsideTheApprovedPlan,
@@ -19,7 +19,7 @@ import { writesCode } from "../../domain/plan/files.ts";
 import { changeOf } from "../../domain/monitor/news-and-actions.ts";
 import { titleOf } from "../../domain/plan/tasks.ts";
 import type { Task } from "../../domain/plan/types.ts";
-import { stateOfTask } from "../../domain/report/work.ts";
+import { hasLanded, stateOfTask } from "../../domain/report/work.ts";
 import { isOver } from "../../domain/steps/questions.ts";
 import type { RunState, TaskState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
@@ -28,12 +28,12 @@ import type { Commit } from "../../system/git.ts";
 import { notReadTold } from "../agents-named.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { judgeStart } from "../events/before-agent-start.ts";
-import { hasRunnerAt } from "../events/before-shell-command.ts";
 import { faultOfGit } from "../git-answers.ts";
 import { tried } from "../kept.ts";
 import { checkOfALanding, headOfBranch, joinedBy, placeOfALanding } from "../landings.ts";
 import { unrecordedReadings } from "../review-files.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
+import { hasRunnerAt, testRunOfFiles } from "../named-commands.ts";
 import { addToRun, openRunOf, planIsGone, runAskedAbout } from "../runs.ts";
 import { mergeOf, type SeenMerge, worktreesOfRun } from "../step-facts.ts";
 import { agentsWith, approvedPlanOf, briefMade, rowsNotRead, servedBy, tasksIn, type Work, workOf } from "../task-brief.ts";
@@ -59,9 +59,11 @@ async function workAskedAbout(called: Called): Promise<WorkOfACall> {
   return plan === null ? { answer: planIsGone(run.run, called) } : await workIn(run, called);
 }
 
-/** The plan's rows by their ids, as the rules on a named task take them. One that is not understood is a row of the plan all the same. */
-const everyRow = ({ plan, faults }: Work, ...others: readonly string[]): { readonly tasks: ReadonlyMap<string, null> } =>
-  ({ tasks: new Map([...plan.tasks.keys(), ...rowsNotRead(faults), ...others].map((id) => [id, null])) });
+/** The plan's rows by their ids, as the rules on a named task take them. One that is not understood is a row of the plan all the same, where a call could name it. */
+function everyRow({ plan, faults }: Work, ...others: readonly TaskId[]): { readonly tasks: ReadonlyMap<TaskId, null> } {
+  const unread = rowsNotRead(faults).flatMap((written) => { const id = parseId("task", written); return id.ok ? [id.value] : []; });
+  return { tasks: new Map([...plan.tasks.keys(), ...unread, ...others].map((id) => [id, null])) };
+}
 
 // ---- what keeps every task from starting
 
@@ -96,7 +98,7 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
   if ("answer" in found) return found.answer;
   const { work } = found;
   const { under: { run, begun: { project } }, plan, faults } = work;
-  const unfit = consult(STARTED, { task: id, plan: everyRow(work), faults, hasLanded: stateOfTask(run, id).is === "landed" }, openedIn(STARTED, called), "at-first-refusal");
+  const unfit = consult(STARTED, { task: id, plan: everyRow(work), faults, hasLanded: hasLanded(run, id) }, openedIn(STARTED, called), "at-first-refusal");
   const task = plan.tasks.get(id);
   if (unfit.length > 0 || task === undefined) return not(...unfit);
 
@@ -216,9 +218,7 @@ const rowOf = (task: Task): Said => ({ message: "task-in-plan", facts: { task: t
 /** The test run of a task is typed where its work is, and before it has a worktree in the main checkout. */
 async function testRunOf({ id, files }: Task, worktree: string | null, { begun: { project }, configuration: { values } }: RunUnderWay): Promise<Said> {
   const folder = worktree ?? project;
-  const { command, tests } = commandOfATasksTestRun.decide({
-    files: files.map(({ path }) => path), named: values["test-files"] ?? null, testCommand: values["test-command"] ?? null, runsTheseAlone: await hasRunnerAt(folder),
-  });
+  const { command, tests } = testRunOfFiles(files.map(({ path }) => path), values, await hasRunnerAt(folder));
   return command === null ? { message: "task-has-no-test-run", facts: { task: id, tests } } : { message: "task-test-run", facts: { task: id, command, folder } };
 }
 
@@ -248,7 +248,7 @@ export async function listTasks({ given: { landed, ordered }, ...called }: Calle
   const { work } = asked;
   const { under: { run }, plan, faults } = work;
   const all: readonly TaskId[] = [...new Set([...plan.tasks.keys(), ...run.tasks.keys()])];
-  const told = landed === true ? all.filter((id) => stateOfTask(run, id).is === "landed") : all;
+  const told = landed === true ? all.filter((id) => hasLanded(run, id)) : all;
   if (landed === true && told.length === 0) return did({ message: "no-task-landed", facts: { run: run.run } });
 
   // In a closed run nothing starts, so nothing waits.

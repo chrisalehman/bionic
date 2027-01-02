@@ -23,14 +23,14 @@ export function faultOfGit(error: NotAnswered): FaultOfGit {
   return { why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
 }
 
-/** What it answers, for whoever can do nothing without it: where it did not, this throws with why, as a message says it. */
+/** For whoever has no use for a refusal: git refused and git could not be asked both end the work here, and it throws with which it was, as a message says it. */
 export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
   if (!answer.ok) throw new Error(faultInWords(faultOfGit(answer.error)));
   return answer.value;
 }
 
-/** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
+/** For whoever asks whether a thing is there: null is git's refusal, which is its answer that it is not. Where git could not be asked nothing is known, so it throws. */
 export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
   const answer = await askInTime(command);
   if (answer.ok) return answer.value;

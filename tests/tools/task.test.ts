@@ -459,7 +459,7 @@ describe("BRIEF", () => {
   const change = (from: string, to: string) => (one: World): void => put(planAt(one), readFileSync(planAt(one), "utf8").replace(from, to));
   const WITH_SECTION = [T1_ROW, row("T2"), ...section("T1", "Dig.", REUSE)];
   const REFUSED: Readonly<Record<string, Setting & { readonly given?: Arguments; readonly says: RuleSaid }>> = {
-    "no task of the plan": { given: { task: "T9" }, says: ["named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] }] },
+    "no task of the plan": { given: { task: "T9" }, says: ["no-brief-for-unknown-task", { task: "T9", tasks: ["T1", "T2"] }] },
     "a task whose row is not understood": { tasks: [row("T1", { kind: "digging" }), row("T2")], says: ["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }] },
     "an agent's name of another task": { given: { task: "T1", agent: "walker-T2" }, says: ["no-brief-under-name-not-of-its-task", { name: "walker-T2", task: "T1", ofName: ["T2"] }] },
     "a document that bionic did not make there": { then: (one) => put(briefAt(one, "T1"), "by hand\n"), says: ["no-brief-over-another-document", { path: `.bionic/state/runs/${RUN}/T1/document.md` }] },

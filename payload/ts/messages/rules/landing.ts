@@ -123,6 +123,8 @@ export const wordings: Wordings<Facts> = {
     : `bionic: nothing was landed, because git could not say what ${branch} has that ${onto} has not. See that the branch can be read, ${AGAIN}.`),
   "no-landing-of-unadmitted-commit": ({ task, commits }) =>
     `bionic: ${task} was not landed, because it brings commits that none of bionic's rules was asked about: ${commits.join(", ")}. Take the branch back to before the first of them, keep the files, and commit them again through the shell tool; or the principal lets these commits through.`,
+  "no-commit-over-an-unadmitted-one": ({ commits }) =>
+    `No commit was made, because the branch holds commits that none of bionic's rules was asked about: ${commits.join(", ")}. Take the branch back to before the first of them, keep the files, and commit them again through the shell tool; or record each by its whole id, with the reason it may stand, as an action done by hand.`,
   "change-is-not-of-what-stands-already": ({ task, stands, reason }) =>
     `bionic: ${task} was not landed, because a second opinion says that what it builds stands in the code already, at ${stands}: ${reason} Use what is there, commit that, ${AGAIN}; or the principal lets the change through.`,
   "cut-test-has-its-line": ({ file, title, record }) =>

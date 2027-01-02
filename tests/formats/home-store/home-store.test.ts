@@ -33,6 +33,8 @@ describe("ADMISSION-RECORD", () => {
     ["a request that was promised no cores", noCores, "entry.cores"],
     ["a request that says how many slots there were", { ...start, room: 4 }, "entry.room"],
     ["a join that names no agent", { kind: "reservation-joined", request: "slot-1" }, "entry.agent"],
+    ["a room that was seen for no request", { kind: "room-seen", room: start.room }, "entry.request"],
+    ["a look that does not say what it saw", { kind: "room-seen", request: "slot-2" }, "entry.room"],
     ["a lapse that names no request", { kind: "reservation-lapsed" }, "entry.request"],
   ];
   for (const [what, entry, member] of faulty) {
