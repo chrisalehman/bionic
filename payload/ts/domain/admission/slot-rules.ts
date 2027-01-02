@@ -73,6 +73,24 @@ export const messageTakesASlot = chooses({
   decide: ({ entries, recipient }: MessageToAgent): AgentId | null => (recipient === null || slotsOf(entries).some((slot) => isOfAgent(slot, recipient)) ? null : recipient.joined.agent),
 });
 
+// ---- an agent that started
+
+interface StartOfAgent extends OfRecord {
+  readonly call: ToolCallId;
+  readonly agent: AgentId;
+  /** An agent that is waited for has ended by the time its call is reported, so nobody would give back a slot it took then. */
+  readonly inBackground: boolean;
+}
+export const startJoinsItsReservation = chooses({
+  name: "start-joins-its-reservation",
+  decides: "The reservation of an agent's start becomes that agent's slot once it is known which agent the call started, unless it has ended; an agent that was waited for takes none.",
+  appliesTo: "tool-call-ended",
+  decide({ entries, call, agent, inBackground }: StartOfAgent): Extract<AdmissionEntry["entry"], { readonly kind: "reservation-joined" }> | null {
+    const own = slotsOf(entries).find(({ is, request: { work } }) => is === "reserved" && work.kind === "agent-start" && work.call === call);
+    return own === undefined || !inBackground ? null : { kind: "reservation-joined", request: own.request.request, agent };
+  },
+});
+
 // ---- the end of a slot
 
 interface EndOfWork extends OfRecord {
@@ -140,5 +158,6 @@ export const deadHoldersNoted = chooses({
 
 export const slotRules = [
   requestAtItsPlace, noAgentWorkWithoutRoom, agentWorkGivesItsRequestBack, messageTakesASlot,
+  startJoinsItsReservation,
   slotsGivenBackAtTheEnd, slotsOfClosedAgentsGivenBack, reservationsLapse, holdersAskedAfter, deadHoldersNoted,
 ] as const;

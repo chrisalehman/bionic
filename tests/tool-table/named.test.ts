@@ -51,7 +51,7 @@ describe("NAMED", () => {
       expect([given, heard.decision, more]).toEqual([given, "asked", []]);
       expect(asked).toStartWith("bionic: Do this on your word? ");
       expect(asked).toEndWith(`\n\n${moving}`);
-      expect(left(where, id)).toMatchObject({ run: null, answer: { is: "question", question: heard.reasons.join("\n\n") } });
+      expect(left(where, id)).toMatchObject({ run: null, folder: where.project, answer: { is: "question", question: heard.reasons.join("\n\n"), moves: { run: PAYMENTS, from: OF_PAYMENTS } } });
     }
     for (const [tool, given] of [["run_bind", bind], ["run_resume", resume]] as const) {
       expect((await before(claude, tool, given)).heard.decision).toBe("asked");
@@ -208,7 +208,9 @@ describe("NAMED", () => {
     await using other = inSession(where, ALONE);
     /** What is asked of the beginning of a run, and nothing beside it. */
     const alone = (given: string): readonly string[] => [`bionic: Do this on your word? ${lineOf("run_bind").says}\n${given}\nIt is done once if you approve, and not at all if you decline.`];
-    expect((await before(own, "run_bind", bind)).heard.reasons).toEqual(alone(`plan: "${bind.plan}"`));
+    const direct = await before(own, "run_bind", bind);
+    expect(direct.heard.reasons).toEqual(alone(`plan: "${bind.plan}"`));
+    expect(left(where, direct.id)?.answer).toMatchObject({ is: "question", moves: null });
     expect((await before(other, "run_bind", { plan: "new.plan.md" })).heard.reasons).toEqual(alone('plan: "new.plan.md"'));
     for (const tool of ["run_bind", "run_resume"] as const) expect([tool, (await before(own, tool, plainCall(tool), agents[0])).heard.reasons]).toEqual([tool, [turnedAway(tool, "agent")]]);
     const over = twoRuns([[at(5), { kind: "run-closed", how: "finished", reason: null }]]);

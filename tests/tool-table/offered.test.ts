@@ -105,10 +105,10 @@ describe("OFFERED", () => {
     expect(directing).toBe(toolsThat(canDirect).length);
   });
 
-  test("the tools that can record the principal's direction are those whose entries have a place for it, and the ten that still lack one", () => {
-    /** The run's record has no place yet for the direction of the first seven. The yes to a change of the machine is kept outside any run. */
+  test("the tools that can record the principal's direction are those whose entries have a place for it, and the seven that still lack one", () => {
+    /** The run's record has no place yet for the direction of the first four. The yes to a change of the machine is kept outside any run. */
     const NO_PLACE: readonly ToolName[] = [
-      "question_close", "instruction_withdraw", "instruction_settle", "landing_withdraw", "landing_manual", "landing_set-check", "release_correct",
+      "landing_withdraw", "landing_manual", "landing_set-check", "release_correct",
       "setup_run", "setup_dependency", "setup_remove",
     ];
     expect(toolsThat(canDirect)).toEqual(TOOL_NAMES.filter((name) => lineOf(name).directed.length > 0 || NO_PLACE.includes(name)));
@@ -123,6 +123,7 @@ describe("OFFERED", () => {
       "approval-given": ["approval_record", "decision_rule"],
       "waiver-given": ["decision_rule", "criterion_waive", "review_waive"],
       "instruction-given": ["instruction_add", "agent_rule"],
+      "instruction-ended": ["instruction_withdraw", "instruction_settle"],
       "allowance-raised": ["approval_raise", "decision_rule"],
       "cause-resolved": ["decision_rule", "finding_resolve"],
     });
@@ -204,14 +205,16 @@ describe("OFFERED", () => {
 
   test("every tool is taken in each way its line has, with every argument and with those it needs alone", async () => {
     for (const name of TOOL_NAMES) {
-      const answer = name === "setup_version"
-        ? { text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false }
-        : { text: `bionic: ${name} did nothing, because it is not built yet.`, failed: true };
       for (const form of lineOf(name).forms) {
-        for (const which of ["every", "needed"] as const) expect([name, await call(name, madeIn(form, which))]).toEqual([name, answer]);
+        for (const which of ["every", "needed"] as const) {
+          const { text, failed } = await call(name, madeIn(form, which));
+          // What a tool that is built answers is its own test's. That it was not turned away for an argument is what is asked here.
+          if (HANDLERS[name] === NOT_BUILT) expect([name, failed, text]).toEqual([name, true, `bionic: ${name} did nothing, because it is not built yet.`]);
+          else expect([name, text.includes("its arguments are not those it takes")]).toEqual([name, false]);
+        }
       }
     }
-    expect(TOOL_NAMES.filter((name) => HANDLERS[name] !== NOT_BUILT)).toEqual(["setup_version"]);
+    expect(await call("setup_version", {})).toEqual({ text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false });
   }, 300_000);
 
   test("an argument the table does not show is refused for every tool, and is not repeated", async () => {
