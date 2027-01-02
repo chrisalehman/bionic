@@ -2,10 +2,11 @@
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { short } from "../../payload/ts/core/text/commit.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
+import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { idOf } from "../formats/samples.ts";
@@ -15,7 +16,7 @@ import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf }
 import { git } from "../support/host.ts";
 import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { committed, put, runEntriesOf } from "../support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { baseOf, changes, keepApproval, keepReading, pageOf, releaseWorld, VERSION } from "../support/release-world.ts";
 import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { twoRuns } from "../support/two-runs.ts";
@@ -280,6 +281,75 @@ describe("WRITE-PART", () => {
       expect([headOf(one.project), partsOf(one), git(one.project, "worktree", "list").split("\n").length]).toEqual([before, [], 1]);
     }, LIMIT);
   }
+});
+
+// ---- what is said of it
+
+describe("SHOW", () => {
+  const TOOL = "release_show";
+  const section = (heading: string, ...lines: readonly string[]): string => message("release-section", { heading, lines });
+  const NOT_KNOWN = "Added by the orchestrator itself: not known, for a plan that was approved is not there any more.";
+
+  test("the facts of the pull request are told section by section, from the record and the reviews, and nothing is recorded", async () => {
+    const one = releaseWorld({
+      run: [{ kind: "task-started", task: idOf("task", "T1"), worktree: null }],
+      then: (it) => {
+        keepReading(it, "evidence", { causes: [{ title: "The bank gives way", becomes: "defer" }] });
+        keepInRun(it, at(11), [{ kind: "landed", task: idOf("task", "T1"), commit: headOf(it.project), how: "queue" }, { kind: "diagnosis-recorded", question: "structure", missed: "a", cause: "b", belongs: "c", adds: 1, kept: null, decided: "d" }]);
+      },
+    });
+    const before = runEntriesOf(one).length;
+    const told = done(
+      message("release-facts", { run: RUN }),
+      section("Testing", "No full test run of this version has a result.", "Tasks: 1 of 5 landed.", NOT_KNOWN, "Full test runs in all: 0.", "Decided by the orchestrator itself: 1 reason why a review failed again."),
+      section("Review", "evidence: passed, evidence.md"), section("Known limits", "The bank gives way."), section("Decision records", "None was written."),
+    );
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { part: "pull-request-facts" })).toEqual(told);
+    await claude.endCore();
+    expect(await answer(claude, TOOL, { part: "pull-request-facts" })).toEqual(told);
+    expect(runEntriesOf(one)).toHaveLength(before);
+  }, LIMIT);
+
+  test("a task the approved plan had not is the orchestrator's own, and the records the plan names are told", async () => {
+    const one = releaseWorld({ head: ["adrs: adrs/adr-007-ponds.md"], then: (it) => {
+      const [approved] = entriesOf(it, "approval-given").flatMap((entry) => (entry.kind === "approval-given" ? entry.documents : []));
+      const text = readFileSync(planAt(it), "utf8");
+      if (approved === undefined) throw new Error("the plan was approved with no text");
+      put(keptAt(it, documentCopy.place, { digest: approved }), text);
+      put(planAt(it), `${text.trimEnd()}\n| T9 | 4 | build | Plant reeds | - | 30 | - | b.ts | - |\n`);
+    } });
+    await using claude = open(one);
+    const [text] = await answer(claude, TOOL, { part: "pull-request-facts" });
+    expect(text).toContain("Added by the orchestrator itself: T9.");
+    expect(text).toContain("adr-007-ponds.md");
+  }, LIMIT);
+
+  test("the release check is told with its exact command and how it stands, and nothing is made or recorded", async () => {
+    const one = worldOf(CHECKED);
+    await using claude = open(one);
+    const missing = message("release-check-needs-its-folder", { copy: copyOf(one) });
+    const unmade = not(ruled("release-check-passed", { commit: headOf(one.project), command: commandOf(one), found: "not-run" }), missing);
+    expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(...unmade[0].split("\n\n")));
+    expect(existsSync(copyOf(one))).toBe(false);
+    await answer(claude, "release_check");
+    await ran(claude, one, commandOf(one), "passed");
+    expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(message("release-check-seen", { commit: headOf(one.project), base: baseOf(one), from: "run-start", tag: "", isRecorded: false })));
+    expect(results(one)).toEqual([]);
+    await answer(claude, "release_check");
+    expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(message("release-check-seen", { commit: headOf(one.project), base: baseOf(one), from: "run-start", tag: "", isRecorded: true })));
+  }, LIMIT);
+  test("a project without a release check has none to show", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    expect(await answer(claude, TOOL, { part: "release-check" })).toEqual(done(message("release-has-no-check", {})));
+  }, LIMIT);
+  test("another session of the project may read it, and with no run there is none to tell of", async () => {
+    const one = worldOf({ noRun: true });
+    await using claude = open(one);
+    const [text, failed] = await answer(claude, TOOL, { part: "pull-request-facts" });
+    expect([text, failed]).toEqual([message("run-not-named", { open: [] }), true]);
+  }, LIMIT);
 });
 
 test("only the orchestrator of the run may call them", async () => { await expectOnlyTheOrchestrator(twoRuns(), "release_check", {}); }, LIMIT);

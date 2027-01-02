@@ -2,22 +2,30 @@
 // holds it, and the project's own check over all it brings. It judges nothing.
 import { type Result, succeeded } from "../core/result.ts";
 import { isBlank } from "../core/text/blanks.ts";
-import { isUnder } from "../core/text/paths.ts";
+import { isUnder, nameIn } from "../core/text/paths.ts";
 import { byBytes } from "../core/text/order.ts";
 import { type PlacedBranch, reviewsToldWithARelease, type ToldReview } from "../domain/close-out/list-of-changes.ts";
+import { factsOfThePullRequest, type PullRequestFacts } from "../domain/close-out/pull-request.ts";
+import type { ReleasedCriterion } from "../domain/close-out/release.ts";
 import { questionState, type ReviewLink, type StandingCause, standingCauses, withEarlierDecisions } from "../domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../domain/evidence/rules.ts";
 import { type CommitsSince, headState } from "../domain/evidence/test-runs.ts";
 import { takesInProtected } from "../domain/permissions/pushes.ts";
 import { matching } from "../domain/plan/files.ts";
+import { recordsStated } from "../domain/plan/header.ts";
+import { STEP_OF_THE_RELEASE } from "../domain/plan/steps.ts";
+import { stateOfTask, workAdded } from "../domain/report/work.ts";
 import type { TaskState } from "../domain/run/types.ts";
+import { approvalIn } from "../domain/steps/approvals.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { type Commit, COMMANDS, type NotAnswered, type Worktree } from "../system/git.ts";
 import { ask, askInTime } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
+import { plansApproved } from "./recorded-run.ts";
 import { type ComposedCheck, composedReleaseCheck } from "./release-checks.ts";
 import type { RunUnderWay } from "./run-read.ts";
-import { criteriaOfRun, planUnderWay } from "./step-facts.ts";
+import { factsOf } from "./runs.ts";
+import { criteriaOfRun, judgedCriteria, planUnderWay } from "./step-facts.ts";
 
 /** A run with its plan, as its release is made of it. */
 export interface RunToRelease extends Awaited<ReturnType<typeof planUnderWay>> {
@@ -68,6 +76,8 @@ export function filesOfTheCheck({ under: { begun: { project }, configuration: { 
 /** What the reviews and the tests of a run say of its release, beside its criteria. */
 export interface ShownRelease extends Awaited<ReturnType<typeof criteriaOfRun>> {
   readonly under: RunUnderWay;
+  /** The same criteria, as the step that makes the release judges them. */
+  readonly judged: readonly ReleasedCriterion[];
   /** Each question the plan asks for, as the release is judged by it. */
   readonly released: readonly ReleasedQuestion[];
   /** Of every question, in the order they were recorded. */
@@ -77,13 +87,14 @@ export interface ShownRelease extends Awaited<ReturnType<typeof criteriaOfRun>> 
 }
 export async function shownRelease(under: RunUnderWay): Promise<ShownRelease> {
   const shown = await criteriaOfRun(under);
-  const { questions, head, said, branch } = shown;
+  const { questions, head, said, branch, plan, criteria, approvals } = shown;
+  const judged = judgedCriteria({ asked: { run: under.run, step: STEP_OF_THE_RELEASE }, plan, criteria, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
   const released = questions.map((one): ReleasedQuestion => ({ question: one.question, state: questionState(one), causes: standingCauses(one), head }));
   const state = headState(said);
   const isProse = (since: CommitsSince): boolean => typeof since !== "string" && since.every(({ changes }) => changes === "prose");
   const testRuns = under.run.waivers.filter(({ of, commit }) => (of === "full-test-run" ? state.is === "released-over" && state.commit === commit : of === "timed-test-run" && isProse(branch.since(commit))));
   return {
-    ...shown, under, released, causes: released.flatMap(({ causes }) => causes).toSorted((one, other) => byBytes(one.reading.at, other.reading.at)),
+    ...shown, under, released, judged: judged.map((one, i) => ({ ...one, testWaits: criteria[i]?.test.from === "nowhere" })), causes: released.flatMap(({ causes }) => causes).toSorted((one, other) => byBytes(one.reading.at, other.reading.at)),
     told: reviewsToldWithARelease.decide({ links: inOneLine(questions.map(({ links }) => withEarlierDecisions(links))), testRuns }),
   };
 }
@@ -92,6 +103,18 @@ function inOneLine(links: readonly (readonly ReviewLink[])[]): readonly ReviewLi
   const once = new Map<unknown, ReviewLink>(links.flat().map((link) => [link.is === "reading" ? link.reading : link.by, link]));
   const at = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
   return [...once.values()].toSorted((one, other) => byBytes(at(one), at(other)));
+}
+
+/** What the pull request of the release tells of its run. */
+export async function factsToTell({ under: { run, begun, store }, plan, document, said, judged, told, causes }: ShownRelease): Promise<PullRequestFacts> {
+  const { entries } = await factsOf(run.run, begun, store);
+  const { addedFor } = workAdded({ plan, run, approvedPlans: await plansApproved(entries, store) });
+  const records = recordsStated(document.head.values.adrs);
+  return factsOfThePullRequest.decide({
+    run, said, criteria: judged, reviews: told, causes, tasks: [...plan.tasks.keys()].map((task) => stateOfTask(run, task)),
+    ownTasks: addedFor?.filter(({ because }) => because === "own-call").map(({ task }) => task) ?? null,
+    decisionRecords: records.is === "named" ? records.records.map(nameIn) : [],
+  });
 }
 
 // ---- where a part of its entry is committed

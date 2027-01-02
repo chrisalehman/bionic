@@ -1,5 +1,5 @@
 // The handlers of release's tools.
-import { check, writePart } from "../operations/tools/release.ts";
+import { check, show, writePart } from "../operations/tools/release.ts";
 import { type HandlersIn, NOT_BUILT } from "./handler.ts";
 
 export const release = {
@@ -8,5 +8,5 @@ export const release = {
   release_correct: NOT_BUILT,
   release_check: check,
   "release_write-part": writePart,
-  release_show: NOT_BUILT,
+  release_show: show,
 } as const satisfies HandlersIn<"release">;

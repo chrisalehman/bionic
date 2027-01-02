@@ -20,6 +20,12 @@ export type Facts = {
   readonly "release-check-to-run": { readonly folder: string; readonly copy: string };
   /** The tag is empty where the range begins at none. */
   readonly "release-check-counts": { readonly commit: string; readonly base: string; readonly from: "tag" | "run-start" | "named-commit"; readonly tag: string };
+  /** What was seen of a check that passed. */
+  readonly "release-check-seen": Facts["release-check-counts"] & { readonly isRecorded: boolean };
+  readonly "release-check-needs-its-folder": { readonly copy: string };
+  readonly "release-facts": { readonly run: string };
+  /** One section of them. */
+  readonly "release-section": { readonly heading: string; readonly lines: readonly string[] };
   /** `items`: how many lines its list has. With none the part left the entry. */
   readonly "release-part-in-entry": { readonly part: EntryPart; readonly version: string; readonly branch: string; readonly commit: string; readonly items: number };
   /** The questions of the reviews whose newest page is not there, or is not the one that was recorded. */
@@ -33,13 +39,19 @@ const BEGINS: { readonly [From in Facts["release-check-counts"]["from"]]: (tag: 
   "named-commit": () => "the commit the principal named for the checks",
 };
 
+const whatItIsOver = ({ base, from, tag }: Facts["release-check-counts"]): string => `It is over every commit since ${short(base)}, ${BEGINS[from](tag)}.`;
+
 export const wordings: Wordings<Facts> = {
   "release-git-not-answered": (git) => `bionic: nothing was done for the release, because ${faultInWords(git)}.`,
   "release-not-recorded": ({ kind, why }) => `bionic: ${RECORDED[kind]} could not be written into the run's record: ${why}. Mend the cause and make this call again.`,
   "release-has-no-check": () => "bionic: the project has no release check, so none is owed. Name one in the project's configuration as “release-check:” to have every release judged by it.",
   "release-check-to-run": ({ folder, copy }) =>
     `bionic: type it in ${folder} and in the foreground, and leave it time to end. It is read from ${copy}, which stands ready. Then make this call again: that records what it came to.`,
-  "release-check-counts": ({ commit, base, from, tag }) => `bionic: the release check passed for ${short(commit)}, and the run's record says so. It is over every commit since ${short(base)}, ${BEGINS[from](tag)}.`,
+  "release-check-counts": (one) => `bionic: the release check passed for ${short(one.commit)}, and the run's record says so. ${whatItIsOver(one)}`,
+  "release-check-seen": ({ isRecorded, ...one }) => `bionic: the release check was seen to pass for ${short(one.commit)}, and the run's record ${isRecorded ? "says so" : "does not say so yet: `release check` writes it there"}. ${whatItIsOver(one)}`,
+  "release-check-needs-its-folder": ({ copy }) => `bionic: the folder it is read from, ${copy}, is not there. Call \`release check\` first, which makes it.`,
+  "release-facts": ({ run }) => `bionic: this is what ${run} shows, as the pull request of its release tells it.`,
+  "release-section": ({ heading, lines }) => [`## ${heading}`, "", ...lines.map((line) => `- ${line}`)].join("\n"),
   "release-part-in-entry": ({ part, version, branch, commit, items }) =>
     `bionic: ${items === 0 ? `the entry for ${version} says nothing of ${PART[part]} any more, for there are none` : `the entry for ${version} holds ${PART[part]}, ${counted(items, "line", "lines")}`}. That is ${short(commit)} on ${branch}.`,
   "release-reviews-unread": ({ questions }) =>

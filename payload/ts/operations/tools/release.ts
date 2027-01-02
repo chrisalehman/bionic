@@ -17,7 +17,7 @@ import { approvalIn, RELEASE } from "../../domain/steps/approvals.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
-import { OPENINGS, reviewItems } from "../../messages/rules/close-out.ts";
+import { OPENINGS, reviewItems, sectionsOfThePullRequest } from "../../messages/rules/close-out.ts";
 import { replaceFile } from "../../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
 import { locate, worktreesFolder } from "../../system/owned.ts";
@@ -25,10 +25,10 @@ import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { testRunsMadeIn } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
-import { copyOfChecks } from "../release-checks.ts";
-import { checkOfTheVersion, filesOfTheCheck, hasReleaseCheck, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
+import { copyOfChecks, placeOfTheChecks } from "../release-checks.ts";
+import { checkOfTheVersion, factsToTell, filesOfTheCheck, hasReleaseCheck, placesOfAPart, type RunToRelease, type ShownRelease, shownRelease, toRelease, versionOf } from "../releases.ts";
 import { runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOf } from "../runs.ts";
+import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { testsBeforeItsReviews } from "../step-facts.ts";
 
 const byGit = (error: NotAnswered): ToolAnswer => not({ message: "release-git-not-answered", facts: faultOfGit(error) });
@@ -57,44 +57,85 @@ const LEAVES = [releaseCheckLeavesItsCopy] as const;
 /** What the record calls the result of the project's release check. */
 const OF_THE_CHECK = "release-check";
 
+interface SeenCheck {
+  readonly head: Commit;
+  readonly folder: string;
+  readonly base: Commit;
+  /** Why it does not count as passed. Empty where it was seen to pass. */
+  readonly notPassed: readonly Said[];
+  readonly hasFailed: boolean;
+  /** What is told of a version that changes its own check. */
+  readonly weaker: readonly Said[];
+  readonly counts: FactsByMessage["release-check-counts"];
+}
+/** What was seen of the release check of the version, with its exact command where that has still to pass, or what the tool answers where there is nothing to run. It makes and records nothing. */
+async function seenCheck(at: RunToRelease, called: Called): Promise<SeenCheck | { readonly answer: ToolAnswer }> {
+  const { under, plan: { header: { integrationBranch: into } } } = at;
+  if (!hasReleaseCheck(at)) return { answer: did({ message: "release-has-no-check", facts: {} }) };
+  const version = await versionOf(at);
+  if (!version.ok) return { answer: byGit(version.error) };
+  const { head, folder } = version.value;
+  const unread = consult(ONE_COMMIT, version.value, openedIn(ONE_COMMIT, called), "never");
+  if (unread.length > 0 || head === null || folder === null) return { answer: not(...unread) };
+  const composed = await checkOfTheVersion(at, version.value);
+  if (!composed.ok) return { answer: byGit(composed.error) };
+  const { range = null, command = null } = composed.value ?? {};
+  const changed = range === null ? succeeded([]) : await askInTime(COMMANDS.filesAhead(folder, { of: range.base }));
+  const commits = range === null ? succeeded(0) : await askInTime(COMMANDS.commitsAhead(folder, { of: range.base }));
+  if (!changed.ok) return { answer: byGit(changed.error) };
+  if (!commits.ok) return { answer: byGit(commits.error) };
+  const empty = consult(RANGE, { into, head, range, commits: commits.value }, openedIn(RANGE, called), "never");
+  if (empty.length > 0 || range === null || command === null) return { answer: not(...empty) };
+
+  const made = await testRunsMadeIn(testRunsKeptUnder(version.value.worktree), under);
+  const result = releaseCheckOfAVersion.decide({ commit: head, command, configuration: digestOf(under.configuration.bytes), made });
+  return {
+    head, folder, base: range.base, hasFailed: result.showed?.shows === "failed", notPassed: consult(PASSED, result, openedIn(PASSED, called), "never"),
+    weaker: consult(CHANGES, { base: range.base, changed: filesOfTheCheck(at, changed.value) }, [], "never"),
+    counts: { commit: head, base: range.base, from: range.from.is, tag: range.from.is === "tag" ? range.from.tag : "" },
+  };
+}
+const recordedCheck = ({ evidence }: RunState, head: Commit): string | null => evidence.findLast(({ name, commit }) => name === OF_THE_CHECK && commit === head)?.value ?? null;
+
 /** Reads what the harness reported of the release check of the version, and records it. Where it was not run yet, its command is named, and the folder it is read from is made. */
 export async function check(called: Called): Promise<ToolAnswer> {
   const own = await runOfTheCall(called);
   if ("answer" in own) return own.answer;
-  const { at } = own;
-  const { under, plan: { header: { integrationBranch: into } } } = at;
-  const { begun: { project }, configuration, run } = under;
-  if (!hasReleaseCheck(at)) return { did: true, says: [{ message: "release-has-no-check", facts: {} }] };
-
-  const version = await versionOf(at);
-  if (!version.ok) return byGit(version.error);
-  const { head, folder } = version.value;
-  const unread = consult(ONE_COMMIT, version.value, openedIn(ONE_COMMIT, called), "never");
-  if (unread.length > 0 || head === null || folder === null) return not(...unread);
-  const composed = await checkOfTheVersion(at, version.value);
-  if (!composed.ok) return byGit(composed.error);
-  const { range = null, command = null } = composed.value ?? {};
-  const changed = range === null ? succeeded([]) : await askInTime(COMMANDS.filesAhead(folder, { of: range.base }));
-  const commits = range === null ? succeeded(0) : await askInTime(COMMANDS.commitsAhead(folder, { of: range.base }));
-  if (!changed.ok) return byGit(changed.error);
-  if (!commits.ok) return byGit(commits.error);
-  const empty = consult(RANGE, { into, head, range, commits: commits.value }, openedIn(RANGE, called), "never");
-  if (empty.length > 0 || range === null || command === null) return not(...empty);
-
-  const copy = await copyOfChecks(project, range.base);
+  const { under: { begun: { project }, run } } = own.at;
+  const seen = await seenCheck(own.at, called);
+  if ("answer" in seen) return seen.answer;
+  const { head, folder, base, notPassed, hasFailed, weaker, counts } = seen;
+  const copy = await copyOfChecks(project, base);
   if (!copy.ok) return byGit(copy.error);
-  const made = await testRunsMadeIn(testRunsKeptUnder(version.value.worktree), under);
-  const result = releaseCheckOfAVersion.decide({ commit: head, command, configuration: digestOf(configuration.bytes), made });
-  const notPassed = consult(PASSED, result, openedIn(PASSED, called), "never");
   const left = notPassed.length > 0 ? [] : consult(LEAVES, copy.value, openedIn(LEAVES, called), "never");
-  const value = notPassed.length + left.length === 0 ? "passed" : left.length > 0 || result.showed?.shows === "failed" ? "failed" : null;
-  if (value !== null && run.evidence.findLast(({ name, commit }) => name === OF_THE_CHECK && commit === head)?.value !== value) {
+  const value = notPassed.length + left.length === 0 ? "passed" : left.length > 0 || hasFailed ? "failed" : null;
+  if (value !== null && recordedCheck(run, head) !== value) {
     const fault = await added(run, { kind: "evidence-recorded", step: run.step, name: OF_THE_CHECK, value, failed: [], commit: head, file: null }, called);
     if (fault !== null) return not(fault);
   }
-  const weaker = consult(CHANGES, { base: range.base, changed: filesOfTheCheck(at, changed.value) }, [], "never");
-  if (value !== "passed") return not(...notPassed, ...left, ...weaker, { message: "release-check-to-run", facts: { folder, copy: copy.value.folder } });
-  return { did: true, says: [{ message: "release-check-counts", facts: { commit: head, base: range.base, from: range.from.is, tag: range.from.is === "tag" ? range.from.tag : "" } }, ...weaker] };
+  return value === "passed" ? did({ message: "release-check-counts", facts: counts }, ...weaker) : not(...notPassed, ...left, ...weaker, { message: "release-check-to-run", facts: { folder, copy: copy.value.folder } });
+}
+
+// ---- what is said of it
+
+export async function show(called: Called & { readonly given: { readonly part: "landing-numbers" | "pull-request-facts" | "release-check" } }): Promise<ToolAnswer> {
+  const found = await runAskedAbout(called);
+  if (!found.ok) return found.error;
+  const under = await runUnderWay(found.value.run, called.caller.session, called.store);
+  return called.given.part === "release-check" ? shownCheck(await toRelease(under), called) : shownFacts(await shownRelease(under));
+}
+async function shownFacts(shown: ShownRelease): Promise<ToolAnswer> {
+  const sections = sectionsOfThePullRequest(await factsToTell(shown));
+  return did({ message: "release-facts", facts: { run: shown.under.run.run } }, ...sections.map(({ heading, lines }) => ({ message: "release-section", facts: { heading, lines: lines.map(({ text }) => text) } } as const)));
+}
+async function shownCheck(at: RunToRelease, called: Called): Promise<ToolAnswer> {
+  const seen = await seenCheck(at, called);
+  if ("answer" in seen) return seen.answer;
+  const { head, base, notPassed, weaker, counts } = seen;
+  if (notPassed.length === 0) return did({ message: "release-check-seen", facts: { ...counts, isRecorded: recordedCheck(at.under.run, head) === "passed" } }, ...weaker);
+  const copy = placeOfTheChecks(at.under.begun.project, base);
+  if (!copy.ok) return byGit(copy.error);
+  return did(...notPassed, ...weaker, ...(copy.value.isThere ? [] : [{ message: "release-check-needs-its-folder", facts: { copy: copy.value.folder } } as const]));
 }
 
 // ---- a part of its entry
