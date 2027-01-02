@@ -15,7 +15,7 @@ import { clearValue, replaceValue } from "../payload/ts/formats/change.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { write } from "../payload/ts/formats/format.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
-import { runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../payload/ts/formats/records/session-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { coresInUseKept } from "../payload/ts/operations/admission.ts";
@@ -360,6 +360,20 @@ describe("SEEN", () => {
     expect((await seenAt(one, 30)).of).toEqual({ is: "none" });
     keepInRun(one, at(3), [directedBy(SESSION, "s-3")]);
     expect((await seenAt(one, 30)).of).toMatchObject({ is: "damaged", run: RUN });
+  });
+  test.each<readonly [what: string, lines: readonly (RunEntry["entry"] | "damaged")[], is: "damaged" | "none"]>([
+    ["of two that took it up at once the first has it", [directedBy(SESSION), "damaged", directedBy("s-2")], "damaged"],
+    ["and not the second, where this session is that one", [directedBy("s-2"), "damaged", directedBy(SESSION)], "none"],
+    ["one that took it up from a session that had lost it by then has it not", [directedBy("s-2"), directedBy(SESSION, "s-2"), "damaged", directedBy("s-3", "s-2")], "damaged"],
+    ["nor where this session is that one", [directedBy("s-2"), directedBy("s-3", "s-2"), "damaged", directedBy(SESSION, "s-2")], "none"],
+    ["one that took it up from a session no line names before has it, for the lost line named that one", [directedBy("s-2"), "damaged", directedBy(SESSION, "s-3")], "damaged"],
+    ["and the lost line may be the very first", ["damaged", directedBy(SESSION, "s-3")], "damaged"],
+    ["also where that session took it up again later", [directedBy("s-2"), "damaged", directedBy(SESSION, "s-3"), directedBy("s-3", SESSION)], "none"],
+  ])("whose a damaged record is: %s", async (_, lines, is) => {
+    const one = runUnderWay();
+    put(keptAt(one, runRecord.place, { run: RUN }), "");
+    for (const [second, line] of lines.entries()) line === "damaged" ? appendFileSync(keptAt(one, runRecord.place, { run: RUN }), "\nno entry\n") : keepInRun(one, at(second + 1), [line]);
+    expect((await seenAt(one, 30)).of.is).toBe(is);
   });
   test("a run whose beginning is gone is absent, and nothing more is said of it", async () => {
     const one = repositoryWorld();

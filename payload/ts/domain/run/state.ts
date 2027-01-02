@@ -1,6 +1,6 @@
 // What the entries of a run's record add up to. The same entries give the same state, and nothing of it is kept: it is worked out
 // again each time it is asked for.
-import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
+import type { AgentId, Id, RunName, SessionId, TaskId } from "../../core/ids.ts";
 import type { ReplyUse } from "../../formats/claims/reply-use.ts";
 import type { RunBegun } from "../../formats/claims/run-begun.ts";
 import { ALLOWANCES, RAISED_AT_THE_PROMPT, STEPS } from "../../formats/documents/head.ts";
@@ -21,6 +21,8 @@ export interface RunFacts {
   readonly begun: RunBegun;
   readonly entries: readonly RunEntry[];
   readonly replyUses: ReadonlyMap<Id<"reply">, ReplyUse>;
+  /** Whether a line stands in the record that cannot be read. Left out where the record was read whole. */
+  readonly hasLostLines?: boolean;
 }
 
 const isStep = (step: number): step is Step => STEPS.some((one) => one === step);
@@ -63,8 +65,12 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
 /** One time the decision was put, without the times before it. */
 const puttingOf = ({ earlier: _, isAsked: __, ...putting }: PutDecision): Putting => putting;
 
-export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
+export function stateOf({ run, begun, entries, replyUses, hasLostLines = false }: RunFacts): RunState {
   const takenUp: EntryOf<RunEntry, "orchestrator-named">[] = [];
+  /** Every session that took the run up or tried to. */
+  const named = new Set<SessionId>();
+  /** An entry made on what a lost line says names a session that no line before it names. */
+  const isOfALostLine = (from: SessionId | null): boolean => hasLostLines && from !== null && !named.has(from);
   let step: Step = 0;
   let halt: Halt | null = null;
   let closed: RunState["closed"] = null;
@@ -115,11 +121,14 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     // An entry does not prove its own direction: the record has to hold that the question waited and was in front of the principal.
     if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
     switch (entry.kind) {
-      case "orchestrator-named":
+      case "orchestrator-named": {
         // Of two sessions that take the run up at once both saw the one before. It is the first's from its entry on.
-        if (entry.from !== (takenUp.at(-1)?.session ?? null)) return "stands-already";
+        const isNext = entry.from === (takenUp.at(-1)?.session ?? null) || isOfALostLine(entry.from);
+        named.add(entry.session);
+        if (!isNext) return "stands-already";
         takenUp.push(said(at, entry));
         return null;
+      }
       case "setting-chosen":
         settings.set(entry.setting, said(at, entry));
         return null;
