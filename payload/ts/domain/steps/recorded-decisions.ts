@@ -3,7 +3,7 @@ import type { Plan } from "../plan/types.ts";
 import type { Putting, RunState } from "../run/types.ts";
 import type { RunAtAStart } from "../admission/start-order.ts";
 import type { PutAs } from "./decision-rules.ts";
-import { type Answer, type DecisionToPut, type Grant, type GrantOf, type Ruling, whatARulingDoes } from "./decisions.ts";
+import { type Answer, type DecisionToPut, type GrantOf, type Ruling, whatARulingDoes } from "./decisions.ts";
 import type { GivenOpinionOnAText, OpinionQuestion } from "./opinions.ts";
 
 type Whole = NonNullable<Putting["whole"]>;
@@ -20,7 +20,6 @@ function grantOf<A extends Answer>(grant: KeptGrant<A>): GrantOf<A> {
     case "cause": return { what: "cause", answer, cause: grant.cause, resolution: grant.resolution };
   }
 }
-export const grantsIn = ({ whole }: Pick<Putting, "whole">): readonly Grant[] => (whole?.grants ?? []).map((one) => grantOf<Answer>(one));
 
 /** The decision in all its words, put so many times with this one counted. Null where the record keeps its title and its options alone. */
 export function decisionIn(put: Pick<Putting, "question" | "whole">, round: number): DecisionToPut | null {
