@@ -55,11 +55,10 @@ export function freeForWork(now: MachineNow): number | "memory-over" | "not-read
   return room === null ? "not-read" : room.capacity === 0 ? "memory-over" : asRead(freeCores(now));
 }
 
-/** Nothing of it is kept: what the next start rests on is measured at that start. */
+/** It rests on the figures a start at this moment would rest on, so the cores are measured where they would be for a start: a fresh figure that leaves some free is taken. Nothing of it is kept. */
 export async function freeNow(working: Called): Promise<ToolAnswer> {
   const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working.clock.now(), working.store), costsMeasured(working.store), freeDiskAt(projectHere().folder)]);
-  // A figure that was kept earlier says nothing of this moment, so the cores are measured.
-  const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
+  const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: (last) => freeForWork(last) === 0 }, working);
   const { cores, load } = now;
   return did({
     message: "machine-free",

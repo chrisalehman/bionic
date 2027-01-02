@@ -11,6 +11,7 @@ import { coresForWork, counted, type MachineNow } from "../../payload/ts/domain/
 import { roomOfTheMachine } from "../../payload/ts/domain/admission/load-rules.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
+import { coresInUse } from "../../payload/ts/formats/home-store/cores-in-use.ts";
 import { measuredCosts } from "../../payload/ts/formats/home-store/measured-costs.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { asRead, freeForWork } from "../../payload/ts/operations/tools/machine.ts";
@@ -18,6 +19,7 @@ import { coresOfTheMachine } from "../../payload/ts/system/load.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import type { World } from "../start/planted.ts";
+import { asItShips, measurings, openWith } from "../support/held-command.ts";
 import { admissionAt, keepInAdmission, lineIn, slotOf } from "../support/admission-record.ts";
 import { type Answer, answer, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { ALONE, inSession, OF_PAYMENTS, twoRuns } from "../support/two-runs.ts";
@@ -114,6 +116,18 @@ describe("machine probe", () => {
       expect(words).toMatch(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9]+ GB of memory in use.*\\. [0-9]+ GB free on the project's disk\\.$`));
     }
     expect(settingsOf(where)).toBeNull();
+  });
+  test.each<readonly [string, number, number, number]>([
+    ["a fresh figure of the cores in use is told as it was kept", 5, 0.1, 0],
+    ["one that is no longer fresh is taken anew", 31, 0.1, 1],
+    ["one that leaves no core free is taken anew, as before a start is refused", 5, CORES, 1],
+  ])("%s", async (_, age, cores, taken) => {
+    const { where } = twoRuns();
+    mkdirSync(dirname(admissionAt(where)), { recursive: true, mode: 0o700 });
+    writeFileSync(join(dirname(admissionAt(where)), "cores-in-use.json"), write(coresInUse, { at: valueOf(timestampAt(Date.now() / 1000 - age)), cores, overSeconds: 2 }), { mode: 0o600 });
+    await using claude = openWith(asItShips(), where);
+    const [words] = await answer(claude, "machine_probe");
+    expect([measurings(where), taken === 1 || words.includes(`${cores} of `)]).toEqual([taken, true]);
   });
   test("a figure the machine did not give is handed on as not read, and a nought it gave as that", () => {
     expect([null, undefined, 0, 3.5].map(asRead)).toEqual(["not-read", "not-read", 0, 3.5]);
