@@ -1,5 +1,6 @@
 // The page that shows a person the table of tools, printed from the table: run by itself, this file prints it.
 import { byBytes } from "../../payload/ts/core/text/order.ts";
+import { MAY_CALL } from "../../payload/ts/messages/rules/permissions.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
 import { type Line, PROJECT_COMMANDS, type ProjectCommand } from "../../payload/ts/tool-calls/line.ts";
 import { COMMAND_NAMES, type Group, GROUPS, nameOf, spoken, TABLE, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
@@ -20,13 +21,13 @@ export const SUMS = {
   anyoneWrites: toolsThat(({ mayCall, onlyReads }) => mayCall === "anyone" && !onlyReads).length,
   orchestrator: toolsThat(({ mayCall }) => mayCall === "orchestrator").length,
   orchestratorOrOwnAgent: toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent").length,
+  orchestratorOrAnyAgent: toolsThat(({ mayCall }) => mayCall === "orchestrator-or-any-agent").length,
+  mainThread: toolsThat(({ mayCall }) => mayCall === "main-thread").length,
   carriesDirection: toolsThat(({ carriesDirection }) => carriesDirection).length,
 } as const;
 
 /** A tool that only reads and is told no run: what it reads belongs to none. */
 export const READS_OF_NO_RUN: readonly ToolName[] = toolsThat(({ onlyReads, forms }) => onlyReads && !forms.some((form) => Object.hasOwn(form, "run")));
-
-const CALLERS: Readonly<Record<Line["mayCall"], string>> = { "anyone": "anyone", "orchestrator": "the orchestrator", "orchestrator-or-own-agent": "the orchestrator, or the agent itself" };
 
 const inCode = (words: string): string => `\`${words}\``;
 const listed = (names: readonly ToolName[]): string => names.map((name) => inCode(spoken(name))).join(", ");
@@ -41,7 +42,7 @@ function groupOnPage(group: Group): readonly string[] {
     cells("---", "---", "---", "---", "---", "---"),
     ...names.map((name) => {
       const { says, forms, mayCall, onlyReads, carriesDirection } = lineOf(name);
-      return cells(inCode(spoken(name)), says, forms.map((form) => formText(form)).map((one) => (one === "" ? "none" : inCode(one))).join("<br>or "), CALLERS[mayCall], marked(onlyReads), marked(carriesDirection));
+      return cells(inCode(spoken(name)), says, forms.map((form) => formText(form)).map((one) => (one === "" ? "none" : inCode(one))).join("<br>or "), MAY_CALL[mayCall], marked(onlyReads), marked(carriesDirection));
     }),
     "",
   ];
@@ -87,9 +88,11 @@ export const PAGE: string = [
   "## The sums",
   "",
   `- ${SUMS.tools} tools in ${SUMS.groups} groups.`,
-  `- ${SUMS.anyone} may be called by anyone: ${SUMS.anyoneReads} of them only read, and ${SUMS.anyoneWrites} write.`,
-  `- ${SUMS.orchestrator} may be called by the orchestrator alone, the session that directs the run.`,
-  `- ${SUMS.orchestratorOrOwnAgent} may be called by the orchestrator, or by an agent for itself: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent"))}.`,
+  `- ${SUMS.anyone} may be called by anyone: ${SUMS.anyoneReads} of them only read, and ${SUMS.anyoneWrites} write, to no run.`,
+  `- ${SUMS.orchestrator} may be called by ${MAY_CALL.orchestrator} alone, which is the main thread of the session that directs it.`,
+  `- ${SUMS.orchestratorOrOwnAgent} may be called by ${MAY_CALL["orchestrator-or-own-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent"))}.`,
+  `- ${SUMS.orchestratorOrAnyAgent} may be called by ${MAY_CALL["orchestrator-or-any-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-any-agent"))}.`,
+  `- ${SUMS.mainThread} may be called by ${MAY_CALL["main-thread"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "main-thread"))}. They begin a run or take one up, and a session directs none until then.`,
   `- ${SUMS.carriesDirection} can record your direction: an approval, a ruling or an instruction under your name. Each of these asks you at the permission prompt, unless you typed the exact reply yourself.`,
   `- ${SUMS.anyoneReads - READS_OF_NO_RUN.length} of the ${SUMS.anyoneReads} that only read take a run's name, which may be left out. ${READS_OF_NO_RUN.length} take none: ${listed(READS_OF_NO_RUN)}.`,
   "",

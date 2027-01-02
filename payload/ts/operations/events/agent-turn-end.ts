@@ -57,7 +57,7 @@ async function refusalsOn({ session, agent, heldBefore }: Ended, working: Workin
   const [{ delivery }, changed, held] = await Promise.all([
     deliveryNow({ entry, brief, project: begun.project, now: clock.now(), turnHasJustEnded: true }), changedBy(entry, store), heldFor(agent, session, store),
   ]);
-  const refusals = consult(RULES.filter(({ name }) => !held.has(name)), { entry, brief, delivery, changed, heldBefore }, new Set(), "never");
+  const refusals = consult(RULES.filter(({ name }) => !held.has(name)), { entry, brief, delivery, changed, heldBefore }, [], "never");
   // One that is not noted stands all the same. The agent is then held for the same thing at the end of its next turn.
   await Promise.all(refusals.map(({ rule }) => addToSession(session, { kind: "told", what: rule, about: agent }, working)));
   return refusals;

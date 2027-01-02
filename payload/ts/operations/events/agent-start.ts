@@ -5,6 +5,7 @@ import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, page
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
+import { notKept } from "../../formats/change.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
@@ -79,8 +80,8 @@ async function questionsOf({ run, brief }: AgentEntry, store: Store): Promise<St
 }
 
 async function recorded(session: SessionId, entry: SessionEntry["entry"], working: Working): Promise<void> {
-  const kept = await addToSession(session, entry, working);
-  if (kept.gave !== "done") throw new Error(`the agent's start was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
+  const fault = notKept(await addToSession(session, entry, working));
+  if (fault !== null) throw new Error(`the agent's start was not recorded: ${fault}`);
 }
 
 // ---- the parts of a text

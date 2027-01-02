@@ -2,11 +2,10 @@
 import type { AgentStartCall } from "../../core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
-import type { ChangeResult } from "../../formats/change.ts";
+import { type ChangeResult, notKept } from "../../formats/change.ts";
 import { startRules } from "./at-start.ts";
 import { briefRules } from "./briefs.ts";
 import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
-import { notKept } from "./not-kept.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";

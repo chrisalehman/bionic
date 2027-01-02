@@ -87,6 +87,9 @@ Every question⏎names its own item, and each declined line repeats the name bes
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all⏎```⏎⏎It prints everything it would do and ends with its one question over that list. Do not⏎repeat that question; wait for the user's answer. On a yes:⏎⏎```bash⏎printf 'y\n' | bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all⏎```	```⏎mcp__plugin_bionic_core__setup_run {"all": true}⏎```⏎⏎Claude Code asks the principal one question over everything it would do, at its own prompt. Do not⏎repeat that question; their yes there is the consent.	J130, difference 16
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh:*)	allowed-tools: mcp__plugin_bionic_core__setup_version	J134
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh⏎```	```⏎mcp__plugin_bionic_core__setup_version⏎```	J134
+One line — the installed bionic version, its commit or feed, the install path, and whether this session is running the checkout that line describes.	One line — the bionic version this session runs, and the folder it runs from.	difference 6
+The printed line begins with:⏎⏎```⏎bionic @@PLUGIN_VERSION@@ (installed)⏎```⏎⏎and continues with the commit or feed, the install path, and whether this session is⏎running from the checkout the line describes. Show it	The printed line begins with:⏎⏎```⏎bionic @@PLUGIN_VERSION@@.⏎```⏎⏎and continues with the folder this session runs it from. Show it	difference 6
+one line — installed version, commit or feed, install path, this-checkout state	one line — the version this session runs, and the folder it runs from	difference 6
 #
 # The lifecycle's own page, its page on starting agents and its operational rules.
 `decisions put D<n>`	`mcp__plugin_bionic_core__decision_put`	J41
@@ -95,8 +98,12 @@ the decomposition unit; rows are `lib/scale.sh`'s.	the decomposition unit; its r
  # when not tests/run.sh	 # the project's whole test command	difference 19
 each put by `session-poker.sh put`,	each put by `mcp__plugin_bionic_core__approval_request`,	J30
 `release <version>`	`mcp__plugin_bionic_core__release_publish {"version": "<version>"}`	J121
+approves the release at the working head,	needs the release's approval at the working head; it	difference 21
 `reader.sh <plan> cell <AC>`	`mcp__plugin_bionic_core__criterion_show {"criterion": "<AC>"}`	J106
 `session-poker.sh handoff`	`mcp__plugin_bionic_core__handoff_write`	J119
+and never run an item the user did⏎not accept.	and never run an item the principal did⏎not accept.⏎⏎@@CORE_NOT_STARTED@@⏎⏎Tell the principal to install bionic from a copy no agent works in: nothing is built, so an edit to⏎its source is the program at the next start.	difference 5
+(a spec, a plan, a log, a design)	(a design, a plan, a log)	difference 6
+the resume engages the session itself	the resume activates the session itself	difference 9
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.	**This page's own event** activates the session when the skill is invoked; no other guardrail acts before it.	before-skill, command-page-expanded
 **`bash-walls.sh`** (`PreToolUse|Bash`)	**The guardrail on a shell command** (`PreToolUse|Bash`)	before-shell-command
 `session-poker.sh bypass '<act>' --why '<reason>'`	`mcp__plugin_bionic_core__run_declare-manual {"text": "<act>", "why": "<reason>"}`	J19
@@ -122,6 +129,40 @@ the landing gate (`lib/stop.sh`) merge-bases	the rules at the end of a turn merg
 `close-out.sh`	`mcp__plugin_bionic_core__run_close-out`	J22
  The start join (`hooks/execution-recorder.sh`)	 The start join	agent-start
 #
+# What these pages and the pages of steps 0 to 3 say of 2.16.0 in a sentence that runs nothing, or that has become a call.
+and stop.⏎⏎## The triple	and stop.⏎⏎@@CORE_NOT_STARTED@@⏎⏎## The triple	difference 5
+never re-run a suite a gate already runs	never re-run a suite that already ran on the same commit	difference 19
+, `canonical_sdlc_version: 15`		difference 12
+**15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.⏎⏎		difference 12
+ a `mode:` line,		difference 12
+ Minimum-consistency checks only log, as `user-overridden` when frontmatter carries `rigor-override:` (presence only; it does not quiet a malformed `rigor-minimum:` in `config.yaml`).		difference 12
+ The minimum checks read the rigor marker and log `user-overridden` instead of a violation.		difference 12
+run the line session start printed first and do what it prints	call `mcp__plugin_bionic_core__run_resume {"handoff": "<path>"}` and do what it says	J12, difference 15
+`tmp-wiped`, `tasks-completed`	`temporary-files-removed`, `tasks-done`	difference 12
+are rejected anywhere evidence is required	are rejected in what the close-out is told of a deployment	difference 12
+only the step advance, the integrate row and close-out ask it	every commit from Step 6 on, the step advance, the integrate task and close-out ask it	difference 12
+The merge alone opens a prompt.	The merge asks at the permission prompt, and so does a direction given in other words than the reply its question names.	difference 21
+Neither is redrawn for version 15: read them for the hooks and the steps, not for what a gate reads.	Neither is redrawn for 3.0.0: read them for the steps alone.	difference 6
+both hooks installed and executable (if not,	`mcp__plugin_bionic_core__setup_doctor` finds nothing wrong (if not,	J132, difference 6
+silently disables the dispatched-task ledger guard	silently disables the check that the requirements are there	difference 12
+or born of anything but a regression	or registered for anything but a regression	difference 12
+A refused birth leaves the row unborn	A refused registration leaves the task unregistered	difference 6
+ The evidence gate descends 2 levels to find nested plans.		difference 6
+`record/<wave>/run.log:<n>`	`record/<wave>/record.jsonl:<n>`	difference 2
+one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=`, a review's `reviewed:` end).	one log entry with what it shows, the commit and the file under `record/`; the commit is the one the file names. A full test run's evidence is Claude Code's own report of the call (`steps/5.md`).	difference 19
+adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`;	records the question, the commit, the reviewer and the result, as the record states them;	difference 6
+ `why=release-check` when the check fails, or `reason=check-dirtied` when it moved	 when the check fails, or when it moved	difference 6
+returns the row as `why=command`.	returns the task.	difference 6
+is a suite, booked as bionic's runner is.	is a test run.	difference 19
+is a project's other load, booked as a lint is; a suite there stays a suite	are a project's other heavy commands; a test run there stays a test run	difference 18
+a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable`	a task's landing is the commit its last landing's log entry names. An unwritable record refuses the landing	difference 6
+and appends an `admitted` event (its row, suite and token) to the run's log.	and is recorded with its task, suite and token.	difference 6
+refuses its trees (`REFUSED reason=no-working-branch plan=<plan>`) and merges	refuses its worktrees and merges	difference 6
+**Cell shapes.** A proof's `evidence=` names exactly one path under `record/`. The regression proof is the run's log (`steps/5.md`); `advisory-exceeded: <M>` beside it is recorded, never judged.⏎⏎		difference 6
+ The installed tool's version stays on `attested-by:`.		difference 12
+An agent start carries its type and id, never its launch, so it is joined to the one launch of its type the window leaves it (several are left to the launch call's return). A hook is told nothing when a dispatch ends without spawning, so a start whose own dispatch wrote no launch row, beside one launch denied or abandoned at its prompt, is joined to that dead launch.	bionic's agents are started in the background, and Claude Code reports the new agent's id with the call that started it, so the two are joined by that call. An agent whose start is joined to no entry is an agent with no task.	difference 27
+| version pin value | none single: the literal `15` in the commit gate's version case and in the write hook's | none fits: each case reads the header's `canonical_sdlc_version` itself | the governing-skill hook · `plan_read_faults` | `tests/canonical-sdlc-evidence-gate.test.sh` §Section 2b holds the two gates to one answer on a plan at 13, 14 and 15 |	| the first-principles question | `FIRST_PRINCIPLES` in `payload/ts/messages/phrases.ts` | none fits: no other file states it | the pages rendered from it · the program's messages | `tests/developer-tools/render.test.ts` |	difference 12
+#
 # The steps.
 `resources_probe` prints `cores=… mem_gb=… disk_free_gb=…`, the probe's estimate, which caps nothing.	`mcp__plugin_bionic_core__machine_probe` gives the cores, the memory and the free disk, the probe's estimate, which caps nothing.	J10
 under the share `session-poker.sh share` prints	under the share `mcp__plugin_bionic_core__machine_share` gives	J9
@@ -144,7 +185,7 @@ Run `session-poker.sh put step2` with a Bash `timeout` of 300000: a fresh model 
 `session-poker.sh plan-amend --why '<reason>'`	`mcp__plugin_bionic_core__approval_request {"name": "plan", "amend": true, "why": "<reason>"}`	J31
 `approve plan`	`mcp__plugin_bionic_core__approval_record {"name": "plan"}`	J32
 `approve size-room --to <n>`	`mcp__plugin_bionic_core__approval_raise {"allowance": "landing-size", "to": <n>}`	J34
-`session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written)	`mcp__plugin_bionic_core__task_add {"task": "<id>"}` records its birth (with `"fixes": ["<record>#<n>"]`, or `"regression": "<name>"`, the test's name as written)	J57
+`session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written)	`mcp__plugin_bionic_core__task_add {"task": "<id>"}` registers it (with `"fixes": ["<record>#<n>"]`, or `"regression": "<name>"`, the test's name as written)	J57
 `session-poker.sh task-add <id> --drop`	`mcp__plugin_bionic_core__task_drop {"task": "<id>", "why": "<why>"}`	J59
 `session-poker.sh proof-add walk <record>`	`mcp__plugin_bionic_core__evidence_add {"kind": "walk", "evidence": ["<record>"]}`	J98
 a verdict table `proof-add walk` parsed	an evidence table `mcp__plugin_bionic_core__evidence_add` parsed	J98
@@ -242,6 +283,8 @@ A merge runs the quick checks and no test file. The follower runs the whole suit
 the follower names a fix owed,	bionic names a fix as a pending action,	difference 19
 on the version to be released, by the follower.	on the version to be released, typed by the orchestrator.	difference 19
 The whole suite is the follower's, never yours.	The full test run is the orchestrator's, never yours.	difference 19
+exactly as given. `cd <tree> || exit 1` guards	exactly as given. For a command that is no test run, `cd <tree> || exit 1` guards	difference 19
+- Log path: `.bionic/tmp/test-runner-	- For a command that is no test run, log path: `.bionic/tmp/test-runner-	difference 19
 the follower's whole run of	the full test run of	difference 19
 No row is planned for a whole run: the follower runs it	No task is planned for a full test run: the orchestrator types it	difference 19
 say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state.	say what the full test runs have proved: the newest version, the newest one a full test run proved, and whether one is due.	difference 19

@@ -2,7 +2,7 @@
 // moment. It starts nothing and changes nothing. What no record says yet is handed on as not known, and nobody is told of it.
 import type { AgentId, RunName, SessionId, TaskId, WorktreeId } from "../core/ids.ts";
 import { digestOf } from "../core/text/digest.ts";
-import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
+import { climbs, isRooted, isUnder, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
 import { secondsOf, type Timestamp } from "../core/time.ts";
 import type { QuestionNow, RunAtAStart } from "../domain/admission/start-order.ts";
@@ -111,7 +111,7 @@ async function livenessOf(words: string): Promise<Liveness> {
 /** The folder of a run's documents in a project. */
 const DOCUMENTS = ".bionic/docs";
 /** Where a path of a brief or a plan leads: one of the record stands among the project's documents, and any other in the project. */
-const pathOfWork = (project: string, path: string): string => pathIn(!isRooted(path) && path.startsWith("record/") ? pathIn(project, DOCUMENTS) : project, path);
+const pathOfWork = (project: string, path: string): string => pathIn(isUnder("record", path) ? pathIn(project, DOCUMENTS) : project, path);
 
 /** What cannot be looked at is as what is not there: nobody can read it. */
 export function whatStandsAt(path: string): AtPath {

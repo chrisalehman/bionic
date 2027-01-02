@@ -1,6 +1,7 @@
 // What a commit changes, by its paths: prose, which no test and no review reads, the documents a release writes, or code. Every rule that
 // asks whether a later commit takes a result away rests on this one answer.
 import type { Id } from "../../core/ids.ts";
+import { isUnder } from "../../core/text/paths.ts";
 import type { CommitsSince } from "../evidence/test-runs.ts";
 import { matching } from "../plan/files.ts";
 import type { Task } from "../plan/types.ts";
@@ -18,7 +19,7 @@ const MARK = /[*?]/;
 /** Each path is from the top of the repository. */
 export function isProse(path: string, { documents, stated }: ProseOfProject): boolean {
   const entries = [...ALWAYS, `${(documents ?? "docs").replace(/^\.\//, "").replace(/\/+$/, "")}/`, ...stated];
-  return entries.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry || (MARK.test(entry) && matching(entry).test(path))));
+  return entries.some((entry) => (entry.endsWith("/") ? isUnder(entry, path) : path === entry || (MARK.test(entry) && matching(entry).test(path))));
 }
 
 /** The documents a release writes: the list of changes, the plugin's version and sums, a command's page and a decision record. */

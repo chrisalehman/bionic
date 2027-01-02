@@ -28,7 +28,7 @@ import {
 } from "../../domain/plan/task-rules.ts";
 import type { Progress } from "../../domain/plan/waits.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { addEntry } from "../../formats/change.ts";
+import { addEntry, notKept } from "../../formats/change.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
 import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
@@ -122,10 +122,10 @@ const THEMES = [requirementsStandUnderThemes] as const;
 type Asked = () => readonly Refusal[];
 /** Each list is asked only where none before it refused, and a refusal takes the place of a question. */
 function answerTo({ store, active }: Found): Answer {
-  const settings = active?.settings == null ? [] : consult(SETTINGS, active.settings, new Set(), "at-first-refusal");
+  const settings = active?.settings == null ? [] : consult(SETTINGS, active.settings, [], "at-first-refusal");
   const lists: readonly Asked[] = [
-    ...(active === null ? [] : listsOnPlaces(active)), () => settings.filter((one) => one.says === "refuse"), () => consult(STORE, store, new Set(), "at-first-refusal"),
-    ...(active?.place == null ? [] : [active.place].map((place) => () => consult(PLACE, place, new Set(), "at-first-refusal"))), ...(active?.document == null ? [] : listsOnDocument(active.document)),
+    ...(active === null ? [] : listsOnPlaces(active)), () => settings.filter((one) => one.says === "refuse"), () => consult(STORE, store, [], "at-first-refusal"),
+    ...(active?.place == null ? [] : [active.place].map((place) => () => consult(PLACE, place, [], "at-first-refusal"))), ...(active?.document == null ? [] : listsOnDocument(active.document)),
   ];
   for (const asked of lists) {
     const refusals = asked();
@@ -133,20 +133,20 @@ function answerTo({ store, active }: Found): Answer {
   }
   return { refusals: [], questions: settings.filter((one) => one.says === "ask") };
 }
-const listsOnPlaces = ({ who, memory }: NonNullable<Found["active"]>): readonly Asked[] => [() => consult(WHO, who, new Set(), "at-first-refusal"), ...memory.map((one) => () => consult(MEMORY, one, new Set(), "at-first-refusal"))];
+const listsOnPlaces = ({ who, memory }: NonNullable<Found["active"]>): readonly Asked[] => [() => consult(WHO, who, [], "at-first-refusal"), ...memory.map((one) => () => consult(MEMORY, one, [], "at-first-refusal"))];
 const listsOnDocument = (judged: Judged): readonly Asked[] => {
   const { from, plan, whole } = judged;
   return [
-    () => consult(HEAD, { ...judged, isPlan: false }, new Set(), "at-first-refusal"),
-    ...(from === null ? [] : [() => consult(FROM, from, new Set(), "at-first-refusal"), () => consult(SETTINGS_OF_A_PLAN, { ...judged, isPlan: true }, new Set(), "at-first-refusal")]),
+    () => consult(HEAD, { ...judged, isPlan: false }, [], "at-first-refusal"),
+    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal"), () => consult(SETTINGS_OF_A_PLAN, { ...judged, isPlan: true }, [], "at-first-refusal")]),
     ...(plan === null ? [] : [
-      () => consult(STATE, plan, new Set(), "at-first-refusal"), () => consult(CRITERIA, plan.criteria, new Set(), "at-first-refusal"),
-      ...(owesSoundTasks(plan.document) ? [() => consult(TASKS, plan, new Set(), "at-first-refusal")] : []),
-      () => consult(CHOICES, plan.choices, new Set(), "at-first-refusal"),
+      () => consult(STATE, plan, [], "at-first-refusal"), () => consult(CRITERIA, plan.criteria, [], "at-first-refusal"),
+      ...(owesSoundTasks(plan.document) ? [() => consult(TASKS, plan, [], "at-first-refusal")] : []),
+      () => consult(CHOICES, plan.choices, [], "at-first-refusal"),
     ]),
-    ...(whole?.design == null ? [] : [whole.design].map((design) => () => consult(DESIGN, design, new Set(), "at-first-refusal"))),
-    ...(whole?.owesItsGoal === true ? [() => consult(GOAL, judged, new Set(), "at-first-refusal")] : []),
-    ...(whole?.isRequirements === true ? [() => consult(THEMES, judged, new Set(), "at-first-refusal")] : []),
+    ...(whole?.design == null ? [] : [whole.design].map((design) => () => consult(DESIGN, design, [], "at-first-refusal"))),
+    ...(whole?.owesItsGoal === true ? [() => consult(GOAL, judged, [], "at-first-refusal")] : []),
+    ...(whole?.isRequirements === true ? [() => consult(THEMES, judged, [], "at-first-refusal")] : []),
   ];
 };
 
@@ -412,5 +412,6 @@ function progressOf(run: RunState | null): Progress {
 /** Before the write, so that a plan whose report is lost is the session's all the same. Where it cannot be recorded the plan is not written. */
 async function recordPlan(plan: string, { session, toolCall }: ReportedWrite, working: Working): Promise<void> {
   const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: null, entry: { kind: "session-plan-set", plan: pathIn("/", plan), run: null } }));
-  if (kept.gave !== "done") throw new Error(`the session's plan was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
+  const fault = notKept(kept);
+  if (fault !== null) throw new Error(`the session's plan was not recorded: ${fault}`);
 }

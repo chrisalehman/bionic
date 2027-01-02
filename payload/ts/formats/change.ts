@@ -29,6 +29,9 @@ export type ChangeResult =
   | { readonly gave: "name-taken" }
   | { readonly gave: "failed"; readonly why: string };
 
+/** Why a change was not made. Null where it was made. */
+export const notKept = (result: ChangeResult): string | null => (result.gave === "done" ? null : result.gave === "failed" ? result.why : result.gave);
+
 /** What a pure function of an operation gives: its result, and the changes to make, in order. */
 export interface Decided<T> {
   readonly result: T;

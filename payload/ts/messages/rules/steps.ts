@@ -1,6 +1,7 @@
 // What the rules of `domain/steps/` say.
 import { short } from "../../core/text/commit.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { together } from "../../core/text/lists.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/steps/rules.ts";
 import { FIRST_PRINCIPLES } from "../phrases.ts";
@@ -84,8 +85,6 @@ const RECORDS = {
 
 const NOT_PUT = "The decision was not put.";
 const notRuled = (decision: string): string => `${decision} was not ruled.`;
-/** A list as a sentence has it, with “and” before its last. */
-const together = (names: readonly string[]): string => (names.length < 2 ? listed(names) : `${listed(names.slice(0, -1))} and ${names.at(-1) ?? ""}`);
 const wait = (names: readonly string[]): string => `${together(names)} ${names.length === 1 ? "waits" : "wait"}`;
 
 const NO_FIT: { readonly [Why in Facts["words-of-a-decision-fit-its-frame"]["why"]]: Worded<"words-of-a-decision-fit-its-frame"> } = {

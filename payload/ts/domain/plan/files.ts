@@ -1,4 +1,5 @@
 // The files two tasks write: whether an entry of one's list may name a file that an entry of the other's names.
+import { isWithin } from "../../core/text/paths.ts";
 import type { Task, TaskFile } from "./types.ts";
 
 /** Two patterns here may name one file where either covers the other, or where both hold marks and begin alike. */
@@ -11,7 +12,7 @@ const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "")
 /** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */
 function covers(entry: string, path: string): boolean {
   if (MARK.test(entry)) return entry === path || matching(entry).test(path);
-  return entry === path || path.startsWith(entry.endsWith("/") ? entry : `${entry}/`) || entry.endsWith(`/${path}`) || path.endsWith(`/${entry}`);
+  return isWithin(entry, path) || entry.endsWith(`/${path}`) || path.endsWith(`/${entry}`);
 }
 function mayMeet(one: string, other: string): boolean {
   if (covers(one, other) || covers(other, one)) return true;

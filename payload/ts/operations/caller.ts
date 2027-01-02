@@ -21,7 +21,7 @@ export type Announced = Caller & Pick<ToolCallFile, "tool" | "answer">;
 
 const RULES = [noToolWithoutCaller] as const;
 type Input = Parameters<typeof noToolWithoutCaller.decide>[0];
-const refusalsOf = (input: Input): readonly Refusal[] => consult(RULES, input, new Set(), "at-first-refusal");
+const refusalsOf = (input: Input): readonly Refusal[] => consult(RULES, input, [], "at-first-refusal");
 
 /** The longest the system is waited for when it is asked which process this is. */
 const IDENTITY_MS = 5000;
