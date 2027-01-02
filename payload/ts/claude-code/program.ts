@@ -6,30 +6,34 @@ import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
 import { projectOf } from "../operations/checkout.ts";
+import { setTimers, type Timers } from "../operations/monitor-timers.ts";
+import { notify } from "../operations/notifications.ts";
 import { clock } from "../system/clock.ts";
 import { type Environment, readEnvironment } from "../system/environment.ts";
-import { makeStore, type Store } from "../system/store.ts";
+import { makeStore, type Project, type Store } from "../system/store.ts";
 import { answerToolCall } from "../tool-calls/answering.ts";
 import { OFFERED } from "../tool-calls/table.ts";
-import { answerEntrance } from "./events-in.ts";
+import { answerEntrance, sessionHeard } from "./events-in.ts";
 import { ENTRANCES } from "./list-source.ts";
 import type { Answer, IncomingCall } from "./protocol.ts";
 import type { Program } from "./serve.ts";
 
 /** The store of the project Claude Code was started in, made where it is not there yet. */
-async function openStore(environment: Environment): Promise<Result<Store, CannotRun>> {
+async function openStore(environment: Environment): Promise<Result<{ readonly store: Store; readonly project: Project }, CannotRun>> {
   const project = projectOf(environment);
   if (!project.ok) return failed({ why: "no-folder", name: project.error.name });
   const store = await makeStore(project.value);
-  if (store.ok) return store;
+  if (store.ok) return succeeded({ store: store.value, project: project.value });
   const { path, ...fault } = store.error;
   return failed({ why: "no-store", place: path, fault: "why" in fault ? fault.code ?? fault.why : fault.code });
 }
 
 /** An event's entrance is asked first, so a tool of the same name would never be reached. */
-function answerWith(store: Store): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
+function answerWith(store: Store, { heard }: Timers): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
   const means = { clock, store };
   return async (call, unwanted) => {
+    const named = sessionHeard(call);
+    if (named !== null) heard(named);
     const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, lateEntries(means));
     if (ofEvent !== null) return ofEvent;
     const ofTool = await answerToolCall(call, means, unwanted);
@@ -37,7 +41,13 @@ function answerWith(store: Store): (call: IncomingCall, unwanted: AbortSignal) =
   };
 }
 
-export async function openProgram(): Promise<Program> {
-  const store = await openStore(readEnvironment());
-  return { offered: async () => [...ENTRANCES, ...OFFERED], answer: store.ok ? succeeded(answerWith(store.value)) : store };
+/** The program, whose own work between calls goes on until `over`. */
+export async function openProgram(over: AbortSignal): Promise<Program> {
+  const environment = readEnvironment();
+  const opened = await openStore(environment);
+  const offered = async () => [...ENTRANCES, ...OFFERED];
+  if (!opened.ok) return { offered, answer: opened };
+  const { store, project } = opened.value;
+  const timers = await setTimers({ clock, store, over, project, longestCall: environment.longestShellCall, send: (one) => notify(one, over) });
+  return { offered, answer: succeeded(answerWith(store, timers)) };
 }

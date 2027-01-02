@@ -2,7 +2,9 @@
 // too long or meets a fault, and that all of it ends with the core. The run, its git and the store are real.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+import { failed, succeeded } from "../../payload/ts/core/result.ts";
 import { clearValue } from "../../payload/ts/formats/change.ts";
 import { coresInUse } from "../../payload/ts/formats/home-store/cores-in-use.ts";
 import { turnRequest } from "../../payload/ts/formats/home-store/turn-request.ts";
@@ -12,7 +14,7 @@ import { failsOnUnread, valueAt } from "../../payload/ts/operations/kept.ts";
 import type { Send } from "../../payload/ts/operations/monitor.ts";
 import { setTimers } from "../../payload/ts/operations/monitor-timers.ts";
 import type { Look } from "../../payload/ts/system/load.ts";
-import { storeOf, type World } from "../start/planted.ts";
+import { SHIPPED, storeOf, WITH_BUN, type World } from "../start/planted.ts";
 import { atWork, handed, lastPassOf, LATE, LATE_ACTION, ownFile, question, requestedIn, runUnderWay, sender, session, type Told, withPhone, workingAt } from "../support/monitored-run.ts";
 import { keepLines, lineOf } from "../support/recorded-session.ts";
 import { keepInRun, put } from "../support/run-on-disk.ts";
@@ -27,7 +29,7 @@ interface Given {
 /** A core that has just started in this world, at the moment 0, and whose session an event has named. */
 async function started(one: World, { send = sender().send, look = async () => null, named = "main-thread" }: Given = {}) {
   const [clock, core] = [handed(0), new AbortController()];
-  const timers = await setTimers({ clock, store: await storeOf(one), over: core.signal, project: one.project, send, longestCall: null, look });
+  const timers = await setTimers({ clock, store: await storeOf(one), over: core.signal, project: { folder: one.project, gitFolder: succeeded(one.git), claudeHome: one.claudeHome }, send, longestCall: null, look });
   const heard = (by: "main-thread" | "agent", transcript: string | null = null): void => timers.heard({ session, transcript, by });
   if (named !== null) heard(named);
   return { clock, heard, end: () => core.abort() };
@@ -76,6 +78,17 @@ describe("PASS", () => {
     expect(await requestedIn(one)).toBe(at(1200));
     clock.move(600);
     expect(await passOf(one, 1800)).toMatchObject({ failed: null });
+  }, TIMEOUT);
+  test("a project whose git folder is not known has the usual interval, and its core starts all the same", async () => {
+    const one = runUnderWay({ configuration: "watch-interval: 10m\n" });
+    const clock = handed(0);
+    const core = new AbortController();
+    const project = { folder: one.project, gitFolder: failed({ path: one.git, code: "EACCES" }), claudeHome: one.claudeHome };
+    const timers = await setTimers({ clock, store: await storeOf(one), over: core.signal, project, send: sender().send, longestCall: null, look: async () => null });
+    timers.heard({ session, transcript: null, by: "main-thread" });
+    clock.move(300);
+    expect(await passOf(one, 300)).toMatchObject({ failed: null });
+    core.abort();
   }, TIMEOUT);
   test("an interval that was changed is taken from the next pass on", async () => {
     const one = atWork();
@@ -207,6 +220,21 @@ describe("PASS", () => {
     clock.move(3000);
     await new Promise((resolve) => { setTimeout(resolve, 200); });
     expect([clock.waiting(), await lastPassOf(one), phone.count()]).toEqual([0, null, 1]);
+  }, TIMEOUT);
+
+  test("the process of a core whose timers stand ends as soon as Claude Code has closed its end", async () => {
+    const one = atWork();
+    const core = spawn(process.execPath, [join(SHIPPED, "ts/main.ts")], {
+      stdio: ["pipe", "pipe", "inherit"], env: { PATH: WITH_BUN, HOME: dirname(one.claudeHome), CLAUDE_CONFIG_DIR: one.claudeHome, CLAUDE_PROJECT_DIR: one.project, CLAUDE_PLUGIN_ROOT: SHIPPED },
+    });
+    const ended = new Promise<number | null>((resolve) => { core.on("close", resolve); });
+    const figure = async () => valueAt(coresInUse, {}, await storeOf(one), failsOnUnread);
+    // The first measuring is kept by a core whose program has loaded, and the next waits by then.
+    await until(async () => (await figure()) !== null);
+    const closed = performance.now();
+    core.stdin.end();
+    expect(await ended).toBe(0);
+    expect(performance.now() - closed).toBeLessThan(5000);
   }, TIMEOUT);
 
   test("the cores in use are measured as the core starts and again each ten seconds, one measuring at a time", async () => {

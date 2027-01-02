@@ -4,10 +4,12 @@
 // its sender and nothing else of the core, so that to make it on a second thread would be a change of this file alone.
 import type { SessionId } from "../core/ids.ts";
 import { FIGURE_SECONDS } from "../domain/admission/capacity.ts";
-import { longestPass } from "../domain/monitor/what-stands.ts";
+import { longestPass, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import type { Clock } from "../system/clock.ts";
 import type { Look } from "../system/load.ts";
+import type { Project } from "../system/store.ts";
 import type { Working } from "./apply.ts";
+import { checkoutOf } from "./checkout.ts";
 import { tried } from "./kept.ts";
 import { keepCoresInUse, keepFailure, type NamedSession, pass, type PassMeans } from "./monitor.ts";
 import { configurationOf } from "./run-read.ts";
@@ -24,8 +26,7 @@ export interface Timers {
   readonly heard: (session: HeardSession) => void;
 }
 export interface TimerMeans extends Working, Pick<PassMeans, "send" | "longestCall"> {
-  /** The folder of the project's main checkout, whose configuration says how far apart two passes are. */
-  readonly project: string;
+  readonly project: Project;
   readonly look?: Look;
 }
 
@@ -38,7 +39,7 @@ export async function setTimers({ clock: given, store, over, project, send, long
   const working: Working = { clock, store, over };
   let named: NamedSession | null = null;
   // Kept from one firing to the next are when the next is due and how many have failed, and of what a pass found nothing.
-  let { interval } = await configurationOf(project);
+  let interval = await firstInterval(project);
   let failures = 0;
   let isToldOfThem = false;
 
@@ -68,6 +69,15 @@ export async function setTimers({ clock: given, store, over, project, send, long
       named = { session, transcript: transcript ?? before?.transcript ?? null, heardAt: by === "main-thread" ? clock.now() : before?.heardAt ?? null };
     },
   };
+}
+
+/**
+ * The seconds until the first pass, by the configuration of the main checkout. A project whose disk does not say where that is keeps the
+ * core from nothing: the usual time stands until a pass has read the run's own project, and a pass tells of what it cannot read.
+ */
+async function firstInterval(project: Project): Promise<number> {
+  const configuration = await tried((async () => configurationOf(checkoutOf(project).main))());
+  return configuration.ok ? configuration.value.interval : timeBetweenPasses.decide({ setting: "watch-interval", seconds: null });
 }
 
 /**

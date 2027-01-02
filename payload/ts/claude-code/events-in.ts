@@ -13,6 +13,7 @@ import { type EventInput, type EventName, isEventName, TABLE } from "../events/t
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
 import type { Means } from "../operations/apply.ts";
+import type { HeardSession } from "../operations/monitor-timers.ts";
 import { calledTool } from "../tool-calls/called.ts";
 import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, readJson } from "./protocol.ts";
@@ -230,6 +231,16 @@ export function readEvent<Name extends EventName>(name: Name, given: Members): R
   const isWhole = (found: Members): found is EventInput<Name> => fields.every((field) => Object.hasOwn(found, field));
   if (!isWhole(input)) throw new Error("a field of the table was not read");
   return succeeded(input);
+}
+
+/** The session a listed event names, for whoever is at work between events. Null for any other call, and where the event's own reading refuses what it names. */
+export function sessionHeard({ tool, id, arguments: given }: IncomingCall): HeardSession | null {
+  if (id !== null || !isEventName(tool)) return null;
+  const [session, agent, transcript] = [FIELDS.session.read(given), FIELDS.agent.read(given), FIELDS.transcript.read(given)];
+  if (!session.ok) return null;
+  // An event that is never an agent's has no such field.
+  const isOfMain = agent.ok ? agent.value === null : !namesOf(tool).includes("agent_id");
+  return { session: session.value, transcript: transcript.ok ? transcript.value : null, by: isOfMain ? "main-thread" : "agent" };
 }
 
 /**
