@@ -19,7 +19,7 @@ export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Giv
   const answer = await askInTime(command);
   if (answer.ok) return answer.value;
   if (answer.error.why === "refused") return null;
-  throw new Error(`git could not be asked (${answer.error.why}): ${command.words("...").join(" ")}`);
+  throw new Error(`git could not be asked in ${command.folder}: ${answer.error.why}`);
 }
 
 interface Integration {
