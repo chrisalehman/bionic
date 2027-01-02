@@ -111,6 +111,7 @@ describe("PLAN", () => {
   }, LIMIT);
   test.each<readonly [string, readonly string[], boolean]>([
     ["no note", [], false], ["a note that says what it waits for", ["## Wake Note", "", "- the vendor's answer"], true], ["a heading that says it", ["## Wake Note — the vendor's answer"], true],
+    ["a heading that says it over a note that says none", ["## Wake Note — the vendor's answer", "", "(none)"], true],
     ["a note that says none", ["## Wake Note", "", "(none)"], false], ["a heading alone", ["## Wake Note", ""], false],
   ])("whether the release was put off, with %s", async (_, after, isParked) => expect((await factsOf(atWork({ after }))).isParked).toBe(isParked), LIMIT);
   test("the task whose worktree a commit is made in is given with its state and whether it waits to let the loaded text grow", async () => {

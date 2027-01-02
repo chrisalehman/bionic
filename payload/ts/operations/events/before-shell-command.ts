@@ -16,6 +16,7 @@ import type { ActiveSession } from "../../domain/agents/types.ts";
 import { noCommandInAnothersWorktree } from "../../domain/agents/worktrees.ts";
 import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { FAILING_COMMAND } from "../../domain/evidence/test-runs.ts";
+import { USUAL_LONGEST_CALL } from "../../domain/monitor/turn-and-notice.ts";
 import { actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand } from "../../domain/permissions/action-rules.ts";
 import { actionsNamed, actionsOf, projectActions } from "../../domain/permissions/actions.ts";
 import { noDestructiveDatabaseStatement } from "../../domain/permissions/database.ts";
@@ -141,15 +142,13 @@ interface Typed extends Omit<ReportedCommand, "shellCommand">, Pick<ShellCommand
   readonly commands: CommandsRun;
   readonly files: FilesTouched;
 }
-/** The harness's own, in milliseconds, where its environment gives no other. */
-const LONGEST_LIMIT = 600_000;
 function typedCommand({ shellCommand, ...call }: ReportedCommand): Typed {
   const environment = readEnvironment();
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
   const { home, longestShellCall } = environment;
   const commands = commandsRun(readCommand(shellCommand.command), { folder: call.folder, variables: home.ok ? { HOME: home.value } : {} });
-  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? LONGEST_LIMIT, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
+  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? USUAL_LONGEST_CALL, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
 }
 
 type Changing = { readonly access: "write" | "delete"; readonly path: string; readonly whole: boolean };

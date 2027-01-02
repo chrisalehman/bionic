@@ -4,6 +4,7 @@
 import type { TaskId } from "../core/ids.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
+import { isPutOff } from "../domain/close-out/put-off.ts";
 import { criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, testInForce } from "../domain/evidence/criterion.ts";
 import { confirmsTheTest, questionState, type Reading, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
@@ -13,15 +14,16 @@ import { recordsStated } from "../domain/plan/header.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
+import { AT_THE_CLOSE } from "../domain/plan/task-rules.ts";
 import type { Plan, Step, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
 import { type AskedStep, environmentsIn, isDue } from "../domain/steps/asked.ts";
+import { GROWTH } from "../domain/steps/condition-rules.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import { listed } from "../formats/documents/settings.ts";
-import { sectionsNamed, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
@@ -97,7 +99,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
     // No entry says yet that a test file landed failing, so none is known to be owed.
     owed: [],
     records: values.adrs, absent: records.is === "named" ? records.records.filter((record) => !isThere(pointsTo(record))) : [],
-    integrations, merge: await mergeOf({ main, head, integration: header.integrationBranch }), isParked: isParked(document), isMerged: integrations.length > 0,
+    integrations, merge: await mergeOf({ main, head, integration: header.integrationBranch }), isParked: isPutOff(document), isMerged: integrations.length > 0,
     standing: await standingWorktrees(asked, plan),
     evidence: run.evidence.flatMap((one) => evidenceIn(one) ?? []), deployTarget: header.deployTarget,
     evident: judged, judged,
@@ -117,8 +119,6 @@ const tasksNamed = (cell: string, { tasks }: Plan): readonly Task[] => {
   const names = new Set(listed(cell));
   return [...tasks.values()].filter(({ id }) => names.has(id));
 };
-/** The words by which a criterion is shown at the close. */
-const AT_THE_CLOSE = String(LAST_STEP);
 /** The step at which a criterion is owed, which is that of the last of its tasks, and whether all of these are over. */
 function owingTask(cell: string, plan: Plan, run: RunState): { readonly step: Step; readonly isDone: boolean } | null {
   if (cell === AT_THE_CLOSE) return { step: LAST_STEP, isDone: false };
@@ -127,8 +127,6 @@ function owingTask(cell: string, plan: Plan, run: RunState): { readonly step: St
   return last === undefined ? null : { step: last.step, isDone: named.every(({ id }) => isOver(stateOfTask(run, id).is)) };
 }
 
-/** The name of the approval by which the text every session is given may grow. */
-const GROWTH = "doctrine-growth";
 function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAStep["task"] {
   const task = id === null ? undefined : plan.tasks.get(id);
   return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: task.needs.some((need) => need.on === "approval" && need.name === GROWTH) };
@@ -138,14 +136,6 @@ function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAS
 function testsBeforeItsReviews(tasks: readonly Task[], run: RunState): boolean {
   const open = tasks.filter(({ id }) => stateOfTask(run, id).is !== "dropped");
   return open.some(({ kind, step }) => kind === "test" && step <= STEP_OF_THE_EVIDENCE) && open.some(({ kind, step }) => kind === "document" && step >= STEP_OF_THE_DOCUMENTS);
-}
-
-const WAKE_NOTE = "Wake Note";
-/** The run was put off where its plan says what it waits for before it goes on. */
-function isParked(document: WrittenDocument): boolean {
-  const [note] = sectionsNamed(document, WAKE_NOTE);
-  const first = note?.lines.find(({ text }) => !isBlank(text))?.text ?? note?.title.slice(WAKE_NOTE.length) ?? "";
-  return !/^[ \t—:-]*(?:\(?none\)?\.?)?[ \t]*$/i.test(first);
 }
 
 // ---- what the record says
