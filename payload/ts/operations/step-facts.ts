@@ -4,6 +4,7 @@
 import type { TaskId } from "../core/ids.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
+import type { TaskWorktree } from "../domain/agents/types.ts";
 import { changesSinceAnApproval } from "../domain/close-out/correction.ts";
 import { isPutOff } from "../domain/close-out/put-off.ts";
 import { type CriterionResult, criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, type TestInForce, testInForce } from "../domain/evidence/criterion.ts";
@@ -30,9 +31,10 @@ import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { known } from "./checkout.ts";
 import { ask, tipOfIntegration } from "./git-answers.ts";
-import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
+import { idsKept } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
 import { approvalsOf, branchOf, commandOf, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
@@ -147,15 +149,14 @@ function releaseCheckAt(head: Commit, command: string | null, run: RunState): Fa
   return here ? "passed" : "failed";
 }
 
-/** The worktrees of the run whose folders are still there. One whose task the plan does not have is no correction's, and is left behind as much as any. */
-async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> {
-  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (worktree) => ({ worktree, last: (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1) })));
-  return all.flatMap(({ worktree, last }) => {
-    // One that cannot be looked at is none that was taken away.
-    if (last?.run !== run.run || known(standing(last.path)) === null) return [];
-    return [{ worktree, kind: (last.task === null ? undefined : tasks.get(last.task))?.kind ?? "build" }];
-  });
+/** The worktrees of the run whose folders are still there, each as its record says last. It throws on one that cannot be looked at, which is none that was taken away. */
+export async function worktreesOfRun({ run, store }: Pick<RunUnderWay, "run" | "store">): Promise<readonly Pick<TaskWorktree, "id" | "path" | "task">[]> {
+  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (id) => ({ id, last: await lastOfWorktree(id, store) })));
+  return all.flatMap(({ id, last }) => (last?.run !== run.run || known(standing(last.path)) === null ? [] : [{ id, path: last.path, task: last.task }]));
 }
+/** One whose task the plan does not have is no correction's, and is left behind as much as any. */
+const standingWorktrees = async (under: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> =>
+  (await worktreesOfRun(under)).map(({ id, task }) => ({ worktree: id, kind: (task === null ? undefined : tasks.get(task))?.kind ?? "build" }));
 
 // ---- what came after an approval of the release
 

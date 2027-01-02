@@ -45,7 +45,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "opinion-asked": ["opinions"], "opinion-given": ["opinions"],
   "release-proposed": ["proposals"], "pull-request-recorded": ["requests"], "release-corrected": ["corrections"], "release-part-written": ["release parts"],
   "manual-action": ["told"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
-  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"],
+  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"], "handoff-written": ["handoffs"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],
 };
 function subjectsOf({ entry }: RunEntry): readonly string[] {
