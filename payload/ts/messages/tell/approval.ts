@@ -3,6 +3,7 @@ import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import type { Question } from "../../domain/declared.ts";
 import { wordingOfRule } from "../rule.ts";
+import { CALLED } from "../rules/steps.ts";
 import type { Wordings } from "../wording.ts";
 
 /** Lists of one length say of one thing what stands at the same place in each. */
@@ -52,7 +53,6 @@ export type Facts = {
   readonly "approval-state": { readonly of: string; readonly is: "absent" | "standing" | "out-of-date"; readonly at: string; readonly commit: string; readonly early: boolean; readonly waits: boolean };
 };
 
-const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
 const called = (of: string): string => CALLED[of] ?? `“${of}”`;
 
 /** A question as the principal is asked it, where a tool prints it and keeps it with the reply it waits for. */

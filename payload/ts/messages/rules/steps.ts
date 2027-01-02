@@ -19,7 +19,7 @@ const said = (...sentences: readonly string[]): string => sentences.filter((one)
 const ifAny = (names: readonly string[], sentence: (names: string) => string): string => (names.length === 0 ? "" : sentence(listed(names)));
 
 /** What a person calls what an approval is of. Any other has the name the plan gives it. */
-const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
+export const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
 const called = (of: string): string => CALLED[of] ?? of;
 const ASKED: Readonly<Record<string, string>> = { ...CALLED, step0: "this configuration", step1: "these requirements", step2: "this design", plan: "this plan", release: "this release" };
 const approvalsHeld = (standing: readonly string[]): string => (standing.length === 0 ? "The run holds none." : `It holds these: ${listed(standing)}.`);
