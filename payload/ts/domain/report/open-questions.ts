@@ -74,10 +74,10 @@ function causeAsked({ review, cause: number }: { readonly review: RunState["revi
   if (one === undefined) return settled(run.resolutions.some((by) => by.review === review && by.cause === number) ? "cause-resolved" : null);
   if (one.waived || one.cause.waived) return settled("waiver-given");
   if (one.state === "deferred") return { about: "cause", settledBy: null, isDeferred: true };
-  if (one.state === "fixed" || one.state === "refuted") return settled("cause-resolved");
   // One that is to be fixed and has no task yet is still a question of what becomes of it.
-  const tasks = tasksOf(one.cause, one.reading, run);
-  return settled(tasks.length === 0 ? null : one.cause.resolution?.task === tasks[0] ? "cause-resolved" : "cause-linked");
+  const [task] = tasksOf(one.cause, one.reading, run);
+  if (task !== undefined) return settled(one.cause.resolution?.task === task ? "cause-resolved" : "cause-linked");
+  return settled(one.state === "fixed" || one.state === "refuted" ? "cause-resolved" : null);
 }
 
 /** What the question is about, with what is known of it now. The waivers a held merge waits for are judged before it. */
