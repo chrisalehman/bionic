@@ -286,7 +286,7 @@ const seenAt = async (one: World, seconds: number, running: readonly string[] | 
 /** What was seen of the session's run, which must be one that was read. */
 async function readAt(one: World, seconds: number, running: readonly string[] | null = null) {
   const { of } = await seenAt(one, seconds, running);
-  if (of.is !== "read") throw new Error(`the run is ${of.is}`);
+  if (of.is !== "read") throw new Error("the run was not read", { cause: of });
   return of.seen;
 }
 const started = (agentCall: string, task: string | null, brief: string | null = null): SessionEntry["entry"] => ({
@@ -479,7 +479,7 @@ describe("PASS", () => {
     keepInRun(one, at(5), [landed("T1", committed(one.project, { "a.ts": "1" })), taskStarted("T2")]);
     keepLines(one, [lineOf(at(6), started("c1", "T2"))]);
     const { news, actions } = newsAndActions(await readAt(one, 200));
-    expect([news.map(({ message, about }) => `${message.message} ${about}`), actions]).toEqual([["landed-task-is-told T1"], []]);
+    expect([news.map(({ message, about }) => [message.message, about]), actions]).toEqual([[["landed-task-is-told", "T1"]], []]);
     await passAt(one, 200);
     expect([await requestedIn(one), (await lastPassOf(one))?.pendingActions]).toEqual([null, []]);
   });
@@ -678,6 +678,16 @@ describe("TEST RUNS", () => {
     keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
     expect(await waitsIn(one)).toEqual({ T9: [] });
   });
+  test("a question waived at the commit the run began from covers what needs no reading since, and no code", async () => {
+    const one = runUnderWay({ head: ["regression: 1"], tasks: ["| T1 | 4 | doc | Tell of it | - | 30 | - | README.md | - |", LAST], run: [taskStarted("T1")], session: [SHOWN] });
+    const began = git(one.project, "rev-parse", "HEAD");
+    const told = committed(one.project, { "README.md": "1" });
+    keepTestRun(one, told, 100, "passed");
+    keepInRun(one, at(101), [landed("T1", told), { kind: "step-taken", step: 6 }, ...["evidence", "adversarial", "structure"].map((question) => waiverOf(question, began))]);
+    expect(await waitsIn(one)).toEqual({ T8: [] });
+    keepTestRun(one, committed(one.project, { "a.ts": "1" }), 110, "passed");
+    expect(await waitsIn(one)).toEqual({ T8: ["reviews"] });
+  });
   test("while a page was not read nobody knows what its review came to: it holds code that waits for it, and prose goes on", async () => {
     const { one, merged } = withALanding([TASKS[0] ?? "", READ, "| T3 | 7 | doc | Tell of it | T9 | 30 | - | pond.ts | - |", "| T4 | 7 | doc | List it | T9 | 30 | - | CHANGELOG.md | - |"]);
     keepTestRun(one, merged, 100, "passed");
@@ -685,7 +695,7 @@ describe("TEST RUNS", () => {
       keepInRun(one, at(101), [{ kind: "step-taken", step: 7 }, reviewOf("evidence", merged, result)]);
       expect(await waitsIn(one)).toMatchObject({ T9: ["code"], T3: ["task"], T4: [] });
     }
-    expect(newsAndActions(await readAt(one, 120)).actions.map(({ message, about }) => `${message.message} ${about}`)).toEqual(["ready-task-is-started T4"]);
+    expect(newsAndActions(await readAt(one, 120)).actions.map(({ message, about }) => [message.message, about])).toEqual([["ready-task-is-started", "T4"]]);
   });
   test.each(["docs", ".bionic/docs", null])("a document of the plan is found where its pointer leads, in %p, and its approval stands until it changes", async (folder) => {
     const [requirements, design] = ["a.requirements.md", "a.spec.md"].map((name) => `${folder === null ? "" : `${folder}/`}specs/${name}`);
