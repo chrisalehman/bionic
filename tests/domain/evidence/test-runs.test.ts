@@ -10,7 +10,7 @@ import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts
 import type { FactsIn } from "../../../payload/ts/domain/declared.ts";
 import { rules } from "../../../payload/ts/domain/evidence/rules.ts";
 import {
-  type CommitsSince, type EndOfShellCall, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, type SaidOfHead,
+  type CommitsSince, type EndOfShellCall, failedBefore, failedTestsAt, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, type SaidOfHead,
   shownFailure, showsAFailure, testRunAt, testRunEvidence, testRunsOf,
 } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import type { FullTestRun, ShownFailure, TestRun, TestRunEvidence } from "../../../payload/ts/domain/evidence/types.ts";
@@ -246,6 +246,25 @@ describe("state-of-a-head", () => {
   });
   test("the newest run of the branch decides, and one on another branch is passed over", () => {
     expect(headState([ran(red, [change(B, "code")]), ran({ ...green, commit: B }, []), ran({ ...red, commit: C }, "elsewhere")])).toEqual({ is: "passed", run: { ...green, commit: B } });
+  });
+});
+
+describe("the tests that failed at a commit", () => {
+  const recorded = (second: number, commit: typeof A, name: string, value: string, failed: readonly string[] = []) => ({ at: at(second), step: 4, name, value, failed, commit, file: null });
+  const ofRun = recorded(10, A, "full-test-run", "2 failed", ["a.test.ts", "b.test.ts"]);
+  const earlier = (test: string, commit = A) => recorded(20, commit, "earlier-failure", test);
+  test("are those the record of its latest full test run names, and none of another commit's or of other evidence", () => {
+    expect(failedTestsAt(A, { evidence: [ofRun] })).toEqual(["a.test.ts", "b.test.ts"]);
+    expect(failedTestsAt(A, { evidence: [ofRun, recorded(30, A, "full-test-run", "1 failed", ["c.test.ts"]), recorded(40, A, "landing-check", "1 failed", ["d.test.ts"])] })).toEqual(["c.test.ts"]);
+    expect(failedTestsAt(B, { evidence: [ofRun] })).toEqual([]);
+  });
+  test("failed before the run began where each was shown to have, at that commit", () => {
+    expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts")] })).toBe(true);
+    expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts")] })).toBe(false);
+    expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts", B)] })).toBe(false);
+  });
+  test("were not where the run names none", () => {
+    expect(failedBefore(A, { evidence: [recorded(10, A, "full-test-run", "it broke off"), earlier("a.test.ts")] })).toBe(false);
   });
 });
 

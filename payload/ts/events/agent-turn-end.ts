@@ -1,4 +1,5 @@
 // The end of an agent's turn.
-import type { Handler } from "./handler.ts";
+import { atAgentTurnEnd } from "../operations/events/agent-turn-end.ts";
+import { type Handler, SILENT } from "./handler.ts";
 
-export const agentTurnEnd: Handler<"agent-turn-end"> = async () => "not-built";
+export const agentTurnEnd: Handler<"agent-turn-end"> = async (input, course) => ({ ...SILENT, refusals: await atAgentTurnEnd(input, course) });

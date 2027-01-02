@@ -51,6 +51,30 @@ export async function ownIdentity(deadline: Deadline): Promise<Result<ProcessIde
 /** Whether this very process runs, and not a later one that was given its id. */
 export const isRunning = (who: ProcessIdentity, processes: Processes): boolean => processes.get(who.pid)?.who.startedAt === who.startedAt;
 
+/**
+ * Whether the command of any process holds these words, which are read as a pattern where they are one. The answer is all that is given:
+ * a command may hold a secret, so none leaves this function.
+ */
+export async function runsWith(words: string, deadline: Deadline): Promise<Result<boolean, Unlisted>> {
+  const ran = await start("ps", ["-A", "-ww", "-o", "stat=", "-o", "command="], { folder: "/", deadline });
+  if (!ran.ok) return ran;
+  const { code, out, err } = ran.value;
+  if (code !== 0) return failed({ why: "unread", said: err });
+  const isIn = heldIn(words);
+  return succeeded(out.raw.split("\n").some((line) => {
+    const [, state, command] = /^ *(\S+) +(.*)$/.exec(line) ?? [];
+    return command !== undefined && state?.startsWith("Z") === false && isIn(command);
+  }));
+}
+function heldIn(words: string): (command: string) => boolean {
+  try {
+    const pattern = new RegExp(words);
+    return (command) => pattern.test(command);
+  } catch {
+    return (command) => command.includes(words);
+  }
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A line of another form fails the whole reading, or its process would pass for one that has ended. */
