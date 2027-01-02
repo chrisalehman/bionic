@@ -5,10 +5,10 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 import { commandOfTheReleaseCheck, type ReleaseHistory, type ReleaseRange, startOfTheReleaseRange } from "../domain/close-out/release-check.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";
 import type { RunState } from "../domain/run/types.ts";
+import type { ConfigurationValues } from "../formats/documents/configuration.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
 import { locate, worktreesFolder } from "../system/owned.ts";
 import { askInTime } from "./git-answers.ts";
-import type { RunUnderWay } from "./run-read.ts";
 
 /** The setting of a run that holds the commit the principal named for its checks to be taken from. */
 export const CHECKS_FROM = "release-check-from";
@@ -76,7 +76,11 @@ export async function copyOfChecks(project: string, commit: Commit): Promise<Res
 
 // ---- its command
 
-interface AskedCheck extends Pick<RunUnderWay, "run" | "begun" | "configuration"> {
+/** Of a run that is under way. What reads such a run asks this file for its releases, so its type is not taken from there. */
+interface AskedCheck {
+  readonly run: Pick<RunState, "settings">;
+  readonly begun: { readonly project: string };
+  readonly configuration: { readonly values: Partial<ConfigurationValues> };
   readonly header: AskedHistory["header"];
   /** What is checked: everything after the one commit, up to the other. Null for a release, which is checked since the last one. */
   readonly since: Commit | null;
