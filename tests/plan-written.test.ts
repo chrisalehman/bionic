@@ -55,7 +55,8 @@ test("how far a run has come is what its record says of its tasks, the landed on
     started(T5), { kind: "task-ready", task: T5, commit }, { kind: "landing-returned", task: T5, reason: "a test failed" },
   ] });
   const run = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
-  expect(progressOf(run)).toEqual({ begun: [T3, T5], landed: [T2, T1], dropped: [T4] });
+  if (run.is !== "read") throw new Error("the run was not read");
+  expect(progressOf(run.run)).toEqual({ begun: [T3, T5], landed: [T2, T1], dropped: [T4] });
   expect(progressOf(null)).toEqual({ begun: [], landed: [], dropped: [] });
 });
 test("the design is the page the plan names, and where that is not there the one of its own name beside the plans", async () => {

@@ -85,7 +85,11 @@ export interface PlanText {
   readonly at: string;
   readonly pointsTo: (pointer: string) => string;
 }
-export const planWritten = async (text: PlanText, store: Store): Promise<PlanWritten> => planOfRun(text, await runOfPlan(text.at, store));
+export async function planWritten(text: PlanText, store: Store): Promise<PlanWritten> {
+  const found = await runOfPlan(text.at, store);
+  const written = await planOfRun(text, found.is === "read" ? found.run : null);
+  return found.is === "not-read" ? { ...written, progress: null } : written;
+}
 /** The same for whoever has read the run that was begun for it. */
 export async function planOfRun({ file, document, present, at, pointsTo }: PlanText, run: RunState | null): Promise<PlanWritten> {
   // The design is read by the plan that stands: a waiver is recorded in a run, and a run begins with a plan that is written already.
