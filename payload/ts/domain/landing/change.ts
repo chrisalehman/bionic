@@ -1,9 +1,10 @@
 // The rules on the change that is to land: the branch it goes to, the worktree it is in, its commits, and the tests it takes out. What git
 // and the files say is handed in.
-import type { Id, TaskId } from "../../core/ids.ts";
-import { refuses } from "../../core/rule.ts";
+import type { Id, TaskId, ToolCallId } from "../../core/ids.ts";
+import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
+import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { isSameTest, type NamedTest } from "../evidence/criterion.ts";
 import type { CutLine, WorkingBranch } from "../evidence/rules.ts";
 import { testInWords } from "../plan/criteria.ts";
@@ -75,6 +76,29 @@ export const noLandingOfUnadmittedCommit = refuses({
   appliesTo: "tool", override: "allowed", measuredAfresh: [],
   decide: ({ task, unadmitted }: OfTask & { /** Those the branch brings that no rule was asked about, the oldest first. */ readonly unadmitted: readonly Commit[] }): Unadmitted | null =>
     (unadmitted.length === 0 ? null : { task, commits: unadmitted }),
+});
+
+/** What the event before a call keeps under the call's id where it let a commit of the project through. */
+export const COMMIT_LET_THROUGH = "commit";
+interface CommitMade {
+  /** The record of the session the call was made in. */
+  readonly entries: readonly SessionEntry[];
+  readonly call: ToolCallId;
+}
+export const commitWasAskedAbout = chooses({
+  name: "commit-was-asked-about",
+  decides: "bionic's rules were asked about a commit where the event before the call that made it let a commit through, by that call's id and by nothing else.",
+  appliesTo: "tool-call-ended",
+  decide: ({ entries, call }: CommitMade): boolean => entries.some((one) => one.call === call && one.entry.kind === "action-let-through" && one.entry.action === COMMIT_LET_THROUGH),
+});
+type OverUnadmitted = { readonly commits: readonly string[] };
+/** The principal may let it through, as they may any action a rule refused. */
+export const noCommitOverAnUnadmittedOne = refuses({
+  name: "no-commit-over-an-unadmitted-one",
+  decides: "No commit is made over one that none of bionic's rules was asked about, until that one is made again, or is named with a reason in an action by hand.",
+  appliesTo: "shell-command", override: "allowed", measuredAfresh: [],
+  decide: ({ unadmitted }: { /** Those the branch holds and the working branch does not, the first found first. */ readonly unadmitted: readonly Commit[] }): OverUnadmitted | null =>
+    (unadmitted.length === 0 ? null : { commits: unadmitted }),
 });
 
 type Again = { readonly task: string; readonly stands: string; readonly reason: string };
@@ -163,5 +187,6 @@ export const criterionKeepsItsTest = refuses({
 
 export const changeRules = [
   branchToLandOntoIsThere, workingBranchHasOneCheckout, noLandingOntoProtectedBranch, noLandingFromNoBranch, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOfUnadmittedCommit,
+  commitWasAskedAbout, noCommitOverAnUnadmittedOne,
   changeIsNotOfWhatStandsAlready, cutTestHasItsLine, cutTestHoldsInTheChange, criterionKeepsItsTest,
 ] as const;

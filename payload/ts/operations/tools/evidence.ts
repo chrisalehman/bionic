@@ -11,7 +11,7 @@ import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
   commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, type CutLine, cutTestNamesWhatTakesItsPlace, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
   evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
-  type TestAtTheStart, testRunIsOfCommittedCode, testThatTakesItsPlaceWasSeenToFail, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
+  type TestAtTheStart, testThatTakesItsPlaceWasSeenToFail, walkKeepsWhatItShowed, walkRecordHasItsForm,
 } from "../../domain/evidence/rules.ts";
 import { failedFirstIn, failedTestsIn, headState, latestFullTestRun, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
 import type { EvidenceName } from "../../domain/evidence/types.ts";
@@ -39,6 +39,7 @@ import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.
 import { documentsOf } from "../plan-written.ts";
 import { landedOf, reviewGiven } from "../reviews.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
+import { TEST_RUN } from "../shell-call-ended.ts";
 import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
 
 // ---- what a call is judged by
@@ -59,7 +60,7 @@ async function standingOf(called: Called): Judging<Standing> {
 }
 
 /** Why a test run that was made shows nothing. It is empty where the run shows something, or was made under another configuration. */
-const TELLING = [testRunRanToItsEnd, testRunIsOfCommittedCode, passingTestRunNeedsAShownFailure] as const;
+const TELLING = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;
 const whyNothing = (made: MadeTestRun | null | undefined): readonly Said[] => (made == null ? [] : consult(TELLING, made, [], "never"));
 
 /** What is to be recorded, and what the tool says once it is. */

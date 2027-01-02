@@ -201,4 +201,6 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0167","override":null,"entry":{"kind":"run-opened-again"}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:59:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0181","override":null,"entry":{"kind":"commit-not-admitted","commit":"9c1d4e7f2a5b8c3d6e9f0a1b2c4d5e7f8a9b0c1d"}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T11:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0160","override":null,"entry":{"kind":"run-closed","how":"finished","reason":null}}

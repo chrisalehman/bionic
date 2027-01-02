@@ -528,14 +528,14 @@ export const testThatTakesItsPlaceWasSeenToFail = refuses({
 
 // ---- what a test run showed
 
-const resultOfATestRun = chooses({
+export const resultOfATestRun = chooses({
   name: "result-of-a-test-run",
   decides: "A test run passed only where the harness reports a completed call in the foreground, and failed only where the command ended by itself with a failing exit code. Any other report is of no result.",
   appliesTo: "tool-call-ended",
   decide: (end: EndOfShellCall) => resultOf(end),
 });
 
-const callThatShowsAFailure = chooses({
+export const callThatShowsAFailure = chooses({
   name: "call-that-shows-a-failure",
   decides: "The shell of a session has shown that it reports a failure once a command of any kind was reported to end by itself with an exit code from 1 to 127.",
   appliesTo: "shell-command-failed",

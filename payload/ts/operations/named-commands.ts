@@ -41,6 +41,13 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
   return id.value;
 }
 
+/** As a test run keeps it: the commit a checkout is at, and whether it holds no change that is not committed. Null where git did not say both. */
+export type StateOfAWorktree = { readonly commit: Commit; readonly clean: boolean } | null;
+export async function stateOfAWorktree(top: string, commit: Commit | null): Promise<StateOfAWorktree> {
+  const changes = commit === null ? null : await ask(COMMANDS.status(top));
+  return commit === null || changes === null ? null : { commit, clean: changes.length === 0 };
+}
+
 /** What the named commands begin with that are made of more than one of the project's own. */
 const COMPOSED = ["sh -c ", OF_A_LANDING];
 
