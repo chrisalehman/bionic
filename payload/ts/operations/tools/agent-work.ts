@@ -4,11 +4,10 @@ import { consult } from "../../core/consult.ts";
 import { parseId, type RunName, type SessionId, type TaskId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOfValue } from "../../core/text/digest.ts";
-import { parseSpan } from "../../core/text/span.ts";
-import { secondsIn } from "../../core/time.ts";
-import { filesIn } from "../../domain/agents/brief-reader.ts";
+import { parseMinutes } from "../../core/text/span.ts";
+import { filesIn, readBrief } from "../../domain/agents/brief-reader.ts";
 import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../../domain/agents/briefs.ts";
-import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
+import { agentName, agentsHeld, filesHeld, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
 import { binds } from "../../domain/agents/instructions.ts";
 import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noRulingForAgentNotReached, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
@@ -27,7 +26,7 @@ import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { isRefusal } from "../overrides.ts";
 import { probedNow } from "../readiness.ts";
-import { type OpenRun, openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread } from "../runs.ts";
+import { type OpenRun, openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread, whatIsUnread } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
 
@@ -126,11 +125,8 @@ async function deliveryTold(entry: AgentEntry, project: string, { clock, store }
   const { state, task } = entry;
   const of = { agent: agentName(entry), task: task ?? "", ...("at" in state ? { closed: state.is, closedAt: state.at } : { closed: "", closedAt: "" }) };
   const brief = await briefOf(entry, store);
-  if (brief === null) {
-    const lastSign = "at" in state ? state.at : entry.joined?.at ?? entry.at;
-    return { message: "agent-delivery", facts: { ...of, is: entry.brief === null ? "no-brief" : "brief-not-read", artifact: "", because: "", why: "", progress: "", lastSign } };
-  }
-  const { delivery, lastSign } = await deliveryNow({ entry, brief, project, now: clock.now(), turnHasJustEnded: false });
+  const { delivery, lastSign } = await deliveryNow({ entry, brief: brief ?? readBrief(""), project, now: clock.now(), turnHasJustEnded: false });
+  if (brief === null) return { message: "agent-delivery", facts: { ...of, is: entry.brief === null ? "no-brief" : "brief-not-read", artifact: "", because: "", why: "", progress: "", lastSign } };
   return {
     message: "agent-delivery",
     facts: {
@@ -181,9 +177,9 @@ export async function extend({ agent: given, why, to }: MoreTime, called: Called
   const refusals = consult(TIME_RULES, { session, given, entry }, openedIn(TIME_RULES, called), "at-first-refusal");
   if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
 
-  const span = to === null ? null : parseSpan(to);
+  const span = to === null ? null : parseMinutes(to);
   if (span?.ok === false) throw new Error(`${to} was taken for a span of time and is none`);
-  const minutes = span === null ? null : Math.ceil(span.value / secondsIn(0, 1, 0));
+  const minutes = span?.value ?? null;
   const { agentCall } = entry;
   const [agent, wasOpened] = [agentName(entry), !isOpen(entry)];
   const notOpened = wasOpened ? notKept(await addToSession(id, { kind: "agent-entry-opened-again", agentCall }, working, call)) : null;
@@ -221,7 +217,7 @@ export async function addFiles({ agent: given, files: named, why }: MoreFiles, c
   const refusals = consult(FILE_RULES, { task: task.value, given, entry, briefed, files: paths }, openedIn(FILE_RULES, called), "at-first-refusal");
   if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
 
-  const held = [...new Set([...briefed, ...filesAdded(entry)])];
+  const held = filesHeld(entry, briefed);
   const added = paths.filter((file) => !held.includes(file));
   const agent = agentName(entry);
   const fault = notKept(await addToSession(id, { kind: "agent-files-added", agentCall: entry.agentCall, files: added, reason: why }, working, call));
@@ -232,10 +228,10 @@ export async function addFiles({ agent: given, files: named, why }: MoreFiles, c
 async function taskNotStarted(given: string, run: RunName | null, agents: readonly AgentEntry[], store: Called["store"]): Promise<Result<TaskId | null, ReadingOfRun>> {
   const named = parseId("task", given);
   const own = run === null || !named.ok || agents.some(({ task }) => task === given) ? null : await runNamed(run, store);
-  if (own === null || own.is === "none" || !named.ok) return succeeded(null);
-  if (own.is === "not-read") return failed(own.reading);
-  // Nobody reads the plan of a run that is closed, and it starts no agent any more.
-  if (own.plan === null) return own.run.closed === null ? failed({ run: own.run.run, record: "read", plan: "absent" }) : succeeded(null);
+  const unread = own === null ? null : whatIsUnread(own);
+  if (unread !== null) return failed(unread);
+  // A run that is closed has no plan to look in, and starts no agent any more.
+  if (own?.is !== "read" || own.plan === null || !named.ok) return succeeded(null);
   const reading = readPlan(own.plan);
   // A row with a fault is a task of the plan too.
   const isOfPlan = soundOf(reading).tasks.has(named.value) || (!reading.valid && reading.faults.some(({ in: at }) => at.part === "task" && at.task === given));

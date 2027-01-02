@@ -3,8 +3,7 @@ import type { RawText } from "../../core/calls.ts";
 import { parseId } from "../../core/ids.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { withoutMark } from "../../core/text/marks.ts";
-import { parseSpan } from "../../core/text/span.ts";
-import { secondsIn } from "../../core/time.ts";
+import { parseMinutes } from "../../core/text/span.ts";
 import { listed } from "../../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import { type BodyLine, bodyOf } from "../../formats/documents/written-document.ts";
@@ -60,8 +59,8 @@ function pathIn(words: string): string | null {
 /** Up to the first full stop, comma, semicolon or bracket. */
 const clauseIn = (words: string): string => trimmed(withoutNote(words).replace(/\.(?:[ \t].*)?$/s, "").replace(/[ \t]*[(;,].*$/s, ""));
 function minutesIn(words: string): number | null {
-  const seconds = parseSpan(clauseIn(words));
-  return seconds.ok ? Math.ceil(seconds.value / secondsIn(0, 1, 0)) : null;
+  const minutes = parseMinutes(clauseIn(words));
+  return minutes.ok ? minutes.value : null;
 }
 /** All of it, whatever it says, without the one pair of marks a command stands in. */
 function sentenceIn(words: string): string | null {

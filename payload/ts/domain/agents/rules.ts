@@ -5,7 +5,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { type ChangeResult, notKept } from "../../formats/change.ts";
 import { startRules } from "./at-start.ts";
 import { briefRules } from "./briefs.ts";
-import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
+import { agentName, agentsHeld, filesHeld, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";
@@ -274,7 +274,7 @@ export const noFilesAlreadyHeld = refuses({
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ entry, briefed, files }: FilesToAdd): Files | null => {
     if (entry === null) return null;
-    const held = [...briefed, ...filesAdded(entry)];
+    const held = filesHeld(entry, briefed);
     return files.every((file) => held.includes(file)) ? { files } : null;
   },
 });

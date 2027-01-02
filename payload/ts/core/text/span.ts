@@ -28,3 +28,8 @@ export function parseSpan(words: string): Result<number, { readonly why: "not-on
   const seconds = hours !== undefined ? secondsIn(count, 0, 0) : minutes !== undefined ? secondsIn(0, count, 0) : count;
   return seconds > 0 && Number.isSafeInteger(seconds) ? succeeded(seconds) : failed({ why: "not-one-span" });
 }
+/** The same in whole minutes. One that has begun counts as one, so that no time is cut off. */
+export function parseMinutes(words: string): ReturnType<typeof parseSpan> {
+  const seconds = parseSpan(words);
+  return seconds.ok ? succeeded(Math.ceil(seconds.value / secondsIn(0, 1, 0))) : seconds;
+}

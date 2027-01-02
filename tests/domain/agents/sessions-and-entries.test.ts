@@ -4,7 +4,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
+import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, filesAdded, filesHeld, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
 import * as declared from "../../../payload/ts/domain/agents/rules.ts";
 import { isActive, type KeptOfSessions, recordsToRead, sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -182,6 +182,8 @@ describe("ENTRIES", () => {
     expect(entryOf(state, "one").moreTime).toEqual([{ at: at(3), agentCall: call("call-one"), minutes: 90, reason: "slow" }, { at: at(5), agentCall: call("call-one"), minutes: null, reason: "slow" }]);
     expect(filesAdded(entryOf(state, "one"))).toEqual(["a", "b", "c"]);
     expect(filesAdded(entryOf(state, "two"))).toEqual([]);
+    expect(filesHeld(entryOf(state, "one"), ["z", "b", "z"])).toEqual(["z", "b", "a", "c"]);
+    expect(filesHeld(entryOf(state, "two"), ["z"])).toEqual(["z"]);
   });
 
   const AFTER_THE_CLOSE: readonly (readonly [string, Told])[] = [

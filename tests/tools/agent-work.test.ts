@@ -9,7 +9,6 @@ import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOfValue } from "../../payload/ts/core/text/digest.ts";
 import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
-import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
@@ -22,7 +21,7 @@ import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { git } from "../support/host.ts";
 import { directedBy, keepRun } from "../support/recorded-run.ts";
-import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepJoin, keepLines, keptAt, keptLines, lineOf, SESSION } from "../support/recorded-session.ts";
 import { beginRun, keepBrief, keepInRun, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
 import { answer as answerNow, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice as twiceNow } from "../support/tool-answers.ts";
@@ -95,8 +94,7 @@ type Of<Kind extends Told["kind"]> = Extract<Told, { readonly kind: Kind }>;
 /** What a session's record holds of these kinds, each with whether a tool's call led to it. */
 function kept<Kind extends Told["kind"]>(one: World, kinds: readonly Kind[], of: string = SESSION): readonly (readonly [Of<Kind>, boolean])[] {
   const isOne = (entry: Told): entry is Of<Kind> => kinds.some((kind) => kind === entry.kind);
-  const { entries } = valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, sessionRecord.place, { session: of }))) }));
-  return entries.flatMap(({ entry, call: by }) => (isOne(entry) ? [[entry, by !== null] as const] : []));
+  return keptLines(one, of).flatMap(({ entry, call: by }) => (isOne(entry) ? [[entry, by !== null] as const] : []));
 }
 /** Does something while the session's record may not be written. */
 async function unwritable<T>(one: World, of: string, work: () => Promise<T>): Promise<T> {
@@ -549,14 +547,23 @@ describe("agent check-delivery", () => {
     expect(await answer(claude, "agent_check-delivery", { agent: "filler" })).toEqual(done(delivery("filler", { is: "brief-not-read" })));
     expect(await answer(claude, "agent_check-delivery", { agent: idFor("filler") })).toEqual(done(delivery("filler", { is: "brief-not-read" })));
   }, LIMIT);
+  /** How many seconds ago the one agent of the run last showed itself. */
+  async function shownBy(one: World): Promise<number> {
+    await using claude = inSession(one, SESSION);
+    const { result: { text } } = await claude.call(`${OWN_TOOL}agent_check-delivery`, {});
+    return Date.now() / 1000 - secondsOfWritten(text.match(/is there at (\S+Z)/)?.[1] ?? "");
+  }
+  test.each<readonly [string, Start]>([["has no brief", {}], ["has a brief that is missing", { brief: "gone" }]])("more time for an agent that %s is a sign of it as it is for any other", async (_, started) => {
+    const one = underWay();
+    start(one, "digger", { began: 30, ...started });
+    expect(await shownBy(one)).toBeGreaterThan(29 * MINUTE);
+    keep(one, 5 * MINUTE, [{ kind: "agent-time-extended", agentCall: idOf("tool-call", callOf("digger")), minutes: 30, reason: "it digs on" }]);
+    expect(await shownBy(one)).toBeLessThan(6 * MINUTE);
+  }, LIMIT);
   test("when an agent last showed itself is when it last wrote, and where it wrote nothing when it began", async () => {
     const one = underWay();
     start(one, "digger", { brief: [ARTIFACT], began: 30 });
-    const shown = async (): Promise<number> => {
-      await using claude = inSession(one, SESSION);
-      const { result: { text } } = await claude.call(`${OWN_TOOL}agent_check-delivery`, {});
-      return Date.now() / 1000 - secondsOfWritten(text.match(/is there at (\S+Z)/)?.[1] ?? "");
-    };
+    const shown = (): Promise<number> => shownBy(one);
     expect(await shown()).toBeGreaterThan(29 * MINUTE);
     put(at(one, "out/a.md"), "done");
     expect(await shown()).toBeLessThan(MINUTE);
