@@ -147,8 +147,8 @@ function copyOf(id: string, copies: readonly PluginCopy[]): PluginCopy | undefin
   return own.find(({ folder, declares }) => declares === folder) ?? own[0];
 }
 
-/** What puts one on the machine, in order. */
-export function toInstall(name: DependencyName, plugins: readonly InstalledPlugin[] | null, { copies, catalogs, skills, layout }: OnDisk): readonly SetupChange[] {
+/** What puts one on the machine, in order. Of one that is more than its program the rest may be missing alone: `there` is whether the program is. */
+export function toInstall(name: DependencyName, plugins: readonly InstalledPlugin[] | null, { copies, catalogs, skills, layout }: OnDisk, there: There): readonly SetupChange[] {
   if (isPlugin(name)) {
     const id = idOf(name);
     const copy = plugins === null ? undefined : copyOf(id, copies);
@@ -168,7 +168,7 @@ export function toInstall(name: DependencyName, plugins: readonly InstalledPlugi
     case "skill-repository": return [program("git", "clone", "--depth", "1", `https://github.com/${source.name}.git`, `${skills}/${name}`)];
     // The command names the program itself, so that no package is looked up each time the line is drawn.
     case "npm-status-line": return [
-      program("npm", "install", "-g", source.name, "--silent"),
+      ...(there === true ? [] : [program("npm", "install", "-g", source.name, "--silent")]),
       { changes: "claude-setting", member: ["statusLine", "type"], to: "command" },
       { changes: "claude-setting", member: ["statusLine", "command"], to: source.name },
       ...(layout.is === "ours" ? [] : [{ changes: "status-line-layout", path: layout.path, over: layout.is === "other" } as const]),
