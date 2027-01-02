@@ -3,7 +3,7 @@
 // the plugin as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
@@ -124,7 +124,7 @@ describe("evidence add, its files", () => {
     ));
     expect(evidence(where)).toEqual([]);
   }, LIMIT);
-  test("none is recorded where the working branch has no commit, git says nothing, the record cannot be written or the run is over", async () => {
+  test("none is recorded where the working branch has no commit, git says nothing, the configuration cannot be read, the record cannot be written or the run is over", async () => {
     const where = atWork();
     document(where, LOG, "all is well");
     keepShownFailure(where, past(1));
@@ -138,6 +138,11 @@ describe("evidence add, its files", () => {
     const [words, failed] = await ask(where, "evidence_add", GIVEN);
     expect([failed, words.includes("git did not say at which commit the project stands"), words.includes("nothing was done")]).toEqual([true, true, true]);
     writeFileSync(named, held);
+    const settings = join(where.project, ".bionic/config.yaml");
+    chmodSync(settings, 0o000);
+    const [unread, refused] = await ask(where, "evidence_add", GIVEN);
+    expect([refused, unread.includes("the configuration of the project cannot be read"), unread.includes("nothing was done")]).toEqual([true, true, true]);
+    chmodSync(settings, 0o600);
     await expectNothingRecorded(where, { tool: "evidence_add", given: GIVEN, notRecorded: "bionic: it could not be made sure that the evidence in" });
   }, LIMIT);
   test("it is the orchestrator's alone", async () => expectOnlyTheOrchestrator(withPlan(), "evidence_add", GIVEN), LIMIT);

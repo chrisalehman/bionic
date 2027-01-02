@@ -2,6 +2,7 @@
 // their order, and records what a later event or tool rests on before the command runs. Every rule is asked, so that one answer says all
 // that stands against a command and one override can open all of it. What the answer rests on and cannot be read refuses the command.
 import type { ShellCommandCall } from "../../core/calls.ts";
+import { once } from "../../core/command-words.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { maskCommand } from "../../core/mask.ts";
@@ -16,6 +17,7 @@ import type { ActiveSession } from "../../domain/agents/types.ts";
 import { noCommandInAnothersWorktree } from "../../domain/agents/worktrees.ts";
 import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { FAILING_COMMAND } from "../../domain/evidence/test-runs.ts";
+import { USUAL_LONGEST_CALL } from "../../domain/monitor/turn-and-notice.ts";
 import { actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand } from "../../domain/permissions/action-rules.ts";
 import { actionsNamed, actionsOf, projectActions } from "../../domain/permissions/actions.ts";
 import { noDestructiveDatabaseStatement } from "../../domain/permissions/database.ts";
@@ -26,7 +28,7 @@ import type { Override, OverrideKey, StandingPermission } from "../../domain/per
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { readCommand } from "../../domain/shell-command/command-text.ts";
 import { filesTouched } from "../../domain/shell-command/files-touched.ts";
-import { commitsIn, gitCommandsIn } from "../../domain/shell-command/git-commands.ts";
+import { commitsIn, gitCommandsIn, makesACommit } from "../../domain/shell-command/git-commands.ts";
 import { kindsIn } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
@@ -45,14 +47,14 @@ import { holds, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { askedBy, memoryWritten, ownerOf, type Place, placeOf, placeOfAPush } from "../asked.ts";
+import { askedBy, type InputOf, memoryWritten, ownerOf, type Place, placeOf, placeOfAPush } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { ask } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
 import { hasRunnerAt, namedTestRun, type PlaceOfARun } from "../named-commands.ts";
-import { configurationOf, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import { CONFIGURATION, configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -91,8 +93,6 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
 }
 
 // ---- the rules, in their order
-
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 const STORE = [noCommandIntoProtectedStore] as const;
 const WHO = [noCommandWithAgentsNotToldApart, noCommandWithoutRecordedStart] as const;
@@ -141,15 +141,13 @@ interface Typed extends Omit<ReportedCommand, "shellCommand">, Pick<ShellCommand
   readonly commands: CommandsRun;
   readonly files: FilesTouched;
 }
-/** The harness's own, in milliseconds, where its environment gives no other. */
-const LONGEST_LIMIT = 600_000;
 function typedCommand({ shellCommand, ...call }: ReportedCommand): Typed {
   const environment = readEnvironment();
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
   const { home, longestShellCall } = environment;
   const commands = commandsRun(readCommand(shellCommand.command), { folder: call.folder, variables: home.ok ? { HOME: home.value } : {} });
-  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? LONGEST_LIMIT, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
+  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? USUAL_LONGEST_CALL, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
 }
 
 type Changing = { readonly access: "write" | "delete"; readonly path: string; readonly whole: boolean };
@@ -172,7 +170,7 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
   const who = await whoRuns(typed, changed.map(({ at }) => at), { entry, agents: session.agents }, store);
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
-  const configuration = await configurationOf(checkout.main);
+  const configuration = mustBeRead(await configurationOf(checkout.main));
   const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run });
   return {
     ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
@@ -180,19 +178,11 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
   };
 }
-/** What is read at the first time it is asked for, and not again. */
-function once<T>(reading: () => Promise<T>): () => Promise<T> {
-  let found: Promise<T> | undefined;
-  return () => (found ??= reading());
-}
 
 // ---- who runs it
 
-/** What of git's commands makes a commit, or sets a branch to one. */
-const COMMITTING: ReadonlySet<string> = new Set(["commit", "merge", "revert", "cherry-pick", "am", "rebase", "commit-tree", "update-ref"]);
-
 async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed: readonly Place[], { entry, agents }: Pick<Found["who"], "entry" | "agents">, store: Store): Promise<Found["who"]> {
-  const made = gitCommandsIn(commands).filter(({ name }) => name !== null && COMMITTING.has(name));
+  const made = gitCommandsIn(commands).filter(makesACommit);
   // One whose folder or repository the text does not say may be a commit in the project.
   const placed = made.map(({ where, repositoryNamed }) => (repositoryNamed || where.folders === null ? null : where.folders.flatMap((folder) => checkoutAt(folder, checkout) ?? [])));
   const commits = placed.some((one) => one === null || one.length > 0);
@@ -207,7 +197,7 @@ async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed:
 // ---- what of it is not free
 
 async function actionsIn({ agent, command, commands, files, checkout }: Typed, changed: readonly Changed[], run: Found["run"]): Promise<Pick<Found, "actions" | "pushes">> {
-  const settings = pathIn(checkout.main, ".bionic/config.yaml");
+  const settings = pathIn(checkout.main, CONFIGURATION);
   const { asks, commands: listed, faults } = askedBy(known(await readAnyText(settings)) ?? "");
   const named = actionsNamed({ text: command, run: commands, files }, projectActions(listed, faults));
   const pushes = await Promise.all(named.pushes.map(async (push) => ({ ...push, place: await placeOfAPush(push.git.where.meant) })));
@@ -238,13 +228,13 @@ async function integrationBranchOf(run: RunUnderWay | null): Promise<string | nu
 
 // ---- what of it is heavy for the machine
 
-async function heavyIn({ session, agent, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
+async function heavyIn({ session, agent, project, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
   const declared = { "test-command": settings["test-command"] ?? null, "heavy-commands": settings["heavy-commands"] ?? null };
   const byAgent = agent !== null;
   const one = {
     typed: { run: commands, declared, background, timeLimitMs }, byAgent, namedByATool, toldBefore: [],
     settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
-    hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
+    project: project.folder, hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
   };
   // What the session was told is read only where it can change what is told.
   return heavyCommandIsMoreForAnAgent.decide(one)?.once === true

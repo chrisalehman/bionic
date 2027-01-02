@@ -199,6 +199,18 @@ describe("what needs no reading", () => {
     expect(await where([upTo(at.written)], { branch: await since("beside") })).toBe("not covered, owes a reading");
   }, LIMIT);
 
+  test("a clean merge counts by the integration branch as it was last fetched, and by the local one where it never was", async () => {
+    const own = await since("merge");
+    const merged = (): Promise<string> => where([upTo(at.fix)], { branch: own });
+    const fetched = git(main, "rev-parse", "refs/remotes/origin/main");
+    git(main, "update-ref", "refs/remotes/origin/main", at.base);
+    expect(await merged()).toBe("not covered, owes a reading");
+    git(main, "update-ref", "-d", "refs/remotes/origin/main");
+    expect(await merged()).toBe("covered");
+    git(main, "update-ref", "refs/remotes/origin/main", fetched);
+    expect(await merged()).toBe("covered");
+  }, LIMIT);
+
   test("documents of the release need none once the release check passed at them or later", async () => {
     const { base, since: all } = await since("fix");
     const branch = { base, since: all.map((one) => (one.commit === at.fix ? { ...one, changes: "release-documents" as const } : one)) };

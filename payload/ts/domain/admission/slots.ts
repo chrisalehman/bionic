@@ -1,10 +1,14 @@
 // What the entries of admission control's record add up to: the slots there are, and where a request stands among them. It is asked of
 // the entries alone and of their order, so every session on the machine gets the same answer.
-import type { AgentId } from "../../core/ids.ts";
+import type { AgentId, RunName } from "../../core/ids.ts";
 import { sum } from "../../core/numbers.ts";
+import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
-import type { JoinedAgentEntry } from "../agents/types.ts";
-import { counted } from "./capacity.ts";
+import { isOpen } from "../agents/entries.ts";
+import { isReadOnly } from "../agents/roles.ts";
+import type { AgentEntry, JoinedAgentEntry } from "../agents/types.ts";
+import { entriesOfKind } from "../run/entries.ts";
+import { counted, type WritingAgentsAsked } from "./capacity.ts";
 import type { Slot, SlotRequest } from "./types.ts";
 
 /**
@@ -91,4 +95,30 @@ export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequ
   if (room === null) return { answer: isFirst ? "let-in" : "not-measured", cores, promised, room };
   const free = Math.max(0, counted(room.capacity - room.inUse - promised));
   return { answer: (isFirst ? free > 0 : cores <= free) ? "let-in" : "no-room", cores, free, promised, room };
+}
+
+// ---- what is at work
+
+/**
+ * The agents of a run that may write and are at work. An open entry alone does not say so: an agent that has ended keeps its entry until
+ * it is closed, and only its slot is given back. One that joined after its reservation had lapsed holds no slot and works all the same,
+ * and where no request was made for an agent nothing says that it has ended.
+ */
+export function writersAtWork(run: RunName | null, agents: readonly AgentEntry[], entries: readonly AdmissionEntry[]): readonly AgentEntry[] {
+  const standing = new Set(slotsOf(entries).map(({ request }) => request.request));
+  const lapsed = new Set(entriesOfKind(entries, "reservation-lapsed").map(({ request }) => request));
+  const requests = entriesOfKind(entries, "slot-requested");
+  const isAtWork = ({ agentCall, joined }: AgentEntry): boolean => {
+    const own = requests.filter(({ work }) => (work.kind === "agent-start" ? work.call === agentCall : work.kind === "agent-message" && work.agent === joined?.agent)).map(({ request }) => request);
+    return own.length === 0 || own.some((request) => standing.has(request)) || (joined !== null && own.every((request) => lapsed.has(request)));
+  };
+  return agents.filter((one) => one.run === run && !isReadOnly(one.role) && isOpen(one) && isAtWork(one));
+}
+
+/** How long the heavy commands that wait for room have waited, all together, and how long those that were let in have run. */
+export function timesOfCommands(entries: readonly AdmissionEntry[], now: Timestamp): Pick<WritingAgentsAsked, "testsWaited" | "testsRan"> {
+  const commands = slotsOf(entries).filter(({ request }) => request.work.kind === "heavy-command");
+  const secondsOfThose = (isLetIn: boolean): number =>
+    sum(commands.filter(({ request }) => (atItsPlace(entries, request.request).answer === "let-in") === isLetIn).map(({ request }) => secondsBetween(request.at, now)));
+  return { testsWaited: secondsOfThose(false), testsRan: secondsOfThose(true) };
 }
