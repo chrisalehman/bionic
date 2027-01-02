@@ -371,7 +371,7 @@ async function testIntended(found: Found, working: Working): Promise<boolean> {
   if (place === null) return false;
   const changes = await ask(COMMANDS.status(place.folder));
   const state = changes === null ? null : { commit: place.commit, clean: changes.length === 0 };
-  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state } as const;
+  const entry = { kind: "test-run-intended", command: maskCommand(command), typed: digestOf(command.raw), configuration: digestOf(bytes), state } as const;
   must(await byThisCore(working, (by) => addEntry(testRuns, { worktree: place.worktree }, { ...by, session, call: toolCall, override: null, entry })));
   return true;
 }

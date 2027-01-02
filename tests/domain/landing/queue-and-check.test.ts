@@ -414,7 +414,7 @@ interface Ran { readonly second?: number; readonly command?: typeof CHECK; reado
 function ran({ second = 1, command = CHECK, configuration = APPROVED, before = { commit: MERGED, clean: true }, after = before, as = "passed", by = shown("a-failure") }: Ran = {}): MadeTestRun {
   const entry = { core: { pid: 1, startedAt: at(0) }, session: OWN, override: null, call: idOf("tool-call", `run-${second}`) };
   const record: readonly TestRunEntry[] = [
-    { ...entry, at: at(second), entry: { kind: "test-run-intended", command, configuration, state: before } },
+    { ...entry, at: at(second), entry: { kind: "test-run-intended", command, typed: null, configuration, state: before } },
     ...(as === null ? [] : [{ ...entry, at: at(second + 1), entry: { kind: "test-run-reported" as const, ran: command, state: after, report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" } } }]),
   ];
   const [run] = testRunsOf(TREE, record);
