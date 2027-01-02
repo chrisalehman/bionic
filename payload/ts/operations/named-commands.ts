@@ -7,13 +7,13 @@ import { isBlank } from "../core/text/blanks.ts";
 import { commandOfALandingCheck } from "../domain/landing/check.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
-import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
-import { commandOf } from "./run-read.ts";
+import { checkOfTheVersion, toRelease, versionOf } from "./releases.ts";
+import { commandOf, type RunUnderWay } from "./run-read.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {
@@ -38,7 +38,9 @@ export function testRunsKeptUnder(worktree: string | null): WorktreeId {
 const TIMED = `${RUNNER} --timed`;
 /** What the named commands begin with that are made of more than one of the project's own. */
 const OF_A_LANDING = "BIONIC_LANDING_BASE=";
-const COMPOSED = ["sh -c ", OF_A_LANDING];
+/** A release check goes first into the folder it is read from. */
+const OF_A_RELEASE = "(cd ";
+const COMPOSED = ["sh -c ", OF_A_LANDING, OF_A_RELEASE];
 
 interface Typed {
   readonly command: RawText;
@@ -46,8 +48,8 @@ interface Typed {
   readonly folder: string;
   readonly checkout: Checkout;
   readonly settings: Partial<ConfigurationValues>;
-  /** The open run the call is made in. It is asked for only where the command could be the check of a landing. */
-  readonly run: () => Promise<RunState | null>;
+  /** The open run the call is made in. It is asked for only where the command could be the check of a landing or of a release. */
+  readonly run: () => Promise<RunUnderWay | null>;
 }
 /**
  * Where the tests run that a typed command was named for. Null for every other command, and for a named one that is typed elsewhere than at
@@ -60,14 +62,22 @@ export async function namedTestRun({ command: { raw }, folder, checkout, setting
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings)));
+  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || (raw.startsWith(OF_A_RELEASE) && raw === (await releaseCheck(await run()))) || (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings)));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
 }
 const hasRunner = async (folder: string, commit: Commit): Promise<boolean> => (await ask(COMMANDS.filesAt(folder, { commit })))?.includes(RUNNER) === true;
 
 /** That of each landing that was prepared. Where the project has a release check it is a part of the command, and the one that names the command says which. */
-function landingChecks(run: RunState | null, settings: Typed["settings"]): readonly string[] {
+function landingChecks(under: RunUnderWay | null, settings: Typed["settings"]): readonly string[] {
   const [releaseCheck, command] = [settings["release-check"] ?? null, settings["landing-command"] ?? null];
-  if (run === null || (releaseCheck !== null && !isBlank(releaseCheck))) return [];
-  return landingQueueOf(run).flatMap(({ prepared }) => (prepared === null ? [] : commandOfALandingCheck.decide({ base: prepared.base, commit: prepared.commit, releaseCheck: null, command }) ?? []));
+  if (under === null || (releaseCheck !== null && !isBlank(releaseCheck))) return [];
+  return landingQueueOf(under.run).flatMap(({ prepared }) => (prepared === null ? [] : commandOfALandingCheck.decide({ base: prepared.base, commit: prepared.commit, releaseCheck: null, command }) ?? []));
+}
+/** That of the version the run's working branch holds now. */
+async function releaseCheck(under: RunUnderWay | null): Promise<string | null> {
+  if (under === null) return null;
+  const at = await toRelease(under);
+  const version = await versionOf(at);
+  const check = version.ok ? await checkOfTheVersion(at, version.value) : version;
+  return check.ok ? check.value?.command ?? null : null;
 }

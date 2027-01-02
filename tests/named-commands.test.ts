@@ -7,19 +7,27 @@ import { succeeded } from "../payload/ts/core/result.ts";
 import { commandOfALandingCheck } from "../payload/ts/domain/landing/check.ts";
 import { checkoutOf } from "../payload/ts/operations/checkout.ts";
 import { namedTestRun, testRunsKeptUnder } from "../payload/ts/operations/named-commands.ts";
+import { type RunUnderWay, runUnderWay } from "../payload/ts/operations/run-read.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import { git } from "./support/host.ts";
+import { SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { beginRun, committed, keepInRun, keepWorktree, repositoryWorld, RUN } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 type Settings = Parameters<typeof namedTestRun>[0]["settings"];
 const head = (folder: string) => idOf("commit", git(folder, "rev-parse", "HEAD"));
+/** The run as the event before a shell call hands it over. */
+async function underWay(one: World): Promise<RunUnderWay | null> {
+  const store = await storeOf(one);
+  const run = await runOf(idOf("run", RUN), store);
+  return run === null ? null : runUnderWay(run, idOf("session", SESSION), store);
+}
 async function found(one: World, raw: string, settings: Settings, { folder = one.project, withRun = false }: { readonly folder?: string; readonly withRun?: boolean } = {}) {
   const checkout = checkoutOf({ folder: one.project, gitFolder: succeeded(one.git), claudeHome: one.claudeHome });
-  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? runOf(idOf("run", RUN), await storeOf(one)) : null) });
+  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? underWay(one) : null) });
 }
 
 describe("NAMED", () => {
