@@ -223,6 +223,23 @@ describe("TOLD", () => {
     for (const _ of [1, 2]) expect(await heardOf(claude, one, "npm test")).toMatchObject({ decision: "none", context: [toldOf(["test-run"], false)] });
     expect(kept(one, "told")).toEqual([]);
   }, LIMIT);
+  test("heavy work is kept from a thread that has no type of agent, whatever id it gives, and from no other", async () => {
+    const said = async (command: string, by: { readonly agent_id?: string; readonly agent_type?: string }, configuration?: string) => {
+      const one = worldOf(configuration === undefined ? {} : { configuration });
+      await using claude = open(one);
+      const { decision, reasons, context } = await claude.happened("PreToolUse", "Bash", { cwd: one.project, tool_use_id: "toolu_1", tool_input: { command }, ...by });
+      return [decision, ...(decision === "refused" ? reasons : context)];
+    };
+    const refused = wordingOfRule({ rule: "heavy-command-goes-to-an-agent", facts: { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false } });
+    const [noType, noId] = [{ agent_id: "a1" }, { agent_type: "general-purpose" }];
+    expect(await said("npm test", noType)).toEqual(["refused", refused]);
+    expect(await said("npm test", noId)).toEqual(["none"]);
+    expect(await said("docker run a", noType)).toEqual(["none", toldOf(["docker run"], true)]);
+    expect(await said("docker run a", noId)).toEqual(["none"]);
+    const advisory = "farm-out-mode: advisory\n";
+    expect(await said("npm test", noType, advisory)).toEqual(["none", toldOf(["test-run"], false)]);
+    expect(await said("npm test", noId, advisory)).toEqual(["none"]);
+  }, LIMIT);
 });
 
 // ---- what is recorded
@@ -423,6 +440,7 @@ describe("TESTS", () => {
   }, LIMIT);
   test.each<readonly [string, string, Typed, Setting, number | null]>([
     ["with no limit", TESTS, {}, {}, LONGEST], ["with a shorter one", TESTS, { timeout: 120_000 }, {}, LONGEST], ["with a longer one", TESTS, { timeout: LONGEST + 1 }, {}, null], ["with the longest", TESTS, { timeout: LONGEST }, {}, null],
+    ["with a longer one that is no whole number", TESTS, { timeout: 700_000.5 }, {}, LONGEST],
     ["where the harness allows more", TESTS, { timeout: LONGEST }, { env: { BASH_MAX_TIMEOUT_MS: "1800000" } }, 1_800_000], ["in the background", TESTS, { background: true }, {}, null],
     ["as any other command", `${TESTS} | tail`, { timeout: 1000 }, {}, null], ["in a session that is not active", TESTS, {}, { inactive: true }, null],
   ])("the limit of one %s", async (_, command, typed, setting, limit) => {

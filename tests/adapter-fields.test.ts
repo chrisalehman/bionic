@@ -77,7 +77,7 @@ describe("FIELDS", () => {
     expect(recipient({ to: "a1b2c3d4e5f6", message: "{\"type\":\"shutdown_request\"}" })).toEqual(["a1b2c3d4e5f6", "{\"type\":\"shutdown_request\"}", true]);
   });
 
-  test("a shell call's time limit is a number of milliseconds or none, and the tool that watches names it its own way", () => {
+  test("a shell call's time limit is a whole number of milliseconds or none, and the tool that watches names it its own way", () => {
     const shell = (input: Sent, tool = "Bash"): unknown => {
       const { background, timeLimitMs } = field("before-shell-command", "shellCommand", call(tool, { command: "ls", ...input }));
       return [background, timeLimitMs];
@@ -86,6 +86,8 @@ describe("FIELDS", () => {
     expect(shell({})).toEqual([false, null]);
     expect(shell({ timeout: "600000", run_in_background: true })).toEqual([true, null]);
     expect(shell({ timeout_ms: 30000 }, "Monitor")).toEqual([true, 30000]);
+    expect(shell({ timeout: 0 })).toEqual([false, 0]);
+    for (const limit of [700000.5, -1, 1e21]) expect([limit, shell({ timeout: limit }), shell({ timeout_ms: limit }, "Monitor")]).toEqual([limit, [false, null], [true, null]]);
   });
 
   test("a report is of a completed call only in the form Claude Code is known to send, with nothing left running and not cut off", () => {

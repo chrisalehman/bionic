@@ -100,7 +100,9 @@ const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMI
 interface Found extends Typed, ActionsFound {
   readonly who: InputOf<typeof noCommandWithAgentsNotToldApart> & InputOf<typeof noCommandWithoutRecordedStart> & InputOf<typeof noCommitByReadOnlyAgent> & InputOf<typeof noCommandInAnothersWorktree>;
   readonly judged: JudgedCommits;
-  readonly heavy: InputOf<typeof heavyCommandGoesToAnAgent> & InputOf<typeof noFullTestRunByAnAgent>;
+  readonly heavy: InputOf<typeof noFullTestRunByAnAgent>;
+  /** The same for the rules that keep the orchestrator's thread free. An agent is one that gives a type there, as a session that was started as one does, and not one that gives an id alone. */
+  readonly onTheMainThread: InputOf<typeof heavyCommandGoesToAnAgent>;
   readonly configuration: ReadConfiguration;
   /** Where the tests run that it was named for. Null where no tool named it. */
   readonly testRun: PlaceOfARun | null;
@@ -114,9 +116,9 @@ interface Found extends Typed, ActionsFound {
   /** The open run the call is made in. It is read where something turns on it, and throws where it is not known. */
   readonly run: () => Promise<RunUnderWay | null>;
 }
-const refusalsOf = ({ who, actions, pushes, command, judged, heavy, memory, agent, commands, instructed, built }: Found): readonly Refusal[] => [
+const refusalsOf = ({ who, actions, pushes, command, judged, heavy, onTheMainThread, memory, agent, commands, instructed, built }: Found): readonly Refusal[] => [
   ...consult(WHO, who, [], "never"), ...consult(ACTIONS, actions, [], "never"), ...consult(PUSHES, pushes, [], "never"), ...consult(DATABASE, command, [], "never"), ...judged.refusals,
-  ...consult(ON_THE_MAIN_THREAD, heavy, [], "never"), ...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
+  ...consult(ON_THE_MAIN_THREAD, onTheMainThread, [], "never"), ...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
   ...memory.flatMap((one) => consult(MEMORY, one, [], "never")).slice(0, 1), ...consult(STASH, { isAgent: agent !== null, commands: gitCommandsIn(commands) }, [], "never"),
   ...(instructed === null ? [] : consult(INSTRUCTIONS, instructed, [], "never")), ...consult(UNADMITTED, built, [], "never"),
 ];
@@ -154,9 +156,9 @@ async function gathered(typed: Typed, session: ActiveSession, working: Working):
   const open = commits.length === 0 ? null : await run();
   const configuration = mustBeRead(await configurationOf(checkout.main));
   const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run });
-  const heavy = await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store);
+  const { heavy, onTheMainThread } = await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store);
   return {
-    ...typed, ...actions, who, run, configuration, testRun, heavy, room: once(() => heldForRoom({ ...typed, typed: heavy.typed }, working)), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
+    ...typed, ...actions, who, run, configuration, testRun, heavy, onTheMainThread, room: once(() => heldForRoom({ ...typed, typed: heavy.typed }, working)), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
     built: { unadmitted: open === null ? [] : await unadmittedUnder(commits, { folder, under: open, checkout }) },
@@ -180,23 +182,28 @@ async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed:
 
 // ---- what of it is heavy for the machine
 
-async function heavyIn({ session, agent, project, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
+async function heavyIn({ session, agent, agentType, project, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Pick<Found, "heavy" | "onTheMainThread">> {
   const declared = { "test-command": settings["test-command"] ?? null, "heavy-commands": settings["heavy-commands"] ?? null };
+  const typed = { run: commands, declared, background, timeLimitMs };
   const byAgent = agent !== null;
-  const one = {
-    typed: { run: commands, declared, background, timeLimitMs }, byAgent, namedByATool, toldBefore: [],
-    settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
+  const heavy = {
+    typed, byAgent,
     project: project.folder, hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
   };
+  const onTheMainThread = {
+    typed, byAgent: agentType !== null, namedByATool, toldBefore: [],
+    settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
+  };
   // What the session was told is read only where it can change what is told.
-  return heavyCommandIsMoreForAnAgent.decide(one)?.once === true
-    ? { ...one, toldBefore: entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : [])) } : one;
+  if (heavyCommandIsMoreForAnAgent.decide(onTheMainThread)?.once !== true) return { heavy, onTheMainThread };
+  const told = entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : []));
+  return { heavy, onTheMainThread: { ...onTheMainThread, toldBefore: told } };
 }
 
 const TELLING = [heavyCommandIsMoreForAnAgent] as const;
 /** What is told once in a session is recorded as told. Where that cannot be done it is told once more. */
-async function toldOfHeavyWork({ session, heavy }: Found, working: Working): Promise<readonly AddedContext[]> {
-  const told = consult(TELLING, heavy, [], "never");
+async function toldOfHeavyWork({ session, onTheMainThread }: Found, working: Working): Promise<readonly AddedContext[]> {
+  const told = consult(TELLING, onTheMainThread, [], "never");
   for (const { rule, facts } of told) if (facts.once) for (const about of facts.what) await addToSession(session, { kind: "told", what: rule, about }, working);
   return told;
 }
