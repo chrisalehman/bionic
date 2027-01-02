@@ -180,6 +180,10 @@ describe("decision put", () => {
     expect(inRun(where, "decision-put")[0]?.whole?.grants).toEqual([{ what: "plan", answer: 1, shown: digestAt(planAt(where)) }]);
     put(planAt(where), planText(headOf(where)).replace("| 30 |", "| 60 |"));
     expect(await putOf(claude, given)).toEqual(not(ruled("granted-plan-change-was-shown", { decision: "D3" })));
+    // Put again it has every other word, and no grant of a change the principal was not shown.
+    const [again] = await putOf(claude, { decision: "D2", again: true });
+    expect([again.includes("Round 2: "), again.includes("A yes also grants")]).toEqual([true, false]);
+    expect(inRun(where, "decision-put").map((one) => one.whole?.grants.length)).toEqual([1, 0]);
   }, LIMIT);
 
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "decision_put", ofYesOrNo()), LIMIT);

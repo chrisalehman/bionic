@@ -12,7 +12,8 @@ import type { ClaudeCode } from "../stub/claude-code.ts";
 import { keepLines, keptAt, lineOf } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, planAt, put, RUN } from "../support/run-on-disk.ts";
-import { headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION } from "../support/run-to-approve.ts";
+import { DESIGN, designAt, headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION } from "../support/run-to-approve.ts";
+import type { Arguments } from "../support/sample-calls.ts";
 import { type Answer, answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, ruled } from "../support/tool-answers.ts";
 import { inSession, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
@@ -71,6 +72,18 @@ test("a call that asks the principal is let through in its turn: with the yes to
   const [other, same] = [await call(claude, "approval_record", { name: "step2" }), await call(claude, "approval_record", { name: "step1" })];
   expect([other.before.decision, same.before.decision, answerOf(same)]).toEqual(["refused", "asked", done(message("approval-was-given", { of: "step1", commit: headOf(where), amends: false }))]);
   expect(entriesIn(where, RUN, "approval-given").map(({ of }) => of)).toEqual(["step1"]);
+}, LIMIT);
+
+test("a yes is for the call with every argument it had, and the same refusal of another call stands", async () => {
+  const where = runToApprove();
+  put(designAt(where), DESIGN.replace(" (D1; REQ-1)", ""));
+  await using claude = session(where);
+  const design = (more: Arguments = {}): Promise<Answer> => answer(claude, "approval_request", { name: "step2", ...more });
+  const [[part], [whole]] = [await design(), await design({ whole: true })];
+  const without = (words: string): string => words.replace(keyIn(words), "");
+  expect([without(part), keyIn(part) === keyIn(whole)]).toEqual([without(whole), false]);
+  await request(claude, keyIn(part));
+  expect([(await design({ whole: true }))[1], (await design())[1], (await design())[1]]).toEqual([true, false, true]);
 }, LIMIT);
 
 test("a yes holds at the commit it was given at, and for the fault it was given for", async () => {

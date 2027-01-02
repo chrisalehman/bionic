@@ -206,6 +206,6 @@ export const wordings: Wordings<Facts> = {
   "override-is-asked": ({ action, actionCut, refusals, refusalsCut }) =>
     `bionic: Let this through once? It was refused${refusals.length === 1 ? "" : ` for ${refusals.length} reasons, and one yes passes them all`}:\n${cutHere(action, actionCut)}\n\nWhy:\n${paragraphs(refusals.map((refusal, at) => cutHere(refusal, Number(refusalsCut[at]))))}`,
   "no-override-of-what-cannot-be-shown": ({ name, because }) =>
-    `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `the working branch has no commit, and a yes to ${name} holds at one. Bind the run in its own repository first`}.`,
+    `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `git names no commit at which the working branch stands, and a yes to ${name} holds at one. See that the branch of the plan is there and that git answers in this repository, then ask again`}.`,
   "opened-refusal-still-asks": ({ opened }) => `bionic: Run this? The user let it past ${opened.join(", ")}, and nobody can say all that it does. It runs once if you approve, and not at all if you decline.`,
 };

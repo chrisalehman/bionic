@@ -3,13 +3,16 @@
 // as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
+import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { CONFIGURATION, configurationAt, DESIGN, designAt, digestAt, fileAt, headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION, TASKS } from "../support/run-to-approve.ts";
@@ -268,6 +271,27 @@ describe("approval record", () => {
     expect([yes.before.decision, answerOf(yes)]).toEqual(["asked", done(message("approval-was-taken-back", { of: "step1" }))]);
     expect(inRun(where, "approval-withdrawn")).toEqual([{ kind: "approval-withdrawn", of: "step1", early: false, direction: atPrompt(yes.id) }]);
     expect((await answer(claude, "approval_show", { name: "step1" }))[0]).toStartWith("The principal did not approve the requirements.");
+  }, LIMIT);
+  test("one that was given in advance is not taken back as if it were given for the thing itself", async () => {
+    const early: Of<"approval-given"> = { kind: "approval-given", of: "deploy-window", documents: [digestOf("T2")], commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: atPrompt("toolu_0") };
+    const where = runToApprove([early]);
+    await using claude = session(where);
+    await expectRefusedBefore(claude, "approval_record", { name: "deploy-window", undo: true }, ruled("approval-stands-to-be-taken-back", { of: "deploy-window", standing: [] }));
+    expect(inRun(where, "approval-given", "approval-withdrawn")).toEqual([early]);
+  }, LIMIT);
+  test("where no copy of the text can be kept nothing is approved, and the question waits on", async () => {
+    const where = runToApprove();
+    await using claude = session(where);
+    await ask(claude, "step1");
+    const folder = dirname(keptAt(where, documentCopy.place, { digest: digestAt(requirementsAt(where)) }));
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    chmodSync(folder, 0o500);
+    const [words, failed] = answerOf(await record(claude, "step1"));
+    chmodSync(folder, 0o700);
+    expect([failed, words.startsWith(message("approval-not-recorded", { of: "step1", what: "given", fault: "§" }).split("§")[0] ?? "-")]).toEqual([true, true]);
+    expect(inRun(where, "approval-given", "open-question-closed")).toEqual([]);
+    expect(answerOf(await record(claude, "step1"))[1]).toBe(false);
+    expect(inRun(where, "approval-given")).toHaveLength(1);
   }, LIMIT);
   test("the configuration is approved as its file stands", async () => {
     const where = runToApprove();
