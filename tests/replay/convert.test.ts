@@ -147,10 +147,14 @@ describe("CONVERT", () => {
       [`ev=waiver|ac=AC-1.1|why=not now|head=${COMMIT}|use=toolu_9`, [{ kind: "waiver-given", of: "AC-1.1", commit: COMMIT, reason: "not now", direction: byPrompt }]],
       ["ev=order|act=given|said=stop all|use=toolu_9", [{ kind: "halt-given", words: "stop all", direction: byPrompt }]],
       ["ev=order|act=lifted|use=toolu_9", [{ kind: "halt-ended", direction: byPrompt }]],
-      ["ev=instruct|act=given|id=I1|said=no tabs|by=lead", [{ kind: "instruction-given", instruction: "I1", words: "no tabs", task: null, direction: null }]],
-      ["ev=instruct|act=lifted|id=I1", [{ kind: "instruction-ended", instruction: "I1", how: "withdrawn" }]],
-      ["ev=instruct|act=settled|id=I1", [{ kind: "instruction-ended", instruction: "I1", how: "settled" }]],
-      ["ev=ruling|id=r1|row=T1|writer=T1|recorded=1|text=use it", [{ kind: "instruction-given", instruction: "r1", words: "use it", task: "T1", direction: null }]],
+      ["ev=instruct|act=given|id=I1|said=no tabs|by=lead", [{ kind: "instruction-given", instruction: "I1", words: "no tabs", task: null, agent: null, own: null, direction: null }]],
+      ["ev=instruct|act=lifted|id=I1|by=orchestrator", [{ kind: "instruction-ended", instruction: "I1", how: "withdrawn", home: null, direction: null }]],
+      ["ev=instruct|act=lifted|id=I1|use=toolu_9", [{ kind: "instruction-ended", instruction: "I1", how: "withdrawn", home: null, direction: byPrompt }]],
+      ["ev=instruct|act=disposed|id=I1|to=mechanism|ref=T1", [{ kind: "instruction-ended", instruction: "I1", how: "settled", home: { is: "task", task: "T1" }, direction: null }]],
+      ["ev=instruct|act=disposed|id=I1|to=requirement|ref=REQ-2", [{ kind: "instruction-ended", instruction: "I1", how: "settled", home: { is: "requirement", requirement: "REQ-2" }, direction: null }]],
+      ["ev=instruct|act=disposed|id=I1|to=carried|ref=next.md", [{ kind: "instruction-ended", instruction: "I1", how: "settled", home: { is: "carried", path: "next.md" }, direction: null }]],
+      ["ev=instruct|act=disposed|id=I1|to=file|use=toolu_9", [{ kind: "instruction-ended", instruction: "I1", how: "settled", home: { is: "file" }, direction: byPrompt }]],
+      ["ev=ruling|id=r1|row=T1|writer=T1|recorded=1|text=use it", [{ kind: "instruction-given", instruction: "r1", words: "use it", task: "T1", agent: null, own: null, direction: null }]],
       ["ev=ruling|id=r1|row=T1|writer=T1|shown=1", [{ kind: "instruction-shown", instruction: "r1", agent: "a1" }], roster(AGENT)],
       ["ev=dispatch|row=T1", [{ kind: "task-started", task: "T1", worktree: null }]],
       ["ev=drop|row=T1|why=not needed|by=orchestrator", [{ kind: "task-dropped", task: "T1", reason: "not needed", direction: null }]],
@@ -178,8 +182,8 @@ describe("CONVERT", () => {
     const [asking, answered, again, gone] = says(carried({ files: log("ev=ask|key=step3|title=Is it right?", "ev=ask|key=step3|reply=yes", "ev=ask|key=step3|round=2|title=And now?", "ev=ask|key=step3|round=2|reply=withdrawn") }), RUN);
     const [first, second] = [questionOf("step3", 1), questionOf("step3", 2)];
     expect([asking, answered, again, gone]).toEqual([
-      { kind: "open-question-asked", question: first, words: "Is it right?" }, { kind: "open-question-closed", question: first, how: "answered" },
-      { kind: "open-question-asked", question: second, words: "And now?" }, { kind: "open-question-closed", question: second, how: "cause-gone" },
+      { kind: "open-question-asked", question: first, words: "Is it right?", about: null }, { kind: "open-question-closed", question: first, how: "answered", reason: null, direction: null },
+      { kind: "open-question-asked", question: second, words: "And now?", about: null }, { kind: "open-question-closed", question: second, how: "cause-gone", reason: "withdrawn", direction: null },
     ]);
   });
 

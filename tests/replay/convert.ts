@@ -427,11 +427,28 @@ function words(run: Pick<Run, "note">, ...found: readonly (string | null)[]): st
 const taskOf = (line: Line): Id<"task"> => idOf(parseId("task", line.need("row")), NO_ID);
 
 /** A question 2.x has open, or its end. Its key holds characters no id has, so the id is the digest of the key and the round. */
-function asking(line: Line, run: Pick<Run, "note">): Extract<RunSays, { readonly kind: "open-question-asked" | "open-question-closed" }> | null {
+function asking(line: Line, run: Pick<Run, "note">): Extract<SessionSays, { readonly kind: "open-question-asked" | "open-question-closed" }> | null {
   const question = idOf(parseId("open-question", digestOf(`${line.need("key")}\n${line.get("round") ?? "1"}`)), NO_ID);
   const reply = line.get("reply");
   if (reply !== null) return { kind: "open-question-closed", question, how: CAUSE_GONE.test(reply) ? "cause-gone" : "answered" };
   return line.get("sent") === null ? { kind: "open-question-asked", question, words: words(run, line.get("title"), line.get("prompt")) } : null;
+}
+/** The same of a run, whose record says why a question whose cause is gone was closed. */
+function askingOfRun(line: Line, run: Pick<Run, "note">): RunSays | null {
+  const said = asking(line, run);
+  if (said === null) return null;
+  return said.kind === "open-question-asked" ? { ...said, about: null } : { ...said, reason: said.how === "cause-gone" ? line.get("reply") : null, direction: null };
+}
+/** Where 2.x says that an instruction lives on. Null where it was taken back, or the line names no home. */
+function homeOf(line: Line): Extract<RunSays, { readonly kind: "instruction-ended" }>["home"] {
+  const ref = line.get("ref");
+  switch (line.get("to")) {
+    case "mechanism": return { is: "task", task: idOf(parseId("task", ref ?? ""), NO_ID) };
+    case "requirement": return { is: "requirement", requirement: ref ?? lost("line that names no requirement") };
+    case "carried": return { is: "carried", path: ref ?? lost("line that names no path") };
+    case "file": return { is: "file" };
+    default: return null;
+  }
 }
 const letThrough = (line: Line): SessionSays => ({ kind: "action-let-through", action: line.need("act"), object: line.get("object") ?? "" });
 const callIn = (line: Line): ToolCallId | null => {
@@ -517,7 +534,7 @@ function ruling(line: Line, run: Run): void {
   if (line.get("writer") === null) return lost("line ruling on a cause");
   const instruction = idOf(parseId("instruction", line.need("id")), NO_ID);
   const text = line.get("text");
-  if (text !== null) return run.say({ kind: "instruction-given", instruction, words: text, task: line.get("row") === null ? null : taskOf(line), direction: null });
+  if (text !== null) return run.say({ kind: "instruction-given", instruction, words: text, task: line.get("row") === null ? null : taskOf(line), agent: null, own: null, direction: null });
   if (line.get("shown") === null) return run.note("line ruling pushed");
   run.say({ kind: "instruction-shown", instruction, agent: run.agent(line.get("writer"))?.agent ?? lost("line that names an agent of no list") });
 }
@@ -550,7 +567,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   abandon: (line, run) => run.say({ kind: "run-closed", how: "abandoned", reason: line.get("why") }),
   bind: (line, run) => run.say({ kind: "orchestrator-named", session: idOf(parseId("session", line.need("session")), NO_ID), direction: { how: "typed-command", said: words(run, line.get("by")) } }),
   ask: (line, run) => {
-    run.say(asking(line, run) ?? { kind: "notification-sent", about: line.need("key"), failure: null });
+    run.say(askingOfRun(line, run) ?? { kind: "notification-sent", about: line.need("key"), failure: null });
   },
   asked: (line, run) => run.saySession(letThrough(line)),
   approval,
@@ -568,8 +585,11 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   order: (line, run) => run.say(line.get("act") === "lifted" ? { kind: "halt-ended", direction: saidBy(line, run) } : { kind: "halt-given", words: words(run, line.get("said")), direction: saidBy(line, run) }),
   instruct: (line, run) => {
     const instruction = idOf(parseId("instruction", line.need("id")), NO_ID);
-    if (line.get("act") !== "given") return run.say({ kind: "instruction-ended", instruction, how: line.get("act") === "lifted" ? "withdrawn" : "settled" });
-    run.say({ kind: "instruction-given", instruction, words: words(run, line.get("said")), task: null, direction: byOrchestrator(line) ? null : saidBy(line, run) });
+    const home = homeOf(line);
+    // 2.x says who ended it only where the principal can have: it was lifted, or filed in their own file.
+    const byPerson = (line.get("act") === "lifted" || home?.is === "file") && !byOrchestrator(line);
+    if (line.get("act") !== "given") return run.say({ kind: "instruction-ended", instruction, how: line.get("act") === "lifted" ? "withdrawn" : "settled", home, direction: byPerson ? saidBy(line, run) : null });
+    run.say({ kind: "instruction-given", instruction, words: words(run, line.get("said")), task: null, agent: null, own: null, direction: byOrchestrator(line) ? null : saidBy(line, run) });
   },
   override: (line, run) => {
     if (!Object.hasOwn(headSettings, line.need("setting"))) return lost("line override of a setting that is gone");
