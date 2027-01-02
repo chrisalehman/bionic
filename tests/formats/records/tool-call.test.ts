@@ -1,4 +1,4 @@
-// The file of a tool call, held to what is taken from it: who called, for which run, and what the principal was asked. What holds for
+// The file of a tool call, held to what is taken from it: who called, from where, for which run, and what the principal was asked. What holds for
 // every format is in formats.test.ts and unread.test.ts.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
@@ -25,9 +25,10 @@ const session = idOf("session", "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11");
 const run = idOf("run", "wave-02-payments");
 
 describe("CALL-FILE", () => {
-  test("it holds the session, the agent or that there was none, the run or that there was none, the tool and what was answered", () => {
-    expect(valueIn("tool-call.json")).toMatchObject({ session, agent: null, run, tool: "task_land", answer: { is: "no-objection" } });
-    expect(valueIn("tool-call.question.json")).toMatchObject({ session, agent: null, run: null, tool: "release_approve", answer: { is: "question", question: "Release version 2.4.0?" } });
+  test("it holds the session, the agent or that there was none, the run or that there was none, the tool, the folder and what was answered", () => {
+    expect(valueIn("tool-call.json")).toMatchObject({ session, agent: null, run, tool: "task_land", folder: "/work/shop", answer: { is: "no-objection" } });
+    expect(valueIn("tool-call.question.json")).toMatchObject({ session, agent: null, run: null, tool: "run_bind", folder: "/work/shop", answer: { is: "question", moves: { run, from: "6a7d1e0f-1111-4222-8333-444455556666" } } });
+    expect(valueIn("tool-call.question-of-no-move.json")).toMatchObject({ run, tool: "release_approve", answer: { is: "question", question: "Release version 2.4.0?", moves: null } });
     expect(valueIn("tool-call.refusal.json")).toMatchObject({ session, agent: { id: "a7f3c21", type: "bionic:implementor" }, run, tool: "task_land", answer: { is: "refusal", rules: ["orchestrator-only"] } });
   });
 
@@ -45,8 +46,16 @@ describe("CALL-FILE", () => {
   });
 
   test("a file that says the principal was asked and not what is damaged, so its claim is no yes", () => {
-    const asked = (question: unknown) => readIn("tool-call.question.json", { answer: { is: "question", question } });
+    const asked = (question: unknown, moves: unknown = null) => readIn("tool-call.question.json", { answer: { is: "question", question, moves } });
     expect(asked("Release version 2.5.0?")).toMatchObject({ ok: true, value: { value: { answer: { question: "Release version 2.5.0?" } } } });
     for (const none of [undefined, null, "", " \n"]) expect(asked(none)).toEqual(damaged("answer.question"));
+  });
+
+  test("a file that does not say from where a file is named, or whether a move was asked about, is damaged", () => {
+    expect(readIn("tool-call.json", { folder: "/work/other" })).toMatchObject({ ok: true, value: { value: { folder: "/work/other" } } });
+    for (const folder of [undefined, null, "", "work/shop"]) expect(readIn("tool-call.json", { folder })).toEqual(damaged("folder"));
+    const moving = (moves: unknown) => readIn("tool-call.question.json", { answer: { is: "question", question: "May it?", moves } });
+    expect(moving({ run, from: session })).toMatchObject({ ok: true, value: { value: { answer: { moves: { run, from: session } } } } });
+    expect([moving(undefined), moving({ run }), moving({ run: "", from: session })]).toEqual([damaged("answer.moves"), damaged("answer.moves.from"), damaged("answer.moves.run")]);
   });
 });

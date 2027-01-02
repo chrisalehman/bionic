@@ -8,6 +8,7 @@ export type Facts = {
    */
   readonly "tool-arguments-unread": { readonly tool: string; readonly takes: readonly string[]; readonly unread: readonly string[] };
   readonly "tool-not-built": { readonly tool: string };
+  readonly "run-not-named": { readonly open: readonly string[] };
 };
 export const wordings: Wordings<Facts> = {
   "tool-arguments-unread": ({ tool, takes, unread }) => [
@@ -18,4 +19,8 @@ export const wordings: Wordings<Facts> = {
     "Call it again so.",
   ].join(" "),
   "tool-not-built": ({ tool }) => `bionic: ${tool} did nothing, because it is not built yet.`,
+  "run-not-named": ({ open }) =>
+    (open.length === 0
+      ? "bionic: no run of this project is open, and none was named. Name the run that is meant."
+      : `bionic: which run is meant is not known, and none is chosen. Open here: ${open.join(", ")}. Name one of them, or one that is closed.`),
 };
