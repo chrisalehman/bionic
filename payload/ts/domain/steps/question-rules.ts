@@ -2,9 +2,8 @@
 // agent was not shown.
 import type { AgentId, DecisionId, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
-import { PLAN, RELEASE } from "../plan/steps.ts";
 import type { Instruction, OpenQuestion } from "../run/types.ts";
-import { isDecisionNumber } from "./decisions.ts";
+import { isAskedEachTime } from "./approvals.ts";
 import { unreadInstructions } from "./instructions.ts";
 import { type GivenOpinionOnAText, isOpen, type OpinionToAsk, opinionToAsk, type OpinionWanted } from "./opinions.ts";
 import { type QuestionAbout, whatItWaitsOn } from "./questions.ts";
@@ -71,13 +70,11 @@ export const onlyAnOpenQuestionIsClosed = refuses({
 
 // ---- a yes before its time
 
-/** What the principal is asked about each time, whatever they said before: what cannot be taken back, and the steps of the run itself. */
-const EACH_TIME: ReadonlySet<string> = new Set(["merge", "push", "rewrite", "tag", RELEASE, "judge", "check-from", PLAN, "amend"]);
 export const earlyApprovalLeavesOutWhatIsAskedEachTime = refuses({
   name: "early-approval-leaves-out-what-is-asked-each-time",
   decides: "No yes is given in advance to a step of the run, to its plan or a change of it, to its release, to a merge, a push, a tag or a rewriting of history, nor to a decision, which has an answer of its own.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ of }: { readonly of: string }): { readonly of: string } | null => (EACH_TIME.has(of) || of.startsWith("step") || isDecisionNumber(of) ? { of } : null),
+  decide: ({ of }: { readonly of: string }): { readonly of: string } | null => (isAskedEachTime(of) ? { of } : null),
 });
 
 export const earlyApprovalIsOfWhatATaskWaitsFor = refuses({

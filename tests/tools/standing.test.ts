@@ -12,6 +12,7 @@ import { write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
+import { earlyApprovalInAList, earlyApprovalQuestion, earlyApprovalReplyLine } from "../../payload/ts/messages/tell/standing.ts";
 import type { Called, Said, ToolAnswer } from "../../payload/ts/operations/caller.ts";
 import { giveEarly } from "../../payload/ts/operations/early-approvals.ts";
 import { openRunOf, runOf } from "../../payload/ts/operations/runs.ts";
@@ -188,8 +189,8 @@ describe("standing approve-early", () => {
   const BOTH = { names: ["deploy-db", "deploy-web"] };
   const given = (where: World) => entriesIn(where, PAYMENTS, "approval-given");
   const replies = (where: World) => entriesIn(where, PAYMENTS, "reply-awaited");
-  const sentence = (...of: readonly (readonly [string, string, string])[]): string => message("early-approval-sentence", { names: of.map(([name]) => name), tasks: of.map(([, task]) => task), does: of.map(([, , does]) => does) });
-  const asks = (...names: readonly string[]): string => message("early-approval-reply-line", { reply: `approve early ${names.join(", ")}` });
+  const sentence = (...of: readonly (readonly [string, string, string])[]): string => earlyApprovalQuestion(of.map(([name, id, does]) => ({ of: name, id, does })));
+  const asks = (...names: readonly string[]): string => earlyApprovalReplyLine(`approve early ${names.join(", ")}`);
   const PUT = done(message("question-to-show", {}), sentence(["deploy-db", "T6", "deploy the database"], ["deploy-db", "T8", "drop the old tables"], ["deploy-web", "T7", "deploy the web"]), asks("deploy-db", "deploy-web"));
   const isAskedEachTime = (of: string): string => ruled("early-approval-leaves-out-what-is-asked-each-time", { of });
   const isNotWaitedFor = (of: string, ...waitedFor: readonly string[]): string => ruled("early-approval-is-of-what-a-task-waits-for", { of, waitedFor });
@@ -197,12 +198,14 @@ describe("standing approve-early", () => {
   test("it puts one question that names each approval and each task that waits for it, gives nothing yet, and a core started again puts it again", async () => {
     const { where } = withPlan();
     expect(await twice(where, OF_PAYMENTS, "standing_approve-early", { names: ["deploy-db", "deploy-web", "deploy-db"] })).toEqual([PUT, PUT]);
+    expect(PUT[0]).toContain("- **deploy-web**, which T7 waits for: deploy the web\nYour yes stands until you take it back or the run ends.");
+    expect(PUT[0]).toContain("Reply **approve early deploy-db, deploy-web**, or say what to change.");
     expect(given(where)).toEqual([]);
     const waiting = replies(where);
     expect(waiting.map((one) => one.replies)).toEqual([["approve early deploy-db, deploy-web"], ["approve early deploy-db, deploy-web"]]);
     expect(new Set(waiting.map(({ digest }) => digest)).size).toBe(1);
     const run = await runOf(idOf("run", PAYMENTS), await storeOf(where));
-    expect(run?.questions.map(({ words, about }) => [words, about])).toEqual([[message("early-approval-is-asked", { names: BOTH.names }), null]]);
+    expect(run?.questions.map(({ words, about }) => [words, about])).toEqual([[earlyApprovalInAList(BOTH.names), null]]);
   });
   test("what is asked each time and what no task waits for are refused by name, and nothing is asked", async () => {
     const { where } = withPlan([...ROWS, TASK_ROW("T10", "ship", "approval:release, approval:D1")]);
@@ -317,16 +320,16 @@ describe("standing list", () => {
       expect(await answer(claude, "standing_list")).toEqual(all);
     }
   });
-  test("of an early approval it says which tasks it covers and which were added or changed after it", async () => {
+  test("of an early approval it says which tasks it covers, and that it covers none once one that waits was added or changed after it", async () => {
     const both = withPlan();
     await using claude = inSession(both.where, OF_PAYMENTS);
     const { id } = await call(claude, "standing_approve-early", { names: ["deploy-db"] });
     await giving(both, id, ["deploy-db"]);
     const line = async (): Promise<string> => (await answer(claude, "standing_list"))[0];
     expect(await line()).toContain("deploy-db. It covers T6 and T8.");
-    expect(await line()).not.toContain("does not cover");
+    expect(await line()).not.toContain("asked again");
     planOf(both, [...ROWS.map((row) => row.replace("drop the old tables", "drop all tables")), TASK_ROW("T10", "deploy the second database", "approval:deploy-db")]);
-    expect(await line()).toContain("It covers T6. It does not cover T8 and T10, added or changed after it.");
+    expect(await line()).toContain("It covers no task now, for T8 and T10 were added or changed after it. The principal is asked again about T6, T8 and T10.");
   });
   test("what the record kept without its number or its words is listed with that said, and is not withdrawn by a number", async () => {
     const { where } = twoRuns([early(1, "deploy-db", { number: null }), permission(1, { words: null })]);
@@ -341,7 +344,7 @@ describe("standing list", () => {
     const { where, agents: [agent] } = twoRuns([ruling(1), early(2), [at(5), { kind: "run-closed", how: "finished", reason: null }]]);
     await using alone = inDenver(where, ALONE);
     expect(await answer(alone, "standing_list", { run: REFUNDS })).toEqual(done(message("nothing-given-in-advance", { run: REFUNDS })));
-    const both = [message("ruling-of-run", { number: 1, given: when, words: "keep the old ledger" }), message("early-approval-of-run", { number: 2, given: when, of: "deploy-db", covered: [], notCovered: [] })];
+    const both = [message("ruling-of-run", { number: 1, given: when, words: "keep the old ledger" }), message("early-approval-of-run", { number: 2, given: when, of: "deploy-db", tasks: [], changed: [] })];
     expect(await answer(alone, "standing_list", { run: PAYMENTS })).toEqual(done(...both));
     await using own = inDenver(where, OF_PAYMENTS);
     const { id } = await before(own, "standing_list", {}, agent);

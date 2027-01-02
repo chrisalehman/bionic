@@ -16,18 +16,12 @@ export type Facts = {
   readonly "given-in-advance-not-recorded": { readonly what: "ruling" | "permission" | "early-approval" | "question" | "withdrawal"; readonly fault: string };
   readonly "question-stays-open": { readonly question: string; readonly fault: string };
 
-  /** The line by which a list names the question. */
-  readonly "early-approval-is-asked": { readonly names: readonly string[] };
-  /** One task and the name it waits for at each place of the three lists. */
-  readonly "early-approval-sentence": { readonly names: readonly string[]; readonly tasks: readonly string[]; readonly does: readonly string[] };
-  readonly "early-approval-reply-line": { readonly reply: string };
-
   readonly "nothing-given-in-advance": { readonly run: string };
   readonly "ruling-of-run": Given & { readonly words: string };
   /** The words are empty where they were not kept. */
   readonly "permission-of-run": Given & { readonly action: string; readonly on: string; readonly words: string };
-  /** Both lists are empty where the run is closed, for nothing waits in it. */
-  readonly "early-approval-of-run": Given & { readonly of: string; readonly covered: readonly string[]; readonly notCovered: readonly string[] };
+  /** The tasks that wait for it, and those of them that were added or changed after it. Both are empty where the run is closed, for nothing waits in it. */
+  readonly "early-approval-of-run": Given & { readonly of: string; readonly tasks: readonly string[]; readonly changed: readonly string[] };
 };
 
 const NAMES: { readonly [Of in Facts["given-in-advance-not-recorded"]["what"]]: string } = {
@@ -35,6 +29,15 @@ const NAMES: { readonly [Of in Facts["given-in-advance-not-recorded"]["what"]]: 
 };
 const numbered = (number: number, what: string): string => (number === 0 ? `${what}, with no number to withdraw it by until it is asked for again` : `${number}. ${what}`);
 const waits = (tasks: readonly string[]): string => `${together(tasks)} ${tasks.length === 1 ? "waits" : "wait"}`;
+
+/** The line by which a list names the question for a yes in advance. */
+export const earlyApprovalInAList = (names: readonly string[]): string => `A yes in advance to ${together(names)}`;
+/** The question itself, by each task and the approval it waits for. */
+export const earlyApprovalQuestion = (waiting: readonly { readonly of: string; readonly id: string; readonly does: string }[]): string => {
+  const each = waiting.map(({ of, id, does }) => `- **${of}**, which ${id} waits for: ${does}`);
+  return ["May these go on when they are reached, with no further question to you?", ...each, "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it."].join("\n");
+};
+export const earlyApprovalReplyLine = (reply: string): string => `Reply **${reply}**, or say what to change.`;
 
 export const wordings: Wordings<Facts> = {
   "ruling-stands": ({ number }) => `bionic: the principal's ruling is recorded as number ${number}. It stands until it is withdrawn or the run is closed.`,
@@ -47,17 +50,9 @@ export const wordings: Wordings<Facts> = {
   "given-in-advance-not-recorded": ({ what, fault }) => `bionic: it could not be made sure that ${NAMES[what]} was recorded: ${fault}. List what stands before you try again.`,
   "question-stays-open": ({ question, fault }) => `bionic: the question ${question} is answered, and could not be closed: ${fault}. Close it.`,
 
-  "early-approval-is-asked": ({ names }) => `A yes in advance to ${together(names)}`,
-  "early-approval-sentence": ({ names, tasks, does }) => [
-    "May these go on when they are reached, with no further question to you?",
-    ...names.map((name, i) => `- **${name}**, which ${tasks[i] ?? ""} waits for: ${does[i] ?? ""}`),
-    "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it.",
-  ].join("\n"),
-  "early-approval-reply-line": ({ reply }) => `Reply **${reply}**, or say what to change.`,
-
   "nothing-given-in-advance": ({ run }) => `bionic: on the run ${run} nothing stands that the principal gave in advance.`,
   "ruling-of-run": ({ number, given, words }) => `${numbered(number, "A ruling")}, given ${given}: ${words}`,
   "permission-of-run": ({ number, given, action, on, words }) => `${numbered(number, "A permission")}, given ${given}: ${action}, done to ${on}.${words === "" ? " The principal's words were not kept." : ` In the principal's words: ${words}`}`,
-  "early-approval-of-run": ({ number, given, of, covered, notCovered }) =>
-    `${numbered(number, "An approval in advance")}, given ${given}: ${of}.${covered.length === 0 ? "" : ` It covers ${together(covered)}.`}${notCovered.length === 0 ? "" : ` It does not cover ${together(notCovered)}, added or changed after it.`}`,
+  "early-approval-of-run": ({ number, given, of, tasks, changed }) =>
+    `${numbered(number, "An approval in advance")}, given ${given}: ${of}.${tasks.length === 0 ? "" : changed.length === 0 ? ` It covers ${together(tasks)}.` : ` It covers no task now, for ${together(changed)} ${changed.length === 1 ? "was" : "were"} added or changed after it. The principal is asked again about ${together(tasks)}.`}`,
 };
