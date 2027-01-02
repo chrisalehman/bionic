@@ -9,7 +9,7 @@ import { git } from "../support/host.ts";
 import { put } from "../support/run-on-disk.ts";
 import { shellAnswers } from "./tool.ts";
 
-/** In a command `@P` is the folder of the project, `@C` that of Claude Code, and `@O` another repository. */
+/** In a command `@P` is the folder of the project, `@C` that of Claude Code, and `@O` another repository, whose runner takes no single test file. */
 export interface Typed {
   readonly command: string;
   /** The main thread where nothing is said, the agent of the one task, or one of a role that only reads. */
@@ -35,8 +35,8 @@ const ASK = `
   W="\${SHELL_TREE%/tree}/world.$$"; P="$W/project"; SID=5e550000-0000-4000-8000-000000000001
   if [ ! -d "$W" ]; then (
     export BIONIC_SCRIPTS_DIR="$SHELL_TREE" BIONIC_HOOKS_DIR="$SHELL_TREE/payload/hooks" HOME="$W/home" CLAUDE_CONFIG_DIR="$W/claude" BIONIC_PLUGINS_DIR="$W/none" CLAUDE_CODE_SESSION_ID="$SID"
-    mkdir -p "$W/home" "$W/claude/projects/-work" "$W/other" "$P"; P="$(cd "$P" && pwd -P)"
-    git -C "$W/other" init -q
+    mkdir -p "$W/home" "$W/claude/projects/-work" "$W/other/tests" "$P"; P="$(cd "$P" && pwd -P)"
+    git -C "$W/other" init -q; echo 'for one in *.sh; do bash $one; done' > "$W/other/tests/run.sh"
     for lib in assert plan-fixture roster-row bound-marker; do . "$SHELL_TREE/tests/lib/$lib.sh"; done
     git -C "$P" init -q -b trunk; mkdir -p "$P/tests" "$P/.bionic/tmp" "$P/.worktrees"
     printf '.bionic/\\n.worktrees/\\n' > "$P/.gitignore"; printf '%s' '${RUNNER_TEXT}' > "$P/tests/run.sh"
@@ -90,7 +90,7 @@ const settingOf = (by: Typed["by"]): Setting => ({
   ...(by === undefined ? {} : { by: by === "writer" ? WRITER : { type: ROLES.reader } }),
   then: ({ project, claudeHome }) => {
     for (const top of [project, join(project, ".worktrees/w1")]) put(join(top, "tests/run.sh"), RUNNER_TEXT);
-    put(join(claudeHome, "other/a"), "a");
+    put(join(claudeHome, "other/tests/run.sh"), "for one in *.sh; do bash $one; done\n");
     git(join(claudeHome, "other"), "init", "-q");
   },
 });

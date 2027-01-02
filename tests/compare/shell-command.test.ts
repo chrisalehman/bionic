@@ -12,6 +12,7 @@ const MAIN = [
   "echo x > @C/projects/-work/memory/a.md", "cat @C/projects/-work/memory/a.md", "rm @C/projects/-work/memory/a.md", "cp a @C/projects/-work/memory/", "rm -rf .git", "mv .git @O/a", "cat .git/HEAD",
   // what the principal is asked about
   "git push origin trunk", "gh pr merge 5 --merge --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill", "npm publish", "gh release create v1", "git push origin v1", "echo x >> .bionic/config.yaml", "rm -rf .bionic", "$RUN gh pr merge 7", "bash -c 'gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678'",
+  "python3 -W error -Imtwine upload d", "pipx run twine==6.0.1 upload d", "uvx twine==6 upload d", "npx -c 'npm publish'", "twine --config-file x check d", "cat .bionic/$f",
   // a push
   "git push", "git push origin work", "git push origin work:main", "git push --force origin work", "git push origin +work", "git push origin $B", "git -C .worktrees/w1 push origin wt/w1", "git -C @O push", "git -C gone push origin work", "git push --force origin main",
   // a database
@@ -29,7 +30,7 @@ const UNLIMITED = ["ls", "npm test", "npm run build", "npm install", "bash tests
 const WRITER = [
   "ls", "echo x > .worktrees/w1/a", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git add a.ts && git commit -m x", "git commit -m x", "git -C @O commit -m x", "git push origin wt/w1", "git -C .worktrees/w1 push origin wt/w1", "git push origin trunk", "gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill",
   "git stash list", "git -C .worktrees/w1 stash", "git update-ref -d refs/stash", "git reflog", "git reflog expire --all",
-  "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone @O a", "tests/run.sh --only a.test.sh &",
+  "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone @O a", "tests/run.sh --only a.test.sh &", "bash tests/*.test.sh", "bash /elsewhere/a.test.sh", "cd @O && tests/run.sh", "cd @O && tests/run.sh --only a.test.sh",
   "echo x > @C/projects/-work/memory/a.md", "psql -c 'DROP TABLE ducks'", "echo x >> .bionic/config.yaml", "git stash; npm test &", "git push --force origin work; git stash",
 ] as const;
 const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
@@ -43,6 +44,12 @@ const CAUSES: readonly { readonly why: string; readonly of: RegExp; readonly cha
   { why: "of a push that is forced, and to a protected branch, both are told", of: /push --force origin main/, changes: ["no-forced-push"], on: 2 },
   { why: "a test run in the background is refused on the main thread as well, for it is evidence of nothing", of: /^npm test &/, changes: ["heavy-command-runs-in-the-foreground"], on: 1 },
   { why: "the folder that git is told to go to is read, so a commit in another repository is none of this project's", of: /^git -C @O commit/, changes: ["no-commit-by-read-only-agent"], on: 1 },
+  { why: "a registry's program is not found behind a package runner that is given its version, or behind some of the runner's own words", of: /^(?:python3 -W error -Imtwine|pipx run twine==|uvx twine==|npx -c )/, changes: ["asks"], on: 4 },
+  { why: "a pattern that only test files match is not read as test files", of: /^bash tests\/\*/, changes: ["test-file-runs-through-the-runner"], on: 1 },
+  { why: "a project's whole run is not seen where its runner takes no single file", of: /^cd @O && tests\/run/, changes: ["no-full-test-run-by-an-agent"], on: 2 },
+  { why: "a file of bionic's folder whose name is not read may be the configuration, though the command only reads it", of: /^cat \.bionic\/\$f/, changes: ["command-is-read-whole-to-be-asked"], on: 1 },
+  { why: "the value of an option of twine that is not known is read as its subcommand", of: /^twine --config-file/, changes: ["asks"], on: 1 },
+  { why: "a test file outside the project is sent to the project's runner", of: /^bash \/elsewhere\//, changes: ["test-file-runs-through-the-runner"], on: 1 },
 ];
 const without = (answer: string, names: readonly string[]): string => answer.split(", ").filter((one) => one !== "none" && !names.includes(one)).join(", ");
 const shown = ({ typed: { by, unlimited, command }, shell, own }: Compared): string => `${by ?? "main"}${unlimited === true ? " (no limit)" : ""}: ${command}\n    shell: ${shell}\n    own:   ${own}`;
