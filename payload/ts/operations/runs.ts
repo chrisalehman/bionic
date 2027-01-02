@@ -3,6 +3,7 @@
 import type { RunName, SessionId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
+import { entriesOfKind } from "../domain/run/entries.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
@@ -25,7 +26,7 @@ async function readRun(run: RunName, store: Store): Promise<ReadRun | null> {
   const begun = await valueAt(runBegun, { run }, store, failsOnUnread);
   if (begun === null) return null;
   const entries = await recordAt(runRecord, { run }, store, failsOnUnread);
-  const replies = entries.flatMap(({ entry }) => (entry.kind === "reply-awaited" ? [entry.reply] : []));
+  const replies = entriesOfKind(entries, "reply-awaited").map(({ reply }) => reply);
   const replyUses = await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, store, failsOnUnread));
   return { state: stateOf({ run, begun, entries, replyUses }), lastEntryAt: entries.at(-1)?.at ?? begun.at };
 }

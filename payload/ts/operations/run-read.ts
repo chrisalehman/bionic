@@ -22,6 +22,7 @@ import { matching, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import type { Plan, PlanHeader } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
+import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { isOver } from "../domain/steps/questions.ts";
@@ -58,7 +59,7 @@ export async function runUnderWay(run: RunState, id: SessionId, store: Store): P
   const begun = await valueAt(runBegun, { run: run.run }, store, failsOnUnread);
   if (begun === null) throw new Error(`the run ${run.run} was taken away while it was read`);
   const [session, entries, configuration] = await Promise.all([sessionOf(id, store), recordAt(sessionRecord, { session: id }, store, failsOnUnread), configurationOf(begun.project)]);
-  return { run, begun, session, turnBeganAt: entries.findLast(({ entry }) => entry.kind === "turn-started")?.at ?? null, configuration, store };
+  return { run, begun, session, turnBeganAt: entriesOfKind(entries, "turn-started").at(-1)?.at ?? null, configuration, store };
 }
 
 // ---- a path
