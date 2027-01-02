@@ -174,7 +174,8 @@ describe("ADDED-LATER", () => {
   // Every other member of every format is required, and a mark set on one more would let a damaged line be read as a whole one.
   test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
     expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
-      "run-record.entry<approval-given>.commit", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
+      "run-record.entry<approval-given>.commit", "run-record.entry<approval-given>.number", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
+      "run-record.entry<standing-permission-given>.words",
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction",
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",

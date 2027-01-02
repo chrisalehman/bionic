@@ -7,6 +7,7 @@ import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, m
 const reply = id("reply");
 const instruction = id("instruction");
 const permission = id("permission");
+const earlyApproval = id("early-approval");
 const opinion = id("opinion");
 const question = id("open-question");
 const ruling = id("ruling");
@@ -62,8 +63,11 @@ const shape = members({
     "reply-awaited": { reply, turn: wholeNumber, digest, replies: listOf(wordedText), sentence: wordedText, replyLine: wordedText },
     /** Added a second time it changes nothing. */
     "reply-shown": { reply },
-    /** The commit it was given at, which a yes to no document counts for. Null where that is not kept. */
-    "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, direction },
+    /**
+     * The commit it was given at, which a yes to no document counts for. Null where that is not kept. An early one has a number, and its
+     * digests are of the text of each task that waited for it, for the document it is of is not there yet.
+     */
+    "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, number: addedOrNull(earlyApproval), direction },
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
     "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
@@ -86,7 +90,8 @@ const shape = members({
     "instruction-ended": { instruction, how: oneOf("withdrawn", "settled"), home: addedOrNull(home), direction: addedOrNull(direction) },
     /** Its use is named by the call the principal was asked about, which the direction holds. */
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
-    "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
+    /** The words are the principal's. Null where they were not kept. */
+    "standing-permission-given": { permission, action: text, object: text, words: addedOrNull(text), direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },

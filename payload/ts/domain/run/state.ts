@@ -74,6 +74,10 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   // The early approval and the approval itself are two, which may both have been given.
   const approvals = { early: new Map<string, GivenApproval>(), itself: new Map<string, GivenApproval>() };
   const permissions = new Map<Of<"standing-permission-given">["permission"], RunState["permissions"][number]>();
+  // Rulings, permissions and early approvals are numbered in one row, and a number names one of them for good. Two sessions may have given
+  // theirs the same one at once, and then the first has it.
+  const numbered = new Set<string>();
+  const isFirstOf = (number: string): boolean => !numbered.has(number) && numbered.add(number).size > 0;
   const replies = new Map<Id<"reply">, WaitingReply>();
   const decisions = new Map<PutDecision["decision"], PutDecision>();
   const questions = new Map<RunQuestion["question"], RunQuestion>();
@@ -128,6 +132,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
       case "approval-given":
+        if (entry.number !== null && !isFirstOf(entry.number)) return "stands-already";
         (entry.early ? approvals.early : approvals.itself).set(entry.of, said(at, entry));
         return null;
       case "approval-withdrawn":
@@ -144,6 +149,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
       case "standing-ruling-given":
+        if (!isFirstOf(entry.ruling)) return "stands-already";
         rulings.set(entry.ruling, said(at, entry));
         return null;
       case "standing-ruling-withdrawn":
@@ -186,6 +192,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         overrides.push(said(at, entry));
         return null;
       case "standing-permission-given":
+        if (!isFirstOf(entry.permission)) return "stands-already";
         permissions.set(entry.permission, said(at, entry));
         return null;
       case "standing-permission-withdrawn":

@@ -61,7 +61,7 @@ export function approvalOfPlan(one: World): readonly Told[] {
   const [reply, digest] = [idOf("reply", "r1"), digestOf(new Uint8Array(readFileSync(planAt(one))))];
   return [
     { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May the plan be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
-    { kind: "approval-given", of: "plan", documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+    { kind: "approval-given", of: "plan", documents: [digest], commit: null, early: false, number: null, direction: { how: "waiting-reply", reply, said: "approve" } },
   ];
 }
 /** Each entry of the run's record. */

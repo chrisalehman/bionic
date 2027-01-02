@@ -485,7 +485,7 @@ describe("what-an-open-question-waits-on", () => {
   tried.add("what-an-open-question-waits-on");
   const decide = (about: QuestionAbout) => { const { question, ...rest } = open.whatAnOpenQuestionWaitsOn.decide({ question: QUESTION, on: about }); expect(question).toBe(QUESTION); return rest; };
   const principal = { waitsOn: "principal" } as const;
-  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], commit: null, early: false, direction: yes });
+  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], commit: null, early: false, number: null, direction: yes });
   const approval = (more: Partial<Extract<QuestionAbout, { readonly about: "approval" }>>) => decide({ about: "approval", given: null, tasks: [], ...more });
 
   test("what is handed on waits for the approval of the release, and a delivery for the close", () => {
@@ -641,7 +641,7 @@ describe("amendment-of-a-plan", () => {
   });
 });
 
-const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], commit: null, early: false, direction: yes } };
+const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], commit: null, early: false, number: null, direction: yes } };
 const outOfDate: Approval = { ...standing, is: "out-of-date", changed: [DOC, LATER] };
 const absent: Approval = { is: "absent", of: "plan" };
 rule(amending.onlyAnApprovedPlanIsAmended, wordings["only-an-approved-plan-is-amended"], [["a plan nobody approved", { approval: absent }, { of: "plan" }, ["not approved", "whole plan"]]], passing(["an approved plan that changed", { approval: outOfDate }], ["an approved plan as it was", { approval: standing }]));

@@ -201,7 +201,7 @@ const SESSION: Asker = { is: "session" };
 
 const answered: Parameters<typeof permissionRequestIsAnsweredBy.decide>[0] = { isActive: true, isOn: true, permission: "never-asked", requested: "call", actions: [], unread: null, changesSettings: false, standing: null, isAgent: false };
 const PROMPT = { how: "permission-prompt", call: valueOf(parseId("tool-call", "toolu_1")) } as const;
-const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", direction: PROMPT };
+const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", words: null, direction: PROMPT };
 test("who answers a permission request", () => {
   tried.add(permissionRequestIsAnsweredBy.name);
   const by = (change: Partial<typeof answered>): string => permissionRequestIsAnsweredBy.decide({ ...answered, ...change });
