@@ -2,6 +2,7 @@
 // never joins answers of bionic's by a rule of its own.
 import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfFound, wordingOfRule } from "../messages/rule.ts";
+import { wordingOfSaid } from "../messages/said.ts";
 import { type FullAnswer, type RequestAnswer, SILENT } from "./handler.ts";
 import { type EventResult, NOTHING } from "./event-result.ts";
 
@@ -13,9 +14,9 @@ export { type EventResult, NOTHING };
  */
 export function joined(answer: FullAnswer | RequestAnswer): EventResult {
   if (answer === "allow") return { ...NOTHING, decision: "allowed" };
-  const { refusals, questions, context, found, messages, raisedTimeLimitMs, notice } = { ...SILENT, ...answer };
+  const { refusals, questions, says, context, found, messages, raisedTimeLimitMs, notice } = { ...SILENT, ...answer };
   const said = {
-    context: [...context.map((one) => wordingOfRule(one)), ...found.map((one) => wordingOfFound(one)), ...messages.map((one) => wordingOfMessage(one))],
+    context: [...says.map((one) => wordingOfSaid(one)), ...context.map((one) => wordingOfRule(one)), ...found.map((one) => wordingOfFound(one)), ...messages.map((one) => wordingOfMessage(one))],
     notice: notice === null ? null : wordingOfMessage(notice),
   };
   if (refusals.length > 0) return { ...said, decision: "refused", reasons: refusals.map((one) => wordingOfRule(one)), raisedTimeLimitMs: null };
