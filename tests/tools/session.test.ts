@@ -25,7 +25,7 @@ import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
-import { keepProcesses, processesAt, processesOf, shutProcesses } from "../support/live-session.ts";
+import { harnessFile, keepHarness, keepProcesses, processesAt, processesOf, startsOf } from "../support/live-session.ts";
 import { directedBy } from "../support/recorded-run.ts";
 import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -262,17 +262,6 @@ describe("session activate", () => {
     }
     expect(await twice(one, SESSION, "session_activate")).toEqual([done(active(one)), done(active(one))]);
     expect(activations(one)).toEqual([["session_activate", true]]);
-    // Each call records the process the session runs in, by its two cores here: a session that is continued has a new one.
-    const starts = processesOf(one, SESSION) ?? [];
-    expect([starts.length, new Set(starts.map(({ core }) => core.pid)).size, new Set(starts.map(({ harness }) => harness.pid))]).toEqual([3, 3, new Set([process.pid])]);
-  }, LIMIT);
-  test("where the process the session runs in cannot be recorded it is active all the same, and each call says so", async () => {
-    const one = repositoryWorld();
-    const opened = shutProcesses(one, SESSION);
-    const said = message("session-process-not-kept", { session: SESSION, fault: `EACCES, at ${processesAt(one, SESSION)}` });
-    await using claude = inWorld(one);
-    for (const words of [activated(one), active(one)]) expect(await answer(claude, "session_activate")).toEqual(done(words, said));
-    opened();
   }, LIMIT);
   test("the open runs of the project are told with it, as where a page activates the session", async () => {
     const { where } = twoRuns();
@@ -360,11 +349,36 @@ describe("session cleanup", () => {
   test("a session that the plugin made active and that is continued stays, by what each of the two starts recorded", async () => {
     const one = await worldOf();
     for (const _ of ["first", "continued"]) {
+      const before = processesOf(one, CONTINUED) ?? [];
       await using other = inSession(one, CONTINUED);
       expect((await answer(other, "session_activate"))[1]).toBe(false);
+      await other.happened("Stop", null, { stop_hook_active: false, last_assistant_message: "Done.", background_tasks: [] });
+      expect(await startsOf(one, CONTINUED, before.length + 1)).toHaveLength(before.length + 1);
     }
     await using claude = inWorld(one);
     expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, CONTINUED] })));
+  }, LIMIT);
+  test("one that is continued and has done nothing yet stays, for Claude Code says that it is open, and goes once its process has ended", async () => {
+    const one = await worldOf(CONTINUED);
+    const harness = valueOf(await ownIdentity(deadlineIn(5000)));
+    keepHarness(one, harness, CONTINUED);
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, CONTINUED] })));
+    expect(stands(one, CONTINUED)).toEqual([true, true, true]);
+    // Another process has its id now.
+    keepHarness(one, { ...harness, startedAt: at(0) }, CONTINUED);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [CONTINUED] })));
+    expect(stands(one, CONTINUED)).toEqual([false, false, false]);
+  }, LIMIT);
+  test.each<readonly [string, (one: World) => void]>([
+    ["of one of its processes that runs cannot be read", (one) => writeFileSync(harnessFile(one, process.pid), "{")],
+    ["of any process is there", (one) => renameSync(dirname(harnessFile(one, 1)), join(one.claudeHome, "elsewhere"))],
+  ])("where what Claude Code says %s, no session is taken for dead and nothing goes", async (_, made) => {
+    const one = await worldOf();
+    made(one);
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(not(ruled("no-cleanup-with-nothing-dead", { sessions: 2 })));
+    expect(stands(one, DEAD)).toEqual([true, true, true]);
   }, LIMIT);
   test("one of which no start was recorded is not taken for dead by its last entry, for it may have been continued since", async () => {
     const one = await worldOf(LATER);

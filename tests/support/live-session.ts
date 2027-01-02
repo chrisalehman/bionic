@@ -1,5 +1,6 @@
-// The record of the processes a session ran in, in a world, for a test that goes from end to end: put there, and read back.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+// What says in which processes a session runs, in a world, for a test that goes from end to end: bionic's record, put there and read
+// back, and the file Claude Code keeps of each of its processes.
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ProcessIdentity } from "../../payload/ts/core/ids.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
@@ -27,3 +28,21 @@ export function shutProcesses(one: World, of: string): () => void {
 /** The starts that were recorded of a session, and null where it has no such record. */
 export const processesOf = (one: World, of: string): readonly LiveSession[] | null =>
   (existsSync(processesAt(one, of)) ? valueOf(read(liveSession, { ok: true, value: new Uint8Array(readFileSync(processesAt(one, of))) })).entries : null);
+
+/** The starts of a session once there are so many, or what there is of them after five seconds: no answer waits until one is recorded. */
+export async function startsOf(one: World, of: string, many: number): Promise<readonly LiveSession[]> {
+  const began = Date.now();
+  while ((processesOf(one, of)?.length ?? 0) < many && Date.now() - began < 5000) await Bun.sleep(10);
+  return processesOf(one, of) ?? [];
+}
+
+/** The file Claude Code keeps of one of its processes. */
+export const harnessFile = ({ claudeHome }: World, pid: number): string => join(claudeHome, "sessions", `${pid}.json`);
+/** A moment as Claude Code writes it there: `Sat Jan  2 07:37:21 2027`. */
+export function asHarnessWrites(at: Timestamp): string {
+  const [day = "", date = "", month = "", year = "", time = ""] = new Date(at).toUTCString().replace(",", "").split(" ");
+  return `${day} ${month} ${String(Number(date)).padStart(2)} ${time} ${year}`;
+}
+/** Puts that file there for a process that works on this session, with the other members Claude Code writes. */
+export const keepHarness = (one: World, { pid, startedAt }: ProcessIdentity, of: string): void =>
+  writeFileSync(harnessFile(one, pid), JSON.stringify({ pid, sessionId: of, cwd: one.project, startedAt: Date.parse(startedAt), procStart: asHarnessWrites(startedAt), version: "2.1.358", kind: "interactive" }));

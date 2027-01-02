@@ -18,6 +18,8 @@ import { directedBy, keepRun } from "./support/recorded-run.ts";
 import { keptAt } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 
+const OPERATIONS = join(import.meta.dir, "../payload/ts/operations");
+
 /** What is found for the plan at this path of the project. */
 async function found(where: World, plan: string): Promise<unknown> {
   const one = await runOfPlan(join(where.project, plan), await storeOf(where));
@@ -73,6 +75,11 @@ test("the project is where Claude Code was started, and where that is not said n
   const { project, claudeHome } = world();
   expect(projectHere({ project: succeeded(project), claudeHome: succeeded(claudeHome) })).toMatchObject({ folder: project, claudeHome });
   expect(() => projectHere({ project: failed({ name: "CLAUDE_PROJECT_DIR", why: "absent" }), claudeHome: succeeded(claudeHome) })).toThrow("the project's folder is not known: CLAUDE_PROJECT_DIR is absent");
+});
+test("no operation says in words of its own that the project is not known", async () => {
+  const asking: string[] = [];
+  for await (const name of new Bun.Glob("**/*.ts").scan(OPERATIONS)) if ((await Bun.file(join(OPERATIONS, name)).text()).includes("projectOf(")) asking.push(name);
+  expect(asking).toEqual(["checkout.ts"]);
 });
 
 test("where it cannot be listed which runs there are, no plan is said to have none", async () => {

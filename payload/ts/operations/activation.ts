@@ -3,6 +3,7 @@
 import { consult } from "../core/consult.ts";
 import type { SessionId, ToolCallId } from "../core/ids.ts";
 import type { Result } from "../core/result.ts";
+import { folderOf } from "../core/text/paths.ts";
 import { mainSkillActivates } from "../domain/agents/rules.ts";
 import { isActive } from "../domain/agents/session-state.ts";
 import type { SessionState } from "../domain/agents/types.ts";
@@ -10,16 +11,16 @@ import type { AddedContext, Refusal } from "../domain/declared.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { openRunsAreTold } from "../domain/run/rules.ts";
 import type { RunsSeen } from "../domain/run/types.ts";
-import { addEntry, type ChangeResult, notKept } from "../formats/change.ts";
+import type { ChangeResult } from "../formats/change.ts";
+import { pathOf, write } from "../formats/format.ts";
 import { liveSession } from "../formats/home-store/live-session.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import { readEnvironment } from "../system/environment.ts";
 import { ownIds, readProcesses } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
-import type { Store } from "../system/store.ts";
-import { apply, type Means, type Working } from "./apply.ts";
-import { checkoutOf, projectHere } from "./checkout.ts";
+import { putEntry, type Store } from "../system/store.ts";
+import type { Means, Working } from "./apply.ts";
 import { recordAt, tried } from "./kept.ts";
 import { runsOf, toldOfUnread } from "./runs.ts";
 import { addToSession, livingAmong, sessionOf, SYSTEM_MS } from "./sessions.ts";
@@ -53,48 +54,54 @@ export interface Activation {
   readonly kept: ChangeResult;
   /** Whether the session was not active before. */
   readonly isNew: boolean;
-  /** What else came of it that is to be said. */
-  readonly messages: readonly DeclaredMessage[];
 }
 
+/** Told of each event as it comes in. It gives nothing back, so that no answer waits for it. */
+export type OnHeard = (event: { readonly session: SessionId }) => void;
+
 /**
- * Records the processes the session runs in from here on, which is how another session can tell that it lives: one that is continued has
- * new ones, and may record nothing else for long. Where that fails the session goes on, and what may come of it is said.
+ * Records the processes each active session runs in, once for this core: another session can tell by them that it is at work. One that is
+ * continued has new ones, and may record nothing else for long. One that bionic is not active in leaves nothing, for no cleanup would
+ * ever find it. What is not recorded, for either reason or by a fault, is tried again at the session's next event.
  */
-async function processKept(session: SessionId, working: Working): Promise<readonly DeclaredMessage[]> {
-  const kept = await tried(keepProcess(session, working));
-  const fault = kept.ok ? notKept(kept.value) : kept.error;
-  return fault === null ? [] : [{ message: "session-process-not-kept", facts: { session, fault } }];
+export function startsKept({ clock, store }: Means): OnHeard {
+  const kept = new Set<SessionId>();
+  const keep = async (session: SessionId): Promise<boolean> => (await sessionFound(session, store)).active && keepStart(session, { clock, store });
+  return ({ session }) => {
+    if (kept.has(session)) return;
+    // Before it is done: events come at once.
+    kept.add(session);
+    void tried(keep(session)).then((done) => {
+      if (!done.ok || !done.value) kept.delete(session);
+    });
+  };
 }
-async function keepProcess(session: SessionId, working: Working): Promise<ChangeResult> {
+async function keepStart(session: SessionId, { clock, store }: Means): Promise<boolean> {
   const ids = ownIds();
   const running = await readProcesses([ids.core, ids.host], deadlineIn(SYSTEM_MS));
-  if (!running.ok) return { gave: "failed", why: running.error.why };
-  const [core, harness] = [running.value.get(ids.core)?.who, running.value.get(ids.host)?.who];
-  if (core === undefined || harness === undefined) return { gave: "failed", why: "not-listed" };
-  return apply(addEntry(liveSession, { session }, { at: working.clock.now(), core, harness, project: checkoutOf(projectHere()).main }), working);
+  const [core, harness] = running.ok ? [running.value.get(ids.core)?.who, running.value.get(ids.host)?.who] : [];
+  if (core === undefined || harness === undefined) return false;
+  // The state folder stands two names below the project's own.
+  const project = folderOf(folderOf(store.state.path));
+  return (await putEntry(pathOf(store.home, liveSession.place, { session }), write(liveSession, { at: clock.now(), core, harness, project }))).ok;
 }
-/** What a session that starts again records of it. One that bionic is not active in leaves nothing, for no cleanup would ever find it. */
-export const startedAgain = async (session: SessionId, working: Working): Promise<readonly DeclaredMessage[]> =>
-  ((await sessionFound(session, working.store)).active ? processKept(session, working) : []);
 
 /**
- * Records that the session is active from here on, where it is not yet, and in which process it runs, and says what came of it. In a
- * session whose record cannot be read whole no guardrail could decide, so its page is not opened either, with the reason that reading gave.
+ * Records that the session is active from here on, where it is not yet, and says what came of it. In a session whose record cannot be
+ * read whole no guardrail could decide, so its page is not opened either, with the reason that reading gave.
  */
 export async function activate({ session, page, toolCall }: Opened, working: Working, isToBe = (state: SessionState): boolean => mainSkillActivates.decide({ page, session: state })): Promise<Activation> {
   const state = await tried(sessionOf(session, working.store));
-  if (!state.ok) return { kept: { gave: "failed", why: state.error }, isNew: false, messages: [] };
-  if (!isToBe(state.value)) return { kept: { gave: "done" }, isNew: false, messages: await processKept(session, working) };
+  if (!state.ok) return { kept: { gave: "failed", why: state.error }, isNew: false };
+  if (!isToBe(state.value)) return { kept: { gave: "done" }, isNew: false };
   const kept = await addToSession(session, { kind: "session-activated", page }, working, toolCall);
-  return { kept, isNew: true, messages: notKept(kept) === null ? await processKept(session, working) : [] };
+  return { kept, isNew: true };
 }
 
 /** What is said as the page opens: the version that runs here, to the principal, and the open runs of the project, to a session that was not active before. */
-export async function opening(session: SessionId, { isNew, messages }: Activation, means: Means): Promise<Opening> {
+export async function opening(session: SessionId, { isNew }: Activation, means: Means): Promise<Opening> {
   const version = runningVersion(readEnvironment());
-  const runs = isNew ? await openRuns(session, means) : {};
-  return { ...runs, messages: [...runs.messages ?? [], ...messages], notice: version.ok ? { message: "setup-version", facts: version.value } : null };
+  return { ...(isNew ? await openRuns(session, means) : {}), notice: version.ok ? { message: "setup-version", facts: version.value } : null };
 }
 
 /** No run is chosen for the session. */

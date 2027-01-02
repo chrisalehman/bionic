@@ -147,7 +147,7 @@ export async function activateByHand(root: string | null, called: Called): Promi
   const activation = await activate({ session, page: BY_HAND, toolCall: called.call }, called, (state) => !isActive(state));
   const fault = notKept(activation.kept);
   if (fault !== null) return not({ message: "session-not-activated", facts: { session, fault } });
-  if (!activation.isNew) return did({ message: "session-is-active", facts: { session, project: main } }, ...activation.messages);
+  if (!activation.isNew) return did({ message: "session-is-active", facts: { session, project: main } });
   const { context = [], messages = [] } = await opening(session, activation, called);
   return did({ message: "session-was-activated", facts: { session, project: main } }, ...context, ...messages);
 }

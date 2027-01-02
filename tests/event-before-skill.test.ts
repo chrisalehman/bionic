@@ -29,7 +29,6 @@ import { idOf } from "./formats/samples.ts";
 import { session, SHIPPED, storeOf, type World, world } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { handedOver, SAMPLES } from "./support/listed-event.ts";
-import { processesAt, processesOf, shutProcesses } from "./support/live-session.ts";
 import { directedBy, keepRun as keepRunAs } from "./support/recorded-run.ts";
 import { keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { valueOf } from "./support/value-of.ts";
@@ -114,33 +113,6 @@ describe("a page that is opened", () => {
       expect([await stop(of), await stop(next)]).toEqual(["none", "none"]);
       await open(way, of, MAIN);
       expect([await stop(of), await stop(next)]).toEqual(["refused", "none"]);
-    });
-  }
-  for (const way of WAYS) {
-    test(`each use of the page records the process the session runs in, the first and one in a session that is active already: the ${way}`, async () => {
-      const apart = world();
-      const starts: (readonly unknown[] | null)[] = [];
-      for (let times = 0; times < 2; times += 1) {
-        await using again = session(SHIPPED, { session: "continued" }, apart);
-        await open(way, again.session, "bionic:setup", again);
-        starts.push(processesOf(apart, again.session)?.map(({ core }) => core.pid) ?? null);
-        await open(way, again.session, MAIN, again);
-      }
-      const [first, second, ...more] = processesOf(apart, "continued") ?? [];
-      expect([starts, more]).toEqual([[null, [first?.core.pid]], []]);
-      const harness = valueOf(await ownIdentity(deadlineIn(5000)));
-      for (const start of [first, second]) expect(start).toMatchObject({ harness, project: apart.project });
-      expect([first?.core.pid === second?.core.pid, first?.core.pid === process.pid]).toEqual([false, false]);
-      expect(kept("continued", apart)).toHaveLength(1);
-    });
-    test(`where the process cannot be recorded the session is active all the same, and that is said: the ${way}`, async () => {
-      const apart = world();
-      await using claude = session(SHIPPED, { session: "unkept" }, apart);
-      const opened = shutProcesses(apart, "unkept");
-      const said = wordingOfMessage({ message: "session-process-not-kept", facts: { session: "unkept", fault: `EACCES, at ${processesAt(apart, "unkept")}` } });
-      for (const _ of ["first", "again"]) expect(told(await open(way, "unkept", MAIN, claude))).toEqual([answered(way), "none", [], [said], [VERSION_LINE], null]);
-      opened();
-      expect(kept("unkept", apart)).toHaveLength(1);
     });
   }
   test("an agent that uses the skill activates the session it works in, as the main thread does", async () => {
