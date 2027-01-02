@@ -5,17 +5,24 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { consult } from "../../payload/ts/core/consult.ts";
 import { type Id, parseId } from "../../payload/ts/core/ids.ts";
+import { haltStandsToBeEnded } from "../../payload/ts/domain/run/rules.ts";
+import { lastStepIsTheCloseOuts } from "../../payload/ts/domain/steps/condition-rules.ts";
+import { directionFoundIn } from "../../payload/ts/domain/steps/direction.ts";
 import { toolCallClaim } from "../../payload/ts/formats/claims/tool-call-claim.ts";
 import { claimName } from "../../payload/ts/formats/change.ts";
 import { type OneUseFormat, pathOf, read, write } from "../../payload/ts/formats/format.ts";
 import { toolCall, type ToolCallFile } from "../../payload/ts/formats/records/tool-call.ts";
+import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
+import { did, directed, not, openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { readKept } from "../../payload/ts/system/store.ts";
+import { worded } from "../../payload/ts/tool-calls/answering.ts";
 import type { ClaudeCode, Result } from "../stub/claude-code.ts";
 import { valueOf } from "../support/value-of.ts";
 import { session, SHIPPED, storeOf, type World, world } from "../start/planted.ts";
@@ -97,6 +104,46 @@ describe("CALLER", () => {
     expect(left?.core.pid).not.toBe(taken?.core.pid);
   });
 
+  test("a tool is handed what the event kept: the call's id, its folder, who calls, and what the principal was asked, which the call's coming answers", async () => {
+    const one = world();
+    await using claude = session(SHIPPED, { session: SESSION }, one);
+    const working = { store: await storeOf(one), clock, over: new AbortController().signal };
+    await claude.happened("PreToolUse", VERSION, { tool_input: {}, tool_use_id: "toolu_plain", cwd: join(one.project, "docs") });
+    const caller = { session: valueOf(parseId("session", SESSION)), agent: null, run: null };
+    const plain = { call: callId("toolu_plain"), folder: join(one.project, "docs"), caller, asked: null, direction: null };
+    expect<unknown>(await takeCaller(callId("toolu_plain"), TOOL, working)).toEqual({ ok: true, value: plain });
+    const model = await kept(one, toolCall, "toolu_plain");
+    if (model === null) throw new Error("the event left no file");
+    const asked = { question: "May it?", moves: { run: valueOf(parseId("run", "wave-1")), from: valueOf(parseId("session", "another")) } };
+    leave(one, "toolu_put", write(toolCall, { ...model, answer: { is: "question", ...asked } }));
+    expect<unknown>(await takeCaller(callId("toolu_put"), TOOL, working)).toEqual({ ok: true, value: { ...plain, call: callId("toolu_put"), asked, direction: { how: "permission-prompt", call: callId("toolu_put") } } });
+  });
+
+  test("a tool answers in several sentences, its own, its rules' and those of what a pass found, in the order it gave them, and never in none", () => {
+    const [refusal, told, message] = [
+      { rule: "halt-stands-to-be-ended", says: "refuse", facts: { run: "wave-1" } },
+      { rule: "handoff-resumes-nothing", says: "tell", facts: { file: "/a.md", why: "no-run", run: "" } },
+      { message: "setup-version", facts: { version: "3.0.0", folder: "/plugin" } },
+    ] as const;
+    expect(worded({ did: false, says: [refusal, message] })).toEqual({ failed: true, says: [wordingOfRule(refusal), wordingOfMessage(message)] });
+    expect(worded({ did: true, says: [message, told] })).toEqual({ failed: false, says: [wordingOfMessage(message), wordingOfRule(told)] });
+    const found = { message: "late-answer-is-told", facts: { event: "before-shell-command", times: 1 } } as const;
+    expect(worded({ did: true, says: [message, { found }, message, told] }).says).toEqual([wordingOfMessage(message), wordingOfRule({ rule: found.message, facts: found.facts }), wordingOfMessage(message), wordingOfRule(told)]);
+    expect(() => worded({ did: true, says: [] })).toThrow("a tool answered nothing");
+  });
+
+  test("what the principal let through of a call is handed to each list of rules for the rules it holds, and opens those refusals alone", () => {
+    const rules = [lastStepIsTheCloseOuts] as const;
+    const said = consult(rules, { step: 9, before: "next-step" }, [], "never");
+    expect(said).toHaveLength(1);
+    const elsewhere = { rule: "halt-stands-to-be-ended", says: "refuse", facts: { run: "payments" } } as const;
+    const called = { opened: [elsewhere, ...said] };
+    expect(openedIn(rules, called)).toEqual(said);
+    expect(openedIn([haltStandsToBeEnded] as const, called)).toEqual([elsewhere]);
+    expect(consult(rules, { step: 9, before: "next-step" }, openedIn(rules, called), "never")).toEqual([]);
+    expect(consult(rules, { step: 9, before: "next-step" }, openedIn(rules, { opened: [elsewhere] }), "never")).toEqual(said);
+  });
+
   test("a file that is of another tool, holds a refusal or cannot be read serves no call, and is not taken up", async () => {
     const one = world();
     await using claude = session(SHIPPED, {}, one);
@@ -116,7 +163,7 @@ describe("CALLER", () => {
       expect([id, came(await claude.send(TOOL, {}, id)), await isTaken(one, id)]).toEqual([id, why, false]);
     }
     // The same file as it was left serves, as does one that holds the principal's question, to which the call's coming is their yes.
-    for (const [id, content] of [["toolu_sound", sound({})], ["toolu_asked", sound({ answer: { is: "question", question: "May it?" } })]] as const) {
+    for (const [id, content] of [["toolu_sound", sound({})], ["toolu_asked", sound({ answer: { is: "question", question: "May it?", moves: null } })]] as const) {
       leave(one, id, content);
       expect([id, came(await claude.send(TOOL, {}, id)), await isTaken(one, id)]).toEqual([id, "served", true]);
     }
@@ -130,6 +177,19 @@ describe("CALLER", () => {
     const { ran, before, result } = await claude.call(VERSION, {});
     expect([ran, before.decision, before.reasons.length, result.failed]).toEqual([false, "refused", 1, true]);
     expect(before.reasons[0]).toStartWith(`bionic: ${TOOL} did nothing, because who calls it could not be kept (not-a-folder, at ${join(one.git, "bionic-3/calls")})`);
+  });
+
+  test("what a tool did and what it did not do are told apart, and an answer without a word is the tool's fault", () => {
+    const said = { message: "tool-not-built", facts: { tool: TOOL } } as const;
+    const says = [wordingOfMessage(said)];
+    expect([worded(did(said)), worded(not(said))]).toEqual([{ says, failed: false }, { says, failed: true }]);
+    for (const answer of [did(), not()]) expect(() => worded(answer)).toThrow("a tool answered nothing");
+  });
+
+  test("what stands under the principal's name has their yes to this very call, and a call with none stops before it is recorded", () => {
+    const direction = directionFoundIn({ how: "permission-prompt", call: callId("toolu_asked"), answer: { is: "question", question: "May it?", moves: null } });
+    expect(directed({ direction })).toMatchObject({ how: "permission-prompt", call: "toolu_asked" });
+    expect(() => directed({ direction: null })).toThrow("under the principal's name and they were not asked");
   });
 
   test("an id whose caller was kept already is refused at the event, and the first caller stands", async () => {

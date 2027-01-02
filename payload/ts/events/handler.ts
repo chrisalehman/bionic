@@ -4,11 +4,17 @@ import type { Call } from "../core/calls.ts";
 import type { EventAnswer } from "../domain/declared.ts";
 import type { FoundMessage } from "../domain/monitor/news-and-actions.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
+import type { Said } from "../messages/said.ts";
 import type { Working } from "../operations/apply.ts";
 import type { EventInput, EventName, TABLE } from "./table.ts";
 
 /** What the rules said, and beside it what goes out as added context after the rules' own: first what was found, then the messages that are no rule's. */
 export interface FullAnswer extends EventAnswer<DeclaredMessage> {
+  /**
+   * What an operation says that has an order of its own, of whichever kind. It goes out as added context before everything else. A refusal
+   * in it says what that operation did not do, and refuses nothing of the event.
+   */
+  readonly says?: readonly Said[];
   /** News and actions of the run, in the order they are told. Each has the words of the rule that found it. */
   readonly found: readonly FoundMessage[];
   readonly messages: readonly DeclaredMessage[];
@@ -17,7 +23,7 @@ export interface FullAnswer extends EventAnswer<DeclaredMessage> {
  * A handler's answer that says nothing, in rules and messages, for a handler to add to. `NOTHING` of `event-result.ts` is what is made of it:
  * the joined outcome, in words, which a core also gives when no handler was asked.
  */
-export const SILENT = { refusals: [], questions: [], context: [], found: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
+export const SILENT = { refusals: [], questions: [], says: [], context: [], found: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
 interface AsksNothing {
   readonly questions: readonly never[];
   readonly raisedTimeLimitMs: null;

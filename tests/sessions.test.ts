@@ -145,10 +145,10 @@ describe("an entry as a change", () => {
     const call = idOf("tool-call", "call-9");
     const run = idOf("run", "wave-1");
     const told = { kind: "pending-action-told", action: "ready-task-is-started", about: "T-9" } as const;
-    expect([await addToSession(OWN, started("one"), working), await addToSession(OWN, started("two"), working, call), await addToRun(run, OWN, told, working)]).toEqual([{ gave: "done" }, { gave: "done" }, { gave: "done" }]);
+    expect([await addToSession(OWN, started("one"), working), await addToSession(OWN, started("two"), working, call), await addToRun(run, OWN, told, working), await addToRun(run, OWN, told, working, call)]).toEqual(Array.from({ length: 4 }, () => ({ gave: "done" })));
     const head = { at: at(7), core: { pid: process.pid }, session: OWN, override: null };
     expect<unknown>(await recordAt(sessionRecord, { session: OWN }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: started("one") }, { ...head, call, entry: started("two") }]);
-    expect<unknown>(await recordAt(runRecord, { run }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: told }]);
+    expect<unknown>(await recordAt(runRecord, { run }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: told }, { ...head, call, entry: told }]);
   });
 });
 
