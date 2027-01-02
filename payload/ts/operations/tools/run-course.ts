@@ -129,7 +129,6 @@ async function begin(plan: string, beginsAgain: boolean, by: TakingUp): Promise<
   const main = mainCheckout();
   const { run, folder } = nameOfARun.decide(plan);
   const holder = run === null ? null : await runNamed(run, store);
-  if (holder?.is === "not-read") return not(...consult([runCanBeRead] as const, holder.reading, [], "never"));
   const taken = run === null || holder?.is !== "read" ? null : (await valueAt(runBegun, { run }, store, failsOnUnread))?.plan ?? null;
   const { runs } = await runsOf(store);
   const open = runs.filter(({ closed }) => closed === null).map((one) => one.run);
@@ -142,7 +141,7 @@ async function begin(plan: string, beginsAgain: boolean, by: TakingUp): Promise<
 
   const begun = await byThisCore(by, (head) => claimName(runBegun, { run }, { ...head, session, bionic: BIONIC_VERSION, plan, project: main, recordFolder: pathIn(documentsOf({ main }), `record/${folder}`), beginsAgain }));
   if (begun.gave === "failed") return not({ message: "run-not-taken-up", facts: { run, part: "beginning", fault: begun.why } });
-  // Another session may have begun it since. It is then a run like any other, and is taken up as it stands.
+  // One that was there already keeps the claim: a run another session has begun since is taken up as it stands, and one that cannot be read is refused.
   const found = await runNamed(run, store);
   if (found.is === "none") throw new Error(`the run ${run} was taken away as it began`);
   return found.is === "read" ? takeUp(found.run, by) : not(...consult([runCanBeRead] as const, found.reading, [], "never"));

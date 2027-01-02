@@ -318,7 +318,10 @@ describe("the typed command", () => {
     plan(where, NEW_PLAN);
     for (const said of [PAGE_NAME, `${PAGE_NAME} build me a shop`, `${PAGE_NAME} ${NEW_PLAN} and be quick`]) expect([said, await typed(where, said)]).toEqual([said, null]);
     process.env["CLAUDE_PROJECT_DIR"] = where.project;
-    expect(await takeUpTyped({ session: idOf("session", ALONE), folder: where.project, typed: { fits: "nothing" } }, { store: await storeOf(where), clock, over: new AbortController().signal })).toBeNull();
+    const words = `${PAGE_NAME} ${NEW_PLAN}`;
+    for (const typed of [{ fits: "nothing" }, { fits: "waiting-reply", reply: idOf("reply", "r1"), said: words, answer: words }] as const) {
+      expect(await takeUpTyped({ session: idOf("session", ALONE), folder: where.project, typed }, { store: await storeOf(where), clock, over: new AbortController().signal })).toBeNull();
+    }
     expect(begunOf(where, NEW)).toBeNull();
     expect((await typed(where, `${PAGE_NAME} ${NEW_PLAN}`))?.did).toBe(true);
   });
@@ -466,6 +469,20 @@ describe("run advance", () => {
       put(keptAt(one, testRuns.place, { worktree: "w1" }), lineOfARun(session, "toolu_run", intended) + lineOfARun(session, "toolu_run", passedAt(head)));
       expect([session, await call(claude, "run_advance", { steps: [5] })]).toEqual([session, refused(notRun(5), ...more)]);
     }
+
+    // A later run of a session whose shell loses a failure changes nothing of what is said of this one's.
+    const record = keptAt(one, testRuns.place, { worktree: "w1" });
+    const byOther = lineOfARun(ALONE, "toolu_other", intended) + lineOfARun(ALONE, "toolu_other", passedAt(head));
+    appendFileSync(record, byOther);
+    const reported = (as: "passed" | "failed"): void => keepLines(one, [lineOf(at(9), { kind: "failing-command-reported", shellCall: idOf("tool-call", "toolu_false"), as }, ALONE)], ALONE);
+    const counts = "passed and does not count";
+    reported("passed");
+    expect((await call(claude, "run_advance", { steps: [5] })).text).toContain(`${counts} yet, because the shell of this session has not shown`);
+    expect((await call(claude, "run_advance", { steps: [6] })).text).toContain(counts);
+    // Once that other run counts the head passes, and what still stands against a step is no test run.
+    reported("failed");
+    const { text, failed } = await call(claude, "run_advance", { steps: [6] });
+    expect([failed, text.includes(counts)]).toEqual([true, false]);
   }, LIMIT);
 
   test("where the run is already, nothing is recorded, also once the core was ended and started", async () => {
