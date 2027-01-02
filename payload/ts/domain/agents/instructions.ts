@@ -5,9 +5,18 @@ import { isBlank } from "../../core/text/blanks.ts";
 import type { Instruction } from "../run/types.ts";
 import { isReadOnly } from "./roles.ts";
 
-/** One for an agent binds that one alone. Any other binds the agents of its task, and every agent where it names none: one that names a task binds no agent that has none. */
-export const binds = (instruction: Pick<Instruction, "task" | "agent">, { task, agent }: { readonly task: TaskId | null; readonly agent: AgentId }): boolean =>
+/** The agent is null while its id is not known. One for an agent binds that one alone. Any other binds the agents of its task, and every agent where it names none: one that names a task binds no agent that has none. */
+export const binds = (instruction: Pick<Instruction, "task" | "agent">, { task, agent }: { readonly task: TaskId | null; readonly agent: AgentId | null }): boolean =>
   instruction.agent === null ? instruction.task === null || instruction.task === task : instruction.agent === agent;
+
+interface Bound {
+  readonly to: "every-agent" | "task" | "agent";
+  /** Which task or which agent. Empty for every agent. */
+  readonly of: string;
+}
+/** Whom it is for. One for an agent is for that one also where its task is kept with it, as it is of a message. */
+export const boundBy = ({ task, agent }: Pick<Instruction, "task" | "agent">): Bound =>
+  agent !== null ? { to: "agent", of: agent } : task !== null ? { to: "task", of: task } : { to: "every-agent", of: "" };
 
 /** Whether it still waits for a place where it lives on after the run. One for a single agent, as a message to it is, ends with the work of that agent. */
 export const needsAHome = ({ agent, settled }: Pick<Instruction, "agent" | "settled">): boolean => agent === null && settled === null;

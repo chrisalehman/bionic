@@ -93,16 +93,15 @@ export async function runAskedAbout({ caller: { run }, store }: Pick<Called, "ca
   return failed({ did: false, says: [{ message: "run-not-named", facts: { open } }, ...toldOfUnread(unread)] });
 }
 
-/** What of a run cannot be read. Null for one that can be gone on with, for one that is closed, whose plan nobody reads any more, and where there is none. */
-export function whatIsUnread(found: FoundRun): ReadingOfRun | null {
-  if (found.is === "not-read") return found.reading;
-  return found.is === "read" && found.run.closed === null && found.plan === null ? { run: found.run.run, record: "read", plan: "absent" } : null;
-}
-
 /** An open run that can be gone on with. */
 export interface OpenRun {
   readonly run: RunState;
   readonly plan: WrittenDocument;
+}
+/** What of a run cannot be read. Null for one that can be gone on with, for one that is closed, whose plan nobody reads any more, and where there is none. */
+export function whatIsUnread(found: FoundRun): ReadingOfRun | null {
+  if (found.is === "not-read") return found.reading;
+  return found.is === "read" && found.run.closed === null && found.plan === null ? { run: found.run.run, record: "read", plan: "absent" } : null;
 }
 /** The open run a tool's call is for, as the event before the call found it and as it stands now. Where there is none to go on with, what the tool answers. */
 export async function openRunOf({ caller: { run: of }, store }: Pick<Called, "caller" | "store">): Promise<Result<OpenRun, ToolAnswer>> {

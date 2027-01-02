@@ -76,7 +76,7 @@ export async function recordedRun(run: RunName, now: Timestamp, store: Store): P
   const inWorktrees = await valuesOf(await idsKept(testRuns.place, store), (worktree) => recordAt(testRuns, { worktree }, store, failsOnUnread));
   // A session that only ran tests before the run began says nothing of the run.
   const testing = [...inWorktrees.values()].flat().filter(({ at }) => at >= begun.at).map(({ session }) => session);
-  const kept = await keptOf([...sessions, ...testing], store, failsOnUnread);
+  const kept = await keptOf([...sessions, ...testing], store, failsOnUnread, failsOnUnread);
   return upToItsEnd({ ...facts, sessions, kept, testRuns: inWorktrees, now });
 }
 

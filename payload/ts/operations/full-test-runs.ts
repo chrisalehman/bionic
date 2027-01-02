@@ -3,14 +3,13 @@
 import { consult } from "../core/consult.ts";
 import type { SessionId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { agentsHeld } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay } from "../domain/landing/full-test-runs.ts";
 import type { Plan } from "../domain/plan/types.ts";
+import { agentsOfRun } from "./agents-named.ts";
 import { type Called, openedIn, type ToolAnswer } from "./caller.ts";
 import { tried } from "./kept.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
-import { otherSessionsOf } from "./sessions.ts";
 
 export interface BranchNow {
   /** The agents of the run, each once, whoever holds them. */
@@ -32,18 +31,14 @@ const asItIsDirected = async (under: RunUnderWay): Promise<RunUnderWay> =>
   (under.run.orchestrator === null || under.run.orchestrator === under.session.session ? under : runUnderWay(under.run, under.run.orchestrator, under.store));
 /** The working branch of a run now, and who is at work on it. */
 export async function branchNow(under: RunUnderWay, plan: Plan): Promise<BranchNow> {
-  const { run, session, store } = under;
-  const notRead = new Set<SessionId>();
-  const others = await otherSessionsOf(session.session, store, (one) => { notRead.add(one); });
-  const sessions = [session, ...others];
-  const agents = agentsHeld(sessions).flatMap(({ entry }) => (entry.run === run.run ? [entry] : []));
+  const { session, others, agents, notRead } = await agentsOfRun(under.run.run, under.session.session, under.store);
   const directed = await tried(asItIsDirected(under));
   const found = await followedBranchOf(directed.ok ? directed.value : under, plan, agents);
   // An agent of a session that cannot be read may be at work.
   const followed = { ...found.followed, ...(notRead.size === 0 ? {} : { work: null }), ...(directed.ok ? {} : { underWay: { unread: directed.error } }) };
   const seen = { ...found, followed, runs: { ...found.runs, due: fullTestRunIsDue.decide(followed) } };
   const { underWay } = followed;
-  return { agents, sessions, notRead, seen, branch: typeof underWay === "boolean" ? succeeded(seen) : failed(underWay.unread) };
+  return { agents, sessions: [session, ...others], notRead, seen, branch: typeof underWay === "boolean" ? succeeded(seen) : failed(underWay.unread) };
 }
 
 const WAITS = [fullTestRunWaitsForWorkUnderWay] as const;

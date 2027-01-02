@@ -6,6 +6,7 @@ jsonLine	json.ts	An entry of a record is added as one whole line that begins wit
 jsonFile	json.ts	A kept file of one value, such as the settings, can be read by a person who opens it.
 columnsOf	../../system/bun.ts	The tables of the status report and of the doctor's report line up on a terminal, where a mark or a letter may take two columns.
 parseSpan	span.ts	A person or a brief writes a duration or a cadence in words, and the monitor counts in seconds.
+parseMinutes	span.ts	The cadence of a brief and the time an agent is given are kept in whole minutes, and both are read from words.
 trimmed	blanks.ts	A person sets out a setting or a cell of a table with blanks about it, and they are no part of what is said.
 isBlank	blanks.ts	A reason, or a cell that must say something, is refused where nothing was written in it.
 counted	count.ts	A sentence gives a number of things, which may be one, and its words agree with that number.

@@ -4,7 +4,7 @@ import type { RunName, SessionId, WorktreeId } from "../../core/ids.ts";
 import { isUnder, pathIn } from "../../core/text/paths.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { readBrief } from "../../domain/agents/brief-reader.ts";
-import { agentName, agentsHeld, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
+import { agentName, isOpen } from "../../domain/agents/entries.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import { isPutOff } from "../../domain/close-out/put-off.ts";
 import { readHeader } from "../../domain/plan/header.ts";
@@ -21,6 +21,7 @@ import { localMoment } from "../../system/clock.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
+import { agentsHeldBy, agentsOfRun } from "../agents-named.ts";
 import { lastOfWorktree } from "../asked.ts";
 import type { Checkout } from "../checkout.ts";
 import { type BranchNow, branchNow } from "../full-test-runs.ts";
@@ -29,7 +30,6 @@ import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
 import { mustBeRead, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
-import { otherSessionsOf, sessionOf } from "../sessions.ts";
 import { mergeOf, planUnderWay } from "../step-facts.ts";
 import { readReport } from "./report.ts";
 
@@ -49,19 +49,18 @@ export interface ToRead {
 
 export async function stateToHand({ session: id, run, checkout, now, store }: ToRead): Promise<HandedState> {
   const { main } = checkout;
-  const session = await sessionOf(id, store);
-  const held = agentsHeld([session, ...await otherSessionsOf(id, store)]);
-  const own = held.filter(({ entry, holder }) => holder === id && isOpen(entry));
+  const { session, agents, notRead } = await agentsHeldBy(id, store);
   const under = run === null ? null : await runUnderWay(run.state, id, store);
   const reported = run === null || run.state.closed !== null ? null : await tried(reportOf(run.state.run, { session: id, now, store }));
   return {
     status: reported === null ? null : reported.ok ? { line: reported.value.line } : { unread: reported.error },
-    lacks: reported?.ok === true ? reported.value.lacks : [],
+    // The report of an open run names these among what it could not read.
+    lacks: reported?.ok === true ? reported.value.lacks : [...notRead].map((session) => lackSaid({ of: "session", session }, { when: localMoment })),
     questions: [...(reported?.ok === true ? reported.value.questions : (run?.state.questions ?? []).map(({ words }) => words)), ...session.questions.map(({ words }) => words)],
     folder: await folderToHand(checkout),
-    agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),
+    agents: await Promise.all(agents.filter(isOpen).map((entry) => agentToHand(entry, { main, now, store }))),
     monitored: await lastPass(id, store),
-    run: run === null || under === null ? null : run.state.closed === null ? await openRun(under, held, main) : await finishedRun(under, run.state.closed.at, run.plan, main),
+    run: run === null || under === null ? null : run.state.closed === null ? await openRun(under, main) : await finishedRun(under, run.state.closed.at, run.plan, main),
   };
 }
 
@@ -107,10 +106,9 @@ async function integrationToHand(main: string, name: string | null): Promise<Han
   return { name, head: head?.ok === true ? head.value : null, isRead: head?.ok !== false };
 }
 
-async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: string): Promise<HandedRun> {
+async function openRun(under: RunUnderWay, main: string): Promise<HandedRun> {
   const { run, begun, store } = under;
-  const { plan } = await planUnderWay(under);
-  const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
+  const [{ plan }, { agents }] = await Promise.all([planUnderWay(under), agentsOfRun(run.run, under.session.session, store)]);
   // Settings nobody can read may name another command than the usual one, so without them it is not known whether a full test run goes on.
   const tested = await tried((async () => { mustBeRead(under.configuration); return (await branchNow(under, plan)).branch; })());
   const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);

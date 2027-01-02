@@ -291,6 +291,16 @@ describe("the forms a page has", () => {
     expect(state.find((line) => line.startsWith("  - reeds"))).toBe("  - reeds · bionic:implementor · what it owes is not known, for its brief cannot be read · brief: .bionic/state/runs/wave-1/b2/document.md · progress: not known");
   }, LIMIT);
 
+  test("a page of no run names a session whose record is damaged too, for an agent on the list may be that one's by now", async () => {
+    const one = repositoryWorld();
+    put(keptAt(one, sessionRecord.place, { session: OTHER }), "\n{ damaged\n\n{ more\n");
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    expect(under(pageOf(one).text, "State").slice(0, 2)).toEqual([
+      "- Could not be read, so what rests on it may be missing here (1):", `  - the record of the session ${OTHER} is damaged, so an agent it holds may be missing`,
+    ]);
+  }, LIMIT);
+
   test("a closed run whose plan is gone is not said to have named no branches, nor to have been delivered", async () => {
     const one = atWork();
     keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);

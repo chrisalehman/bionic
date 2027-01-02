@@ -13,6 +13,7 @@ import { gitCommandsIn } from "../../payload/ts/domain/shell-command/git-command
 import { commandsRun } from "../../payload/ts/domain/shell-command/where.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { some } from "../support/seeded.ts";
+import { LISTED_AS } from "../support/shell-actions.ts";
 import { shellAnswers } from "./tool.ts";
 
 // ---- the commands
@@ -83,8 +84,8 @@ const ROWS = "deploy.sh --live | public | Put it live?; wipe.sh";
 
 /** What the shell says, by the names the rules have. */
 const NAMES: Readonly<Record<string, string>> = {
-  "asks gh pr merge": "asks merge", "asks pushes to the integration branch": "asks push-to-integration-branch", "asks rewrites or deletes": "asks rewrite-or-delete", "asks leaves the machine": "asks change-code-host", "asks pushes a tag": "asks push-tag", "asks publishes": "asks publish",
-  "asks changes protection": "asks change-protection", "asks changes the screen": "asks change-permission-settings", "refuses main is a protected branch here": "no-push-to-protected-branch", "refuses this is a force push": "no-forced-push", "refuses bionic cannot read all this command runs": "push-is-written-out",
+  ...Object.fromEntries(Object.entries(LISTED_AS).map(([shells, name]) => [`asks ${shells}`, `asks ${name}`])),
+  "refuses main is a protected branch here": "no-push-to-protected-branch", "refuses this is a force push": "no-forced-push", "refuses bionic cannot read all this command runs": "push-is-written-out",
   "refuses where this push runs is unsure": "push-runs-on-its-own-branch", "refuses this command DROPs a database object": "drops", "refuses this command TRUNCATEs a table": "truncates", "refuses this DELETE has no WHERE clause": "deletes-all", "refuses this ALTER TABLE drops a column or key": "alters-by-drop", "refuses this drops or wipes a MongoDB collection": "wipes-collection", "refuses destructive SQL is piped to a db client": "feeds",
 };
 const inOrder = (lines: readonly string[]): string => [...new Set(lines)].toSorted().join(", ");

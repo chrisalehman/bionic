@@ -3,7 +3,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { instead, planted } from "../start/planted.ts";
-import { type Answered, command, MERGE, recordingOf } from "./made.ts";
+import { type Answered, command, MERGE, PROJECT, recordingOf, SESSION, STATE } from "./made.ts";
 import { isRecorded, NOT_RUN, type Outcome, OWED, recorded, replay, unlisted } from "./run.ts";
 
 type Replayed = Exclude<Outcome, { readonly is: "not-carried" }>;
@@ -12,6 +12,8 @@ const decisions = ({ before, now }: Replayed): readonly [string, string] => [bef
 
 const A_MERGE = command("gh pr merge 5 --merge --match-head-commit 0123456789abcdef0123456789abcdef01234567");
 const SHOWN = command("gh pr view 5");
+const PLAN = ".bionic/docs/plans/wave-01-made.plan.md";
+const IN_A_RUN = { [PLAN]: "---\ncanonical_sdlc_version: 15\n---\n", [`${STATE}/engaged-${SESSION}.state`]: `plan=${PROJECT}/${PLAN}\n` };
 async function replayed(answers: readonly (readonly [typeof A_MERGE, Answered])[], plugin?: string): Promise<readonly Replayed[]> {
   return (await replay({ recordings: recordingOf(answers), ...(plugin === undefined ? {} : { plugin }) })).filter(isReplayed);
 }
@@ -23,6 +25,12 @@ describe("ASKS", () => {
       ["same", "asked", "asked"], ["same", "none", "none"], ["failing", "none", "asked"], ["failing", "asked", "none"],
     ]);
     expect(found[0]?.now.rules).toEqual(["actions-asked"]);
+  }, 120_000);
+
+  test("a permission the principal is to give is asked about by both, by the rule for a call that records their word", async () => {
+    const permit = command("bash '/p/hooks/session-poker.sh' standing permit 'ship it' --act publishes --on 'npm publish'");
+    const [found] = await replayed([[{ ...permit, files: { ...permit.files, ...IN_A_RUN } }, { asked: "Give this permission? (publishes: npm publish, in your words: ship it) It runs once if you approve, and not at all if you decline." }]]);
+    expect([found?.is, found?.before.decision, found?.now]).toMatchObject(["same", "asked", { decision: "asked", rules: ["directing-call-asks"] }]);
   }, 120_000);
 
   test("an entry that asks and is made free fails the call that was asked about", async () => {
