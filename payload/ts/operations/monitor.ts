@@ -6,7 +6,7 @@ import { slotsOfClosedAgentsGivenBack } from "../domain/admission/slot-rules.ts"
 import { newsAndActions } from "../domain/monitor/news-and-actions.ts";
 import { entryOfAction, type PassNotice, turnAndNotices } from "../domain/monitor/turn-and-notice.ts";
 import type { Notification } from "../domain/monitor/types.ts";
-import { type Change, type ChangeResult, clearValue, replaceValue } from "../formats/change.ts";
+import { type Change, clearValue, notKept, replaceValue } from "../formats/change.ts";
 import { type CoresInUse, coresInUse } from "../formats/home-store/cores-in-use.ts";
 import { machineSettings } from "../formats/home-store/machine-settings.ts";
 import { monitorPass } from "../formats/home-store/monitor-pass.ts";
@@ -46,14 +46,13 @@ export async function pass(named: NamedSession | null, means: PassMeans): Promis
   const told = await tried(askForATurn(named, seen, means));
   const pendingActions = told.ok ? [...told.value] : [];
   const kept = await byThisCore(means, (by) => replaceValue(monitorPass, { session: named.session }, { ...by, tookMs: Math.round((means.clock.passed() - began) * 1000), pendingActions }));
-  const faults = [slots, told].flatMap((one) => (one.ok ? [] : [one.error])).concat(notDone(kept) ?? []);
+  const faults = [slots, told].flatMap((one) => (one.ok ? [] : [one.error])).concat(notKept(kept) ?? []);
   if (faults.length > 0) throw new Error(`the monitor's pass was not made whole: ${faults.join("; ")}`);
   return "seen" in seen.of && seen.of.seen !== null ? seen.of.seen.interval : null;
 }
 
-const notDone = (result: ChangeResult): string | null => (result.gave === "done" ? null : result.gave === "failed" ? result.why : result.gave);
 async function done(change: Change, working: Working): Promise<void> {
-  const fault = notDone(await apply(change, working));
+  const fault = notKept(await apply(change, working));
   if (fault !== null) throw new Error(fault);
 }
 
@@ -96,7 +95,7 @@ async function sendAll(notifications: readonly Notification<PassNotice>[], { ses
     if (means.over.aborted) return;
     const failure = await means.send(notification);
     for (const about of notification.about) {
-      const fault = notDone(await addToRun(run, session, { kind: "notification-sent", about, failure }, means));
+      const fault = notKept(await addToRun(run, session, { kind: "notification-sent", about, failure }, means));
       if (fault !== null) throw new Error(fault);
     }
     if (failure !== null) return;
