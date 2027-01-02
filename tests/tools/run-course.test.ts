@@ -15,6 +15,7 @@ import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/message
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { idsKept } from "../../payload/ts/operations/kept.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
+import { CONFIGURATION } from "../../payload/ts/operations/run-read.ts";
 import { advance, declareManual, halt, PAGES_THAT_TAKE_A_RUN_UP, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import type { Refusal } from "../../payload/ts/domain/declared.ts";
@@ -458,6 +459,21 @@ describe("run advance", () => {
     expect(await call(claude, "run_advance", { steps: [5], dryRun: true })).toEqual({ failed: false, text: wasTried(5, true) });
     expect(await call(claude, "run_advance", { steps: [5] })).toEqual(done({ message: "step-was-taken", facts: { run: RUN, from: 4, step: 5 } }));
     expect(lastOf(one, RUN)).toMatchObject({ session: SESSION, entry: { kind: "step-taken", step: 5 } });
+  }, LIMIT);
+
+  test("where what the step needs cannot be read, the answer says what that is, and the run stays where it is", async () => {
+    const { one } = atWork();
+    await using claude = inSession(one, SESSION);
+    const configuration = join(one.project, CONFIGURATION);
+    const before = await call(claude, "run_advance", { steps: [5] });
+    expect(before).toEqual(refused(notRun(5)));
+    chmodSync(configuration, 0o000);
+    const unread = { failed: true, text: String(wordingOfMessage({ message: "step-not-judged", facts: { run: RUN, step: 5, fault: "the configuration of the project cannot be read, so what it asks is not known" } })) };
+    expect(await call(claude, "run_advance", { steps: [5] })).toEqual(unread);
+    expect(await call(claude, "run_advance", { steps: [5, 6], dryRun: true })).toEqual(unread);
+    chmodSync(configuration, 0o600);
+    expect(await call(claude, "run_advance", { steps: [5] })).toEqual(before);
+    expect(stepsOf(one)).toEqual([4]);
   }, LIMIT);
 
   test("a passing run of another session is not said to count by what this session's shell shows", async () => {

@@ -27,6 +27,8 @@ export type Facts = {
   readonly "entry-not-recorded": { readonly run: string; readonly fault: string };
 
   readonly "step-was-taken": { readonly run: string; readonly from: number; readonly step: number };
+  /** What the step needs could not be looked at. */
+  readonly "step-not-judged": { readonly run: string; readonly step: number; readonly fault: string };
   readonly "step-was-tried": { readonly step: number; readonly canBeTaken: boolean };
 };
 
@@ -64,5 +66,6 @@ export const wordings: Wordings<Facts> = {
   "entry-not-recorded": ({ run, fault }) => `bionic: nothing was recorded for the run ${run}: ${fault}. Mend that, then call the tool again.`,
 
   "step-was-taken": ({ run, from, step }) => `bionic: the run ${run} stands at step ${step} from here on. It stood at step ${from}.`,
+  "step-not-judged": ({ run, step, fault }) => `bionic: whether the run ${run} can take step ${step} is not known: ${fault}. Nothing was recorded. Mend that, then call the tool again.`,
   "step-was-tried": ({ step, canBeTaken }) => (canBeTaken ? `Step ${step} could be taken now. Nothing was recorded.` : `Step ${step} could not be taken now, for what follows. Nothing was recorded.`),
 };

@@ -31,7 +31,7 @@ import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
 import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { failsOnUnread, valueAt } from "../kept.ts";
+import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runNamed, runsOf, toldOfUnread } from "../runs.ts";
@@ -213,16 +213,21 @@ export async function advance({ steps, isOnlyTried }: AskedSteps, called: Called
   const mayNot = consult(STEPS, { steps, isOnlyTried }, [], "never");
   if (mayNot.length > 0) return not(...mayNot);
   if (isOnlyTried) {
-    const tried = await Promise.all(steps.map(async (one) => ({ step: one, ...await judged(one, run, called) })));
-    return did(...tried.flatMap(({ step: one, canBeTaken, says }): Says => [{ message: "step-was-tried", facts: { step: one, canBeTaken } }, ...says]));
+    const all = await Promise.all(steps.map(async (one) => ({ step: one, found: await tried(judged(one, run, called)) })));
+    const [unknown] = all.flatMap(({ step: one, found }) => (found.ok ? [] : [notJudged(run, one, found.error)]));
+    return unknown ?? did(...all.flatMap(({ step: one, found }): Says => (found.ok ? [{ message: "step-was-tried", facts: { step: one, canBeTaken: found.value.canBeTaken } }, ...found.value.says] : [])));
   }
   const [step] = steps;
   if (step === undefined) throw new Error("the run was to take a step and none was named");
-  const { canBeTaken, says } = await judged(step, run, called);
+  const found = await tried(judged(step, run, called));
+  if (!found.ok) return notJudged(run, step, found.error);
+  const { canBeTaken, says } = found.value;
   if (!canBeTaken) return not(...says);
   if (says.length > 0) return did(...says);
   return await notRecorded(run.run, { kind: "step-taken", step }, called) ?? did({ message: "step-was-taken", facts: { run: run.run, from: run.step, step } });
 }
+/** What a step needs is read from the plan, the configuration, the store and git. Where one of them cannot be read, the run takes no step. */
+const notJudged = ({ run }: RunState, step: Step, fault: string): ToolAnswer => not({ message: "step-not-judged", facts: { run, step, fault } });
 /** What stands against a step, or that the run is at it. With nothing said of it the run may take it. */
 interface Judged {
   readonly canBeTaken: boolean;
