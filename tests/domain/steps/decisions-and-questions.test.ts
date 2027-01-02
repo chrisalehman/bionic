@@ -555,10 +555,10 @@ rule(open.earlyApprovalLeavesOutWhatIsAskedEachTime, wordings["early-approval-le
 // ---- an instruction to an agent
 
 const instruction = (name: string, more: Partial<Instruction> = {}): Instruction =>
-  ({ at: at(1), instruction: idOf("instruction", name), words: `Do ${name}.`, task: null, direction: null, shownTo: new Set(), settled: null, ...more });
+  ({ at: at(1), instruction: idOf("instruction", name), words: `Do ${name}.`, task: null, agent: null, own: null, direction: null, shownTo: new Set(), settled: null, ...more });
 const INSTRUCTIONS = [
   instruction("i1"), instruction("i2", { task: T1 }), instruction("i3", { task: T2 }), instruction("i4", { shownTo: new Set([ADA]) }),
-  instruction("i5", { task: T1, settled: { at: at(2), instruction: idOf("instruction", "i5"), how: "settled" } }),
+  instruction("i5", { task: T1, settled: { at: at(2), instruction: idOf("instruction", "i5"), how: "settled", home: null, direction: null } }),
 ];
 const bound = { task: T1, agent: ADA, instructions: INSTRUCTIONS };
 const UNREAD = { instructions: ["i1: Do i1.", "i2: Do i2.", "i5: Do i5."] };
