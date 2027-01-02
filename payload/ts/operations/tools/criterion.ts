@@ -1,7 +1,7 @@
 // What the tools on the criteria of a run do. A criterion is proved by a measurement, gets another test to show it, or is let go unmet by
 // the principal, and while a review holds it refuted none of these is recorded of it.
 import { consult } from "../../core/consult.ts";
-import { failed, type Result, succeeded } from "../../core/result.ts";
+import { failed, succeeded } from "../../core/result.ts";
 import { answeredByAWaiver, isSameTest, type NamedTest } from "../../domain/evidence/criterion.ts";
 import {
   correctedCriterionNamesATest, correctedTestIsAtTheWorkingHead, correctionNamesAnotherTest, correctionNamesATest, criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered,
@@ -9,7 +9,7 @@ import {
 } from "../../domain/evidence/rules.ts";
 import type { CriterionState } from "../../domain/evidence/types.ts";
 import type { ProseOfProject } from "../../domain/landing/changed-paths.ts";
-import { testNamedIn } from "../../domain/plan/criteria.ts";
+import { testInWords, testNamedIn } from "../../domain/plan/criteria.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { type MeasurementLine, measurementIn } from "../../formats/documents/measurement.ts";
@@ -17,13 +17,11 @@ import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { commitNamed, evidenceGiven, judged, workingHead } from "../evidence-files.ts";
+import { commitNamed, evidenceGiven, judged, type Judging, workingHead } from "../evidence-files.ts";
 import { askInTime } from "../git-answers.ts";
 import { proseOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, type CriterionOfRun } from "../step-facts.ts";
-
-type Judging<Ready> = Promise<Result<Ready, ToolAnswer>>;
 
 // ---- the criterion a call names
 
@@ -107,12 +105,10 @@ export async function prove(criterion: string, record: string, called: Called): 
 
 const WITH_A_REASON = [reasonIsGiven] as const;
 const CORRECTED = [correctedCriterionNamesATest, correctionNamesATest, correctionNamesAnotherTest, correctedTestIsAtTheWorkingHead] as const;
-const BETWEEN = " § ";
-const nameOf = ({ file, title }: NamedTest): string => `${file}${BETWEEN}${title}`;
 /** The test that words name. Where they name none whole, the part that is missing is empty. */
 function testIn(words: string): NamedTest {
-  const [before = ""] = words.split(BETWEEN);
-  return testNamedIn(words) ?? { file: testNamedIn(nameOf({ file: before, title: "any" }))?.file ?? "", title: "" };
+  const [before = ""] = words.split(" §");
+  return testNamedIn(words) ?? { file: testNamedIn(testInWords({ file: before, title: "any" }))?.file ?? "", title: "" };
 }
 interface Correction {
   readonly run: RunState;
@@ -143,7 +139,7 @@ export async function setTest(criterion: string, test: string, why: string, call
   const correction = await judged(correctionOf(criterion, test, why, called));
   if (!correction.ok) return correction.error;
   const { run, from, to, ...stands } = correction.value;
-  const named = { from: nameOf(from), to: nameOf(to) };
+  const named = { from: testInWords(from), to: testInWords(to) };
   const fault = await recorded("test", criterion, run, { kind: "criterion-test-changed", criterion, ...named, why, direction: directed(called) }, called);
   return fault.length > 0 ? not(...fault) : did({ message: "criterion-test-was-set", facts: { criterion, ...named, isTheDesigns: isSameTest(from, to), ...stands } });
 }
@@ -199,5 +195,5 @@ export async function show(criterion: string, called: Called): Promise<ToolAnswe
   if (!found.ok) return found.error;
   const { one: { criterion: { tier, shows }, test, state, word } } = found.value;
   const named = test.from === "nowhere" ? test.waits : test.test;
-  return did({ message: "criterion-of-run", facts: { criterion, tier, shows, ...told(state), test: named === null ? "" : nameOf(named), from: test.from, review: word ?? "" } });
+  return did({ message: "criterion-of-run", facts: { criterion, tier, shows, ...told(state), test: named === null ? "" : testInWords(named), from: test.from, review: word ?? "" } });
 }

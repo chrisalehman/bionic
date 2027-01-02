@@ -5,37 +5,41 @@ import type { TaskId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
+import { nameIn, pathIn } from "../../core/text/paths.ts";
 import { type CriterionResult, criterionResultIn } from "../../domain/evidence/criterion.ts";
 import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
-  commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
-  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfTheWorkingBranch, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
-  type TestAtTheStart, testRunIsOfCommittedCode, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
+  commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, type CutLine, cutTestNamesWhatTakesItsPlace, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
+  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
+  type TestAtTheStart, testRunIsOfCommittedCode, testThatTakesItsPlaceWasSeenToFail, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
 } from "../../domain/evidence/rules.ts";
-import { failedTestsIn, headState, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
+import { failedFirstIn, failedTestsIn, headState, latestFullTestRun, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
 import type { EvidenceName } from "../../domain/evidence/types.ts";
 import { commandOfATasksTestRun, fileOfATest } from "../../domain/landing/full-test-runs.ts";
 import { namedTaskIsOfThePlan } from "../../domain/plan/drop-rules.ts";
+import type { ReviewQuestion } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import { notKept } from "../../formats/change.ts";
+import { cutTestsIn, failsUnder } from "../../formats/documents/cut-tests.ts";
 import { readingsIn } from "../../formats/documents/review-page.ts";
 import { failuresIn } from "../../formats/documents/test-run-log.ts";
 import { walkIn, type WalkLines } from "../../formats/documents/walk-page.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
+import { readAnyText } from "../../system/files.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { resolved } from "../../system/paths.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { known } from "../checkout.ts";
-import { commitCalled, commitNamed, evidenceGiven, type FoundEvidence, type HeadOfBranch, judged, type NamedCommit, toldByGit, workingHead } from "../evidence-files.ts";
+import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
+import { commitCalled, commitNamed, evidenceFileAt, evidenceGiven, type FoundEvidence, type HeadOfBranch, isInHistory, judged, type Judging, type NamedCommit, workingHead } from "../evidence-files.ts";
+import { toldByGit } from "../git-answers.ts";
 import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { pointedFrom } from "../plan-written.ts";
+import { documentsOf, pointedFrom } from "../plan-written.ts";
+import { reviewGiven } from "../reviews.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
-
-type Judging<Ready> = Promise<Result<Ready, ToolAnswer>>;
 
 // ---- what a call is judged by
 
@@ -225,8 +229,7 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
   if (!standing.ok) return standing;
   const { under, all: { branch: { base }, plan: { header } }, main } = standing.value;
   const { run, configuration: { values, bytes } } = under;
-  const last = run.evidence.findLast(({ name, commit }) => name === "full-test-run" && commit !== null);
-  const fullTestRun = last === undefined || last.commit === null ? null : { commit: last.commit, failed: last.failed };
+  const fullTestRun = latestFullTestRun(run);
   const path = fileOfATest(named);
   // A file may be named by its path where the log names it by its name alone.
   const test = fullTestRun?.failed.find((one) => fileOfATest(one) === path) ?? named;
@@ -248,9 +251,8 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
     const why = found === "not-run" ? whyNothing(newestRunAt({ configuration, commit: base }, made)) : [];
     return failed(not(...(why.length > 0 ? why : against), ...(found === "not-run" && why.length === 0 ? [{ message: "earlier-failure-is-to-be-run", facts: { base, command: command ?? "" } } as const] : [])));
   }
-  const before = new Set(run.evidence.flatMap(({ name, commit, value }) => (name === "earlier-failure" && commit === fullTestRun.commit ? [value] : [])));
   return succeeded({
-    under, of: test, says: [{ message: "earlier-failure-was-recorded", facts: { test, base, commit: fullTestRun.commit, left: fullTestRun.failed.filter((one) => one !== test && !before.has(one)) } }],
+    under, of: test, says: [{ message: "earlier-failure-was-recorded", facts: { test, base, commit: fullTestRun.commit, left: failedFirstIn(fullTestRun.commit, run).filter((one) => one !== test) } }],
     entries: [{ kind: "evidence-recorded", step: run.step, name: "earlier-failure", value: test, failed: [], commit: fullTestRun.commit, file: null }],
   });
 })(), called);
@@ -310,4 +312,56 @@ export async function list(asked: AskedList, called: Called): Promise<ToolAnswer
   if (!found.ok) return found.error;
   const { here, ...of } = found.value;
   return did({ message: "evidence-of-run", facts: { ...of, count: here.length } }, ...here.map(({ commit: _, ...facts }): Said => ({ message: "evidence-in-the-list", facts })));
+}
+
+// ---- the form of a file
+
+const IS_THERE = [evidenceFileIsThere] as const;
+const CUTS = [cutTestNamesWhatTakesItsPlace, testThatTakesItsPlaceWasSeenToFail] as const;
+/** A record of cut tests is told from the others by its file's name alone. */
+const CUT_TESTS = "cuts.md";
+type Form = Pick<FactsByMessage["evidence-has-its-form"], "as" | "count">;
+/** What can be held against a file before it is recorded. What rests on the run and on who made it is asked as it is recorded. */
+async function formOf(record: string, asked: ReviewQuestion | null, called: Called): Judging<Form & { readonly file: string }> {
+  const project = checkoutOf(projectHere());
+  const given = await evidenceFileAt(record, project);
+  const { at: file, text } = given;
+  if (text === null) return failed(not(...consult(IS_THERE, { ...given, is: "absent" }, [], "never")));
+  const isReview = asked !== null || readingsIn(text).length > 0;
+  const form = isReview ? await review(file, asked, project, called) : nameIn(file) === CUT_TESTS ? await cutTests(file, text, project) : await walkOfAFile(file, text, project);
+  return form.ok ? succeeded({ file, ...form.value }) : form;
+}
+async function review(file: string, asked: ReviewQuestion | null, { main }: Pick<Checkout, "main">, called: Called): Judging<Form> {
+  const given = await reviewGiven(file, asked, { main, branch: null, tests: [], calls: [] }, called);
+  return given.ok ? succeeded({ as: given.value.asked.question, count: given.value.page.causes.length }) : given;
+}
+async function cutTests(file: string, text: string, project: Pick<Checkout, "main">): Judging<Form> {
+  const lines = await Promise.all(cutTestsIn(text).map(async ({ log, ...words }): Promise<CutLine> => {
+    const line = { ...words, file, failed: null };
+    if (log === null) return line;
+    const red = known(await readAnyText(pathIn(documentsOf(project), log)));
+    const title = (line.is === "cut" ? line.caughtBy : line.test)?.title ?? "";
+    return { ...line, failed: { log, shows: red === null ? "no-such-file" : failsUnder(title, red) ? "the-failure" : "no-failure" } };
+  }));
+  const refused = lines.flatMap((line) => consult(CUTS, line, [], "at-first-refusal"));
+  return refused.length > 0 ? failed(not(...refused)) : succeeded({ as: "cut-tests", count: lines.length });
+}
+/** The commit it names is held against where the main checkout stands, which is on the working branch while a run is open. */
+async function walkOfAFile(file: string, text: string, { main }: Pick<Checkout, "main">): Judging<Form> {
+  const page = walkIn(text);
+  const malformed = consult(HAS_ITS_FORM, { file, page }, [], "never");
+  if (malformed.length > 0) return failed(not(...malformed));
+  if (page.commit !== null) {
+    const head = await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" }));
+    if (head === null) throw new Error("git did not say at which commit the project stands");
+    const commit = await commitCalled(page.commit, { main });
+    const between = commit !== null && await isInHistory(commit, { main, head }) ? "no-code" : "another-branch";
+    const elsewhere = consult(ON_THE_BRANCH, { of: "walk", file, commit: commit ?? page.commit, head, between, uncommitted: false, passed: null }, [], "never");
+    if (elsewhere.length > 0) return failed(not(...elsewhere));
+  }
+  return succeeded({ as: "walk", count: page.rows.length });
+}
+export async function check(record: string, asked: ReviewQuestion | null, called: Called): Promise<ToolAnswer> {
+  const form = await judged(formOf(record, asked, called));
+  return form.ok ? did({ message: "evidence-has-its-form", facts: form.value }) : form.error;
 }

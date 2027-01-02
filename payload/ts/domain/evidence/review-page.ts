@@ -4,6 +4,7 @@ import type { Id } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { CausePart, ReadingLines } from "../../formats/documents/review-page.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
+import { testInWords } from "../plan/criteria.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import { type CriterionResult, criterionResultIn, type NamedTest } from "./criterion.ts";
 import type { Reach, ReviewResult, Severity } from "./types.ts";
@@ -40,8 +41,8 @@ export interface NamesOnAPage {
 }
 
 /** Whether a line names this test whole, by its file and its title. A longer title is another test. The marks of code about a word are no part of it. */
-function namesWhole(line: string, { file, title }: NamedTest): boolean {
-  const [words, test] = [line.replaceAll("`", ""), `${file} § ${title}`.replaceAll("`", "")];
+function namesWhole(line: string, named: NamedTest): boolean {
+  const [words, test] = [line.replaceAll("`", ""), testInWords(named).replaceAll("`", "")];
   return words.split(test).slice(1).some((after) => !/^[A-Za-z0-9_-]/.test(after));
 }
 

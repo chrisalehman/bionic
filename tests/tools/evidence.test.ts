@@ -380,3 +380,93 @@ describe("evidence list", () => {
     expect(await answer(alone, "evidence_list", { run: PAYMENTS })).toEqual(own);
   }, LIMIT);
 });
+
+// ---- the form of a file
+
+describe("evidence check", () => {
+  const CHECKS = ["reuse", "one-site", "first-principles"];
+  const held = (where: World, name: string, as: FactsByMessage["evidence-has-its-form"]["as"], count: number): Answer => done(message("evidence-has-its-form", { file: onDisk(where, name), as, count }));
+  const everywhere = (where: World) => entriesIn(where, PAYMENTS, "evidence-recorded", "walk-recorded", "review-recorded");
+
+  describe("a review", () => {
+    const PAGE = "record/w/review.md";
+    const pageOf = (where: World, question: string, ...more: readonly string[]): readonly string[] => [`reviewed: ${headOf(where)}..${headOf(where)}`, `question: ${question}`, "scope: whole", ...more];
+    const CLEAN = ["result: pass", "causes: 0"];
+    const CAUSE = ["result: flag", "causes: 1", "cause: 1 S2 on It leaks", "finding: 1 a.ts:3 the wall is thin", "met-by: 1 whoever fills it", "by-mistake: 1 no", "sentence: 1 The pond leaks.", "shown: 1 sh fill.sh"];
+    const faulty = <Name extends "review-record-says-what-it-read" | "review-cause-is-told-whole" | "review-result-follows-from-what-it-found">(rule: Name, where: World, facts: Omit<FactsByRule[Name], "file">): Answer =>
+      // The facts of each of the three are these beside the file.
+      not(ruled(rule, { file: onDisk(where, PAGE), ...facts } as FactsByRule[Name]));
+
+    test("one with its form is held to be a review of the question it says, and after the core was started again it is so again", async () => {
+      const where = atWork();
+      document(where, PAGE, ...pageOf(where, "adversarial", ...CAUSE));
+      expect(await twice(where, OF_PAYMENTS, "evidence_check", { record: PAGE })).toEqual([held(where, PAGE, "adversarial", 1), held(where, PAGE, "adversarial", 1)]);
+      document(where, PAGE, ...pageOf(where, "structure", ...CLEAN, ...CHECKS.map((one) => `check: ${one} PASS it is so`)));
+      expect(await ask(where, "evidence_check", { record: PAGE, kind: "structure" })).toEqual(held(where, PAGE, "structure", 0));
+      expect(everywhere(where)).toEqual([]);
+    }, LIMIT);
+    test("each thing that is wrong with one is told of by its rule", async () => {
+      const where = atWork();
+      const nothing = { of: "", says: "", against: "" };
+      document(where, PAGE, ...pageOf(where, "evidence", ...CLEAN));
+      expect(await ask(where, "evidence_check", { record: PAGE, kind: "adversarial" })).toEqual(faulty("review-record-says-what-it-read", where, { fault: "other-question", of: "question", says: "evidence", against: "adversarial" }));
+      document(where, PAGE, "All is well.");
+      expect(await ask(where, "evidence_check", { record: PAGE, kind: "evidence" })).toEqual(faulty("review-record-says-what-it-read", where, { ...nothing, fault: "no-range" }));
+      document(where, PAGE, ...pageOf(where, "structure", ...CLEAN, "check: reuse PASS it is so"));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("structure-review-answers-every-check", { file: onDisk(where, PAGE), checks: CHECKS.slice(1), calls: [] })));
+      document(where, PAGE, ...pageOf(where, "evidence", "result: pass"));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(faulty("review-cause-is-told-whole", where, { ...nothing, fault: "no-count" }));
+      document(where, PAGE, ...pageOf(where, "evidence", "result: flag", "causes: 0"));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(faulty("review-result-follows-from-what-it-found", where, { ...nothing, fault: "other-result", says: "flag", against: "pass" }));
+      document(where, PAGE, ...pageOf(where, "evidence", ...CAUSE, "AC-1: refuted, it leaks"));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("refuted-criterion-has-its-cause", { file: onDisk(where, PAGE), criteria: ["AC-1"] })));
+    }, LIMIT);
+  });
+
+  describe("the record of a walk", () => {
+    const WALK = "record/w/walk.md";
+    const page = (...more: readonly string[]): readonly string[] => ["| AC | verdict |", "| --- | --- |", "| AC-9 | CONFIRMED |", "", "verdict: CONFIRMED", ...more];
+    test("one with its form is held to be a walk, by a session that directs no run, and by its whole path outside the records", async () => {
+      const where = atWork();
+      document(where, WALK, ...page());
+      document(where, "walk.md", ...page(`head: ${headOf(where).slice(0, 9)}`));
+      await using alone = inSession(where, ALONE);
+      expect(await answer(alone, "evidence_check", { record: WALK })).toEqual(held(where, WALK, "walk", 1));
+      expect(await answer(alone, "evidence_check", { record: onDisk(where, "walk.md") })).toEqual(held(where, "walk.md", "walk", 1));
+      expect(everywhere(where)).toEqual([]);
+    }, LIMIT);
+    test("one without its form, of a commit of another branch, or that is not there is told of", async () => {
+      const where = atWork();
+      const file = onDisk(where, WALK);
+      expect(await ask(where, "evidence_check", { record: WALK })).toEqual(not(ruled("evidence-file-is-there", { file: WALK })));
+      document(where, WALK, "All is well.");
+      expect(await ask(where, "evidence_check", { record: WALK })).toEqual(not(ruled("walk-record-has-its-form", { file, fault: "no-table", of: "" })));
+      git(where.project, "switch", "--quiet", "--create", "other");
+      const other = committed(where.project, { "a.ts": "1" });
+      git(where.project, "switch", "--quiet", "main");
+      for (const commit of [other, "0123456789"]) {
+        document(where, WALK, ...page(`head: ${commit}`));
+        expect(await ask(where, "evidence_check", { record: WALK })).toEqual(not(ruled("evidence-is-of-the-working-branch", { file, commit, head: headOf(where) })));
+      }
+    }, LIMIT);
+  });
+
+  describe("the record of cut tests", () => {
+    const CUTS = "record/w/cuts.md";
+    const RED = "record/w/red.log";
+    const cut = (log: string): string => `cut: tests/a.test.sh § POND · fault: a hole · caught-by: tests/b.test.sh § LAKE · red: ${log}`;
+    test("each test is held to its form, and the log it names to the failure it is to show", async () => {
+      const where = atWork();
+      const file = onDisk(where, CUTS);
+      document(where, RED, "── POND", "ok", "── LAKE", "FAIL: it leaks");
+      document(where, CUTS, "# Cut", cut(RED), cut(onDisk(where, RED)), "rewrite: tests/b.test.sh § LAKE · fault: a hole · red: " + RED, "cut: tests/c.test.sh § SEA · gone-with: sea.sh");
+      expect(await ask(where, "evidence_check", { record: CUTS })).toEqual(held(where, CUTS, "cut-tests", 4));
+      document(where, CUTS, cut("record/w/none.log"), `rewrite: tests/a.test.sh § POND · fault: a hole · red: ${RED}`, "cut: tests/a.test.sh § POND", "tests/a.test.sh went");
+      expect(await ask(where, "evidence_check", { record: CUTS })).toEqual(not(
+        ruled("test-that-takes-its-place-was-seen-to-fail", { file, line: 1, log: "record/w/none.log", title: "LAKE", shows: "no-such-file" }),
+        ruled("test-that-takes-its-place-was-seen-to-fail", { file, line: 2, log: RED, title: "POND", shows: "no-failure" }),
+        ruled("cut-test-names-what-takes-its-place", { file, line: 3, fault: "no-fault" }), ruled("cut-test-names-what-takes-its-place", { file, line: 4, fault: "neither-cut-nor-rewrite" }),
+      ));
+    }, LIMIT);
+  });
+});

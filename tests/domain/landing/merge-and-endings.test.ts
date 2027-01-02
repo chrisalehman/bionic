@@ -10,7 +10,7 @@ import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
-  commandOfAFullTestRun, commandOfATasksTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
+  commandOfAFullTestRun, commandOfATasksTestRun, fileOfATest, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
   workUnderWay,
 } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import {
@@ -255,6 +255,12 @@ describe(commandOfAFullTestRun.name, () => {
   test("is none where the project has none of these", () => expect(decide(NONE)).toBeNull());
   test("is none where no file is of those the project names, so that nothing is taken for a pass", () => expect(decide({ ...NONE, testCommand: "bun test", files: [], hasRunner: true })).toBeNull());
   test("takes a blank setting for none", () => expect(decide({ ...NONE, testCommand: " ", files: ["a"], regressionCommand: " ", hasRunner: true })).toEqual({ command: "tests/run.sh", by: "runner" }));
+});
+
+test("a log of the runner's names a test beside it by its name alone, and any other by its path", () => {
+  expect(fileOfATest("a.test.sh")).toBe("tests/a.test.sh");
+  expect(fileOfATest("./a.test.sh")).toBe("a.test.sh");
+  expect(fileOfATest("src/deep/a.test.sh")).toBe("src/deep/a.test.sh");
 });
 
 tried.add(commandOfATasksTestRun.name);

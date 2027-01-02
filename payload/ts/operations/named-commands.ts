@@ -4,6 +4,7 @@ import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
 import { nameIn, pathIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
+import { latestFullTestRun } from "../domain/evidence/test-runs.ts";
 import { commandOfALandingCheck } from "../domain/landing/check.ts";
 import { commandOfATasksTestRun, fileOfATest } from "../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
@@ -75,7 +76,7 @@ const isOfTestFiles = (raw: string): boolean => raw.startsWith("sh -c ") || raw.
 async function commandsForTestFiles(under: RunUnderWay | null, folder: string, settings: Typed["settings"]): Promise<readonly string[]> {
   if (under === null) return [];
   const { plan: { tasks } } = await planUnderWay(under);
-  const failed = under.run.evidence.findLast(({ name }) => name === "full-test-run")?.failed ?? [];
+  const failed = latestFullTestRun(under.run)?.failed ?? [];
   const runsTheseAlone = await hasRunnerAt(folder);
   return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [fileOfATest(test)])].flatMap((files) =>
     commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command ?? []);

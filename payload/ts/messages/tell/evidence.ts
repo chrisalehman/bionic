@@ -1,5 +1,6 @@
 // What the tools on evidence say, beside what a rule says. The tools on criteria say the first too.
 import { short } from "../../core/text/commit.ts";
+import { counted } from "../../core/text/count.ts";
 import type { Wordings } from "../wording.ts";
 
 export type Facts = {
@@ -26,7 +27,7 @@ export type Facts = {
   /** `says` is what it came to, and `names` the criteria, or the tests that failed. Each is empty where there is none. */
   readonly "evidence-in-the-list": { readonly what: string; readonly says: string; readonly names: readonly string[]; readonly file: string };
   readonly "evidence-of-an-unknown-commit": { readonly commit: string };
-  /** `count` is of the criteria of a walk or the tests of a record of cut tests. */
+  /** `count` is of the criteria of a walk, the tests of a record of cut tests or the causes of a review. */
   readonly "evidence-has-its-form": { readonly file: string; readonly as: "walk" | "cut-tests" | "evidence" | "adversarial" | "structure"; readonly count: number };
 };
 
@@ -37,11 +38,11 @@ const WHAT: Readonly<Record<string, string>> = {
   "earlier-failure": "a test that failed before the run began", "walk": "a walk", "review": "a review",
 };
 const FORMS: { readonly [As in Facts["evidence-has-its-form"]["as"]]: (count: number) => string } = {
-  "walk": (count) => `the record of a walk over ${count === 1 ? "one criterion" : `${count} criteria`}. That each criterion is one of the plan's is asked as the walk is recorded`,
-  "cut-tests": (count) => `the record of ${count === 1 ? "one cut or rewritten test" : `${count} cut or rewritten tests`}`,
-  "evidence": () => "a review of the evidence. Who wrote it and what it read is asked as it is recorded",
-  "adversarial": () => "a review of what breaks the work. Who wrote it and what it read is asked as it is recorded",
-  "structure": () => "a review of the structure. Who wrote it, what it read and the calls it was asked about are asked as it is recorded",
+  "walk": (count) => `the record of a walk over ${counted(count, "criterion", "criteria")}. That each criterion is one of the plan's is asked as the walk is recorded`,
+  "cut-tests": (count) => `the record of ${counted(count, "cut or rewritten test")}`,
+  "evidence": (count) => `a review of the evidence with ${counted(count, "cause")}. Who wrote it and what it read is asked as it is recorded`,
+  "adversarial": (count) => `a review of what breaks the work with ${counted(count, "cause")}. Who wrote it and what it read is asked as it is recorded`,
+  "structure": (count) => `a review of the structure with ${counted(count, "cause")}. Who wrote it, what it read and the calls it was asked about are asked as it is recorded`,
 };
 
 export const wordings: Wordings<Facts> = {
