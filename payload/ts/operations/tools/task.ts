@@ -39,7 +39,7 @@ import { pointedFrom } from "../plan-written.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { mergeOf, type SeenMerge, worktreesOfRun } from "../step-facts.ts";
-import { agentsWith, approvedPlanOf, briefMade, pagesRead, rowsNotRead, servedBy, tasksIn, type Work, workOf } from "../task-brief.ts";
+import { agentsWith, approvedPlanOf, briefMade, pagesRead, rowsNotRead, servedBy, tasksIn, type Work, workingHeadOf, workOf } from "../task-brief.ts";
 import { worktreeMade } from "./worktree.ts";
 
 // ---- what each of them goes by
@@ -101,7 +101,9 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
 
   const does = role ?? roleOfATask.decide({ task, rigor: plan.header.rigor });
   const branch = await followedBranchOf(work.under, plan, work.agents);
-  const from = await beginningOf(task, work, branch);
+  const head = await workingHeadOf(work);
+  if (!head.ok) return not({ message: "working-head-not-told", facts: { task: id, why: head.error } });
+  const from = await beginningOf(task, work, head.value);
   const start = branch.order.find((one) => one.task === id);
   const stops: readonly Said[] = [
     ...consult(ROLE, { task, rigor: plan.header.rigor, named: role }, openedIn(ROLE, called), "never"),
@@ -140,7 +142,7 @@ interface Beginning {
   readonly worktree: TaskWorktree | { readonly base: Commit; readonly branch: string } | "none-needed" | "none-to-begin-at";
 }
 /** A worktree begins at the working branch's head, and that of a correction at the merge of the release. A task that writes no file of the project needs none, and the merge itself is made in the main checkout. */
-async function beginningOf(task: Task, { under, plan: { header } }: Work, { followed: { head } }: BranchFollowed): Promise<Beginning> {
+async function beginningOf(task: Task, { under, plan: { header } }: Work, head: Commit | null): Promise<Beginning> {
   const { run, begun: { project } } = under;
   const merged: SeenMerge = task.kind !== "correction" ? { is: "seen", at: head } : head === null ? { is: "not-known", at: null } : await mergeOf({ main: project, head, integration: header.integrationBranch });
   if (task.kind === "integrate" || !writesCode(task)) return { merge: merged.is, worktree: "none-needed" };

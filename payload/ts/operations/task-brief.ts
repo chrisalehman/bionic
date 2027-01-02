@@ -2,6 +2,7 @@
 // that makes one and the tool that starts a task make it here. Nothing of it is kept but the document and the entry that names it.
 import { consult } from "../core/consult.ts";
 import { type OwnedPath, parseId, type TaskId } from "../core/ids.ts";
+import { type Result, succeeded } from "../core/result.ts";
 import { type Digest, digestOf } from "../core/text/digest.ts";
 import type { Timestamp } from "../core/time.ts";
 import {
@@ -28,14 +29,15 @@ import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { sectionOf, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { type IdsOf, pathOf, read, textOf, write } from "../formats/format.ts";
 import { runRecord } from "../formats/records/run-record.ts";
+import { faultInWords } from "../messages/fault-of-git.ts";
 import { briefToKeep, type PartOfABrief } from "../messages/tell/task.ts";
 import { bytesOf } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { apply, folderOf } from "./apply.ts";
 import { type Called, openedIn, type Said } from "./caller.ts";
-import { ask } from "./git-answers.ts";
-import { failsOnUnread, recordAt, why } from "./kept.ts";
+import { askInTime, faultOfGit, toldByGit } from "./git-answers.ts";
+import { failsOnUnread, recordAt, tried, why } from "./kept.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
 import { approvalsOf, branchOf, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
@@ -64,6 +66,9 @@ export async function workOf(run: RunState, { caller: { session }, store }: Call
 export const rowsNotRead = (faults: readonly PlanFault[]): readonly string[] => [...new Set(faults.flatMap(({ in: at }) => (at.part === "task" ? [at.task] : [])))];
 /** The agents that have a task and have not ended, by their names. */
 export const agentsWith = (task: TaskId, agents: readonly AgentEntry[]): readonly string[] => agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName);
+/** Where the working branch stands, null where the plan names none or where it has no commit, or why git did not say. */
+export const workingHeadOf = async ({ under: { begun: { project } }, plan: { header: { workingBranch } } }: Pick<Work, "under" | "plan">): Promise<Result<Commit | null, string>> =>
+  (workingBranch === null ? succeeded(null) : tried(toldByGit(COMMANDS.commitAt(project, { name: `refs/heads/${workingBranch}` }))));
 /** What a task is for. A cell that says there is nothing has a sign and no letter. */
 export const servedBy = ({ serves }: Task): readonly string[] => serves.filter((one) => /[A-Za-z0-9]/.test(one));
 
@@ -152,7 +157,9 @@ export async function briefMade(work: Work, { task: id, agent, tools }: AskedBri
   ];
   if (against.length > 0) return { refused: against };
 
-  const { parts, lacks } = await partsOf(task, { work, name, section, approvedAt: approved.at });
+  const head = await workingHeadOf(work);
+  if (!head.ok) return { refused: [{ message: "working-head-not-told", facts: { task: id, why: head.error } }] };
+  const { parts, lacks } = await partsOf(task, { work, name, section, approvedAt: approved.at, head: head.value });
   const body = briefToKeep(parts);
   const unfit = consult(TOOLS, { task: id, named: toolsNamedIn({ raw: body }), tools: new Set(tools) }, openedIn(TOOLS, called), "never");
   if (unfit.length > 0) return { refused: unfit };
@@ -186,12 +193,14 @@ interface OfThisBrief {
   readonly name: string;
   readonly section: string | null;
   readonly approvedAt: Timestamp | null;
+  /** Where the working branch stands. */
+  readonly head: Commit | null;
 }
 /** The pages that were recorded for each question. */
 export const pagesRead = ({ reviews }: Pick<RunState, "reviews">): PagesRead => new Map(REVIEW_QUESTIONS.map((one) => [one, reviews.filter(({ question }) => question === one).map(({ file }) => file)]));
 /** An agent on a task of this many minutes or more writes down how far it is, each time as many have gone by. */
 const REPORT_MINUTES = 15;
-async function partsOf(task: Task, { work, name, section, approvedAt }: OfThisBrief): Promise<Pick<MadeBrief, "lacks"> & { readonly parts: readonly PartOfABrief[] }> {
+async function partsOf(task: Task, { work, name, section, approvedAt, head }: OfThisBrief): Promise<Pick<MadeBrief, "lacks"> & { readonly parts: readonly PartOfABrief[] }> {
   const { under: { run, begun: { project, plan, recordFolder }, configuration }, plan: { header }, agents } = work;
   const branch = await branchOf(project, header.workingBranch, header.base, proseOf(project, configuration.values));
   const mended = [...run.resolutions, ...run.causeLinks].filter((one) => one.task === task.id);
@@ -200,7 +209,7 @@ async function partsOf(task: Task, { work, name, section, approvedAt }: OfThisBr
 
   const paths = pathsOfATask(task, { folder: recordFolder, pages: pagesRead(run) });
   const files = [...new Set([...paths.files, ...agents.filter((entry) => entry.task === task.id).flatMap(filesAdded)])];
-  const pinned = await pinnedFor(files, project, branch.head);
+  const pinned = await pinnedFor(files, project, head);
   const state = stateOfTask(run, task.id);
   const placed = (path: string): string => placedIn(path, project);
   return {
@@ -215,11 +224,11 @@ async function partsOf(task: Task, { work, name, section, approvedAt }: OfThisBr
       {
         message: "brief-task", facts: {
           task: task.id, does: task.does, kind: task.kind, step: task.step, serves: servedBy(task), needs: task.needs.map((need) => ("task" in need ? need.task : "name" in need ? need.name : need.on)),
-          project, plan, branch: header.workingBranch ?? "", head: branch.head ?? "",
+          project, plan, branch: header.workingBranch ?? "", head: head ?? "",
         },
       },
       ...(state.is === "returned" ? [{ message: "brief-returned", facts: { reason: state.returned.reason } } as const] : []),
-      ...(task.kind === "review" ? partsOfAReview(questionsOf(task), { questions, run, head: branch.head, approvedAt }) : partsOfAFix(mended, questions)),
+      ...(task.kind === "review" ? partsOfAReview(questionsOf(task), { questions, run, head, approvedAt }) : partsOfAFix(mended, questions)),
       ...(task.kind === "build" ? [{ message: "brief-work-is-read", facts: {} } as const] : []),
       section === null ? { message: "brief-has-no-section", facts: { task: task.id, name, isApproved: approvedAt !== null } } : { message: "brief-section", facts: { section } },
     ],
@@ -244,7 +253,12 @@ interface Pinned {
 /** The files a shell test reads, beside those the task has: what it is about may be changed there. */
 async function pinnedFor(files: readonly string[], project: string, head: Commit | null): Promise<readonly Pinned[]> {
   if (head === null) return [];
-  const read = await Promise.all(shellTestsOf({ files }).map(async (test) => ({ test, text: await ask(COMMANDS.fileAt(project, { commit: head, path: `tests/${test}` })) })));
+  const read = await Promise.all(shellTestsOf({ files }).map(async (test) => {
+    const answer = await askInTime(COMMANDS.fileAt(project, { commit: head, path: `tests/${test}` }));
+    // git refuses where there is no such file yet. Any other reason leaves it unknown what the test reads.
+    if (!answer.ok && answer.error.why !== "refused") throw new Error(faultInWords(faultOfGit(answer.error)));
+    return { test, text: answer.ok ? answer.value : null };
+  }));
   const pins = read.flatMap(({ test, text }) => (text === null ? [] : pinsIn(text).map((path) => ({ test, path }))));
   const paths = new Set(pins.map(({ path }) => path).filter((path) => !files.includes(path)));
   return [...paths].map((path) => ({ path, by: [...new Set(pins.filter((one) => one.path === path).map(({ test }) => test))] }));
@@ -252,10 +266,9 @@ async function pinnedFor(files: readonly string[], project: string, head: Commit
 
 // ---- what a review reads, and what a fix mends
 
-interface OfAReview extends Pick<OfThisBrief, "approvedAt"> {
+interface OfAReview extends Pick<OfThisBrief, "approvedAt" | "head"> {
   readonly questions: readonly QuestionAsRead[];
   readonly run: RunState;
-  readonly head: Commit | null;
 }
 function partsOfAReview(asked: readonly ReviewQuestion[], { questions, run, head, approvedAt }: OfAReview): readonly PartOfABrief[] {
   const ranges = questions.filter(({ question }) => asked.includes(question)).map(rangeToRead);

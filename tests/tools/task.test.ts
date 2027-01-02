@@ -441,6 +441,16 @@ describe("BRIEF", () => {
     expect(rendered(one)).toEqual([]);
   }, LIMIT);
 
+  test("where git does not say at which commit the working branch stands, no brief is made and no task started, and why git said nothing is told", async () => {
+    const one = approvedWorld({ tasks: WITH_SECTION });
+    git(one.project, "config", "core.editor", "an-editor");
+    await using claude = open(one);
+    for (const answer of [await brief(claude), await answerOf(claude, "task_start", { task: "T1" })]) expect(answer).toMatchObject({ failed: true, text: expect.stringMatching(/^bionic: nothing was done for T1, .* core\.editor in /) });
+    expect([rendered(one), entriesOf(one, "task-started")]).toEqual([[], []]);
+    git(one.project, "config", "--unset", "core.editor");
+    expect((await brief(claude)).failed).toBe(false);
+  }, LIMIT);
+
   test("an agent of the run may make one", async () => {
     const one = approvedWorld({ tasks: WITH_SECTION });
     const agent = digger(one);
