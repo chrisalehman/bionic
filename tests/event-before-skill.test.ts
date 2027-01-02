@@ -5,7 +5,7 @@
 import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { answerEntrance, readEvent } from "../payload/ts/claude-code/events-in.ts";
 import { fixedName } from "../payload/ts/core/ids.ts";
 import { type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
@@ -14,7 +14,7 @@ import { HANDLERS } from "../payload/ts/events/handlers.ts";
 import { deadlineOf } from "../payload/ts/events/table.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { type Place, read, write } from "../payload/ts/formats/format.ts";
-import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
@@ -29,7 +29,8 @@ import { idOf } from "./formats/samples.ts";
 import { session, SHIPPED, storeOf, type World, world } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { handedOver, SAMPLES } from "./support/listed-event.ts";
-import { CORE, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
+import { directedBy, keepRun as keepRunAs } from "./support/recorded-run.ts";
+import { keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { valueOf } from "./support/value-of.ts";
 
 type Way = "skill" | "page";
@@ -138,7 +139,7 @@ describe("whose session it is", () => {
     expect(answer).toMatchObject({ failed: false });
     expect(answer?.text).not.toContain("refuses");
     const asked = valueOf(readEvent("permission-request", handedOver("permission-request", SAMPLES["permission-request"])));
-    expect(asked.requested).toEqual({ of: "bionic-tool", call: { tool: "run_status", arguments: { run: "wave-1" } } });
+    expect(asked.requested).toEqual({ of: "bionic-tool", call: { tool: "report_status", arguments: { run: "wave-1" } } });
   });
 });
 
@@ -220,17 +221,14 @@ interface Run {
   readonly closed?: boolean;
 }
 function keepRun(where: World, name: string, { by, began = 900, last, closed = false }: Run = {}): void {
-  const head = { core: CORE, session: idOf("session", by ?? "who-began-it") };
-  const begun = keptAt(where, runBegun.place, { run: name });
-  mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
-  writeFileSync(begun, write(runBegun, { ...head, at: ago(began), bionic: "3.0.0", plan: join(where.project, `${name}.plan.md`), project: where.project, recordFolder: join(where.project, "record"), beginsAgain: false }));
-  const entries: readonly (readonly [number, RunEntry["entry"]])[] = [
-    ...(by === undefined ? [] : [[began, { kind: "orchestrator-named", session: idOf("session", by), direction: { how: "typed-command", said: "begin" } }] as const]),
-    ...(last === undefined ? [] : [[last, { kind: "step-taken", step: 1 }] as const]),
-    ...(closed ? [[last ?? began, { kind: "run-closed", how: "finished", reason: null }] as const] : []),
-  ];
-  const lines = entries.map(([at, entry]) => `\n${write(runRecord, { ...head, at: ago(at), call: null, override: null, entry })}`);
-  writeFileSync(keptAt(where, runRecord.place, { run: name }), lines.join(""));
+  keepRunAs(where, name, {
+    at: ago(began), session: by ?? "who-began-it",
+    entries: [
+      ...(by === undefined ? [] : [directedBy(by)]),
+      ...(last === undefined ? [] : [[ago(last), { kind: "step-taken", step: 1 }] as const]),
+      ...(closed ? [[ago(last ?? began), { kind: "run-closed", how: "finished", reason: null }] as const] : []),
+    ],
+  });
 }
 const damage = (where: World, run: string): void => writeFileSync(keptAt(where, runRecord.place, { run }), "{}\n");
 /** A session whose last entry was made by a core that runs: the test's own process. Its first was made by one that is gone. */

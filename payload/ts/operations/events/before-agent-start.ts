@@ -266,7 +266,7 @@ const agentsIn = ({ session, others }: Sessions): readonly AgentEntry[] => agent
 /** The runs of the project, where the session directs none and one of them is open. It may be meant to be this session's, and a session whose own run is closed is not taken to mean it. */
 async function unboundIn({ session, plan }: ActiveSession, store: Store): Promise<Found["unbound"]> {
   const { runs } = await runsOf(store);
-  const of = runOfCall({ by: "main-thread", session, last: plan?.run ?? null, runs });
+  const of = runOfCall({ by: "session", session, last: plan?.run ?? null, runs });
   return of.found === "none" && runs.some(({ closed }) => closed === null) ? { of, runs } : null;
 }
 

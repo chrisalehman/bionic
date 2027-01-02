@@ -46,15 +46,17 @@ test("the faults of a plan are those of the rules on its text, and what only its
 });
 test("how far a run has come is what its record says of its tasks, the landed ones in the order they landed", async () => {
   const one = world();
-  const [T1, T2, T3, T4] = ["T1", "T2", "T3", "T4"].map((task) => idOf("task", task));
-  if (T1 === undefined || T2 === undefined || T3 === undefined || T4 === undefined) throw new Error("no task");
+  const [T1, T2, T3, T4, T5] = ["T1", "T2", "T3", "T4", "T5"].map((task) => idOf("task", task));
+  if (T1 === undefined || T2 === undefined || T3 === undefined || T4 === undefined || T5 === undefined) throw new Error("no task");
   const commit = idOf("commit", "3ed8c0d2aa07f1b16d0a8a2f0e5f6a4d1c2b3a49");
   const started = (task: typeof T1) => ({ kind: "task-started", task, worktree: null }) as const;
   keepRun(one, "a", { ...RUN_OF_IT, entries: [
     ...RUN_OF_IT.entries, started(T1), started(T2), started(T3), [at(5), { kind: "landed", how: "queue", task: T2, commit }], [at(6), { kind: "landed", how: "queue", task: T1, commit }], [at(7), { kind: "task-dropped", task: T4, reason: "no need", direction: null }],
+    started(T5), { kind: "task-ready", task: T5, commit }, { kind: "landing-returned", task: T5, reason: "a test failed" },
   ] });
   const run = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
-  expect(progressOf(run)).toEqual({ begun: [T3], landed: [T2, T1], dropped: [T4] });
+  if (run.is !== "read") throw new Error("the run was not read");
+  expect(progressOf(run.run)).toEqual({ begun: [T3, T5], landed: [T2, T1], dropped: [T4] });
   expect(progressOf(null)).toEqual({ begun: [], landed: [], dropped: [] });
 });
 test("the design is the page the plan names, and where that is not there the one of its own name beside the plans", async () => {

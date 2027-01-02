@@ -27,12 +27,12 @@ const one = (name: typeof A) => ({ found: "one", run: name }) as const;
 const none = { found: "none" } as const;
 
 describe("run-of-a-call", () => {
-  const byMainThread = (runs: readonly DirectedRun[], last: typeof A | null = null) => runOfACall.decide({ by: "main-thread", session: mine, last, runs });
+  const byMainThread = (runs: readonly DirectedRun[], last: typeof A | null = null) => runOfACall.decide({ by: "session", session: mine, last, runs });
 
   test("a call of the main thread belongs to the open run its session directs, and with two sessions each has its own", () => {
     const runs = [run(B, other), run(A)];
     expect(byMainThread(runs)).toEqual(one(A));
-    expect(runOfACall.decide({ by: "main-thread", session: other, last: null, runs })).toEqual(one(B));
+    expect(runOfACall.decide({ by: "session", session: other, last: null, runs })).toEqual(one(B));
   });
 
   test("a session no run names has none, though the project has one open run and the session worked on it last", () => {
@@ -100,9 +100,9 @@ describe("who directs a run", () => {
 
   test("moving-a-run-asks asks where another session directs the run, and lets pass where none or this one does", () => {
     expect(movingARunAsks.consult({ session: mine, run: run(A, other) })).toEqual({ rule: "moving-a-run-asks", says: "ask", facts: { run: "payments", from: "s-2" } });
+    expect(wordings["moving-a-run-asks"]({ run: "payments", from: "s-2" })).toBe("The run payments is directed by the session s-2. Move it to this session? From then on this session alone directs it.");
     expect(movingARunAsks.decide({ session: mine, run: run(A, null) })).toBeNull();
     expect(movingARunAsks.decide({ session: mine, run: run(A) })).toBeNull();
-    expect(wordings["moving-a-run-asks"]({ run: "payments", from: "s-2" })).toContain("s-2");
   });
 
   test("named-run-is-of-the-project refuses what is none of the project's and lists the open ones", () => {

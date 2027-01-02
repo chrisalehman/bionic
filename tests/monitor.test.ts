@@ -321,7 +321,7 @@ describe("WORK", () => {
     expect(await briefOf({ ...ENTRY, brief: null }, store)).toBeNull();
     expect(await briefOf({ ...ENTRY, brief: idOf("document", "b2") }, store)).toBeNull();
     const document = join(one.project, ".bionic/state/runs", RUN, "b1/document.md");
-    put(document, write(renderedDocument, { head: { document: "handoff" }, body: ASKED.join("\n") }));
+    put(document, write(renderedDocument, { head: { document: "continuation" }, body: ASKED.join("\n") }));
     expect(await briefOf(ENTRY, store)).toBeNull();
     put(document, "no head\n");
     expect(await briefOf(ENTRY, store)).toBeNull();
