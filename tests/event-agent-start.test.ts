@@ -26,6 +26,7 @@ import { planted, session as sessionOf, SHIPPED, storeOf, type World, world } fr
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { modeOf } from "./support/mode-of.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
+import { keepRun as keepRunAs } from "./support/recorded-run.ts";
 import { at } from "./support/rule-cases.ts";
 import { some } from "./support/seeded.ts";
 import { valueOf } from "./support/value-of.ts";
@@ -77,12 +78,7 @@ const inState = <Kind extends string>({ project }: World, place: Place<Kind>, id
   join(project, ".bionic/state", ...place.names.map((name) => (typeof name === "string" ? name : ids[name.id])));
 const briefOf = (call: string): string => `brief-${call}`;
 
-const begunIn = ({ project }: World): string =>
-  write(runBegun, { at: ago(900), core: CORE, session: idOf("session", SESSION), bionic: "3.0.0", plan: join(project, "a.plan.md"), project, recordFolder: join(project, "record"), beginsAgain: false });
-function keepRun(one: World, entries: readonly Ran[]): void {
-  put(keptAt(one, runBegun.place, { run: RUN }), begunIn(one));
-  put(keptAt(one, runRecord.place, { run: RUN }), entries.map((entry) => `\n${write(runRecord, { at: ago(800), core: CORE, session: idOf("session", SESSION), call: null, override: null, entry })}`).join(""));
-}
+const keepRun = (one: World, entries: readonly Ran[]): void => keepRunAs(one, RUN, { at: ago(900), plan: "a.plan.md", entries: entries.map((entry) => [ago(800), entry]) });
 function made({ starts = {}, active = true, run, plugin = SHIPPED }: Given = {}): Made {
   const one = world();
   const lines = active ? [lineOf(ago(1000), { kind: "session-activated", page: "canonical-sdlc" }), lineOf(ago(990), { kind: "session-plan-set", plan: join(one.project, "a.plan.md"), run: RUN })] : [];
@@ -503,7 +499,7 @@ describe("RUN", () => {
     const state = await runOf(RUN, await storeOf(one));
     expect([state?.step, state?.instructions.map(({ words }) => words), state?.closed]).toEqual([4, ["one"], null]);
     const bare = world();
-    put(keptAt(bare, runBegun.place, { run: RUN }), begunIn(bare));
+    keepRunAs(bare, RUN, { at: ago(900) });
     expect((await runOf(RUN, await storeOf(bare)))?.step).toBe(0);
   });
   test("a waiting reply that was used is so once, also where the record names it twice, and another of the run is not", async () => {

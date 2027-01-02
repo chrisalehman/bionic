@@ -21,6 +21,7 @@ const MAY: readonly (readonly [place: string, use: "parse" | "stringify", why: s
   ["claude-code/protocol.ts", "parse", "the one reader of what Claude Code sends"],
   ["claude-code/", "stringify", "what Claude Code sent is handed on as it came"],
   ["tool-calls/arguments.ts", "stringify", "two forms of one argument are the same where their texts are"],
+  ["tool-calls/called.ts", "stringify", "each argument of a call is shown to the principal on one line, which another argument cannot look like"],
   [SEARCHES, "stringify", "what it looks for is written as Claude Code writes it"],
   ["system/gh.ts", "parse", "what gh prints, which is no file of bionic's"],
 ];

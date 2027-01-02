@@ -11,7 +11,7 @@ import { parseId } from "../../../payload/ts/core/ids.ts";
 import { isCovered, maskCommand } from "../../../payload/ts/core/mask.ts";
 import { type ActionsNamed, actionsNamed, actionsOf, type FoundAction, projectActions } from "../../../payload/ts/domain/permissions/actions.ts";
 import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
-import { callerRules, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
+import { callerRules, directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
 import { type Asker, type GrantPlaces, grantOf, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
 import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, requestRules, reservedActionIsNotGranted,
@@ -54,25 +54,42 @@ rule(toolIsForItsCaller, wordings["tool-is-for-its-caller"],
     ["a tool of the orchestrator's that an agent calls", called("task_start", AGENT), { tool: "task_start", only: "orchestrator", by: "agent" }, ["task_start did nothing", "only the orchestrator of the run may call it", "an agent's"]],
     ["one that an agent calls that is on no list", called("task_start", UNLISTED), { tool: "task_start", only: "orchestrator", by: "agent-not-recorded" }, ["start is not recorded"]],
     ["one that another session calls", called("task_start", OTHER), { tool: "task_start", only: "orchestrator", by: "another-session" }, ["this session directs no open run"]],
-    ["one that is called while no run was looked up", called("task_start", null), { tool: "task_start", only: "orchestrator", by: "not-known" }, ["not looked up who calls"]],
+    ["one that is called while it cannot be told who calls", called("task_start", null), { tool: "task_start", only: "orchestrator", by: "not-known" }, ["cannot be told who calls"]],
     ["more files for another agent", called("agent_add-files", AGENT, { agent: "reviewer" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about may call it"]],
     ["the part of the release another task writes", called("release_write-part", AGENT, { task: "T4" }), { tool: "release_write-part", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about may call it"]],
     ["a tool for an agent itself that names none", called("agent_add-files", AGENT), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent" }, ["an agent's"]],
     ["one for an agent itself, of one that is on no list", called("agent_add-files", UNLISTED, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent-not-recorded" }, ["start is not recorded"]],
     ["one for an agent itself that another session calls", called("agent_add-files", OTHER, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "another-session" }, ["directs no open run"]],
-    ["one for an agent itself while no run was looked up", called("agent_add-files", null, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "not-known" }, ["not looked up"]],
+    ["one for an agent itself while it cannot be told who calls", called("agent_add-files", null, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "not-known" }, ["cannot be told who calls"]],
     ["the beginning of a run by an agent", called("run_bind", AGENT), { tool: "run_bind", only: "main-thread", by: "agent" }, ["only the main thread of any session may call it", "an agent's"]],
-    ["the resuming of one while no run was looked up", called("run_resume", null), { tool: "run_resume", only: "main-thread", by: "not-known" }, ["not looked up"]],
+    ["the resuming of one while it cannot be told who calls", called("run_resume", null), { tool: "run_resume", only: "main-thread", by: "not-known" }, ["cannot be told who calls"]],
     ["a tool that writes to a run, of another session", called("landing_submit", OTHER), { tool: "landing_submit", only: "orchestrator-or-any-agent", by: "another-session" }, ["only the orchestrator of the run or an agent may call it"]],
-    ["one that writes to a run while none was looked up", called("task_brief", null), { tool: "task_brief", only: "orchestrator-or-any-agent", by: "not-known" }, ["not looked up"]],
+    ["one that writes to a run while it cannot be told who calls", called("task_brief", null), { tool: "task_brief", only: "orchestrator-or-any-agent", by: "not-known" }, ["cannot be told who calls"]],
   ],
   [
     ["every tool of the orchestrator's that it calls", called("task_start", ORCHESTRATOR)],
     ["more files for the agent that calls", called("agent_add-files", AGENT, { agent: "builder" })], ["the part its own task writes", called("release_write-part", AGENT, { task: "T3" })], ["what is another agent's, of the orchestrator", called("agent_add-files", ORCHESTRATOR, { agent: "reviewer" })],
     ["the beginning of a run by a session that has none", called("run_bind", OTHER)], ["the resuming of one", called("run_resume", OTHER)],
     ["what writes to a run, of an agent", called("landing_submit", AGENT)], ["and of one that is on no list", called("landing_submit", UNLISTED)],
-    ["what writes to no run, of another session", called("session_activate", OTHER)], ["and while none was looked up", called("session_activate", null)], ["what only reads, of another session", called("report_status", OTHER)], ["and while no run was looked up", called("report_status", null)],
+    ["what writes to no run, of another session", called("session_activate", OTHER)], ["and while it cannot be told who calls", called("session_activate", null)], ["what only reads, of another session", called("report_status", OTHER)], ["and while it cannot be told who calls", called("report_status", null)],
   ]);
+
+const APPROVAL = { tool: "approval_record", does: "Records an approval.", shown: ['name: "plan"'], directs: true, typed: ["approve plan"] } as const;
+const OWN_CALL = { ...APPROVAL, directs: false, typed: [] } as const;
+rule(noYesAtThePromptInAutoMode, wordings["no-yes-at-the-prompt-in-auto-mode"],
+  [
+    ["an approval in auto mode", { called: APPROVAL, permission: "judged" }, { tool: "approval_record", typed: ["approve plan"] }, ["approval_record did nothing", "type exactly this", "approve plan"]],
+    ["the answers to two decisions", { called: { ...APPROVAL, tool: "decision_rule", typed: ["D7: 2", "D8: yes"] }, permission: "judged" }, { tool: "decision_rule", typed: ["D7: 2", "D8: yes"] }, ["type exactly these", "D7: 2; D8: yes"]],
+    ["what nothing they type stands for", { called: { ...APPROVAL, tool: "setup_run", typed: [] }, permission: "judged" }, { tool: "setup_run", typed: [] }, ["leave auto mode"]],
+  ],
+  [["the same where the principal is asked", { called: APPROVAL, permission: "asked" }], ["a call that directs nothing, in auto mode", { called: OWN_CALL, permission: "judged" }]]);
+rule(directingCallAsks, wordings["directing-call-asks"],
+  [
+    ["a call that directs, with each argument on a line of its own", { called: { ...APPROVAL, shown: ['name: "plan"', 'says: "yes\\nname: release"'] } }, { does: "Records an approval.", given: ['name: "plan"', 'says: "yes\\nname: release"'] }, ["Do this on your word?", "Records an approval.", 'name: "plan"\nsays: "yes\\nname: release"']],
+    ["one without an argument", { called: { ...APPROVAL, shown: [] } }, { does: "Records an approval.", given: [] }, ["Records an approval."]],
+    ["one that holds a secret", { called: { ...APPROVAL, shown: ['text: "TOKEN=abcdef1234567890abcdef"'] } }, { does: "Records an approval.", given: ['text: "TOKEN=[masked]"'] }, ["[masked]"]],
+  ],
+  [["a call that directs nothing", { called: OWN_CALL }]]);
 
 describe("the tools each caller is let through to", () => {
   const through = (caller: Called["caller"], about?: Partial<Called["about"]>): number => TOOL_NAMES.filter((name) => toolIsForItsCaller.decide(called(name, caller, about)) === null).length;

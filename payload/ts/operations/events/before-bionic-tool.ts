@@ -1,18 +1,124 @@
-// What the event before a call of one of bionic's own tools does: it keeps who calls, under the call's id, for the tool to take up.
-import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
-import type { Refusal } from "../../domain/declared.ts";
+// What the event before one of bionic's own tools does: it gathers who calls and for which run, asks the rules whether they may and
+// whether the principal is asked first, and keeps all of it in one file under the call's id, from which the tool takes it.
+import type { PermissionMode } from "../../core/calls.ts";
+import { consult } from "../../core/consult.ts";
+import { type AgentId, parseId, type SessionId, type ToolCallId } from "../../core/ids.ts";
+import type { Result } from "../../core/result.ts";
+import { pathIn } from "../../core/text/paths.ts";
+import { entryOfAgent } from "../../domain/agents/entries.ts";
+import { noToolWithAgentsNotToldApart } from "../../domain/agents/rules.ts";
+import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
+import type { Question, Refusal } from "../../domain/declared.ts";
+import { directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../domain/permissions/callers.ts";
+import type { CalledTool, Caller } from "../../domain/permissions/types.ts";
+import { callHasAnOpenRun, movingARunAsks, namedRunIsOfTheProject, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
+import type { RunOfCall } from "../../domain/run/types.ts";
+import { runBegun } from "../../formats/claims/run-begun.ts";
+import type { DeclaredMessage } from "../../messages/message.ts";
+import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { keepCaller } from "../caller.ts";
+import { idsKept, tried } from "../kept.ts";
+import { runOfPlan, type RunsOfProject, runsOf } from "../runs.ts";
+import { sessionOf } from "../sessions.ts";
 
 interface BeforeTool {
   readonly session: SessionId;
   /** Null for the main thread of the session. */
   readonly agent: AgentId | null;
   readonly agentType: string | null;
+  /** The folder the call is made in, from which a plan may be named. */
+  readonly folder: string;
   readonly toolCall: ToolCallId;
-  readonly bionicTool: { readonly tool: string };
+  readonly permission: PermissionMode;
+  readonly bionicTool: CalledTool;
 }
-/** Every tool there is only reads and belongs to no run, so any caller may call it and no run is looked for. */
-export function beforeTool({ session, agent, agentType, toolCall, bionicTool: { tool } }: BeforeTool, working: Working): Promise<readonly Refusal[]> {
-  return keepCaller(toolCall, { session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: null, tool, answer: { is: "no-objection" } }, working);
+interface Answered {
+  readonly refusals: readonly Refusal[];
+  readonly questions: readonly Question[];
+  readonly messages: readonly DeclaredMessage[];
 }
+
+export async function beforeTool(call: BeforeTool, working: Working): Promise<Answered> {
+  const { session, agent, agentType, toolCall, permission, bionicTool: called } = call;
+  const who = await gathered(call, working.store);
+  const turnedAway = turnedAwayBy(called, who);
+  const about = called.onlyReads ? await readingOf(called, who, working.store) : { run: who.own, refusals: [] };
+  const mayNot = [...turnedAway, ...about.refusals];
+  const refusals = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
+  const questions = refusals.length > 0 ? [] : [...consult([directingCallAsks] as const, { called }, [], "never"), ...(await questionsOfMoving(call, working.store))];
+
+  const notKept = await keepCaller(toolCall, {
+    session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: about.run.found === "one" ? about.run.run : null,
+    tool: called.tool, refusals, questions,
+  }, working);
+  return { refusals: [...refusals, ...notKept], questions, messages: turnedAway.length === 0 ? [] : notReadOf(called, who) };
+}
+
+/** What is known of the one who calls. */
+interface Who extends Pick<BeforeTool, "session" | "agent"> {
+  /** Or why it could not be read. Nobody can then say who calls. */
+  readonly state: Result<SessionState, string>;
+  /** Null for the main thread, and for an agent that is on no list. */
+  readonly entry: AgentEntry | null;
+  readonly project: RunsOfProject;
+  /** The run its call belongs to. */
+  readonly own: RunOfCall;
+}
+async function gathered({ session, agent }: BeforeTool, store: Store): Promise<Who> {
+  const [state, project] = await Promise.all([tried(sessionOf(session, store)), runsOf(store)]);
+  if (!state.ok) return { session, agent, state, entry: null, project, own: { found: "none" } };
+  const { agents, plan } = state.value;
+  const entry = agent === null ? null : entryOfAgent(agent, agents.entries.values());
+  const own = runOfACall.decide(entry === null ? { by: "session", session, last: plan?.run ?? null, runs: project.runs } : { by: "agent", entryRun: entry.run });
+  return { session, agent, state, entry, project, own };
+}
+function callerOf({ session, agent, state, entry, own }: Who): Caller | null {
+  if (!state.ok) return null;
+  if (agent !== null) return { is: "agent", session, agent, entry };
+  return own.found === "one" ? { is: "orchestrator", session, run: own.run } : { is: "another-session", session };
+}
+
+/** Why this tool is not carried out for this caller. */
+function turnedAwayBy({ tool, mayCall, arguments: given }: CalledTool, who: Who): readonly Refusal[] {
+  const input = { tool, mayCall, caller: callerOf(who), about: { agent: textOf(given["agent"]), task: textOf(given["task"]) } };
+  if (!who.state.ok) return consult([toolIsForItsCaller] as const, input, [], "never");
+  const isMainThread = who.agent === null;
+  // The records name this session for several runs. It is then no other session, and is taken for the orchestrator of none.
+  if (isMainThread && who.own.found === "several" && mayCall !== "anyone" && mayCall !== "main-thread") {
+    return consult([callHasAnOpenRun] as const, { of: who.own, runs: who.project.runs }, [], "never");
+  }
+  const guarded = isMainThread && mayCall !== "anyone" && mayCall !== "orchestrator-or-any-agent";
+  return consult([noToolWithAgentsNotToldApart, toolIsForItsCaller] as const, { ...input, agents: who.state.value.agents, guarded }, [], "at-first-refusal");
+}
+/** What could not be read, where that may be why the caller was turned away. */
+function notReadOf({ tool }: CalledTool, { state, own, project: { unread } }: Who): readonly DeclaredMessage[] {
+  if (!state.ok) return [{ message: "caller-not-told", facts: { tool, why: state.error } }];
+  return own.found === "none" && unread.length > 0 ? [{ message: "runs-not-read", facts: { runs: unread } }] : [];
+}
+
+interface Reading {
+  readonly run: RunOfCall;
+  readonly refusals: readonly Refusal[];
+}
+/** The run a tool that only reads is about. A run it was given is one of the project also where it cannot be read, which is for the tool to say. */
+async function readingOf({ arguments: given }: CalledTool, { own, project: { runs } }: Who, store: Store): Promise<Reading> {
+  const open = runs.filter(({ closed }) => closed === null).map(({ run }) => run);
+  const named = textOf(given["run"]);
+  if (named === null) return { run: runOfAReading.decide({ named, own, open }), refusals: [] };
+  const id = parseId("run", named);
+  const isOfProject = id.ok && (await idsKept(runBegun.place, store)).includes(id.value);
+  return {
+    run: runOfAReading.decide({ named: id.ok && isOfProject ? id.value : null, own, open }),
+    refusals: consult([namedRunIsOfTheProject] as const, { named, isOfProject, open }, [], "never"),
+  };
+}
+
+/** To take up an open run that another session directs is to move it, and whoever is asked for that is told which session it is taken from. */
+async function questionsOfMoving({ session, folder, bionicTool: { mayCall, arguments: given } }: BeforeTool, store: Store): Promise<readonly Question[]> {
+  const plan = mayCall === "main-thread" ? textOf(given["plan"]) : null;
+  const run = plan === null ? null : await runOfPlan(pathIn(folder, plan), store);
+  return run === null || run.closed !== null ? [] : consult([movingARunAsks] as const, { session, run }, [], "never");
+}
+
+const textOf = (given: unknown): string | null => (typeof given === "string" ? given : null);

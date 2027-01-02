@@ -148,14 +148,15 @@ export interface DirectedRun extends Pick<RunState, "run" | "orchestrator" | "cl
 
 /** Who makes a call, as far as its run turns on that. */
 export type CallBy =
+  /** The main thread of a session, or an agent on no list, which has no run but its session's. */
   | {
-    readonly by: "main-thread";
+    readonly by: "session";
     readonly session: SessionId;
     /** The run the session's record names last. */
     readonly last: RunName | null;
     readonly runs: readonly DirectedRun[];
   }
-  /** The run its entry names. Null where it is joined to no entry, or to one that names none. */
+  /** The run its entry names, and null where that names none. */
   | { readonly by: "agent"; readonly entryRun: RunName | null };
 
 /**

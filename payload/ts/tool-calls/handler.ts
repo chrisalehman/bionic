@@ -1,13 +1,11 @@
 // What the handler of a tool is given and what it gives back.
 import type { DeclaredMessage } from "../messages/message.ts";
 import type { Working } from "../operations/apply.ts";
-import type { Caller } from "../operations/caller.ts";
+import type { TakenCall } from "../operations/caller.ts";
 import type { GivenTo, Group, ToolName } from "./table.ts";
 
-/** What a call is worked with, and who makes it. */
-export interface Called extends Working {
-  readonly caller: Caller;
-}
+/** What a call is worked with, who makes it, and the principal's direction where they were asked. */
+export interface Called extends Working, TakenCall {}
 /** What a handler is given: beside that, the arguments as the tool's line has them. */
 export interface ToolCourse<Given> extends Called {
   readonly given: Given;

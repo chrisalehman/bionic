@@ -39,8 +39,8 @@ async function answerOf<Name extends ToolName>(tool: Name, given: ToolCall["argu
 export async function answerToolCall({ tool, arguments: given, id }: ToolCall, means: Means, unwanted: AbortSignal): Promise<Answered | null> {
   if (!isToolName(tool)) return null;
   const working: Working = { ...means, over: unwanted };
-  const caller = await takeCaller(id, tool, working);
-  if (!caller.ok) return { says: caller.error.map((one) => wordingOfRule(one)), failed: true };
-  const { did, says } = await answerOf(tool, given, { ...working, caller: caller.value });
+  const call = await takeCaller(id, tool, working);
+  if (!call.ok) return { says: call.error.map((one) => wordingOfRule(one)), failed: true };
+  const { did, says } = await answerOf(tool, given, { ...working, ...call.value });
   return { says: [wordingOfMessage(says)], failed: !did };
 }

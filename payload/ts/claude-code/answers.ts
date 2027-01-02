@@ -37,7 +37,7 @@ interface Written {
 function decision(event: ClaudeCodeEvent, { decision: is, reasons }: Outcome): Written {
   if (is === "none") return {};
   if (event === "PreToolUse") {
-    if (is === "asked") return { among: { permissionDecision: "ask", permissionDecisionReason: reasons.join(" ") } };
+    if (is === "asked") return { among: { permissionDecision: "ask", permissionDecisionReason: paragraphs(reasons) } };
     if (is === "refused") return { among: { permissionDecision: "deny", permissionDecisionReason: paragraphs(reasons) } };
   }
   if (event === "PermissionRequest") {

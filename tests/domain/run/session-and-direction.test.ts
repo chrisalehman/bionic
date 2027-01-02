@@ -27,12 +27,12 @@ const one = (name: typeof A) => ({ found: "one", run: name }) as const;
 const none = { found: "none" } as const;
 
 describe("run-of-a-call", () => {
-  const byMainThread = (runs: readonly DirectedRun[], last: typeof A | null = null) => runOfACall.decide({ by: "main-thread", session: mine, last, runs });
+  const byMainThread = (runs: readonly DirectedRun[], last: typeof A | null = null) => runOfACall.decide({ by: "session", session: mine, last, runs });
 
   test("a call of the main thread belongs to the open run its session directs, and with two sessions each has its own", () => {
     const runs = [run(B, other), run(A)];
     expect(byMainThread(runs)).toEqual(one(A));
-    expect(runOfACall.decide({ by: "main-thread", session: other, last: null, runs })).toEqual(one(B));
+    expect(runOfACall.decide({ by: "session", session: other, last: null, runs })).toEqual(one(B));
   });
 
   test("a session no run names has none, though the project has one open run and the session worked on it last", () => {
