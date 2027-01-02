@@ -1,8 +1,10 @@
 // What the tools on the evidence of a run do. A file that shows the work is recorded with the commit it is of, and what a test run showed
 // is worked out each time from the harness's report of it: no tool here starts a test, and none takes a log's word for how a run ended.
 import { consult } from "../../core/consult.ts";
+import type { TaskId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOf } from "../../core/text/digest.ts";
+import { byBytes } from "../../core/text/order.ts";
 import { type CriterionResult, criterionResultIn } from "../../domain/evidence/criterion.ts";
 import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
@@ -11,7 +13,11 @@ import {
   type TestAtTheStart, testRunIsOfCommittedCode, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
 } from "../../domain/evidence/rules.ts";
 import { failedTestsIn, headState, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
+import type { EvidenceName } from "../../domain/evidence/types.ts";
 import { commandOfATasksTestRun, fileOfATest } from "../../domain/landing/full-test-runs.ts";
+import { namedTaskIsOfThePlan } from "../../domain/plan/drop-rules.ts";
+import { stateOfTask } from "../../domain/report/work.ts";
+import type { RunState } from "../../domain/run/types.ts";
 import { RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import { notKept } from "../../formats/change.ts";
 import { readingsIn } from "../../formats/documents/review-page.ts";
@@ -20,11 +26,14 @@ import { walkIn, type WalkLines } from "../../formats/documents/walk-page.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
+import { resolved } from "../../system/paths.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
-import { commitNamed, evidenceGiven, type FoundEvidence, type HeadOfBranch, judged, type NamedCommit, toldByGit, workingHead } from "../evidence-files.ts";
+import { known } from "../checkout.ts";
+import { commitCalled, commitNamed, evidenceGiven, type FoundEvidence, type HeadOfBranch, judged, type NamedCommit, toldByGit, workingHead } from "../evidence-files.ts";
 import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOf } from "../runs.ts";
-import { criteriaOfRun } from "../step-facts.ts";
+import { pointedFrom } from "../plan-written.ts";
+import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
+import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
 
 type Judging<Ready> = Promise<Result<Ready, ToolAnswer>>;
 
@@ -245,3 +254,60 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
     entries: [{ kind: "evidence-recorded", step: run.step, name: "earlier-failure", value: test, failed: [], commit: fullTestRun.commit, file: null }],
   });
 })(), called);
+
+// ---- what was recorded
+
+export type ListedKind = EvidenceName | "walk" | "review";
+type Shown = FactsByMessage["evidence-in-the-list"];
+interface Listed extends Shown {
+  readonly commit: Commit | null;
+}
+function everyOf({ evidence, walks: made, reviews }: RunState): readonly Listed[] {
+  const all = [
+    ...evidence.map(({ at, name, value, failed: names, commit, file }) => ({ at, what: name, says: value, names, commit, file: file ?? "" })),
+    ...made.map(({ at, passed, criteria, commit, file }) => ({ at, what: "walk", says: passed ? "confirmed" : "refuted", names: criteria, commit, file })),
+    ...reviews.map(({ at, question, result, commit, file }) => ({ at, what: "review", says: result, names: [question], commit, file })),
+  ];
+  return all.toSorted((one, other) => byBytes(one.at, other.at)).map(({ at: _, ...one }) => one);
+}
+interface AskedList {
+  /** As it is named. Null asks for the newest of the working branch. */
+  readonly commit: string | null;
+  readonly kind: ListedKind | null;
+  readonly task: TaskId | null;
+}
+const OF_THE_PLAN = [namedTaskIsOfThePlan] as const;
+interface FoundList {
+  readonly run: string;
+  readonly commit: Commit;
+  readonly here: readonly Listed[];
+  readonly elsewhere: readonly Commit[];
+}
+async function listOf({ commit: named, kind, task }: AskedList, called: Called): Judging<FoundList> {
+  const asked = await runAskedAbout(called);
+  if (!asked.ok) return asked;
+  const under = await runUnderWay(asked.value.run, called.caller.session, called.store);
+  const { run, begun: { project: main } } = under;
+  const { plan } = await planUnderWay(under);
+  const unknown = task === null ? [] : consult(OF_THE_PLAN, { task, plan }, [], "never");
+  if (unknown.length > 0) return failed(not(...unknown));
+  const branch = plan.header.workingBranch;
+  const at = named === null ? workingHead({ branch, commit: branch === null ? null : await toldByGit(COMMANDS.commitAt(main, { name: `refs/heads/${branch}` })) }) : null;
+  if (at?.ok === false) return at;
+  const commit = at === null ? await commitCalled(named ?? "", { main }) : at.value.head;
+  if (commit === null) return failed(not({ message: "evidence-of-an-unknown-commit", facts: { commit: named ?? "" } }));
+
+  const own = task === null ? null : plan.tasks.get(task) ?? null;
+  const files = new Set(own === null ? [] : [...(own.artifact === null ? [] : [own.artifact]), ...own.files.map(({ path }) => path)].map((path) => known(resolved(pointedFrom(path, { main })))));
+  const state = task === null ? null : stateOfTask(run, task);
+  const landed = state?.is === "landed" ? state.landed.commit : null;
+  const all = everyOf(run).filter((one) => (kind === null || one.what === kind) && (own === null || files.has(one.file) || (one.what === "landing-check" && one.commit === landed)));
+  return succeeded({ run: run.run, commit, here: all.filter((one) => one.commit === commit), elsewhere: [...new Set(all.flatMap((one) => (one.commit === null || one.commit === commit ? [] : [one.commit])))] });
+}
+/** The evidence of a run, which may be closed, at one commit. */
+export async function list(asked: AskedList, called: Called): Promise<ToolAnswer> {
+  const found = await judged(listOf(asked, called));
+  if (!found.ok) return found.error;
+  const { here, ...of } = found.value;
+  return did({ message: "evidence-of-run", facts: { ...of, count: here.length } }, ...here.map(({ commit: _, ...facts }): Said => ({ message: "evidence-in-the-list", facts })));
+}

@@ -16,7 +16,7 @@ import { type MeasurementLine, measurementIn } from "../../formats/documents/mea
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { commitNamed, evidenceGiven, judged, workingHead } from "../evidence-files.ts";
 import { askInTime } from "../git-answers.ts";
 import { proseOf, runUnderWay } from "../run-read.ts";
@@ -58,11 +58,6 @@ async function criterionToRecord(criterion: string, called: Called): Judging<Fou
 }
 const isRefuted = ({ state }: CriterionOfRun): boolean => state.is === "refuted";
 
-/** The principal's yes to the call. The table has them asked before either tool that needs it is called. */
-function directionOf({ direction }: Called): NonNullable<Called["direction"]> {
-  if (direction === null) throw new Error("something is to be recorded under the principal's name and they were not asked");
-  return direction;
-}
 /** Adds an entry, and gives what the tool says where that could not be made sure of. */
 async function recorded(what: FactsByMessage["criterion-not-recorded"]["what"], criterion: string, run: RunState, entry: RunEntry["entry"], { call, caller: { session }, ...working }: Called): Promise<readonly Said[]> {
   const fault = notKept(await addToRun(run.run, session, entry, working, call));
@@ -149,7 +144,7 @@ export async function setTest(criterion: string, test: string, why: string, call
   if (!correction.ok) return correction.error;
   const { run, from, to, ...stands } = correction.value;
   const named = { from: nameOf(from), to: nameOf(to) };
-  const fault = await recorded("test", criterion, run, { kind: "criterion-test-changed", criterion, ...named, why, direction: directionOf(called) }, called);
+  const fault = await recorded("test", criterion, run, { kind: "criterion-test-changed", criterion, ...named, why, direction: directed(called) }, called);
   return fault.length > 0 ? not(...fault) : did({ message: "criterion-test-was-set", facts: { criterion, ...named, isTheDesigns: isSameTest(from, to), ...stands } });
 }
 
@@ -173,7 +168,7 @@ export async function waive(criterion: string, why: string, called: Called): Pro
   const waiver = await judged(waiverOf(criterion, why, called));
   if (!waiver.ok) return waiver.error;
   const { run, head: commit } = waiver.value;
-  const direction = directionOf(called);
+  const direction = directed(called);
   const fault = await recorded("waiver", criterion, run, { kind: "waiver-given", of: criterion, commit, reason: why, direction }, called);
   if (fault.length > 0) return not(...fault);
   const questions: string[] = [];

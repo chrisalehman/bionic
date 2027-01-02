@@ -15,7 +15,7 @@ import {
   document, type Entry, expectNothingRecorded, headOf, keepInPayments, keepShownFailure, keepTestRun, type KeptTestRun, LIMIT, onDisk, past, reviewed, shows, withPlan, writePlan,
 } from "../support/run-with-criteria.ts";
 import { answer, type Answer, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, twice } from "../support/tool-answers.ts";
-import { inSession, OF_PAYMENTS, PAYMENTS } from "../support/two-runs.ts";
+import { ALONE, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS } from "../support/two-runs.ts";
 
 const ALL = "sh all.sh";
 const CONFIGURATION = `regression-command: ${ALL}\n`;
@@ -320,5 +320,63 @@ describe("evidence add-inherited", () => {
     keepTestRun(where, { command: COMMAND, when: past(2), report: FAILED, commit: base });
     await expectNothingRecorded(where, { tool: "evidence_add-inherited", given: GIVEN, notRecorded: "bionic: it could not be made sure that the earlier failure of a.test.sh" });
     await expectOnlyTheOrchestrator(withPlan(), "evidence_add-inherited", GIVEN);
+  }, LIMIT);
+});
+
+// ---- what was recorded
+
+describe("evidence list", () => {
+  const TASKS = ["| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | record/w/t1.log |", "| T2 | 4 | build | Dig the lake | - | 30 | - | b.ts | - |"];
+  type Line = FactsByMessage["evidence-in-the-list"];
+  const line = (what: string, says: string, more: Partial<Line> = {}): string => message("evidence-in-the-list", { what, says, names: [], file: "", ...more });
+  const listed = (run: string, commit: string, lines: readonly string[], elsewhere: readonly string[] = []): Answer => done(message("evidence-of-run", { run, commit, count: lines.length, elsewhere }), ...lines);
+  const entry = (commit: string, name: string, value: string, file: string | null, failed: readonly string[] = []): Entry => ({ kind: "evidence-recorded", step: 4, name, value, failed, commit: idOf("commit", commit), file });
+  /** A run with evidence of each kind at its first commit, and some at a later one. */
+  function shown(): { readonly where: World; readonly first: string; readonly head: string; readonly file: (name: string) => string } {
+    const { where } = withPlan({ criteria: CRITERIA, tasks: TASKS });
+    const first = headOf(where);
+    const file = (name: string): string => onDisk(where, `record/w/${name}`);
+    document(where, "record/w/t1.log", "all is well");
+    keepInPayments(where, past(1), entry(first, "task", "passed", file("t1.log")), entry(first, "full-test-run", "failed", file("all.log"), ["a.test.sh"]),
+      { kind: "walk-recorded", criteria: ["AC-1"], environments: [], commit: first, passed: true, file: file("walk.md") }, { kind: "walk-recorded", criteria: ["AC-2"], environments: [], commit: first, passed: false, file: file("walk.md") });
+    const review = reviewed(where, first, past(2), "pass");
+    committed(where.project, { "a.ts": "1" });
+    keepInPayments(where, past(3), { kind: "task-started", task: idOf("task", "T2"), worktree: idOf("worktree", "w1") }, { kind: "landed", how: "queue", task: idOf("task", "T2"), commit: headOf(where) }, entry(headOf(where), "landing-check", "passed", null));
+    return { where, first, head: headOf(where), file: (name) => (name === "review" ? review : file(name)) };
+  }
+
+  test("all of one commit in the order it was recorded, and of the newest where none is named", async () => {
+    const { where, first, head, file } = shown();
+    const lines = [
+      line("task", "passed", { file: file("t1.log") }), line("full-test-run", "failed", { names: ["a.test.sh"], file: file("all.log") }),
+      line("walk", "confirmed", { names: ["AC-1"], file: file("walk.md") }), line("walk", "refuted", { names: ["AC-2"], file: file("walk.md") }), line("review", "pass", { names: ["evidence"], file: file("review") }),
+    ];
+    const own = listed(PAYMENTS, first, lines);
+    expect(await twice(where, OF_PAYMENTS, "evidence_list", { commit: first.slice(0, 9) })).toEqual([own, own]);
+    expect(await ask(where, "evidence_list", {})).toEqual(listed(PAYMENTS, head, [line("landing-check", "passed")]));
+    expect(await ask(where, "evidence_list", { commit: first, kind: "walk" })).toEqual(listed(PAYMENTS, first, lines.slice(2, 4)));
+  }, LIMIT);
+  test("that of a task is what its files show and the check of its landing, and where there is none the other commits are named", async () => {
+    const { where, first, head, file } = shown();
+    expect(await ask(where, "evidence_list", { task: "T1", commit: first })).toEqual(listed(PAYMENTS, first, [line("task", "passed", { file: file("t1.log") })]));
+    expect(await ask(where, "evidence_list", { task: "T1" })).toEqual(listed(PAYMENTS, head, [], [first]));
+    expect(await ask(where, "evidence_list", { task: "T2" })).toEqual(listed(PAYMENTS, head, [line("landing-check", "passed")]));
+    expect(await ask(where, "evidence_list", { kind: "release-check" })).toEqual(listed(PAYMENTS, head, []));
+  }, LIMIT);
+  test("a task the plan does not have and a commit git does not know are told of, and so is a branch with no commit", async () => {
+    const { where } = shown();
+    expect(await ask(where, "evidence_list", { task: "T9" })).toEqual(not(ruled("named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] })));
+    for (const commit of ["0123456789", "main"]) expect(await ask(where, "evidence_list", { commit })).toEqual(not(message("evidence-of-an-unknown-commit", { commit })));
+    writePlan(where, { criteria: CRITERIA, head: { "working-branch": "gone" } });
+    expect(await ask(where, "evidence_list", {})).toEqual(not(ruled("working-branch-has-a-commit", { branch: "gone" })));
+  }, LIMIT);
+  test("a session that directs no run names one, which may be closed", async () => {
+    const { where, head } = shown();
+    const own = listed(PAYMENTS, head, [line("landing-check", "passed")]);
+    await using alone = inSession(where, ALONE);
+    expect(await answer(alone, "evidence_list", { run: PAYMENTS })).toEqual(own);
+    expect(await answer(alone, "evidence_list", {})).toEqual(not(message("run-not-named", { open: [PAYMENTS, REFUNDS] })));
+    keepInPayments(where, past(900), { kind: "run-closed", how: "finished", reason: null });
+    expect(await answer(alone, "evidence_list", { run: PAYMENTS })).toEqual(own);
   }, LIMIT);
 });
