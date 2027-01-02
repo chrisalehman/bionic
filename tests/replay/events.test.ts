@@ -8,12 +8,13 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { allRules } from "../../payload/ts/domain/declared.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { instead, planted, SHIPPED } from "../start/planted.ts";
 import { listed } from "./convert.ts";
-import { command, FORCED, MERGE, recordingOf } from "./made.ts";
+import { command, FORCED, MERGE, PROJECT, recordingOf, SESSION, STATE } from "./made.ts";
 import { ASKED_IN, SECOND } from "./pinned.ts";
-import { type Before, compared, countsOf, EXCUSED, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, summed, unlisted } from "./run.ts";
+import { type Before, compared, countsOf, EXCUSED, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, STRICTER_BY, summed, unlisted } from "./run.ts";
 
 const rule = (name: string): Before["carriers"][number] => ({ by: "rule", rule: name });
 const shell = (decision: Before["decision"], ...carriers: Before["carriers"]): Before => ({ decision, carriers, beside: [] });
@@ -59,6 +60,53 @@ describe("EVENTS", () => {
     const beside: Before = { ...shell("refused", difference(12)), beside: ["a"] };
     expect(compared(beside, program("refused", "b"))).toEqual({ is: "difference", numbers: [12], what: "refused by difference 12, beside a -> refused by b" });
   });
+
+  test("a stricter answer is excused only for a call that is listed with a difference, and only by the rule that difference names", () => {
+    expect(compared(shell("none"), program("asked", "directing-call-asks"), 21)).toEqual({ is: "difference", numbers: [21], what: "none -> asked by directing-call-asks, difference 21" });
+    expect(compared(shell("allowed"), program("asked", "directing-call-asks"), 21).is).toBe("difference");
+    expect(compared(shell("allowed"), program("refused", "commit-is-judged-by-a-sound-plan"), 12)).toEqual({ is: "difference", numbers: [12], what: "allowed -> refused by commit-is-judged-by-a-sound-plan, difference 12" });
+    expect(compared(shell("asked", rule("a")), program("refused", "commit-is-judged-by-a-sound-plan"), 12)).toEqual({ is: "difference", numbers: [12], what: "asked by a -> refused by commit-is-judged-by-a-sound-plan, difference 12" });
+    // Not listed, listed with the difference of another rule, answered by a rule no difference names, and by one beside the one it names.
+    expect(compared(shell("none"), program("asked", "directing-call-asks"))).toEqual({ is: "failing", what: "none -> asked by directing-call-asks" });
+    expect(compared(shell("none"), program("asked", "directing-call-asks"), 12).is).toBe("failing");
+    expect(compared(shell("none"), program("refused", "no-forced-push"), 21)).toEqual({ is: "failing", what: "none -> refused by no-forced-push" });
+    expect(compared(shell("none"), program("asked", "directing-call-asks", "actions-asked"), 21).is).toBe("failing");
+    expect(compared(shell("none"), { ...program("asked", "directing-call-asks"), fault: "broken" }, 21).is).toBe("failing");
+    expect(compared(shell("none"), program("refused"), 21).is).toBe("failing");
+  });
+
+  test("a looser answer, or one as strict that another rule gives, is excused by no difference a call is listed with", () => {
+    expect(compared(shell("asked", rule("actions-asked")), program("asked", "directing-call-asks"), 21)).toEqual({ is: "failing", what: "asked by actions-asked -> asked by directing-call-asks" });
+    expect(compared(shell("refused", rule("a")), program("asked", "directing-call-asks"), 21)).toEqual({ is: "failing", what: "refused by a -> asked by directing-call-asks" });
+    expect(compared(shell("refused", rule("a")), program("refused", "directing-call-asks"), 21).is).toBe("failing");
+    expect(compared(shell("asked", rule("a")), program("none"), 21).is).toBe("failing");
+    expect(compared(shell("none"), program("allowed"), 21).is).toBe("failing");
+  });
+
+  test("each difference that excuses a stricter answer has its line among the differences, and its rule refuses or asks", () => {
+    const differences = readFileSync(join(ROOT, "rules/differences.md"), "utf8");
+    const answering = new Set<string>(allRules.filter(({ says }) => says === "refuse" || says === "ask").map(({ name }) => name));
+    expect([...STRICTER_BY].map(([name, number]) => [name, answering.has(name), differences.includes(`\n| ${String(number)} | `)])).toEqual([
+      ["directing-call-asks", true, true], ["commit-is-judged-by-a-sound-plan", true, true], ["head-has-its-settings", true, true],
+    ]);
+  });
+
+  test("a call that is listed with a difference is excused while the rule of that difference answers it, and fails where another rule or none does", async () => {
+    const typed = command('bash "/p/hooks/session-poker.sh" order lift');
+    const plan = `${PROJECT}/.bionic/docs/plans/wave-01-made.plan.md`;
+    // The session directs the run it is bound to, and so may call the tool.
+    const directing = { ...typed, files: { ...typed.files, [`${STATE}/engaged-${SESSION}.state`]: `plan=${plan}\n`, ".bionic/docs/plans/wave-01-made.plan.md": "---\ncanonical_sdlc_version: 15\n---\n" } };
+    const recordings = recordingOf([[directing, "nothing"], [directing, MERGE], [directing, "nothing"], [directing, FORCED], [command("git push --force origin main"), "nothing"]]);
+    const excused = [1, 2, 4, 5].map((n) => ["made.test.sh", String(n), "before a shell command", "none -> asked by directing-call-asks, difference 21"]);
+    const comes = async (files: Parameters<typeof planted>[0]): Promise<readonly string[]> => shownOf(await replay({ recordings, excused, plugin: planted(files) }));
+    expect(await comes({})).toEqual([
+      "difference", "failing: asked by actions-asked -> asked by directing-call-asks", "failing: none -> asked by directing-call-asks", "failing: refused by no-forced-push -> asked by directing-call-asks",
+      "failing: none -> refused by no-forced-push, no-push-to-protected-branch, push-runs-on-its-own-branch",
+    ]);
+    const callers = "ts/domain/permissions/callers.ts";
+    expect((await comes({ [callers]: instead('(directs && permission === "judged" ?', '(directs && permission !== "judged" ?') }))[0]).toBe("failing: none -> refused by no-yes-at-the-prompt-in-auto-mode");
+    expect((await comes({ [callers]: instead("(called.directs ? { does", "(!called.directs ? { does") }))[1]).toBe("failing: asked by actions-asked -> none");
+  }, 120_000);
 
   test("a sentence of the shell is told by its words, and by its heading where the rest was cut short", () => {
     const rules = (text: string): readonly string[] => ofTheShell()(text).carriers.flatMap((one) => (one.by === "rule" ? [one.rule] : []));

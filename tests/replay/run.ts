@@ -69,6 +69,11 @@ export type Outcome = Call & ({ readonly is: "not-carried"; readonly why: string
   readonly late: number;
 }));
 
+/** By which rule each of these differences makes the new program stricter than the shell. What another rule refuses or asks about is none of the difference's. */
+export const STRICTER_BY: ReadonlyMap<string, number> = new Map([["directing-call-asks", 21], ["commit-is-judged-by-a-sound-plan", 12], ["head-has-its-settings", 1]]);
+/** An answer is stricter than another only where its decision ranks higher. */
+const STRICTNESS: Readonly<Record<Decision, number>> = { none: 0, allowed: 0, asked: 1, refused: 2 };
+
 const shown = (decision: Decision, by: readonly string[]): string => `${decision}${by.length === 0 ? "" : ` by ${[...by].sort().join(", ")}`}`;
 
 /** The rules that by their own declaration neither refuse nor ask. A name that no rule declares is not among them. */
@@ -76,9 +81,10 @@ const ONLY_TELLING: ReadonlySet<string> = new Set(allRules.filter(({ says }) => 
 
 /**
  * Two answers are the same where they decide the same by one rule. A difference excuses an answer only where it alone carries the shell's:
- * what a rule refuses or asks too is still refused or asked. An answer that came from no rule is none, and nothing excuses it.
+ * what a rule refuses or asks too is still refused or asked. An answer that got stricter is excused by the one difference its call is
+ * listed with, where nothing but that difference's rule gave it. An answer that came from no rule is none, and nothing excuses it.
  */
-export function compared(before: Before, now: Now): Found {
+export function compared(before: Before, now: Now, listedWith: number | null = null): Found {
   const rules = before.carriers.flatMap((one) => (one.by === "rule" ? [one.rule] : []));
   if (now.fault === null && before.decision === now.decision && (now.decision === "none" || now.rules.some((rule) => rules.includes(rule)))) return { is: "same" };
   const numbers = [...new Set(before.carriers.flatMap((one) => (one.by === "difference" ? [one.number] : [])))];
@@ -86,7 +92,11 @@ export function compared(before: Before, now: Now): Found {
     const beside = before.beside.length === 0 ? "" : `, beside ${[...before.beside].sort().join(", ")}`;
     return { is: "difference", numbers, what: `${shown(before.decision, [...numbers.map((number) => `difference ${String(number)}`), ...rules])}${beside} -> ${shown(now.decision, now.rules)}` };
   }
-  return { is: "failing", what: `${shown(before.decision, rules)} -> ${shown(now.decision, now.fault === null ? now.rules : [`no rule: ${now.fault}`])}` };
+  const what = `${shown(before.decision, rules)} -> ${shown(now.decision, now.fault === null ? now.rules : [`no rule: ${now.fault}`])}`;
+  if (listedWith !== null && now.fault === null && STRICTNESS[now.decision] > STRICTNESS[before.decision] && now.rules.length > 0 && now.rules.every((rule) => STRICTER_BY.get(rule) === listedWith)) {
+    return { is: "difference", numbers: [listedWith], what: `${what}, difference ${String(listedWith)}` };
+  }
+  return { is: "failing", what };
 }
 
 // ---- a sentence of the shell
@@ -187,6 +197,8 @@ export interface Replay {
   readonly plugin?: string;
   /** The calls that are put to it. The rest is read all the same. */
   readonly only?: (call: Call) => boolean;
+  /** The calls a difference excuses, as they are listed. */
+  readonly excused?: Rows;
 }
 /** How many lanes there are, each with one core at a time. */
 const AT_ONCE = 8;
@@ -211,8 +223,9 @@ function laneOf(): { readonly run: (work: Work) => Promise<readonly Did[]>; read
 }
 
 /** Replays the calls of a recording, and gives what came of each in the order of the files. */
-export async function replay({ recordings = RECORDINGS, plugin = SHIPPED, only = () => true }: Replay = {}): Promise<readonly Outcome[]> {
+export async function replay({ recordings = RECORDINGS, plugin = SHIPPED, only = () => true, excused = EXCUSED }: Replay = {}): Promise<readonly Outcome[]> {
   const contents = contentsOf(recordings);
+  const listedWith = new Map(excused.map(([test = "", n = "", , what = ""]) => [nameOf(test, n), /, difference (\d+)$/.exec(what)?.[1]]));
   const text = (id: string | undefined): string => (id === undefined ? "" : Buffer.from(contents.read(id)).toString());
   const files = readdirSync(join(recordings, "calls")).sort();
   if (files.length === 0) throw new Error("the recording holds no call");
@@ -246,7 +259,8 @@ export async function replay({ recordings = RECORDINGS, plugin = SHIPPED, only =
           if (one.is === "not-carried") { outcomes[at] = { ...call, ...one }; continue; }
           const { now, ms, late } = one;
           const before = answered(recorded, text, ofTheShell());
-          outcomes[at] = { ...call, ...compared(before, now), before, now, ms, late };
+          const number = listedWith.get(nameOf(call.test, call.n));
+          outcomes[at] = { ...call, ...compared(before, now, number === undefined ? null : Number(number)), before, now, ms, late };
         }
         if (isOver) return;
       }
@@ -300,10 +314,11 @@ export const OWED = rowsOf(join(ROOT, "tests/replay/failing.tsv"));
 /** The calls that a difference excuses, listed in the same way: one that is answered otherwise than it was is seen by it. */
 export const EXCUSED = rowsOf(join(ROOT, "tests/replay/excused.tsv"));
 const SAID_OF = { failing: ["fails", "does not fail"], difference: ["differs", "does not differ"] } as const;
+type Rows = readonly (readonly string[])[];
+const nameOf = (test: string, n: string | number): string => `${test} ${String(n)}`;
 /** What is wrong between the calls of a class and their list. */
-export function unlisted(outcomes: readonly Outcome[], rows: readonly (readonly string[])[], of: keyof typeof SAID_OF = "failing"): readonly string[] {
+export function unlisted(outcomes: readonly Outcome[], rows: Rows, of: keyof typeof SAID_OF = "failing"): readonly string[] {
   const [does, doesNot] = SAID_OF[of];
-  const nameOf = (test: string, n: string | number): string => `${test} ${String(n)}`;
   const found = new Map(outcomes.flatMap((one) => ("what" in one && one.is === of ? [[nameOf(one.test, one.n), one.what] as const] : [])));
   const listed = new Map(rows.map(([test = "", n = "", , what = ""]) => [nameOf(test, n), what]));
   const names = rows.map(([test = "", n = ""]) => nameOf(test, n));

@@ -11,8 +11,8 @@ export interface Stated {
   readonly key: string;
   readonly words: string;
 }
-/** What is wrong with a setting: its key stands on an earlier line too, nothing follows the key, or `part` of what does is no value of it. */
-export type SettingFault = { readonly line: number; readonly key: string } & ({ readonly how: "again" | "no-value" } | { readonly how: "not-a-value"; readonly part: string });
+/** What is wrong with a setting: its key stands on an earlier line too, nothing follows the key, or `part` of the `words` that do is no value of it. */
+export type SettingFault = { readonly line: number; readonly key: string } & ({ readonly how: "again" | "no-value" } | { readonly how: "not-a-value"; readonly part: string; readonly words: string });
 
 /** What words say: the value, null where they say none, and each part of them that is no part of a value. */
 export interface Says<T> {
@@ -93,7 +93,7 @@ export function settled(settings: Settings, stated: readonly Stated[]): Settled<
     else if (setting !== undefined) {
       const { value, wrong } = several ? setting.each(words) : setting(words);
       if (value !== null) values.push(value);
-      for (const part of wrong) faults.push({ line, key, how: "not-a-value", part });
+      for (const part of wrong) faults.push({ line, key, how: "not-a-value", part, words });
     }
   }
   const values = Object.entries(settings).map(([key, setting]) => [key, "each" in setting ? (found.get(key) ?? []) : (found.get(key)?.[0] ?? null)] as const);
