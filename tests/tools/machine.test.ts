@@ -105,7 +105,7 @@ describe("machine probe", () => {
       await using claude = inSession(where, ALONE);
       const [words, failed] = await answer(claude, "machine_probe");
       expect(failed).toBe(false);
-      expect(words).toMatch(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9.]+ GB of memory in use.*\\. [0-9.]+ GB free on the project's disk\\.$`));
+      expect(words).toMatch(new RegExp(`^bionic: at this moment\\. [0-9.]+ of ${CORES} cores? in use\\..* [0-9]+ % of [0-9]+ GB of memory in use.*\\. [0-9]+ GB free on the project's disk\\.$`));
     }
     expect(settingsOf(where)).toBeNull();
   });
@@ -117,7 +117,8 @@ describe("machine probe", () => {
     ["what is promised is said beside what is in use", { coresPromised: 2 }, "3.5 of 10 cores in use, and 2 more promised to work bionic let in. 4.7 free for more work within bionic's share."],
     ["a figure that could not be read is not shown as none", { coresInUse: "not-read", freeForWork: "not-read" }, "How many of the 10 cores are in use could not be read, and that is not taken for none. 61 % of 32 GB"],
     ["memory in use over the share lets no work in, whatever cores are free", { memoryUsedPercent: 95 }, "3.5 of 10 cores in use. 95 % of 32 GB of memory in use, which is over bionic's share of 92 %, so no more work is let in."],
-    ["the disk is given in the same unit", {}, "1.5 GB free on the project's disk."],
+    ["the disk is given in the same unit, to the nearest whole one", {}, " 2 GB free on the project's disk."],
+    ["less than half of one is none", { freeDiskKb: 524_287 }, " 0 GB free on the project's disk."],
     ["a disk nobody could read is said to be that", { freeDiskKb: "not-read" }, "How much room the disk has could not be read"],
   ])("%s", (_, more, words) => expect(message("machine-free", { ...facts, ...more })).toContain(words));
 });

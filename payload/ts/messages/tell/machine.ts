@@ -1,5 +1,6 @@
 // What the tools on the machine say, beside what a rule says.
 import { counted } from "../../core/text/count.ts";
+import { inGigabytes } from "../gigabytes.ts";
 import type { Wordings } from "../wording.ts";
 
 /** `not-read`: the system did not say. */
@@ -14,16 +15,14 @@ export type Facts = {
   };
 };
 
-const GB = 1024 * 1024;
-const inGb = (kb: number): string => `${Math.floor((10 * kb) / GB) / 10} GB`;
 const NOT_KNOWN = "could not be read, and that is not taken for none";
 
 function free({ cores, coresInUse, coresPromised, freeForWork, memoryKb, memoryUsedPercent, share, freeDiskKb }: Facts["machine-free"]): string {
   const used = coresInUse === "not-read" ? `How many of the ${counted(cores, "core")} are in use ${NOT_KNOWN}.` : `${coresInUse} of ${counted(cores, "core")} in use${coresPromised > 0 ? `, and ${coresPromised} more promised to work bionic let in` : ""}.`;
   const isOver = memoryUsedPercent !== "not-read" && memoryUsedPercent > share;
   const left = freeForWork === "not-read" || isOver ? "" : ` ${freeForWork} free for more work within bionic's share.`;
-  const memory = memoryUsedPercent === "not-read" ? `How much of the ${inGb(memoryKb)} of memory is in use ${NOT_KNOWN}.` : `${memoryUsedPercent} % of ${inGb(memoryKb)} of memory in use${isOver ? `, which is over bionic's share of ${share} %, so no more work is let in` : ""}.`;
-  const disk = freeDiskKb === "not-read" ? `How much room the disk has ${NOT_KNOWN}.` : `${inGb(freeDiskKb)} free on the project's disk.`;
+  const memory = memoryUsedPercent === "not-read" ? `How much of the ${inGigabytes(memoryKb)} of memory is in use ${NOT_KNOWN}.` : `${memoryUsedPercent} % of ${inGigabytes(memoryKb)} of memory in use${isOver ? `, which is over bionic's share of ${share} %, so no more work is let in` : ""}.`;
+  const disk = freeDiskKb === "not-read" ? `How much room the disk has ${NOT_KNOWN}.` : `${inGigabytes(freeDiskKb)} free on the project's disk.`;
   return `bionic: at this moment. ${used}${left} ${memory} ${disk}`;
 }
 
