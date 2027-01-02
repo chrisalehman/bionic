@@ -1,13 +1,17 @@
 // What a call of Claude's asks for, before any rule is asked about it: where each path it names leads and whose worktree that is, what a
 // file says, and what the project's configuration says of the actions the principal is asked about.
 import { parseId } from "../core/ids.ts";
-import { isRooted, nameIn, unfolded } from "../core/text/paths.ts";
+import { isRooted, nameIn, pathIn, unfolded } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
+import type { noWriteIntoMemoryStore } from "../domain/permissions/places.ts";
+import type { PushPlace } from "../domain/permissions/pushes.ts";
 import { type Configuration, readConfiguration } from "../formats/documents/configuration.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import type { Environment } from "../system/environment.ts";
 import { bytesOf } from "../system/files.ts";
-import { resolved } from "../system/paths.ts";
+import { askGit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { namedFrom, resolved, standing } from "../system/paths.ts";
+import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
@@ -42,6 +46,38 @@ export async function ownerOf(path: string, store: Store): Promise<Pick<TaskWork
   if (!id.ok) throw new Error(`the worktree ${path} has a name that is no id`);
   const last = (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1);
   return { id: id.value, path, agentName: last?.agentName ?? null };
+}
+
+/**
+ * What is asked about Claude Code's memory folders of each place that is written. One of them may itself be a link, so the text of a path
+ * counts beside where it leads.
+ */
+export function memoryWritten(places: readonly Place[], claudeHome: string): readonly Parameters<typeof noWriteIntoMemoryStore.decide>[0][] {
+  const projects = pathIn(claudeHome, "projects");
+  const real = ledTo(projects);
+  return [
+    { written: places.map(({ path }) => path), projects },
+    { written: places.flatMap(({ spots }) => spots.flatMap((spot) => namedFrom(real, spot, ["memory"]) ?? [])), projects: real },
+  ];
+}
+
+const NO_REPOSITORY: PushPlace = { branch: null, branches: new Set(), tags: new Set(), settings: [] };
+/** The longest one command of git's is waited for. */
+const ANSWER_MS = 20_000;
+/** What git says of the folder a push runs in. Null where the text of the command names no one folder, or none is there. */
+export async function placeOfAPush(folder: string | null): Promise<PushPlace | null> {
+  if (folder === null || known(standing(ledTo(folder)))?.isDirectory() !== true) return null;
+  const [branch, names, settings] = await Promise.all([answered(COMMANDS.branchAt(folder)), answered(COMMANDS.branchesAndTags(folder)), answered(COMMANDS.pushSettings(folder))]);
+  if (names === null) return NO_REPOSITORY;
+  const under = (start: string): ReadonlySet<string> => new Set(names.flatMap((name) => (name.startsWith(start) ? [name.slice(start.length)] : [])));
+  return { branch, branches: under("refs/heads/"), tags: under("refs/tags/"), settings: settings ?? [] };
+}
+/** What git answered. Null where it refused, as in a folder that is in no repository: git then refuses the push too. */
+async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
+  const answer = await askGit(command, deadlineIn(ANSWER_MS));
+  if (answer.ok) return answer.value;
+  if (answer.error.why === "refused") return null;
+  throw new Error(`git did not say where a push goes: ${answer.error.why}`);
 }
 
 // ---- the configuration as it stands

@@ -41,15 +41,20 @@ export interface AskedFacts extends RunUnderWay, AskedStep {
   } | null;
 }
 
-export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
-  const { run, begun, step, before, configuration, commit } = asked;
-  const main = begun.project;
-  const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
+/** The plan a run works by, with what the principal chose since in its place. What has a fault is left out of it. */
+export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "begun">) {
   const text = known(await readAnyText(begun.plan));
   const written = documentOf(text ?? "");
   const document = withChoices(written, run.settings);
   const reading = readPlan(document);
-  const plan = reading.valid ? reading.plan : reading.sound;
+  return { text, written, document, reading, plan: reading.valid ? reading.plan : reading.sound };
+}
+
+export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
+  const { run, begun, step, before, configuration, commit } = asked;
+  const main = begun.project;
+  const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
+  const { text, written, document, reading, plan } = await planUnderWay(asked);
   const { header } = plan;
   const values = document.head.values;
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
@@ -102,7 +107,7 @@ const isThere = (path: string): boolean => {
   const found = standing(path);
   return found.ok && found.value !== null;
 };
-const stateIn = ({ tasks }: RunState, task: TaskId): TaskState["is"] => tasks.get(task)?.is ?? "pending";
+export const stateIn = ({ tasks }: RunState, task: TaskId): TaskState["is"] => tasks.get(task)?.is ?? "pending";
 const isOver = (is: TaskState["is"]): boolean => is === "landed" || is === "dropped";
 
 // ---- the plan
