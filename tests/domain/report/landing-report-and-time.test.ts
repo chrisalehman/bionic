@@ -81,8 +81,8 @@ const returned = (task: Task, reason: string): Entry => ({ kind: "landing-return
 const dropped = (task: Task): Entry => ({ kind: "task-dropped", task, reason: "not wanted", direction: null });
 const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
 const withdrawn = (of: string, early = false): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
-const asked = (name: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", name), words: "which one?" });
-const closed = (name: string, how: "answered" | "cause-gone" = "answered"): Entry => ({ kind: "open-question-closed", question: idOf("open-question", name), how });
+const asked = (name: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", name), words: "which one?", about: null });
+const closed = (name: string, how: "answered" | "cause-gone" = "answered"): Entry => ({ kind: "open-question-closed", question: idOf("open-question", name), how, reason: null, direction: null });
 const over = (how: "finished" | "abandoned" = "finished"): Entry => ({ kind: "run-closed", how, reason: null });
 const halt: Entry = { kind: "halt-given", words: "stop", direction: PROMPT };
 const haltEnded: Entry = { kind: "halt-ended", direction: PROMPT };

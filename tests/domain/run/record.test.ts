@@ -72,9 +72,9 @@ const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, 
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
-const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, direction });
+const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
 const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
-const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
+const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how, home: null, direction: null });
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
 const forbids: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "never touch the ledger", direction: yes };
 const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
@@ -83,8 +83,8 @@ const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permis
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
 const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, direction: yes });
-const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?` });
-const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered" });
+const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
+const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
