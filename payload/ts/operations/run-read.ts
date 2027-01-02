@@ -218,10 +218,13 @@ export async function fullTestRunsIn(under: RunUnderWay, command: string | null,
   };
 }
 
-/** The runs of the commands that are asked for, in the order of their results, each with what its session has shown. They are read from every worktree, for a run is typed wherever its commit is checked out. */
+/** Every test run that was recorded in the project. They are read from every worktree, for a run is typed wherever its commit is checked out. */
+export const testRunsKept = async (store: Store): Promise<readonly TestRun[]> =>
+  (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
+
+/** The runs of the commands that are asked for, in the order of their results, each with what its session has shown. */
 export async function madeRunsOf({ session, store }: Pick<RunUnderWay, "session" | "store">, isAskedFor: (typed: string) => boolean): Promise<readonly MadeTestRun[]> {
-  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
+  const own = (await testRunsKept(store)).filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
   const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
   return own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
 }

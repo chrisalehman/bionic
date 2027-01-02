@@ -521,14 +521,14 @@ const testThatTakesItsPlaceWasSeenToFail = refuses({
 
 // ---- what a test run showed
 
-const resultOfATestRun = chooses({
+export const resultOfATestRun = chooses({
   name: "result-of-a-test-run",
   decides: "A test run passed only where the harness reports a completed call in the foreground, and failed only where the command ended by itself with a failing exit code. Any other report is of no result.",
   appliesTo: "tool-call-ended",
   decide: (end: EndOfShellCall) => resultOf(end),
 });
 
-const callThatShowsAFailure = chooses({
+export const callThatShowsAFailure = chooses({
   name: "call-that-shows-a-failure",
   decides: "The shell of a session has shown that it reports a failure once a command of any kind was reported to end by itself with an exit code from 1 to 127.",
   appliesTo: "shell-command-failed",
@@ -559,7 +559,7 @@ const stateOfAHead = chooses({
 /** The commit the run was made at, and empty where that was not read. */
 const madeAt = ({ run }: MadeTestRun): string => run.intended.state?.commit ?? "";
 
-const testRunRanToItsEnd = tells({
+export const testRunRanToItsEnd = tells({
   name: "test-run-ran-to-its-end",
   decides: "A test run that was not reported to end by itself in the foreground is evidence of nothing.",
   appliesTo: "tool-call-ended",
@@ -569,7 +569,7 @@ const testRunRanToItsEnd = tells({
   },
 });
 
-const testRunIsOfCommittedCode = tells({
+export const testRunIsOfCommittedCode = tells({
   name: "test-run-is-of-committed-code",
   decides: "A test run is evidence only where the worktree held no uncommitted change before it and after it, an untracked file among them, and stood at one commit throughout.",
   appliesTo: "tool-call-ended",
