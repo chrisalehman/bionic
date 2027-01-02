@@ -95,6 +95,7 @@ export interface ReadConfiguration {
   readonly interval: number;
   readonly stated: readonly StatedInterval[];
 }
+/** Where a project keeps its settings, from its main checkout. */
 export const CONFIGURATION = ".bionic/config.yaml";
 /** One that is not there states nothing, and each setting then has its usual value. A letter that cannot be read hides nothing of the rest. */
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
