@@ -3,13 +3,13 @@
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
+import { chmodSync, linkSync, mkdtempSync, readdirSync, realpathSync, symlinkSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { addToSession } from "../payload/ts/operations/sessions.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { lastProbeOf, probedNow } from "../payload/ts/operations/readiness.ts";
-import { coresOfTheMachine, freeDiskAt, freeOnLinux, memoryInUse, memoryOfTheMachine } from "../payload/ts/system/load.ts";
+import { coresOfTheMachine, freeDiskAt, freeOnLinux, memoryInUse, memoryOfTheMachine, roomTakenBy } from "../payload/ts/system/load.ts";
 import { ownIdentity } from "../payload/ts/system/processes.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { idOf } from "./formats/samples.ts";
@@ -63,6 +63,31 @@ describe("MACHINE", () => {
     expect(said).toBeGreaterThan(0);
     expect(Math.abs((free ?? NaN) - said)).toBeLessThan(10_000_000);
     expect(await freeDiskAt(join(folder, "none"))).toBeNull();
+  });
+  test("the room a folder takes is what the system tells another program, with no link followed and one file of two names counted once", async () => {
+    const [folder, elsewhere] = [fresh(), fresh()];
+    put(join(elsewhere, "large"), "x".repeat(3_000_000));
+    for (const [name, size] of [["a", 1], ["deep/b", 200_000], ["deep/er/c", 1_000_000]] as const) put(join(folder, name), "x".repeat(size));
+    linkSync(join(folder, "deep/er/c"), join(folder, "deep/again"));
+    symlinkSync(elsewhere, join(folder, "deep/led"));
+    symlinkSync(join(elsewhere, "large"), join(folder, "large"));
+    const said = Number(spawnSync("du", ["-sk", folder], { encoding: "utf8" }).stdout.split("\t")[0]);
+    expect(said).toBeGreaterThan(1000);
+    expect(await roomTakenBy(folder, deadlineIn(20_000))).toEqual({ kilobytes: said, isAll: true });
+  });
+  test("what nobody may look into and what comes after the time has run out is not counted, and the figure says that it is the least", async () => {
+    const folder = fresh();
+    for (const [name, size] of [["b", 200_000], ["deep/c", 1_000_000]] as const) put(join(folder, name), "x".repeat(size));
+    chmodSync(join(folder, "deep"), 0);
+    try {
+      const least = await roomTakenBy(folder, deadlineIn(20_000));
+      expect([least?.isAll, (least?.kilobytes ?? 0) > 190, (least?.kilobytes ?? 0) < 900]).toEqual([false, true, true]);
+    } finally {
+      chmodSync(join(folder, "deep"), 0o700);
+    }
+    const stopped = await roomTakenBy(folder, { ...deadlineIn(0), isPast: () => true });
+    expect([stopped?.isAll, (stopped?.kilobytes ?? 900) < 190]).toEqual([false, true]);
+    expect(await roomTakenBy(join(folder, "none"), deadlineIn(20_000))).toBeNull();
   });
 });
 

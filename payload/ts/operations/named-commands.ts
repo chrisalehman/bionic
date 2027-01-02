@@ -86,9 +86,11 @@ async function commandsForTestFiles(under: RunUnderWay | null, folder: string, s
   const runsTheseAlone = await hasRunnerAt(folder);
   return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [goingBy(test, BESIDE_THE_RUNNER)])].flatMap((files) => commandForFiles(files, settings, runsTheseAlone) ?? []);
 }
-/** The command that runs the tests among these files and no others, as the project's settings have it. Null where there is none. */
-export const commandForFiles = (files: readonly string[], settings: Typed["settings"], runsTheseAlone: boolean): string | null =>
-  commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command;
+/** The tests among these files, and the command that runs them and no others, as the project's settings have it. */
+export const testRunOfFiles = (files: readonly string[], settings: Typed["settings"], runsTheseAlone: boolean): ReturnType<typeof commandOfATasksTestRun.decide> =>
+  commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone });
+/** That command alone. Null where there is none. */
+export const commandForFiles = (...asked: Parameters<typeof testRunOfFiles>): string | null => testRunOfFiles(...asked).command;
 /** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
 export async function hasRunnerAt(folder: string): Promise<boolean> {
   const at = known(resolved(folder));

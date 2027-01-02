@@ -8,11 +8,12 @@ import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { renderedDocument } from "../../payload/ts/formats/documents/rendered-document.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
-import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
+import { type WorktreeOwner, worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { idOf } from "../formats/samples.ts";
 import { type World, world } from "../start/planted.ts";
 import { git } from "./host.ts";
 import { CORE, keptAt, SESSION } from "./recorded-session.ts";
+import { at as momentAt } from "./rule-cases.ts";
 import { valueOf } from "./value-of.ts";
 
 export const RUN = "wave-1";
@@ -85,8 +86,14 @@ export const keepBrief = (one: World, document: string, ...lines: readonly strin
 export function keepWorktree(one: World, worktree: string, agentName: string | null, at: Timestamp): string {
   const path = join(one.project, ".worktrees", worktree);
   git(one.project, "worktree", "add", "-q", "-b", `wt/${worktree}`, path);
-  put(keptAt(one, worktreeOwner.place, { worktree }), write(worktreeOwner, {
-    at, core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", RUN), task: null, agentName, path, branch: `wt/${worktree}`, base: idOf("commit", git(path, "rev-parse", "HEAD")),
-  }));
+  keepOwner(one, worktree, { at, agentName });
   return path;
+}
+/** Puts an entry there on whose a worktree is, whether it stands or not. */
+export function keepOwner(one: World, worktree: string, more: Partial<WorktreeOwner>): void {
+  const { project } = one;
+  put(keptAt(one, worktreeOwner.place, { worktree }), write(worktreeOwner, {
+    at: momentAt(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", RUN), task: null, agentName: null, path: join(project, ".worktrees", worktree), branch: `wt/${worktree}`, base: idOf("commit", git(project, "rev-parse", "HEAD")),
+    ...more,
+  }));
 }

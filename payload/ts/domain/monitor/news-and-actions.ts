@@ -98,7 +98,8 @@ const found = <Name extends string, Facts extends FactsShape>(said: Said<Name, S
   (said === null ? [] : [{ message: messageOf(said), about, since }]);
 
 const latest = (first: Timestamp, ...others: readonly Timestamp[]): Timestamp => others.reduce((last, one) => (one > last ? one : last), first);
-function changeOf(state: TaskState): readonly Timestamp[] {
+/** When a task came to where it stands. None for one that was never begun. */
+export function changeOf(state: TaskState): readonly Timestamp[] {
   switch (state.is) {
     case "pending": return [];
     case "working": return [state.started.at];

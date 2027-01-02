@@ -54,6 +54,12 @@ export interface SizedFile {
   readonly path: string;
   readonly bytes: number;
 }
+export interface HeadOfABranch {
+  readonly branch: string;
+  readonly commit: Commit;
+  /** The first line of its message. */
+  readonly subject: RawText;
+}
 /** A tag that is on a commit, by its short name. */
 export interface Tag {
   readonly tag: string;
@@ -239,6 +245,17 @@ export const COMMANDS = {
   branchesAndTags: (folder: string) =>
     command(folder, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags"], (out) => each(out, "\n", (line) => (/^refs\/(?:heads|tags)\/./.test(line) ? line : undefined))),
 
+  /** Whether git takes a name for a branch. It reads its own shorthand for another branch too, and prints that one: such a name is none. */
+  takesForABranch: (folder: string, { name }: { readonly name: string }) =>
+    command<boolean>(folder, ["check-ref-format", "--branch", name], (out) => only(out, (line) => line === name), { codes: new Map([[128, false]]) }),
+
+  /** The commit a branch stands at, with the first line of its message. Null where there is no such branch: git tells of those below the name too. */
+  headOf: (folder: string, { branch }: { readonly branch: string }) =>
+    command<HeadOfABranch | null>(folder, ["for-each-ref", "--format=%(objectname) %(refname) %(contents:subject)", `refs/heads/${branch}`], (out) => {
+      const all = each(out, "\n", headIn);
+      return all.ok ? succeeded(all.value.find((one) => one.branch === branch) ?? null) : all;
+    }),
+
   /** The tags whose commit a branch holds, in the order of their names, and how far a head has gone from each. git counts so from 2.41 on, and refuses before. */
   tagsOf: (folder: string, { branch, head }: { readonly branch: string; readonly head: Commit }) =>
     command(folder, ["for-each-ref", `--merged=refs/heads/${branch}`, `--format=%(objectname) %(*objectname) %(ahead-behind:${head}) %(refname:strip=2)`, "refs/tags"], (out) => each(out, "\n", tagOf)),
@@ -364,6 +381,12 @@ function madeOf(line: string): MadeCommit | undefined {
   // The first commit of all was made from none, and its line ends on a blank.
   const [id, files, all] = [commitOf(commit), treeOf(tree), (parents.length === 1 && parents[0] === "" ? [] : parents).map(commitOf)];
   return id === undefined || files === undefined || parents.length === 0 || all.includes(undefined) ? undefined : { commit: id, tree: files, parents: all.flatMap((one) => one ?? []) };
+}
+
+function headIn(line: string): HeadOfABranch | undefined {
+  const [, id = "", branch, subject = ""] = /^(\S+) refs\/heads\/(\S+) (.*)$/.exec(line) ?? [];
+  const commit = commitOf(id);
+  return commit === undefined || branch === undefined ? undefined : { branch, commit, subject: { raw: subject } };
 }
 
 /** Its own id, the commit it is a note on where it is one, how many commits it is ahead of the head and behind it, and its name. */

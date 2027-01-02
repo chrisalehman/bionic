@@ -112,9 +112,8 @@ const START = `${PROGRAM}system/start.ts`;
 const HARMLESS: Readonly<Record<string, string>> = {
   "version": "it reads", "rev-parse": "it reads", "config --list": "it reads", "ls-files": "it reads", "status": "it reads", "rev-list": "it reads", "remote get-url": "it reads", "worktree list": "it reads",
   "symbolic-ref --quiet": "it reads the one name it is given", "for-each-ref": "it reads", "config --includes": "it reads",
-  "diff --name-only": "it reads", "log --first-parent": "it reads", "log --walk-reflogs": "it reads", "ls-tree -r": "it reads", "cat-file blob": "it reads", "merge-base --is-ancestor": "it reads", "ls-tree -z": "it reads", "log --no-merges": "it reads", "diff --no-color": "it reads",
-  "mktree": "it adds a tree that nothing points to", "commit-tree": "it adds a commit that no branch holds",
-  "grep -q": "it reads", "merge-tree --write-tree": "it adds what a merge would hold and moves no branch to it",
+  "diff --name-only": "it reads", "log --first-parent": "it reads", "log --walk-reflogs": "it reads", "check-ref-format --branch": "it judges the one name it is given, and has no option that writes", "ls-tree -r": "it reads", "cat-file blob": "it reads", "merge-base --is-ancestor": "it reads", "grep -q": "it reads", "merge-tree --write-tree": "it adds what a merge would hold and moves no branch to it",
+  "ls-tree -z": "it reads", "log --no-merges": "it reads", "diff --no-color": "it reads", "mktree": "it adds a tree that nothing points to", "commit-tree": "it adds a commit that no branch holds",
   "worktree add": "it makes a folder where there is none",
   "merge --no-ff": "git refuses it where it would write over work no commit holds",
   "merge --ff-only": "git refuses it where it would write over work no commit holds, or leave a commit behind",
