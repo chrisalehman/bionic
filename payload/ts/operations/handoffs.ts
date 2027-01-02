@@ -3,15 +3,12 @@ import type { HandedPage } from "../domain/close-out/handoff.ts";
 import { isPutOff } from "../domain/close-out/put-off.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { runBegun } from "../formats/claims/run-begun.ts";
 import { renderedDocument } from "../formats/documents/rendered-document.ts";
-import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { read } from "../formats/format.ts";
 import { readBytes } from "../system/files.ts";
-import { standing } from "../system/paths.ts";
+import { isFile } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { failsOnUnread, tried, valueAt } from "./kept.ts";
-import { runOf } from "./runs.ts";
+import { runNamed } from "./runs.ts";
 
 export type Handed =
   /** The run is null where the page names none, or one this project does not hold. */
@@ -28,22 +25,8 @@ export async function handedPage(file: string, store: Store): Promise<Handed> {
   const { run } = head;
   if (run === null) return { page: { file, page: { run, closed: null, isParked: false, isPlanThere: false } }, run: null };
 
-  const [begun, kept] = await Promise.all([tried(valueAt(runBegun, { run }, store, failsOnUnread)), tried(runOf(run, store))]);
-  const plan = begun.ok ? await planAt(begun.value?.plan ?? null) : "not-read";
-  if (!kept.ok) return { unread: { run, record: "not-read", plan: typeof plan === "string" ? plan : "read" } };
-  const closed = kept.value?.closed?.how ?? null;
-  if (plan === "not-read" && closed === null) return { unread: { run, record: "read", plan } };
-  const document = typeof plan === "string" ? null : plan;
-  return { page: { file, page: { run, closed, isParked: document !== null && isPutOff(document), isPlanThere: document !== null } }, run: kept.value };
-}
-
-function isFile(path: string): boolean {
-  const there = standing(path);
-  return there.ok && there.value?.isFile() === true;
-}
-async function planAt(path: string | null): Promise<WrittenDocument | "absent" | "not-read"> {
-  if (path === null) return "absent";
-  const found = readWrittenDocument(await readBytes(path));
-  if (!found.ok) return "not-read";
-  return found.value.found ? found.value.value : "absent";
+  const kept = await runNamed(run, store);
+  if (kept.is === "not-read") return { unread: kept.reading };
+  const [state, plan] = kept.is === "read" ? [kept.run, kept.plan] : [null, null];
+  return { page: { file, page: { run, closed: state?.closed?.how ?? null, isParked: plan !== null && isPutOff(plan), isPlanThere: plan !== null } }, run: state };
 }

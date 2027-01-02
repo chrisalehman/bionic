@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fixedName, type FixedName, type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { readEnvironment } from "./environment.ts";
-import { codeOf, holds, isGitFolder, resolved, standing } from "./paths.ts";
+import { codeOf, holds, isFile, isGitFolder, resolved, standing } from "./paths.ts";
 
 export type OwningKind = "protected-store" | "state-folder" | "home-store" | "worktrees" | "agent-scratch" | "sandbox-run";
 
@@ -80,10 +80,6 @@ export const sandboxStart = (run: string): Result<OwningFolder<"sandbox-run">, N
 
 // ---- what proves the folder a kind stands under
 
-const isFile = (path: string): boolean => {
-  const one = standing(path);
-  return one.ok && one.value?.isFile() === true;
-};
 function isGits(folder: string): boolean {
   const git = isGitFolder(folder);
   return git.ok && git.value;

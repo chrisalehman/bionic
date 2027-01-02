@@ -15,7 +15,7 @@ import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { TASK_COLUMNS } from "../payload/ts/formats/documents/tasks-table.ts";
 import { read, write } from "../payload/ts/formats/format.ts";
 import { admissionRecord } from "../payload/ts/formats/home-store/admission-record.ts";
-import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
@@ -610,6 +610,26 @@ describe("the run of a plan", () => {
     expect(told(await wrote(ruledBy("double"), open, where))).toEqual(PASSED);
     // The run of this plan was read: what its record does not hold is refused as ever.
     expect(came(await wrote(ruledBy("single"), open, where))).toEqual(REFUSED);
+  });
+  test("while the run of this plan cannot be read its order is not judged, and no line stands that only its record could bear out", async () => {
+    const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
+    const circle = planOf({ deps: "T2" }, { id: "T2", deps: "T1", files: "src/b.ts" });
+    const byThePrincipal = plan({ "rigor-override": `by the principal on ${ON}` });
+    const { where, made } = running([chosen("double")]);
+    await using open = session(SHIPPED, {}, where);
+    const decided = async (change: string): Promise<string> => (await wrote(made(change), open, where)).decision;
+    const each = async (): Promise<readonly string[]> => [await decided(plan()), await decided(late), await decided(byThePrincipal), await decided(circle)];
+    expect(await each()).toEqual(["none", "refused", "none", "refused"]);
+    put(keptAt(where, runRecord.place, { run: RUN }), "\n{ torn\n");
+    expect(await each()).toEqual(["none", "none", "refused", "refused"]);
+  });
+  test("a plan that no run is found for is judged as one of which nothing is begun, also beside a beginning that cannot be read", async () => {
+    const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
+    const { where, made } = running([], join(".bionic", "docs", "plans", "another.plan.md"));
+    put(keptAt(where, runBegun.place, { run: OTHER }), "torn");
+    await using open = session(SHIPPED, {}, where);
+    expect(told(await wrote(made(plan()), open, where))).toEqual(PASSED);
+    expect((await wrote(made(late), open, where)).decision).toBe("refused");
   });
   test("a test after the review may stand once both are landed, and one after a review that is open may not", async () => {
     const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });

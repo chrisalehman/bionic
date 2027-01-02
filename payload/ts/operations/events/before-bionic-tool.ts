@@ -12,7 +12,7 @@ import { handoffLeadsToARun } from "../../domain/close-out/handoff.ts";
 import type { Question, Refusal } from "../../domain/declared.ts";
 import { directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../domain/permissions/callers.ts";
 import type { CalledTool, Caller } from "../../domain/permissions/types.ts";
-import { callHasAnOpenRun, movingARunAsks, namedRunIsOfTheProject, runCanBeRead, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
+import { callHasAnOpenRun, movingARunAsks, namedRunIsOfTheProject, type ReadingOfRun, runCanBeRead, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
 import type { RunOfCall, RunState } from "../../domain/run/types.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
@@ -20,6 +20,7 @@ import { resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { keepCaller } from "../caller.ts";
+import { known } from "../checkout.ts";
 import { handedPage } from "../handoffs.ts";
 import { idsKept, tried } from "../kept.ts";
 import { runOfPlan, type RunsOfProject, runsOf } from "../runs.ts";
@@ -120,7 +121,7 @@ async function readingOf({ arguments: given }: CalledTool, { own, project: { run
 }
 
 interface TakenUp {
-  /** Null where there is none yet, or none of which it can be told. */
+  /** Null where there is none yet, and where one is refused. */
   readonly run: RunState | null;
   readonly refusals: readonly Refusal[];
 }
@@ -132,15 +133,14 @@ async function takenUpBy({ folder, bionicTool: { directs, arguments: given } }: 
   const [plan, handoff] = directs ? [textOf(given["plan"]), textOf(given["handoff"])] : [null, null];
   if (handoff !== null) {
     const handed = await handedPage(pathIn(folder, handoff), store);
-    return "unread" in handed
-      ? { run: null, refusals: consult([runCanBeRead] as const, handed.unread, [], "never") }
-      : { run: handed.run, refusals: consult([handoffLeadsToARun] as const, handed.page, [], "never") };
+    return "unread" in handed ? notTakenUp(handed.unread) : { run: handed.run, refusals: consult([handoffLeadsToARun] as const, handed.page, [], "never") };
   }
-  const at = plan === null ? null : resolved(pathIn(folder, plan));
-  // Where it cannot be told which run is the plan's, it is said which runs cannot be read, and the tool cannot take such a one up.
-  const found = at?.ok === true ? await tried(runOfPlan(at.value, store)) : null;
-  return { run: found?.ok === true ? found.value : null, refusals: [] };
+  if (plan === null) return { run: null, refusals: [] };
+  const found = await runOfPlan(known(resolved(pathIn(folder, plan))), store);
+  return found.is === "not-read" ? notTakenUp(found.reading) : { run: found.is === "read" ? found.run : null, refusals: [] };
 }
+/** The principal is not asked about a run that cannot be read: the question could not say which session it is taken from. */
+const notTakenUp = (reading: ReadingOfRun): TakenUp => ({ run: null, refusals: consult([runCanBeRead] as const, reading, [], "never") });
 /** To take up an open run that another session directs is to move it, and whoever is asked for that is told which session it is taken from. */
 const questionsOfMoving = (session: SessionId, { run }: TakenUp): readonly Question[] =>
   (run === null || run.closed !== null ? [] : consult([movingARunAsks] as const, { session, run }, [], "never"));

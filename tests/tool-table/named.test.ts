@@ -2,8 +2,8 @@
 // changes nothing, and in a second attended session the name stays where it was until the prompt is answered.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -140,6 +140,55 @@ describe("NAMED", () => {
     for (const [claude, plan, moves] of [[own, bind.plan, false], [other, bind.plan, true], [other, "new.plan.md", false]] as const) {
       const { heard } = await before(claude, "run_bind", { plan });
       expect([plan, heard.decision, heard.reasons.join().endsWith(moving), heard.context]).toEqual([plan, "asked", moves, unread]);
+    }
+  });
+
+  test("a run that is there and cannot be read is not taken up, by its plan or by its page, in its own session or another, and nobody is asked", async () => {
+    const calls = [["run_bind", bind], ["run_resume", resume]] as const;
+    const not = (reading: { readonly record: "read" | "not-read"; readonly plan: "read" | "not-read" }): string => wordingOfRule({ rule: "run-can-be-read", facts: { run: PAYMENTS, ...reading } });
+    async function refused(where: World, reason: string): Promise<void> {
+      await using own = inSession(where, OF_PAYMENTS);
+      await using other = inSession(where, ALONE);
+      for (const claude of [own, other]) for (const [tool, given] of calls) {
+        const { id, heard } = await before(claude, tool, given);
+        expect([tool, heard.decision, heard.reasons]).toEqual([tool, "refused", [reason]]);
+        expect(left(where, id)).toMatchObject({ answer: { is: "refusal", rules: ["run-can-be-read"] } });
+      }
+    }
+    const damaged = twoRuns().where;
+    writeFileSync(keptAt(damaged, runRecord.place, { run: PAYMENTS }), "\n{ damaged\n");
+    await refused(damaged, not({ record: "not-read", plan: "read" }));
+    // The other run is taken up as ever.
+    await using alone = inSession(damaged, ALONE);
+    expect((await before(alone, "run_bind", { plan: `${REFUNDS}.plan.md` })).heard.decision).toBe("asked");
+    const planless = twoRuns().where;
+    renameSync(join(planless.project, bind.plan), join(planless.project, "moved.plan.md"));
+    mkdirSync(join(planless.project, bind.plan));
+    await refused(planless, not({ record: "read", plan: "not-read" }));
+  });
+
+  test("where it cannot be told where the path of a plan leads, nobody is asked about it", async () => {
+    const { where } = twoRuns();
+    symlinkSync(join(where.project, bind.plan), join(where.project, "link.plan.md"));
+    symlinkSync(join(where.project, "round.plan.md"), join(where.project, "round.plan.md"));
+    await using claude = inSession(where, ALONE);
+    const { heard } = await before(claude, "run_bind", { plan: "link.plan.md" });
+    expect([heard.decision, heard.reasons.join().endsWith(moving)]).toEqual(["asked", true]);
+    expect((await before(claude, "run_bind", { plan: "round.plan.md" })).heard.decision).toBe("refused");
+  });
+
+  test("where it cannot be listed which runs there are, none is begun or taken up, and nobody is asked", async () => {
+    const { where } = twoRuns();
+    const runs = dirname(dirname(keptAt(where, runRecord.place, { run: PAYMENTS })));
+    await using claude = inSession(where, ALONE);
+    const decided = async (): Promise<readonly string[]> =>
+      Promise.all(([["run_bind", bind], ["run_bind", { plan: "new.plan.md" }], ["run_resume", resume]] as const).map(async ([tool, given]) => (await before(claude, tool, given)).heard.decision));
+    expect(await decided()).toEqual(["asked", "asked", "asked"]);
+    chmodSync(runs, 0);
+    try {
+      expect(await decided()).toEqual(["refused", "refused", "refused"]);
+    } finally {
+      chmodSync(runs, 0o700);
     }
   });
 
