@@ -1,5 +1,5 @@
 // The rules on a worktree: how one is made for a task, whose it is, what may be written in it, and when it goes.
-import type { AgentId, Id, TaskId } from "../../core/ids.ts";
+import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
 import type { TaskKind } from "../plan/types.ts";
 import { roleOf, isReadOnly } from "./roles.ts";
@@ -101,6 +101,14 @@ export const noChangeToWhatIsNoWorktree = refuses({
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ given, found }: { readonly given: string; readonly found: "worktree" | NoWorktree["found"] }): NoWorktree | null => (found === "worktree" ? null : { given, found }),
 });
+type MadeForAnother = { readonly worktree: string; /** Empty where nothing says it. */ readonly madeFor: string; readonly run: string };
+export const noChangeToWorktreeOfAnotherRun = refuses({
+  name: "no-change-to-worktree-of-another-run",
+  decides: "A worktree is given to an agent or removed by a call of the run it was made for. One that bionic did not make is left as it is, for nothing says whose work is in it.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ worktree, madeFor, run }: { readonly worktree: string; /** As its record names it. Null where it has none. */ readonly madeFor: RunName | null; readonly run: RunName }): MadeForAnother | null =>
+    (madeFor === run ? null : { worktree, madeFor: madeFor ?? "", run }),
+});
 
 // ---- when it goes
 
@@ -143,6 +151,6 @@ export const noLandingWithStateFolder = refuses({
 
 export const worktreeRules = [
   noWorktreeBeforeBrief, noWorktreeForIntegration, noWorktreeFromUnknownCommit, noWorktreeOnUnfitBranchName, noWorktreeOnExistingBranch, noWorktreeWithoutRoom, noWorktreeOverWhatStands,
-  noWriteInAnothersWorktree, noCommandInAnothersWorktree, noChangeToWhatIsNoWorktree,
+  noWriteInAnothersWorktree, noCommandInAnothersWorktree, noChangeToWhatIsNoWorktree, noChangeToWorktreeOfAnotherRun,
   noRemovalWithUncommittedWork, noRemovalBeforeLanding, noLandingWithStateFolder,
 ] as const;

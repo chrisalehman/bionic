@@ -204,6 +204,14 @@ export const COMMANDS = {
   branchesAndTags: (folder: string) =>
     command(folder, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags"], (out) => each(out, "\n", (line) => (/^refs\/(?:heads|tags)\/./.test(line) ? line : undefined))),
 
+  /** Whether git takes a name for a branch. It reads its own shorthand for another branch too, and prints that one: such a name is none. */
+  takesForABranch: (folder: string, { name }: { readonly name: string }) =>
+    command<boolean>(folder, ["check-ref-format", "--branch", name], (out) => only(out, (line) => line === name), { codes: new Map([[128, false]]) }),
+
+  /** The first line of a commit's message. */
+  subjectOf: (folder: string, { commit }: { readonly commit: Commit }) =>
+    command<RawText>(folder, ["log", "-1", "--no-show-signature", "--format=%s", "--end-of-options", commit], (out) => only(out, (line) => ({ raw: line }))),
+
   /** The settings by which a push sends more than it names, or elsewhere, from every file git reads for the folder, the person's own among them. */
   pushSettings: (folder: string) =>
     command<readonly PushSetting[]>(folder, ["config", "--includes", "--show-scope", "-z", "--get-regexp", "^(push\\..*|submodule\\.recurse|remote\\..*\\.(push|mirror))$"], pushSettingsIn, { codes: new Map([[1, []]]) }),

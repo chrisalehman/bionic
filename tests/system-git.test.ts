@@ -104,6 +104,12 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     branchAt: [[COMMANDS.branchAt(clone), "main"], [COMMANDS.branchAt(folder("behind")), "behind"]],
     branchesAndTags: [[COMMANDS.branchesAndTags(clone), ["behind", "clash", "gone", "main", "side", "task"].map((name) => `refs/heads/${name}`)]],
+    takesForABranch: [
+      ...["wt/T1", "main", "a.b"].map((name) => [COMMANDS.takesForABranch(clone, { name }), true] as const),
+      // The last is git's own shorthand for the branch that was checked out before, and no name.
+      ...["a..b", "HEAD", "a b", "a.lock", "-b", "", "@{-1}"].map((name) => [COMMANDS.takesForABranch(clone, { name }), false] as const),
+    ],
+    subjectOf: [[COMMANDS.subjectOf(clone, { commit: task }), { raw: "a task" }]],
     pushSettings: [[COMMANDS.pushSettings(clone), []]],
     lineage: [[COMMANDS.lineage(clone, { from: main, since: first }), [{ commit: main, tree: git(clone, "rev-parse", `${main}^{tree}`), parents: [first] }]], [COMMANDS.lineage(clone, { from: main, since: main }), []]],
     mergedTree: [[COMMANDS.mergedTree(clone, { into: first, commit: task }), git(clone, "rev-parse", `${task}^{tree}`)], [COMMANDS.mergedTree(clone, { into: task, commit: clash }), git(clone, "merge-tree", "--write-tree", task, clash)], [COMMANDS.mergedTree(clone, { into: main, commit: clash }), null]],
@@ -441,7 +447,7 @@ describe("GIT-CHILD", () => {
           if (isOld) beforeLazyFetches();
           for (const command of [
             COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }),
-            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.fileAt(one.clone, { commit: missing, path: "a.txt" }), COMMANDS.isHeldBy(one.clone, { commit: missing, by: one.main }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.fileAt(one.clone, { commit: missing, path: "a.txt" }), COMMANDS.subjectOf(one.clone, { commit: missing }), COMMANDS.isHeldBy(one.clone, { commit: missing, by: one.main }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
             COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
           ] as const) {
             await ask<unknown>(command);
@@ -761,6 +767,8 @@ describe("EDGE", () => {
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     branchAt: { usual: "refs/heads/a/b\n", odd: [["main\n", "main"], ["refs/heads/\n", "refs/heads/"], ["refs/heads/a", "refs/heads/a"], ["", ""]] },
     branchesAndTags: { usual: "refs/heads/a/b\nrefs/tags/v1\n", odd: [["refs/heads/a\nrefs/notes/b\n", "refs/notes/b"], ["refs/heads/\n", "refs/heads/"], ["refs/tags/v1", "refs/tags/v1"]] },
+    takesForABranch: { usual: "a/b\n", odd: [["a/b", "a/b"], ["", ""], ["a/b\na\n", "a/b\na\n"]] },
+    subjectOf: { usual: "A subject: of two\uFFFD words\n", odd: [["a", "a"], ["", ""], ["a\nb\n", "a\nb\n"]] },
     pushSettings: {
       usual: "local\0push.default\nmatching\0global\0remote.A b.c.push\nrefs/heads/*\0command\0submodule.recurse\nfalse\0unknown\0push.followtags\0",
       odd: [["elsewhere\0push.default\nx\0", "elsewhere"], ["local\0user.name\nA\0", "user.name\nA"], ["local\0", ""], ["local\0push.default\nx", "push.default\nx"]],
@@ -783,6 +791,7 @@ describe("EDGE", () => {
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"),
+      takesForABranch: COMMANDS.takesForABranch("/", { name: "a/b" }), subjectOf: COMMANDS.subjectOf("/", { commit: some }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
     expect(read.map(([name]) => name).sort()).toEqual(Object.keys(made).sort());

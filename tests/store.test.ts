@@ -15,7 +15,7 @@ import { closeOutCall } from "../payload/ts/formats/claims/close-out-call.ts";
 import { read, type RecordRead, write } from "../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { protectedStoreInHome } from "../payload/ts/system/owned.ts";
-import { makeStore, namesKept, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
+import { makeStore, namesKept, passOverWorktrees, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
 import { code, fileCalls, sources, UNREAD } from "./shape/sources.ts";
 import { git } from "./support/host.ts";
 import { modeOf } from "./support/mode-of.ts";
@@ -437,6 +437,58 @@ describe("PLACES", () => {
   test("where the file cannot be written it is said", async () => {
     const project = world();
     expect(onAFullDisk("makeStore", project)).toEqual({ ok: false, error: { path: ignoreOf(project), code: "EFBIG" } });
+  });
+
+  // ---- what hides the folder of the worktrees from git
+
+  const excludeOf = (folder: string): string => join(folder, ".git/info/exclude");
+  /** A repository of git's own that holds a worktree in this folder, which git shows as new. */
+  function withWorktree(at: string, ...how: readonly string[]): string {
+    const { folder } = world("no git");
+    git(folder, "init", "-q", ...how);
+    git(folder, "-c", "user.name=A", "-c", "user.email=a@example.invalid", "commit", "-q", "--allow-empty", "-m", "a");
+    git(folder, "worktree", "add", "-q", "--detach", join(folder, at, "one"));
+    return folder;
+  }
+  test("git is told once to pass over the folder of the worktrees, after what the person wrote there, and a name is taken as it stands", async () => {
+    for (const at of [".worktrees", "a [b]*?\\ c/.worktrees"]) {
+      const folder = withWorktree(at);
+      const before = readFileSync(excludeOf(folder), "utf8");
+      expect(git(folder, "status", "--porcelain")).not.toBe("");
+      expect(await passOverWorktrees(join(folder, ".git"), at)).toEqual(succeeded("added"));
+      expect(git(folder, "status", "--porcelain")).toBe("");
+      const after = readFileSync(excludeOf(folder), "utf8");
+      expect(after.startsWith(before)).toBe(true);
+      expect(await passOverWorktrees(join(folder, ".git"), at)).toEqual(succeeded("there"));
+      expect(readFileSync(excludeOf(folder), "utf8")).toBe(after);
+    }
+  });
+  test("a last line of the person's that has no end stays whole, a line of theirs that says the same is enough, and a file that is not there is made", async () => {
+    const folder = withWorktree(".worktrees");
+    writeFileSync(excludeOf(folder), "mine");
+    expect(await passOverWorktrees(join(folder, ".git"), ".worktrees")).toEqual(succeeded("added"));
+    expect(readFileSync(excludeOf(folder), "utf8").split("\n").filter((line) => line !== "")).toEqual(["mine", "/.worktrees/"]);
+    writeFileSync(excludeOf(folder), "a\n/.worktrees/\nb");
+    expect(await passOverWorktrees(join(folder, ".git"), ".worktrees")).toEqual(succeeded("there"));
+    expect(readFileSync(excludeOf(folder), "utf8")).toBe("a\n/.worktrees/\nb");
+
+    const bare = withWorktree(".worktrees", "--template=");
+    expect(await passOverWorktrees(join(bare, ".git"), ".worktrees")).toEqual(failed({ path: excludeOf(bare), code: "ENOENT" }));
+    mkdirSync(dirname(excludeOf(bare)));
+    expect(await passOverWorktrees(join(bare, ".git"), ".worktrees")).toEqual(succeeded("added"));
+    expect(git(bare, "status", "--porcelain")).toBe("");
+  });
+  test("where the line cannot be written it is said, and nothing is written through a link", async () => {
+    const folder = withWorktree(".worktrees");
+    chmodSync(excludeOf(folder), 0o400);
+    expect(await passOverWorktrees(join(folder, ".git"), ".worktrees")).toEqual(failed({ path: excludeOf(folder), code: "EACCES" }));
+    const linked = withWorktree(".worktrees", "--template=");
+    const elsewhere = join(linked, "elsewhere");
+    writeFileSync(elsewhere, "");
+    mkdirSync(dirname(excludeOf(linked)));
+    symlinkSync(elsewhere, excludeOf(linked));
+    expect(await passOverWorktrees(join(linked, ".git"), ".worktrees")).toEqual(failed({ path: excludeOf(linked), code: "ELOOP" }));
+    expect(readFileSync(elsewhere, "utf8")).toBe("");
   });
 
   test("a project with no git folder has its protected store in the home store, under its key, its owner's alone", async () => {
