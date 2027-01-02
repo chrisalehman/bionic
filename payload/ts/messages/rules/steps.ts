@@ -4,7 +4,7 @@ import { isBlank } from "../../core/text/blanks.ts";
 import { together } from "../../core/text/lists.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/steps/rules.ts";
-import { FIRST_PRINCIPLES } from "../phrases.ts";
+import { FIRST_PRINCIPLES, RECORDED_BY_ITS_TOOL } from "../phrases.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
@@ -211,7 +211,7 @@ export const wordings: Wordings<Facts> = {
   // ---- decisions
 
   "reply-to-a-question-not-shown": ({ answer }) =>
-    `The question that “${answer}” answers was put, and it did not reach the screen whole, so this reply was not read and nothing was recorded. Make the call of the tool that records the answer: it asks the principal at the approval prompt.`,
+    `The question that “${answer}” answers was put, and it did not reach the screen whole, so this reply was not read and nothing was recorded. ${RECORDED_BY_ITS_TOOL}`,
   "decision-has-a-number": ({ given }) => `${NOTHING} “${given}” is no number of a decision. Name it D and its number, as in D7, or “next” for a new one.`,
   "words-of-a-decision-fit-its-frame": (facts) => `${NOT_PUT} Of the words of ${facts.decision}, this part does not fit its place: ${placeOf(facts)}. It ${NO_FIT[facts.why](facts)}.`,
   "decision-has-its-principle": ({ decision }) =>

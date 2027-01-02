@@ -1,6 +1,7 @@
 // A call of one of bionic's own tools, with what the tool's line in the table says of it, for the event before the call: who may call
 // it, whether it directs something under the principal's name, and what they type to say the same themselves.
 import type { BionicToolCall } from "../core/calls.ts";
+import { replyThatApproves } from "../domain/steps/principal-directions.ts";
 import type { ToolToCome } from "../operations/caller.ts";
 import { saysBefore } from "./before.ts";
 import { isDirecting, type Line } from "./line.ts";
@@ -22,7 +23,7 @@ export function calledTool({ tool, arguments: given }: BionicToolCall): ToolToCo
 function repliesAs(tool: ToolName, given: BionicToolCall["arguments"]): readonly string[] {
   if (tool === "approval_record") {
     const read = readCall(tool, given);
-    return read.ok && read.value.undo === null ? [`approve ${read.value.name}`] : [];
+    return read.ok && read.value.undo === null ? [replyThatApproves({ of: read.value.name })] : [];
   }
   if (tool !== "decision_rule") return [];
   const read = readCall(tool, given);

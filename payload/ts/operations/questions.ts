@@ -6,7 +6,7 @@ import type { Plan } from "../domain/plan/types.ts";
 import { heldQuestions } from "../domain/report/held.ts";
 import { askedQuestions } from "../domain/report/open-questions.ts";
 import type { HeldQuestion } from "../domain/report/types.ts";
-import type { RunState } from "../domain/run/types.ts";
+import type { RunQuestion, RunState } from "../domain/run/types.ts";
 import type { Store } from "../system/store.ts";
 import { agentsOfRun } from "./agents-named.ts";
 import { type BranchFollowed, followedBranchOf, mustBeRead, type RunUnderWay, runUnderWay } from "./run-read.ts";
@@ -37,4 +37,9 @@ export async function questionsNow(run: RunState, asking: SessionId, store: Stor
   const { under, held } = await runNow(run, asking, store);
   mustBeRead(under.configuration);
   return held;
+}
+/** Those of them that wait for the principal now, as the record holds them. */
+export async function questionsForThePrincipal(run: RunState, asking: SessionId, store: Store): Promise<readonly RunQuestion[]> {
+  const waiting = new Set((await questionsNow(run, asking, store)).flatMap(({ wait }) => (wait.waitsOn === "principal" ? [wait.question.question] : [])));
+  return run.questions.filter(({ question }) => waiting.has(question));
 }
