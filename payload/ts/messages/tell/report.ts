@@ -80,7 +80,7 @@ const PLANNED = "minutes are those the plan gives its tasks, never time on the c
 
 // ---- where it stands
 
-const TASK: { readonly [Is in TaskState["is"]]: string } = { pending: "not begun", working: "at work", ready: "waits to land", returned: "came back from its landing", landed: "landed", dropped: "dropped" };
+export const STATE_OF_TASK: { readonly [Is in TaskState["is"]]: string } = { pending: "not begun", working: "at work", ready: "waits to land", returned: "came back from its landing", landed: "landed", dropped: "dropped" };
 const QUEUE = "waiting to land";
 
 const DEPENDENCY: { readonly [On in Exclude<Extract<TaskWait, { readonly for: "dependency" }>["dependency"]["on"], "task" | "approval" | "outside">]: string } = {
@@ -178,7 +178,7 @@ const SHOWN = [["not-shown", "nothing shows"], ["failed", "what was recorded fai
 const STANDS: WordsOf<Omit<StatusReport, "run" | "at" | "needs">> = {
   step: (step) => [`Step: ${step}`],
   halt: (halt, { when }) => (halt === null ? [] : [`Halted since ${when(halt.at)}: “${halt.words}”. No task and no test run starts until the principal ends the halt.`]),
-  tasks: (tasks, { does, when }) => all("Tasks", [...tasks].map(([id, state]) => `${id} · ${TASK[state.is]}${state.is === "landed" ? ` ${when(state.landed.at)}` : state.is === "dropped" ? `: ${state.dropped.reason}` : state.is === "returned" ? `: ${state.returned.reason}` : ""} · ${does(id) ?? "the plan has it no longer"}`)),
+  tasks: (tasks, { does, when }) => all("Tasks", [...tasks].map(([id, state]) => `${id} · ${STATE_OF_TASK[state.is]}${state.is === "landed" ? ` ${when(state.landed.at)}` : state.is === "dropped" ? `: ${state.dropped.reason}` : state.is === "returned" ? `: ${state.returned.reason}` : ""} · ${does(id) ?? "the plan has it no longer"}`)),
   next: startsSaid,
   agents: (agents, { when }) => all("Agents at work", agents.map(({ name, agentCall, role, task, at }) => `${name ?? agentCall} · ${role ?? "no role named"} · ${task ?? "no task"} · started ${when(at)}`)),
   unjoined: (agents, { when }) => (agents.length === 0 ? [] : all("Agents that bionic cannot tell who they are", agents.map((one) => unjoinedSaid(one, when)))),

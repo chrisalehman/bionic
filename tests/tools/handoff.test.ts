@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
-import { RULINGS_LISTED } from "../../payload/ts/messages/tell/handoff.ts";
+import { RULINGS_LISTED, stateOfAHandoff } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
 import { inWords } from "../../payload/ts/operations/tools/report.ts";
 import { idOf } from "../formats/samples.ts";
@@ -20,6 +20,8 @@ import { at } from "../support/rule-cases.ts";
 import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 
 const LIMIT = 60_000;
+/** A session that directs no run. */
+const OTHER = "7b8e2f1a-1111-4222-8333-444455556666";
 const PAGES = ".bionic/docs/record/handoffs";
 const PLAN = (base: string): string => [
   "---", "canonical_sdlc_version: 15", "scale: wave", "rigor: double", "working-branch: main", "integration-branch: trunk", `base-sha: ${base}`, "---", "## Tasks", "",
@@ -147,6 +149,15 @@ describe("the forms a page has", () => {
     expect(await handedPage(pageOf(one).path, await storeOf(one))).toMatchObject({ page: { page: { run: null } } });
   }, LIMIT);
 
+  test("a session whose run another directs by now hands on no run of its own", async () => {
+    const one = atWork();
+    keepInRun(one, at(3), [{ kind: "orchestrator-named", session: idOf("session", OTHER), direction: { how: "typed-command", said: "resume" } }]);
+    await using claude = claudeIn(one);
+    await handedOn(claude, { purpose: "ponds" });
+    expect(await handedPage(pageOf(one).path, await storeOf(one))).toMatchObject({ page: { page: { run: null } } });
+    expect(runEntriesOf(one).some(({ kind }) => kind === "handoff-written")).toBe(false);
+  }, LIMIT);
+
   test("where rulings were given, the page says where they are, beside what the session wrote of them", async () => {
     const one = atWork();
     await using claude = claudeIn(one);
@@ -167,16 +178,33 @@ describe("the forms a page has", () => {
     expect(state[2]).toBe("  - How deep is the pond to be?");
   }, LIMIT);
 
+  test("what could not be read stands on the page as that, and never as what is not there", async () => {
+    const one = atWork();
+    put(join(one.project, ".bionic/state/sessions", SESSION, "monitor.json"), "{ damaged");
+    await using claude = claudeIn(one);
+    await handedOn(claude);
+    expect(under(pageOf(one).text, "State").at(-1)).toBe("- Monitor: when its last pass was cannot be read");
+    const unread = { name: "main", head: null, isRead: false };
+    const page = stateOfAHandoff({ status: null, questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { ...unread, isRead: true }, isTested: false, landings: [], tasks: [] } });
+    expect(page).toContain("- Working branch: main, and git did not say where it stands\n- Integration branch: main, which is not there");
+    expect(page).toContain("- Branch, head and uncommitted files: git did not say");
+  }, LIMIT);
+
   test("git takes up no page, and no secret a session wrote stands on one", async () => {
     const one = repositoryWorld();
     committed(one.project, { ".gitignore": ".worktrees/\n" });
+    // A project that keeps its documents lets git see them, and sees all but the pages.
+    put(join(one.project, ".bionic/.gitignore"), "state/\n");
+    put(join(one.project, ".bionic/docs/record/kept.md"), "a record\n");
     await using claude = claudeIn(one);
     await handedOn(claude, { sections: [{ heading: "open", text: "the key is sk-ant-api03-AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJKKKKLLLL" }, { heading: "state", text: "all is well" }] });
     const { text } = pageOf(one);
     expect(under(text, "Open")).toHaveLength(1);
     expect(text).not.toContain("AAAABBBB");
     expect(text).not.toContain("all is well");
-    expect(git(one.project, "status", "--porcelain", "--untracked-files=all")).not.toContain("handoffs");
+    const seen = git(one.project, "status", "--porcelain", "--untracked-files=all");
+    expect(seen).toContain(".bionic/docs/record/kept.md");
+    expect(seen).not.toContain("handoffs");
   }, LIMIT);
 });
 
@@ -237,7 +265,7 @@ describe("a call that is refused", () => {
     const before = await claude.happened("PreToolUse", `${OWN_TOOL}handoff_write`, { tool_input: { sections: SAID }, tool_use_id: "toolu_by_agent", agent_id: "a0000000000000002", agent_type: "bionic:implementor" });
     expect(before.decision).toBe("refused");
     expect(before.reasons.join("\n")).toContain("handoff_write did nothing, because only");
-    await using alone = claudeIn(one, "7b8e2f1a-1111-4222-8333-444455556666");
+    await using alone = claudeIn(one, OTHER);
     const { text, failed } = (await handedOn(alone, { purpose: "alone" })).result;
     expect(failed).toBe(false);
     expect(text).toMatch(/^Read .*-alone\.md whole/);

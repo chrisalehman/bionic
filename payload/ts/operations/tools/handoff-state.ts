@@ -49,7 +49,6 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
   const { main } = checkout;
   const session = await sessionOf(id, store);
   const held = agentsHeld([session, ...await otherSessionsOf(id, store)]);
-  const pass = await valueAt(monitorPass, { session: id }, store, () => {});
   const own = held.filter(({ entry, holder }) => holder === id && isOpen(entry));
   const under = run === null ? null : await runUnderWay(run.state, id, store);
   const reported = run === null || run.state.closed !== null ? null : await tried(reportOf(run.state.run, { session: id, now, store }));
@@ -58,9 +57,14 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
     questions: [...(reported?.ok === true ? reported.value.questions : (run?.state.questions ?? []).map(({ words }) => words)), ...session.questions.map(({ words }) => words)],
     folder: await folderToHand(checkout),
     agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),
-    monitored: pass === null ? null : inWords(pass.at),
+    monitored: await lastPass(id, store),
     run: run === null || under === null ? null : run.state.closed === null ? await openRun(under, held, main) : await finishedRun(under, run.state.closed.at, run.plan, main),
   };
+}
+
+async function lastPass(session: SessionId, store: Store): Promise<HandedState["monitored"]> {
+  const pass = await tried(valueAt(monitorPass, { session }, store, failsOnUnread));
+  return !pass.ok ? { is: "not-read" } : pass.value === null ? { is: "never" } : { is: "at", when: inWords(pass.value.at) };
 }
 
 /** The one line of the status report, and each question with what it holds back. */
@@ -87,7 +91,10 @@ const documentPath = (ids: { readonly run: RunName; readonly document: NonNullab
 
 // ---- the run
 
-const branchToHand = async (main: string, name: string | null): Promise<HandedBranch & { readonly head: Commit | null }> => ({ name, head: name === null ? null : await ask(COMMANDS.commitAt(main, { name: `refs/heads/${name}` })) });
+async function branchToHand(main: string, name: string | null): Promise<HandedBranch & { readonly head: Commit | null }> {
+  const head = name === null ? null : await askInTime(COMMANDS.commitAt(main, { name: `refs/heads/${name}` }));
+  return { name, head: head?.ok === true ? head.value : null, isRead: head?.ok !== false };
+}
 
 async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: string): Promise<HandedRun> {
   const { run, begun, store } = under;

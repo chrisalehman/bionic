@@ -4,6 +4,7 @@ import type { Delivery } from "../../domain/agents/types.ts";
 import type { Step } from "../../domain/plan/types.ts";
 import type { TaskState } from "../../domain/run/types.ts";
 import type { Wordings } from "../wording.ts";
+import { STATE_OF_TASK } from "./report.ts";
 
 export type Facts = {
   /** The page's last line, with which another session goes on. It holds the page's path. */
@@ -28,6 +29,8 @@ export interface HandedBranch {
   readonly name: string | null;
   /** Null where the branch is not there. */
   readonly head: string | null;
+  /** Whether git said where it stands, or that it is not there. */
+  readonly isRead: boolean;
 }
 export interface HandedAgent {
   readonly name: string;
@@ -82,15 +85,15 @@ export interface HandedState {
   readonly folder: HandedFolder;
   /** Those this session holds. */
   readonly agents: readonly HandedAgent[];
-  /** When the monitor made its last pass, as the machine's own zone has it. Null where it made none. */
-  readonly monitored: string | null;
+  /** When the monitor made its last pass, as the machine's own zone has it. */
+  readonly monitored: { readonly is: "at"; readonly when: string } | { readonly is: "never" | "not-read" };
   /** Null outside a run. */
   readonly run: HandedRun | null;
 }
 
 /** A line with what it is about, and under it each of them. */
 const all = (name: string, each: readonly string[], about = ""): readonly string[] => (each.length === 0 ? [`- ${name}: none`] : [`- ${name} (${each.length})${about}:`, ...each.map((one) => `  - ${one}`)]);
-const branch = ({ name, head }: HandedBranch): string => (name === null ? "the plan names none" : `${name}${head === null ? ", which is not there" : ` at ${short(head)}`}`);
+const branch = ({ name, head, isRead }: HandedBranch): string => (name === null ? "the plan names none" : `${name}${head !== null ? ` at ${short(head)}` : isRead ? ", which is not there" : ", and git did not say where it stands"}`);
 const CHANGED = { "changed": "changed", "untracked": "untracked", "conflict": "in conflict" } as const;
 function folderSaid(folder: HandedFolder): readonly string[] {
   if (folder.is !== "read") return [`- Branch, head and uncommitted files: ${folder.is === "not-read" ? "git did not say" : "none, for this is no repository of git"}`];
@@ -101,8 +104,7 @@ const DELIVERY: { readonly [Is in Delivery["is"]]: string } = {
   "at-work": "at work", "owed": "owes what its brief asks", "delivered": "delivered", "waived": "its brief asks for no file", "waits-for-answer": "waits for an answer",
 };
 const agentSaid = ({ name, role, delivery, brief, progress }: HandedAgent): string => `${name} · ${role ?? "no role named"} · ${DELIVERY[delivery]} · brief: ${brief ?? "none"} · progress: ${progress ?? "none named"}`;
-const TASK: { readonly [Is in TaskState["is"]]: string } = { pending: "not begun", working: "at work", ready: "waits to land", returned: "came back from its landing", landed: "landed", dropped: "dropped" };
-const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${TASK[is]} · agent: ${agents.length === 0 ? "none" : agents.join(", ")} · worktree: ${worktree ?? "none"}`;
+const taskSaid = ({ task, is, agents, worktree }: HandedTask): string => `${task} · ${STATE_OF_TASK[is]} · agent: ${agents.length === 0 ? "none" : agents.join(", ")} · worktree: ${worktree ?? "none"}`;
 function runSaid(run: HandedRun): readonly string[] {
   const { plan, working, integration } = run;
   if (run.is === "open") {
@@ -122,7 +124,7 @@ function runSaid(run: HandedRun): readonly string[] {
 /** What bionic read, line by line. The moment it was read is the page's own, at its head. */
 export const stateOfAHandoff = ({ status, questions, folder, agents, monitored, run }: HandedState): string => [
   ...(status === null ? [] : [`- Status: ${"line" in status ? status.line : `not known, for not all of the run can be read: ${status.unread}`}`]), ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
-  `- Monitor: ${monitored === null ? "no pass was made yet" : `its last pass was ${monitored}`}`,
+  `- Monitor: ${monitored.is === "at" ? `its last pass was ${monitored.when}` : monitored.is === "never" ? "no pass was made yet" : "when its last pass was cannot be read"}`,
 ].join("\n");
 /** Where the rulings of a run are found, for a page that does not hold them. */
 export const RULINGS_LISTED = "- Every ruling of this run is in its record. The tool that lists the decisions gives them.";
