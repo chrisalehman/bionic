@@ -212,7 +212,7 @@ describe("WHICH", () => {
     expect(short(await toldAt({ starts: { c1: { name: "T1", role: WRITERS[0] }, c2: { name: "T2", role: WRITERS[0] } } }, WRITERS[0]))).toEqual([common("a1b2c3"), "[checks-build]"]);
   });
   test("where the brief cannot be read its review's pages are not guessed: the two events fail, and the common page is given", async () => {
-    for (const spoil of [(path: string) => writeFileSync(path, "no brief\n"), (path: string) => writeFileSync(path, write(renderedDocument, { head: { document: "handoff" }, body: "Questions: evidence\n" }))]) {
+    for (const spoil of [(path: string) => writeFileSync(path, "no brief\n"), (path: string) => writeFileSync(path, write(renderedDocument, { head: { document: "continuation" }, body: "Questions: evidence\n" }))]) {
       const { one, claude } = made({ starts: { c1: evidence } });
       await using open = claude;
       spoil(inState(one, renderedDocument.place, { run: RUN, document: briefOf("c1") }));

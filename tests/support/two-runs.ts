@@ -1,10 +1,12 @@
 // A project in which two runs are open, each with its own orchestrator session and its own agents, for a test of who calls a tool and
 // for which run.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import type { Timestamp } from "../../payload/ts/core/time.ts";
 import type { MayCall } from "../../payload/ts/domain/permissions/types.ts";
-import { read } from "../../payload/ts/formats/format.ts";
+import { renderedDocument } from "../../payload/ts/formats/documents/rendered-document.ts";
+import { read, write } from "../../payload/ts/formats/format.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
 import { toolCall, type ToolCallFile } from "../../payload/ts/formats/records/tool-call.ts";
@@ -25,6 +27,11 @@ export const PAYMENTS = "payments";
 export const REFUNDS = "refunds";
 /** The session that directs each of the two, and one that directs none. */
 export const [OF_PAYMENTS, OF_REFUNDS, ALONE] = ["5f6c0d9e-1111-4222-8333-444455556666", "6a7d1e0f-1111-4222-8333-444455556666", "7b8e2f1a-1111-4222-8333-444455556666"] as const;
+/** The handoff page of the first run, by its path from the project's folder. */
+export const PAGE = "payments.handoff.md";
+/** Puts a handoff page of this run there, or one that was written outside a run. */
+export const keepPage = (where: World, run: string | null, page: string): void =>
+  writeFileSync(join(where.project, page), write(renderedDocument, { head: { document: "handoff", run: run === null ? null : idOf("run", run) }, body: "# Handoff\n" }));
 export const ROLES = ["implementor", "senior-implementor", "researcher", "test-runner", "auditor", "critic"] as const;
 
 export interface Agent {
@@ -48,7 +55,7 @@ export function keepAgent(where: World, of: string, { name, type, run, task }: {
   return agent;
 }
 
-/** An agent of each role for the first run, by its role, and one of the second run that holds the same task's id. */
+/** Two runs with their plans, and a handoff page of the first. An agent of each role for the first run, by its role, and one of the second run that holds the same task's id. */
 export interface TwoRuns {
   readonly where: World;
   readonly agents: readonly Agent[];
@@ -56,6 +63,8 @@ export interface TwoRuns {
 }
 export function twoRuns(more: readonly (RunEntry["entry"] | readonly [Timestamp, RunEntry["entry"]])[] = []): TwoRuns {
   const where = world();
+  for (const run of [PAYMENTS, REFUNDS]) writeFileSync(join(where.project, `${run}.plan.md`), `---\ntitle: ${run}\n---\n`);
+  keepPage(where, PAYMENTS, PAGE);
   keepRun(where, PAYMENTS, { at: at(0), session: OF_PAYMENTS, entries: [directedBy(OF_PAYMENTS), ...more] });
   keepRun(where, REFUNDS, { at: at(0), session: OF_REFUNDS, entries: [directedBy(OF_REFUNDS)] });
   for (const [of, run] of [[OF_PAYMENTS, PAYMENTS], [OF_REFUNDS, REFUNDS]] as const) {
@@ -87,10 +96,10 @@ export function left(where: World, id: string): ToolCallFile | null {
   const file = valueOf(read(toolCall, { ok: true, value: new Uint8Array(readFileSync(path)) }));
   return file.found ? file.value : null;
 }
-/** A call in this form. A run it names is the first of the two. */
+/** A call in this form. A run it names, or has a page of, is the first of the two. */
 export const madeIn = (form: Form, which: "every" | "needed"): Arguments => {
   const given = callIn(form, which);
-  return Object.hasOwn(given, "run") ? { ...given, run: PAYMENTS } : given;
+  return { ...given, ...(Object.hasOwn(given, "run") ? { run: PAYMENTS } : {}), ...(Object.hasOwn(given, "handoff") ? { handoff: PAGE } : {}) };
 };
 /** A call of the tool with what it needs and nothing more, which directs nothing where the tool has such a form. */
 export const plainCall = (name: ToolName): Arguments => madeIn(lineOf(name).forms[0] ?? {}, "needed");

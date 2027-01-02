@@ -2,8 +2,8 @@
 // changes nothing, and in a second attended session the name stays where it was until the prompt is answered.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -14,7 +14,7 @@ import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { ALONE, before, inSession, left, OF_PAYMENTS, PAYMENTS, plainCall, REFUNDS, twoRuns } from "../support/two-runs.ts";
+import { ALONE, before, inSession, keepPage, left, OF_PAYMENTS, PAGE, PAYMENTS, plainCall, REFUNDS, turnedAway, twoRuns } from "../support/two-runs.ts";
 import { lineOf } from "./offered.ts";
 
 const PRINT = { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" };
@@ -22,17 +22,11 @@ const recordOf = (where: World): string => readFileSync(keptAt(where, runRecord.
 const orchestratorOf = async (where: World): Promise<string | null | undefined> => (await runOf(idOf("run", PAYMENTS), await storeOf(where)))?.orchestrator;
 const moving = wordingOfRule({ rule: "moving-a-run-asks", facts: { run: PAYMENTS, from: OF_PAYMENTS } });
 const bind = { plan: `${PAYMENTS}.plan.md` };
-const resume = { handoff: "record/handoffs/2026-12-31-payments.md" };
-function planOf(where: World): void {
-  const plan = join(where.project, bind.plan);
-  mkdirSync(dirname(plan), { recursive: true });
-  writeFileSync(plan, "---\ntitle: payments\n---\n");
-}
+const resume = { handoff: PAGE };
 
 describe("NAMED", () => {
   test("in a process started in print mode neither the typed command nor the tool moves the name", async () => {
     const { where } = twoRuns();
-    planOf(where);
     const then = recordOf(where);
     await using claude = inSession(where, ALONE, { env: PRINT });
     for (const [page, words] of [["bionic:canonical-sdlc", bind.plan], ["bionic:handoff", resume.handoff]] as const) {
@@ -49,13 +43,12 @@ describe("NAMED", () => {
 
   test("in a second attended session the prompt names the run and the session that directs it, and the name stays until the prompt is answered", async () => {
     const { where } = twoRuns();
-    planOf(where);
     const then = recordOf(where);
     await using claude = inSession(where, ALONE);
-    for (const plan of [bind.plan, join(where.project, bind.plan)]) {
-      const { id, heard } = await before(claude, "run_bind", { plan });
+    for (const [tool, given] of [["run_bind", bind], ["run_bind", { plan: join(where.project, bind.plan) }], ["run_resume", resume], ["run_resume", { handoff: join(where.project, PAGE) }]] as const) {
+      const { id, heard } = await before(claude, tool, given);
       const [asked = "", ...more] = heard.reasons;
-      expect([plan, heard.decision, more]).toEqual([plan, "asked", []]);
+      expect([given, heard.decision, more]).toEqual([given, "asked", []]);
       expect(asked).toStartWith("bionic: Do this on your word? ");
       expect(asked).toEndWith(`\n\n${moving}`);
       expect(left(where, id)).toMatchObject({ run: null, answer: { is: "question", question: heard.reasons.join("\n\n") } });
@@ -70,9 +63,56 @@ describe("NAMED", () => {
     }
   });
 
+  test("a page written outside a run asks nothing about moving one, and neither does a page of a run that is closed or that the session directs", async () => {
+    const { where } = twoRuns();
+    keepPage(where, null, "alone.md");
+    const asked = (handoff: string): readonly string[] => [`bionic: Do this on your word? ${lineOf("run_resume").says}\nhandoff: "${handoff}"\nIt is done once if you approve, and not at all if you decline.`];
+    await using other = inSession(where, ALONE);
+    expect((await before(other, "run_resume", { handoff: "alone.md" })).heard.reasons).toEqual(asked("alone.md"));
+    await using own = inSession(where, OF_PAYMENTS);
+    expect((await before(own, "run_resume", resume)).heard.reasons).toEqual(asked(PAGE));
+    for (const how of ["finished", "abandoned"] as const) {
+      const over = twoRuns([[at(5), { kind: "run-closed", how, reason: null }]]);
+      await using after = inSession(over.where, ALONE);
+      expect([how, (await before(after, "run_resume", resume)).heard.reasons]).toEqual([how, asked(PAGE)]);
+    }
+  });
+
+  test("a handoff whose run cannot be told is refused, and nobody is asked", async () => {
+    const { where } = twoRuns();
+    const put = (page: string, text: string): string => { writeFileSync(join(where.project, page), text); return page; };
+    const head = (members: Readonly<Record<string, unknown>>): string => `<!-- ${JSON.stringify({ format: "rendered-document", version: 1, ...members })} -->\n# Handoff\n`;
+    mkdirSync(join(where.project, "folder"));
+    symlinkSync(join(where.project, PAGE), join(where.project, "link.md"));
+    keepPage(where, "invoices", "of-another-project.md");
+    await using claude = inSession(where, ALONE);
+    const why = async (handoff: string): Promise<readonly [decision: string, reasons: readonly string[], left: string | undefined]> => {
+      const { id, heard } = await before(claude, "run_resume", { handoff });
+      return [heard.decision, heard.reasons, left(where, id)?.answer.is];
+    };
+    const refused = (page: string, reason: "no-file" | "other-form" | "no-plan"): Awaited<ReturnType<typeof why>> =>
+      ["refused", [wordingOfRule({ rule: "handoff-leads-to-a-run", facts: { file: join(where.project, page), why: reason } })], "refusal"];
+    for (const [page, reason] of [
+      ["none.md", "no-file"], ["folder", "no-file"], ["link.md", "no-file"],
+      [put("words.md", "# Handoff\n\nGo on with payments.\n"), "other-form"],
+      // As 2.16.0 writes it.
+      [put("earlier.md", `bionic-handoff/v1\nHandoff · shop\n\nplan: ${bind.plan}\n`), "other-form"],
+      // Of this form but for the run, which is not the same as one of no run.
+      [put("no-member.md", head({ document: "handoff" })), "other-form"],
+      [put("brief.md", head({ document: "brief" })), "other-form"],
+      ["of-another-project.md", "no-plan"],
+    ] as const) expect([page, await why(page)]).toEqual([page, refused(page, reason)]);
+
+    renameSync(join(where.project, bind.plan), join(where.project, "moved.plan.md"));
+    expect(await why(PAGE)).toEqual(refused(PAGE, "no-plan"));
+    renameSync(join(where.project, "moved.plan.md"), join(where.project, bind.plan));
+    expect((await why(PAGE))[0]).toBe("asked");
+    writeFileSync(keptAt(where, runRecord.place, { run: PAYMENTS }), "\n{ damaged\n");
+    expect(await why(PAGE)).toEqual(["refused", [wordingOfRule({ rule: "run-can-be-read", facts: { run: PAYMENTS, record: "not-read", plan: "read" } })], "refusal"]);
+  });
+
   test("a plan is looked for from the folder the call is made in, by where its path leads", async () => {
     const { where } = twoRuns();
-    planOf(where);
     mkdirSync(join(where.project, "docs/plans"), { recursive: true });
     await using claude = inSession(where, ALONE);
     const asked = async (cwd: string, plan: string): Promise<string> => (await claude.happened("PreToolUse", `${OWN_TOOL}run_bind`, { tool_input: { plan }, tool_use_id: `toolu_from_${plan.length}`, cwd })).reasons.join();
@@ -84,7 +124,6 @@ describe("NAMED", () => {
 
   test("a run that cannot be read holds up no other: a run is begun or moved as before, and Claude is told which cannot be read", async () => {
     const { where } = twoRuns();
-    planOf(where);
     writeFileSync(keptAt(where, runBegun.place, { run: REFUNDS }), "{ damaged");
     const unread = [wordingOfMessage({ message: "runs-not-read", facts: { runs: [`runs/${REFUNDS}/begun.json was not read: damaged`] } })];
     await using own = inSession(where, OF_PAYMENTS);
@@ -97,14 +136,13 @@ describe("NAMED", () => {
 
   test("nobody is asked about moving a run that the session directs itself, that none directs yet or that is closed, and an agent is asked nothing", async () => {
     const { where, agents } = twoRuns();
-    planOf(where);
     await using own = inSession(where, OF_PAYMENTS);
     await using other = inSession(where, ALONE);
     /** What is asked of the beginning of a run, and nothing beside it. */
     const alone = (given: string): readonly string[] => [`bionic: Do this on your word? ${lineOf("run_bind").says}\n${given}\nIt is done once if you approve, and not at all if you decline.`];
     expect((await before(own, "run_bind", bind)).heard.reasons).toEqual(alone(`plan: "${bind.plan}"`));
     expect((await before(other, "run_bind", { plan: "new.plan.md" })).heard.reasons).toEqual(alone('plan: "new.plan.md"'));
-    expect((await before(own, "run_bind", plainCall("run_bind"), agents[0])).heard.decision).toBe("refused");
+    for (const tool of ["run_bind", "run_resume"] as const) expect([tool, (await before(own, tool, plainCall(tool), agents[0])).heard.reasons]).toEqual([tool, [turnedAway(tool, "agent")]]);
     const over = twoRuns([[at(5), { kind: "run-closed", how: "finished", reason: null }]]);
     await using after = inSession(over.where, ALONE);
     expect((await before(after, "run_bind", { ...bind, beginAgain: true })).heard.reasons).toEqual(alone(`plan: "${bind.plan}"\nbeginAgain: true`));
