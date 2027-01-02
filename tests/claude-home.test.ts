@@ -76,6 +76,14 @@ describe("a file of the principal's is written", () => {
     expect(await putPrincipalsFile({ home, claudeHome }, gone, { was: "it was there\n", becomes: "x" })).toEqual({ ok: false, error: { path: gone, why: "changed" } });
     expect(existsSync(gone)).toBe(false);
   });
+  test("never over what is no text, though no text was read of it", async () => {
+    const { home, claudeHome } = homes();
+    const path = join(home, "picture");
+    writeFileSync(path, new Uint8Array([0x61, 0xff]));
+    mkdirSync(join(home, "folder"));
+    for (const one of [path, join(home, "folder")]) expect(await putPrincipalsFile({ home, claudeHome }, one, { was: null, becomes: "x" })).toEqual({ ok: false, error: { path: one, why: "changed" } });
+    expect([...readFileSync(path)]).toEqual([0x61, 0xff]);
+  });
 
   test("never where its owner may not write it, and the system's own word for it is given", async () => {
     const { home, claudeHome } = homes();
