@@ -18,7 +18,7 @@ import {
 } from "../../domain/evidence/rules.ts";
 import { testRunAt, typedAs } from "../../domain/evidence/test-runs.ts";
 import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
-import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
+import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
 import { generatedFileIsMadeAgain, generatedFilesAreToBeMadeAgain, mergeChangesOnlyGeneratedFiles, unfinishedMergeOfALanding } from "../../domain/landing/generated-files.ts";
@@ -67,6 +67,7 @@ import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
 import { CONFIGURATION, isUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
+import { unadmittedCommitsAt } from "../unadmitted-commits.ts";
 
 type Entry = RunEntry["entry"];
 const byGit = (error: NotAnswered): ToolAnswer => not({ message: "landing-git-not-answered", facts: faultOfGit(error) });
@@ -303,6 +304,7 @@ const ONTO = [branchToLandOntoIsThere] as const;
 const WHERE = [workingBranchHasOneCheckout, noLandingOntoProtectedBranch] as const;
 const WORK = [noLandingFromNoBranch, noLandingOfUncommittedWork] as const;
 const CHANGE = [noLandingOfNothing, noLandingWithStateFolder] as const;
+const ADMITTED = [noLandingOfUnadmittedCommit] as const;
 
 /** Says the work of a worktree ready, once every rule on it lets it land, and goes on with its landing. */
 async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnswer> {
@@ -328,6 +330,8 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
     async (): Promise<Says> => consult(WHERE, { branch: workingBranch, checkouts: await checkoutsOf(project, { workingBranch }), isProtected: takesInProtected(workingBranch) }, openedIn(WHERE, called), "at-first-refusal"),
     async (): Promise<Says> => consult(WORK, { worktree: work.path, branch, changed }, openedIn(WORK, called), "at-first-refusal"),
     async (): Promise<Says> => consult(CHANGE, { branch: branch ?? "", onto: workingBranch, commits, brought: brought?.value ?? [] }, openedIn(CHANGE, called), "at-first-refusal"),
+    // Who lands by hand gives the reason the commits may stand.
+    async (): Promise<Says> => (how === "by-hand" ? [] : consult(ADMITTED, { task, unadmitted: await unadmittedCommitsAt(work.path, run, head.value) }, openedIn(ADMITTED, called), "at-first-refusal")),
   );
   if (refused.length > 0 || commit === null) return not(...refused);
 

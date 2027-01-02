@@ -1,26 +1,23 @@
 // The two tools on the full test run, each from end to end through the stub to the plugin as it ships. A command they name is typed as it
-// stands, so the event before the shell call judges it and keeps what was to run, and a shell runs it against a runner that prints what the
-// case hands it. What the harness reports of it is written here, for no event does that yet.
+// stands, so the event before the shell call judges it and keeps what was to run, a shell runs it against a runner that prints what the case
+// hands it, and the event after the call keeps how it ended.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { short } from "../../payload/ts/core/text/commit.ts";
-import { write } from "../../payload/ts/formats/format.ts";
-import { testRuns, type TestRunEntry } from "../../payload/ts/formats/records/test-runs.ts";
 import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
-import type { ClaudeCode } from "../stub/claude-code.ts";
+import { type ClaudeCode, shell } from "../stub/claude-code.ts";
 import { quiet } from "../support/admission-record.ts";
-import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
-import { givenBack } from "../support/held-command.ts";
+import { type Entry, headOf, open, type Setting, testEntries, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
-import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
@@ -69,27 +66,26 @@ interface Ends {
   /** Nothing is reported of it. */
   readonly goesOn?: true;
 }
-let calls = 0;
 /**
- * Has the command typed on the main thread, judged, run by a shell, and reported as the harness would. A full test run is promised every
- * core, and no event gives its slot back before the turn ends, so its end is written here as its result is: the next one would find no room.
+ * Has the command typed on the main thread and run by a shell, with the events before it and after it as the harness sends them. The
+ * figure a quiet machine is laid with counts for half a minute, so it is laid again for each command.
  */
 async function typed(claude: ClaudeCode, one: World, command: string, { passed, prints = "", meanwhile, leavesAChange, goesOn }: Ends): Promise<void> {
-  calls += 1;
-  const call = `toolu_run_${calls}`;
   quiet(one);
-  const heard = await heardOf(claude, one, command, {}, { call });
-  expect([heard.decision, heard.reasons]).not.toEqual(["refused", heard.reasons]);
-  writeFileSync(join(one.git, "prints"), prints);
-  writeFileSync(join(one.git, "ends"), passed ? "0" : "1");
-  expect(spawnSync("sh", ["-c", command], { cwd: one.project }).status).toBe(passed ? 0 : 1);
-  meanwhile?.();
-  const intended = testEntries(one, MAIN).find((entry) => String(entry.call) === call)?.entry;
-  expect(intended).toMatchObject({ kind: "test-run-intended", command });
-  if (goesOn === true) return;
-  givenBack(one, call);
-  const entry: TestRunEntry["entry"] = { kind: "test-run-reported", report: passed ? { as: "passed" } : { as: "failed", exitLine: "Exit code 1" }, ran: maskCommand({ raw: command }), state: { commit: headOf(one.project), clean: leavesAChange !== true } };
-  appendFileSync(keptAt(one, testRuns.place, { worktree: MAIN }), `\n${write(testRuns, { at: clock.now(), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", call), override: null, entry })}`);
+  const { ran, before } = await claude.call("Bash", { command }, {
+    runs: (_, id) => {
+      expect(testEntries(one, MAIN).find(({ call }) => String(call) === id)?.entry).toMatchObject({ kind: "test-run-intended", command });
+      writeFileSync(join(one.git, "prints"), prints);
+      writeFileSync(join(one.git, "ends"), passed ? "0" : "1");
+      const { status: code, stdout } = spawnSync("sh", ["-c", command], { cwd: one.project, encoding: "utf8" });
+      expect(code).toBe(passed ? 0 : 1);
+      meanwhile?.();
+      if (leavesAChange === true) put(join(one.project, "left.txt"), "1\n");
+      if (goesOn === true) return shell.unreported("");
+      return passed ? shell.passed(stdout) : shell.failed(1, stdout);
+    },
+  });
+  expect([ran, before.reasons]).toEqual([true, []]);
 }
 /** The session is in a turn from now on, and a run that it begins goes on in it. */
 const inATurn = (one: World): void => keepLines(one, [lineOf(clock.now(), { kind: "turn-started", turn: 1 })]);

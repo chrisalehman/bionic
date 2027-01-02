@@ -175,7 +175,7 @@ payload/scripts/lib/run.sh	70	plan_regression_clause	03217fcb6bcd	refuses	differ
 payload/scripts/lib/run.sh	74	plan_regression_clause	c42d75423523	refuses	full-test-run-is-due
 payload/scripts/lib/run.sh	75	plan_regression_clause	a75f31b2cf46	refuses	full-test-run-is-due
 payload/scripts/lib/size.sh	50	size_grew	ebea81451798	refuses	no-rule it is a figure of the landing report, and refuses nothing itself
-payload/scripts/lib/walls.sh	3475	wall_commit_unjudged	f9c98b7bc9c3	refuses	no-landing-of-unadmitted-commit
+payload/scripts/lib/walls.sh	3475	wall_commit_unjudged	f9c98b7bc9c3	refuses	no-commit-over-an-unadmitted-one
 payload/scripts/lib/worktree.sh	398	_wt_land_checks	2af86b6418c8	refuses	no-change-to-what-is-no-worktree
 payload/scripts/lib/worktree.sh	400	_wt_land_checks	ba4d7913ae84	refuses	no-change-to-what-is-no-worktree
 payload/scripts/lib/worktree.sh	402	_wt_land_checks	54c82d5e4dae	refuses	no-change-to-what-is-no-worktree

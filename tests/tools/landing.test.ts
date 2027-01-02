@@ -23,7 +23,6 @@ import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
 import { copiedWorld, copyOf } from "../support/copied-world.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf as worldMadeOf } from "../support/guarded-command.ts";
 import { besideOthers as test } from "../support/few-at-once.ts";
-import { givenBack } from "../support/held-command.ts";
 import { codeHost, git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -222,21 +221,22 @@ const landedWith = (commit: string, more: Partial<FactsByMessage["landing-landed
 
 const SHOWN: SessionEntry["entry"] = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_failed"), exitLine: "Exit code 1" };
 const showFailure = (one: World): void => appendFileSync(keptAt(one, sessionRecord.place, { session: SESSION }), `\n${lineOf(at(3), SHOWN)}`);
-/** The orchestrator types the check that was named, and the harness reports its end. What is kept after the call is written here, as the event that keeps it is another's. */
+/** The orchestrator types the check that was named in the folder of its landing, and it ends so. */
 async function typed(claude: ClaudeCode, one: World, as: "passed" | "failed", { id = "toolu_check", folder, command }: { readonly id?: string; readonly folder?: string; readonly command?: string } = {}): Promise<void> {
   const { commit, base } = preparedOf(one);
   const at = folder ?? join(one.project, ".worktrees", readdirSync(join(one.project, ".worktrees")).find((name) => name.startsWith(`landing-${base.slice(0, 16)}`)) ?? "");
-  const heard = await heardOf(claude, one, command ?? commandOn(base, commit), {}, { folder: at, call: id });
-  expect(heard.decision).not.toBe("refused");
-  const [worktree = ""] = at.split("/").slice(-1);
-  ended(one, worktree, as);
-  givenBack(one, id);
+  const check = command ?? commandOn(base, commit);
+  expect((await heardOf(claude, one, check, {}, { folder: at, call: id })).decision).not.toBe("refused");
+  await ended(claude, one, check, as, { folder: at, call: id });
 }
-/** What the harness reports of the test run that was typed last in a checkout. */
-function ended(one: World, worktree: string, as: "passed" | "failed", last = testEntries(one, worktree).at(-1)): void {
-  if (last?.entry.kind !== "test-run-intended") throw new Error("the check was not known again");
-  const report = as === "passed" ? { as } : { as, exitLine: "Exit code 1" };
-  appendFileSync(keptAt(one, testRuns.place, { worktree }), `\n${write(testRuns, { ...last, at: nowish(), entry: { kind: "test-run-reported", ran: last.entry.command, state: last.entry.state, report } })}`);
+/** The harness reports the end of a test run that was typed in this folder, and the event after it keeps that. */
+async function ended(claude: ClaudeCode, one: World, command: string, as: "passed" | "failed", { folder = one.project, call: id = "toolu_1" }: { readonly folder?: string; readonly call?: string } = {}): Promise<void> {
+  const common = { cwd: folder, tool_use_id: id, tool_input: { command }, duration_ms: 5 };
+  const { entries } = as === "passed"
+    ? await claude.happened("PostToolUse", "Bash", { ...common, tool_response: { stdout: "", stderr: "", interrupted: false, isImage: false } })
+    : await claude.happened("PostToolUseFailure", "Bash", { ...common, error: "Exit code 1", is_interrupt: false });
+  expect(entries.map(({ came }) => came)).toEqual(["answer"]);
+  expect(testEntries(one, folder === one.project ? "main-checkout" : nameIn(folder)).at(-1)).toMatchObject({ call: id, entry: { kind: "test-run-reported", report: { as } } });
 }
 const nowish = (): Timestamp => valueOf(timestampAt(Date.now() / 1000));
 
@@ -378,15 +378,21 @@ describe("SUBMIT", () => {
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
   }, LIMIT);
 
+  /** Another session leaves a record that nobody can read. */
+  const unread = (one: World): void => { keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 })], ALONE); chmodSync(keptAt(one, sessionRecord.place, { session: ALONE }), 0); };
   const DUE: Setting = { configuration: `regression-command: ${TESTS}\n`, head: ["regression: 1"] };
   const ALSO: Readonly<Record<string, Setting & { readonly says: (commit: Commit) => Said }>> = {
     "is named": { says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
     "is named while the agent of the task that landed is still open": { by: DIGGER, says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }] },
+    "is named while an agent of another run is at work": {
+      then: (one) => keepLines(one, [lineOf(at(2), { kind: "agent-started", agentCall: idOf("tool-call", "toolu_other"), name: "other", role: DIGGER.type, run: idOf("run", "wave-2"), brief: null, task: null, worktree: null })], ALONE),
+      says: (commit) => ["full-test-run-is-told", { run: "full", commit, command: TESTS }],
+    },
     "waits for another agent that is at work": {
       by: { type: DIGGER.type, joined: { task: "T2" } }, says: (commit) => ["full-test-run-waits-for-work-under-way", { commit, atWork: ["digger"], ended: [], isRead: true }],
     },
     "waits where the agents of another session cannot be read": {
-      then: (one) => { keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 })], ALONE); chmodSync(keptAt(one, sessionRecord.place, { session: ALONE }), 0); },
+      then: unread,
       says: (commit) => ["full-test-run-waits-for-work-under-way", { commit, atWork: [], ended: [], isRead: false }],
     },
   };
@@ -399,6 +405,23 @@ describe("SUBMIT", () => {
       expect(result).toEqual(did(landedWith(commit), ruleSays(said(commit))));
     }, LIMIT);
   }
+
+  test("a full test run that is due early, since nobody is at work, is not due where that is not known", async () => {
+    for (const isRead of [true, false]) {
+      const one = atWork({ ...DUE, head: ["regression: 3"], tasks: ["| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |"], ...(isRead ? {} : { then: unread }) });
+      await using claude = open(one);
+      const { result } = await call(claude, SUBMIT, { task: "T1" });
+      const commit = headOf(one.project);
+      expect(result).toEqual(did(landedWith(commit), ...(isRead ? [ruleSays(["full-test-run-is-told", { run: "full", commit, command: TESTS }])] : [])));
+    }
+  }, LIMIT);
+
+  test("a commit no rule was asked about holds up no landing once the working branch has it", async () => {
+    const one = atWork();
+    keep(one, { kind: "commit-not-admitted", commit: headOf(one.project) });
+    await using claude = open(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(headOf(one.project))));
+  }, LIMIT);
 
   test("an agent says its own work ready from its worktree, and names no task", async () => {
     const one = atWork({ configuration: WITH_CHECK, by: DIGGER });
@@ -477,6 +500,9 @@ describe("SUBMIT REFUSES", () => {
     "a worktree on no branch": { then: (one) => { git(treeOf(one), "checkout", "-q", "--detach"); }, says: (one) => ["no-landing-from-no-branch", { worktree: treeOf(one) }] },
     "work that is in no commit": { then: (one) => put(join(treeOf(one), "new.ts"), "1\n"), says: (one) => ["no-landing-of-uncommitted-work", { worktree: treeOf(one), changed: ["new.ts"] }] },
     "a branch with no commit of its own": { files: {}, says: () => ["no-landing-of-nothing", { branch: "wt/T1-pond", onto: "work", isKnown: true }] },
+    "a commit none of bionic's rules was asked about": {
+      then: (one) => keep(one, { kind: "commit-not-admitted", commit: idOf("commit", headOf(treeOf(one))) }), says: (one) => ["no-landing-of-unadmitted-commit", { task: "T1", commits: [headOf(treeOf(one))] }],
+    },
     "a branch that commits in bionic's folder": {
       then: (one) => { put(join(treeOf(one), ".bionic/config.yaml"), "1\n"); git(treeOf(one), "add", "-f", ".bionic/config.yaml"); git(treeOf(one), "commit", "-q", "-m", "ours"); },
       says: (one) => ["no-landing-with-state-folder", { branch: "wt/T1-pond", onto: "work", path: ".bionic/config.yaml", commit: headOf(treeOf(one)) }],
@@ -600,7 +626,7 @@ describe("SUBMIT REFUSES", () => {
     }
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-move-under-a-test-run", { task: "T1", branch: "work", folder: one.project, running: [TESTS] }]));
     expect(headOf(one.project)).toBe(before);
-    ended(one, "main-checkout", "failed", own);
+    await ended(claude, one, TESTS, "failed");
     expect((await call(claude, SUBMIT, { task: "T1" })).result.text).toContain("T1 landed");
     expect(headOf(one.project)).not.toBe(before);
   }, LIMIT);
@@ -883,7 +909,7 @@ describe("SUBMIT A RECORD", () => {
       await using claude = open(one);
       expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(said(one)));
       expect(entriesOf(one, ...NO_LANDING)).toEqual([]);
-      if (kind === "test") { await heardOf(claude, one, TESTS); ended(one, "main-checkout", "passed"); } else if (then === undefined) return;
+      if (kind === "test") { await heardOf(claude, one, TESTS); await ended(claude, one, TESTS, "passed"); } else if (then === undefined) return;
       then?.(one);
       const { answer, entry } = landedAt(one, setting.artifact ?? setting.page);
       expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(answer);
@@ -927,11 +953,12 @@ describe("MANUAL", () => {
   const WHY = "its agent is gone";
   const ofLanding = (one: World) => entriesOf(one, ...LANDINGS, "manual-action").slice(1);
 
-  test("the work of a worktree lands with the reason beside it, also past what only its agent can answer, and asked again it has landed", async () => {
+  test("the work of a worktree lands with the reason beside it, also past what only its agent can answer and past a commit no rule was asked about, and asked again it has landed", async () => {
     const one = atWork({ by: DIGGER, run: [INSTRUCTION] });
     put(recordOfT1(one), "# T1\n\n## Open\n- the depth\n");
     const { project } = one;
     const [base, ready] = [headOf(project), headOf(treeOf(one))];
+    keep(one, { kind: "commit-not-admitted", commit: idOf("commit", ready) });
     await using claude = open(one);
     const { result } = await call(claude, MANUAL, { path: PATH, why: WHY });
     const commit = headOf(project);

@@ -152,6 +152,8 @@ const shape = members({
     "run-closed": { how: oneOf("finished", "abandoned"), reason: orNull(text) },
     /** The run is as it was before it was closed. */
     "run-opened-again": {},
+    /** A commit was made, and the event before the call that made it let none through. The commit is the head of its checkout after that call. */
+    "commit-not-admitted": { commit },
   }),
 });
 export interface RunEntry extends ValueOf<typeof shape> {}
