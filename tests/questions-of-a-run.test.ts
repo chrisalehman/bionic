@@ -4,11 +4,12 @@ import "./preload.ts";
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { digestOf } from "../payload/ts/core/text/digest.ts";
+import { type Digest, digestOf } from "../payload/ts/core/text/digest.ts";
 import { waitingReviewOf } from "../payload/ts/domain/report/open-questions.ts";
 import type { HeldQuestion } from "../payload/ts/domain/report/types.ts";
 import { stateOf } from "../payload/ts/domain/run/state.ts";
 import type { RunState } from "../payload/ts/domain/run/types.ts";
+import { textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { TASK_COLUMNS } from "../payload/ts/formats/documents/tasks-table.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
@@ -35,6 +36,8 @@ const one = repositoryWorld();
 let store: Store;
 let base: Commit = idOf("commit", "0".repeat(40));
 let first = base;
+/** What T2 says, as an approval given in advance keeps it. */
+let saidByT2: Digest;
 beforeAll(async () => {
   base = idOf("commit", committed(one.project, { "a.ts": "one\n" }));
   first = idOf("commit", committed(one.project, { "a.ts": "two\n" }));
@@ -45,6 +48,10 @@ beforeAll(async () => {
     row("T1", "4", "build", "a.ts", "approval:D1"), row("T2", "4", "build", "b.ts", "approval:paint"), row("T3", "6", "review", "record/T3.md", "-"), row("T4", "8", "integrate", "record/T4.md", "T1,T2"), "",
   ].join("\n"));
   store = await storeOf(one);
+  const { plan } = await planUnderWay(await runUnderWay(await runWith([]), idOf("session", SESSION), store));
+  const t2 = plan.tasks.get(T2);
+  if (t2 === undefined) throw new Error("the plan has no T2");
+  saidByT2 = textOfTask(t2);
 });
 
 async function runWith(entries: readonly Entry[]): Promise<RunState> {
@@ -67,9 +74,13 @@ async function said(...entries: readonly Entry[]): Promise<string> {
 const started = (task: typeof T1): Entry => ({ kind: "task-started", task, worktree: null });
 const landed = (task: typeof T1): Entry => ({ kind: "landed", how: "queue", task, commit: first });
 const dropped = (task: typeof T1): Entry => ({ kind: "task-dropped", task, reason: "not now", direction: null });
-const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null });
-const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", direction });
-const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
+/** One put to hold a task whose own cell does not name it. */
+const holding = (...holds: readonly string[]): Entry => ({
+  kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: [], recommended: null, whole: { form: "yes-or-no", holds, undoing: "easy", undoingWhy: "it is a word", principle: null, facts: ["none"], why: "it is small", changed: null, yes: "it is painted", no: "it is not", recommends: "yes", grants: [] },
+});
+const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", settled: null, direction });
+const approved = (of: string, early = false, documents: readonly Digest[] = []): Entry => ({ kind: "approval-given", of, documents, commit: null, early, number: null, direction: PROMPT });
 const waived = (of: string): Entry => ({ kind: "waiver-given", of, commit: first, reason: "not this year", direction: PROMPT });
 /** Writes the page of one reading, and gives its entry. */
 function read(name: string, result: string, ...causes: readonly string[]): Of<"review-recorded"> {
@@ -96,6 +107,7 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["a delivery", () => [asks({ is: "delivery" })], "entry run-closed; holds nothing"],
 
   ["a decision", () => [put1("D1"), asks(D1)], "principal; holds T1"],
+  ["a decision that was put to hold a task", () => [holding("T2"), asks({ is: "decision", decision: idOf("decision", "D2") })], "principal; holds T2"],
   ["a decision the principal ruled", () => [put1("D1"), asks(D1), ruled("D1", PROMPT)], "settled by decision-ruled; holds T1"],
   ["a decision the orchestrator ruled, for whose answer by the principal a task waits", () => [put1("D1"), asks(D1), ruled("D1", null)], "principal; holds T1"],
   ["the same once no such task is open", () => [put1("D1"), asks(D1), ruled("D1", null), started(T1), landed(T1)], "settled by decision-ruled; holds nothing"],
@@ -111,7 +123,9 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["one that was given since", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint")], "settled by approval-given; holds nothing"],
   ["one that was given before, to an earlier question", () => [approved("paint"), asks({ is: "approval", approval: "paint", changes: null })], "principal; holds nothing"],
   ["one where another was given since", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("roof")], "principal; holds T2"],
-  ["one that was given in advance alone", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint", true)], "principal; holds T2"],
+  ["one that was given in advance since, for its task as it is", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint", true, [saidByT2])], "settled by approval-given; holds nothing"],
+  ["one that was given in advance before, for its task as it is", () => [approved("paint", true, [saidByT2]), asks({ is: "approval", approval: "paint", changes: null })], "settled by approval-given; holds nothing"],
+  ["one that was given in advance, for its task as it was", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint", true, [digestOf(new Uint8Array([1]))])], "principal; holds T2"],
   ["one whose task was dropped", () => [asks({ is: "approval", approval: "paint", changes: null }), started(T2), dropped(T2)], "settled by task-dropped; holds nothing"],
 
   ["a limit", () => [asks({ is: "limit", task: T1 })], "principal; holds nothing"],
@@ -163,7 +177,7 @@ test("the passes of the reviews are spent once a question failed again after its
   const ofAnother = { ...diagnosed, question: "evidence" };
   expect((await open(...spent.slice(0, 2), ofAnother, ofAnother, ofAnother, ...spent.slice(5))).map(on)).toEqual(["settled by review-recorded", "entry diagnosis-recorded"]);
   expect((await open(...spent, waived("structure"))).map(on)[0]).toBe("settled by review-recorded");
-  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
+  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, adds: null, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
 });
 
 test("only one that holds something and waits for the principal keeps the run from going on, and they come in the order they were asked", async () => {

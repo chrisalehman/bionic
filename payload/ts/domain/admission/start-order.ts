@@ -35,7 +35,7 @@ export interface RunAtAStart {
   readonly head: HeadState["is"];
   /** Whether the rule on a full test run that is due or under way keeps every agent from starting now. */
   readonly isHeldByATestRun: boolean;
-  /** The decisions that wait for a ruling, and the tasks each holds. */
+  /** The decisions that hold tasks back, and the tasks each holds. */
   readonly decisions: readonly { readonly decision: DecisionId; readonly holds: readonly TaskId[] }[];
 }
 

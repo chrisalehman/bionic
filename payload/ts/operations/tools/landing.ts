@@ -53,7 +53,7 @@ import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
 import { type BranchNow, branchNow, nextCommand } from "../full-test-runs.ts";
-import { ask, askInTime, askOrFault, faultOfGit } from "../git-answers.ts";
+import { ask, askInTime, askOrFault, faultOfGit, headOfBranch } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
@@ -61,7 +61,7 @@ import {
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
-  changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
+  changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";

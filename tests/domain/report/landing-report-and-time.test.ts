@@ -79,7 +79,7 @@ const prepared = (task: Task, commit: Commit): Entry => ({ kind: "landing-prepar
 const landed = (task: Task, commit: Commit, how: "queue" | "by-hand" = "queue"): Entry => ({ kind: "landed", task, commit, how });
 const returned = (task: Task, reason: string): Entry => ({ kind: "landing-returned", task, reason, direction: null });
 const dropped = (task: Task): Entry => ({ kind: "task-dropped", task, reason: "not wanted", direction: null });
-const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, number: null, direction: PROMPT });
 const withdrawn = (of: string, early = false): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
 const asked = (name: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", name), words: "which one?", about: null });
 const closed = (name: string, how: "answered" | "cause-gone" = "answered"): Entry => ({ kind: "open-question-closed", question: idOf("open-question", name), how, reason: null, direction: null });
@@ -394,8 +394,8 @@ const ASKED: readonly Line[] = [[0, asked("before")], APPROVAL, [2, closed("befo
 rule(questionsAnsweredAreTold, wordings["questions-answered-are-told"],
   [["what the principal answered since the plan was approved, each with its own time", accounted(ASKED), { answered: 2, seconds: 2400 }, ["2 questions", "40 min"]]],
   [["a run with none", accounted([APPROVAL])], ["one whose plan is not approved", accounted(ASKED.filter((line) => line !== APPROVAL))]]);
-const put = (name: string, recommended: string | null): Entry => ({ kind: "decision-put", decision: idOf("decision", name), question: "which?", options: ["a", "b"], recommended });
-const ruled = (name: string, ruling: string, own = false): Entry => ({ kind: "decision-ruled", decision: idOf("decision", name), ruling, direction: own ? null : PROMPT });
+const put = (name: string, recommended: string | null): Entry => ({ kind: "decision-put", decision: idOf("decision", name), question: "which?", options: ["a", "b"], recommended, whole: null });
+const ruled = (name: string, ruling: string, own = false): Entry => ({ kind: "decision-ruled", decision: idOf("decision", name), ruling, settled: null, direction: own ? null : PROMPT });
 rule(decisionsAreTold, wordings["decisions-are-told"],
   [["the decisions ruled since the plan was approved, by the answer",
     accounted([[0, put("D0", "a")], [0, ruled("D0", "a")], APPROVAL, [2, put("D1", "a")], [3, ruled("D1", "a")], [4, put("D2", "a")], [5, ruled("D2", "b")], [6, put("D3", null)], [7, ruled("D3", "a")], [8, put("D4", "a")], [9, ruled("D4", "a", true)], [10, put("D5", "a")]]),

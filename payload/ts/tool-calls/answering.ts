@@ -4,7 +4,9 @@ import { wordingOfSaid } from "../messages/said.ts";
 import type { Wording } from "../messages/wording.ts";
 import type { Means, Working } from "../operations/apply.ts";
 import { type Called, takeCaller, type ToolAnswer } from "../operations/caller.ts";
+import { answeredPast } from "../operations/overrides.ts";
 import { formText } from "./arguments.ts";
+import { shownArguments } from "./called.ts";
 import { NOT_BUILT, type ToolCourse, type ToolHandler } from "./handler.ts";
 import { HANDLERS } from "./handlers.ts";
 import { type GivenTo, isToolName, readCall, TABLE, type ToolName } from "./table.ts";
@@ -46,5 +48,6 @@ export async function answerToolCall({ tool, arguments: given, id }: ToolCall, m
   const working: Working = { ...means, over: unwanted };
   const call = await takeCaller(id, tool, working);
   if (!call.ok) return worded({ did: false, says: call.error });
-  return worded(await answerOf(tool, given, { ...working, ...call.value, opened: [] }));
+  const called = { ...working, ...call.value };
+  return worded(await answeredPast({ tool, shown: shownArguments(given) }, { ...called, opened: [] }, (opened) => answerOf(tool, given, { ...called, opened })));
 }

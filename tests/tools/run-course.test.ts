@@ -23,7 +23,7 @@ import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-se
 import { at } from "../support/rule-cases.ts";
 import { put, RUN } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { type Answer, answer, answerOf, call, done, message, not, ruled } from "../support/tool-answers.ts";
+import { type Answer, answer, answerOf, call, done, message, not, offered, ruled } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, keepPage, OF_PAYMENTS, OF_REFUNDS, PAGE, PAYMENTS, REFUNDS, turnedAway, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
@@ -438,11 +438,11 @@ describe("run advance", () => {
   test("a passing test run in a session that has shown no failure takes the run nowhere yet: the answer names `false`, and once the shell reported it as failed the same call counts that run", async () => {
     const one = worldOf({});
     await using claude = open(one);
-    expect(await answer(claude, "run_advance", { steps: [5] })).toEqual(not(notRun(5)));
+    expect(offered(await answer(claude, "run_advance", { steps: [5] })).answer).toEqual(not(notRun(5)));
 
     await runTheTests(claude);
     const unproved = await answer(claude, "run_advance", { steps: [5] });
-    expect(unproved).toEqual(not(notRun(5), needsAFailure(one)));
+    expect(offered(unproved).answer).toEqual(not(notRun(5), needsAFailure(one)));
     expect(unproved[0]).toContain("type `false` through the shell tool");
     await claude.endCore();
     expect(await answer(claude, "run_advance", { steps: [5] })).toEqual(unproved);
@@ -459,7 +459,7 @@ describe("run advance", () => {
     await using claude = open(one);
     const configuration = join(one.project, CONFIGURATION);
     const before = await answer(claude, "run_advance", { steps: [5] });
-    expect(before).toEqual(not(notRun(5)));
+    expect(offered(before).answer).toEqual(not(notRun(5)));
     chmodSync(configuration, 0o000);
     const unread = not(message("step-not-judged", { run: RUN, step: 5, fault: "the configuration of the project cannot be read, so what it asks is not known" }));
     expect(await answer(claude, "run_advance", { steps: [5] })).toEqual(unread);
@@ -475,9 +475,9 @@ describe("run advance", () => {
     await using claude = open(one);
     await using other = session(planted(MEASURES_NOTHING_ITSELF), { session: ALONE }, one);
     await runTheTests(other);
-    expect(await answer(claude, "run_advance", { steps: [5] })).toEqual(not(notRun(5)));
+    expect(offered(await answer(claude, "run_advance", { steps: [5] })).answer).toEqual(not(notRun(5)));
     await runTheTests(claude);
-    expect(await answer(claude, "run_advance", { steps: [5] })).toEqual(not(notRun(5), needsAFailure(one)));
+    expect(offered(await answer(claude, "run_advance", { steps: [5] })).answer).toEqual(not(notRun(5), needsAFailure(one)));
 
     // A later run of a session whose shell loses a failure changes nothing of what is said of this one's.
     await runTheTests(other);

@@ -461,13 +461,13 @@ function approval(line: Line, run: Run): void {
   const direction = saidBy(line, run);
   const number = /^standing\.(\d+)$/.exec(key)?.[1];
   if (number !== undefined) return standing(line, run, number, direction);
-  if (/^D\d+$/.test(key)) return run.say({ kind: "decision-ruled", decision: idOf(parseId("decision", key), NO_ID), ruling: words(run, line.get("said")), direction });
+  if (/^D\d+$/.test(key)) return run.say({ kind: "decision-ruled", decision: idOf(parseId("decision", key), NO_ID), ruling: words(run, line.get("said")), settled: null, direction });
   if (/^AC-/.test(key)) return lost("line approval of a criterion");
-  if (key === "size-room") return run.say({ kind: "allowance-raised", allowance: "landing-size", to: numberIn(line, "n"), direction });
+  if (key === "size-room") return run.say({ kind: "allowance-raised", allowance: "landing-size", to: numberIn(line, "n"), adds: null, direction });
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
-  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, direction });
+  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, number: null, direction });
 }
 function standing(line: Line, run: Run, number: string, direction: AtPrompt): void {
   const permission = idOf(parseId("permission", `standing-${number}`), NO_ID);
@@ -478,9 +478,9 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   const early = /^approval:([^,*]+)$/.exec(scope)?.[1];
   const kind = act !== null ? "standing-permission-given" : scope === "ruling" ? "standing-ruling-given" : "approval-given";
   run.so.standing.set(number, kind);
-  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", direction });
+  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", words: line.get("said"), direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
-  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, direction });
+  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, number: idOf(parseId("early-approval", `standing-${number}`), NO_ID), direction });
 }
 function endStanding(run: Run, number: string, direction: AtPrompt): void {
   const given = run.so.standing.get(number);
@@ -588,9 +588,9 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   ruling,
   decision: (line, run) => {
     const decision = idOf(parseId("decision", line.need("d")), NO_ID);
-    if (line.get("verb") === "ruled") return run.say({ kind: "decision-ruled", decision, ruling: words(run, line.get("said")), direction: byOrchestrator(line) ? null : saidBy(line, run) });
+    if (line.get("verb") === "ruled") return run.say({ kind: "decision-ruled", decision, ruling: words(run, line.get("said")), settled: null, direction: byOrchestrator(line) ? null : saidBy(line, run) });
     const options = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => line.get(`opt${String(n)}`)).filter((one) => one !== null);
-    run.say({ kind: "decision-put", decision, question: words(run, line.get("title")), options, recommended: line.get("rec") });
+    run.say({ kind: "decision-put", decision, question: words(run, line.get("title")), options, recommended: line.get("rec"), whole: null });
   },
   waiver: (line, run) => run.say({ kind: "waiver-given", of: line.get("ac") ?? line.get("question") ?? line.need("ground"), commit: commitOf(line.get("head")), reason: words(run, line.get("why") ?? line.get("said")), direction: saidBy(line, run) }),
   order: (line, run) => run.say(line.get("act") === "lifted" ? { kind: "halt-ended", direction: saidBy(line, run) } : { kind: "halt-given", words: words(run, line.get("said")), direction: saidBy(line, run) }),
@@ -610,7 +610,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     const allowance = line.need("allowance");
     const named = allowanceNamed(allowance);
     if (!ALLOWANCES.some((one) => one === named)) return run.note("line raise of a limit that is gone");
-    run.say({ kind: "allowance-raised", allowance: named, to: numberIn(line, "to"), direction: saidBy(line, run) });
+    run.say({ kind: "allowance-raised", allowance: named, to: numberIn(line, "to"), adds: line.get("adds") === null ? null : numberIn(line, "adds"), direction: saidBy(line, run) });
   },
   hand: (line, run) => {
     const what = line.get("what") ?? "";
@@ -644,7 +644,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     const opinion = idOf(parseId("opinion", line.need("id")), NO_ID);
     const answer = line.get("answer");
     run.say({ kind: "opinion-asked", opinion, question: words(run, line.get("form")), documents: [] });
-    run.say({ kind: "opinion-given", opinion, result: answer === "pass" ? "agrees" : answer === "object" ? "objects" : "no-answer", file: null });
+    run.say({ kind: "opinion-given", opinion, result: answer === "pass" ? "agrees" : answer === "object" ? "objects" : "no-answer", reason: null, file: null });
   },
 };
 
