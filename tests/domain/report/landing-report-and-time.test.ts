@@ -516,6 +516,12 @@ rule(scorecardFigureIsTold, wordings["scorecard-figure-is-told"],
   ],
   [["a figure the record does not hold", { ...SLOWEST, measured: null }]]);
 
+// The shell prints each of these by `printf`, which ends a value that is exactly halfway on an even figure.
+test("hours, the share of the plan and the slowest landing are written as the shell writes them where they stand exactly halfway", () => {
+  expect(wordings["length-of-the-run-is-told"]({ seconds: 2.25 * 3600, ended: "not-yet" })).toContain("2.2 h");
+  expect(wordings["work-against-the-plan-is-told"]({ tasks: 1, seconds: 75, minutes: 1, planned: 10 })).toContain("which is 0.12 of it");
+  expect(wordings["scorecard-figure-is-told"]({ figure: "slowest-landing", measured: 22.25, task: "T2", bound: "under", target: 15, met: "no" })).toContain("22.2 min");
+});
 rule(figuresAreNotRecorded, wordings["figures-are-not-recorded"],
   [["each figure that nothing was told of", { asked: ["returns-are-told", "halts-are-told", "slowest-landing"], told: ["returns-are-told"] }, { figures: ["halts-are-told", "slowest-landing"] }, ["the halts", "slowest landing"]]],
   [["a report that has all of them", { asked: ["returns-are-told"], told: ["returns-are-told"] }]]);
