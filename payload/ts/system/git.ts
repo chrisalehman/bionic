@@ -200,6 +200,10 @@ export const COMMANDS = {
   isHeldBy: (folder: string, { commit, by }: { readonly commit: Commit; readonly by: Commit }) =>
     command<boolean>(folder, ["merge-base", "--is-ancestor", "--end-of-options", commit, by], () => succeeded(true), { codes: new Map([[1, false]]) }),
 
+  /** Whether one of the files a commit holds has a line that the pattern describes. The files are named from the top of the worktree, and a `*` takes in the folders below. */
+  holdsLine: (folder: string, { commit, files, pattern }: { readonly commit: Commit; readonly files: string; readonly pattern: string }) =>
+    command<boolean>(folder, ["grep", "-q", "-I", "-G", "--no-textconv", "--no-recurse-submodules", "-e", pattern, commit, "--", `:(top)${files}`], () => succeeded(true), { codes: new Map([[1, false]]) }),
+
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
