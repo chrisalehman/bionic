@@ -96,7 +96,7 @@ const unread = ({ task, agent, instructions }: InstructedAgent): Instructed | nu
 };
 export const instructionIsToldToItsAgent = tells({
   name: "instruction-is-told-to-its-agent",
-  decides: "An agent is told each instruction that is to every agent or to its task once, with the next call of a tool it makes.",
+  decides: "An agent is told each instruction that is to every agent, to its task or to it alone once, with the next call of a tool it makes.",
   appliesTo: "tool-call-ended",
   decide: unread,
 });
