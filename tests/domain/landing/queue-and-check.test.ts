@@ -12,7 +12,7 @@ import {
   branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
   noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
-import { checkRules, checksAreTakenFromTheWorkingBranch, commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
+import { checkRules, releaseCheckIsTakenFromTheWorkingBranch,commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, queueRules } from "../../../payload/ts/domain/landing/queue.ts";
 import {
   integrationTaskWaitsForTheReviews, recordTaskHasNoWorktree, recordTaskRules, reviewTaskCoversTheHead, reviewTaskHasItsReview, taskNamesItsOneRecord, testTaskWaitsForAFullTestRun, walkTaskHasItsWalk,
@@ -368,7 +368,7 @@ describe("command-of-a-landing-check", () => {
 });
 
 const SET = { branch: "work", named: "a1b2", head: B, isHeld: true } as const;
-rule(checksAreTakenFromTheWorkingBranch, wordings["checks-are-taken-from-the-working-branch"],
+rule(releaseCheckIsTakenFromTheWorkingBranch, wordings["release-check-is-taken-from-the-working-branch"],
   [
     ["a commit of another branch, and a name that stands for none", { ...SET, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2", "work", B.slice(0, 12)]],
     ["a commit of which git did not say whether the branch holds it", { ...SET, isHeld: null }, { branch: "work", named: "a1b2", head: B, isKnown: false }, ["a1b2", "git could not say"]],

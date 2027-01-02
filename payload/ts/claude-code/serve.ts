@@ -3,7 +3,7 @@
 // with a failed start that it does not try again for a while. So this one goes on, and answers with the one sentence that says what is wrong.
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { BIONIC_VERSION, isAtLeast, OLDEST_CLAUDE_CODE } from "../core/version.ts";
-import { undecided } from "../events/outcome.ts";
+import { undecided } from "../events/event-result.ts";
 import { EVENT_NAMES, isEventName } from "../events/table.ts";
 import { type CannotRun, wordingOfCannotRun } from "../messages/cannot-run.ts";
 import { checkBun, unloaded } from "../system/bun.ts";

@@ -146,7 +146,7 @@ export interface RulingDoes {
 }
 /**
  * A no and a question sent back approve nothing. Neither does a ruling of the orchestrator's own: what waits for the decision waits for
- * the principal's word. Only the newest time it was put counts, so one that was put again and not yet ruled approves nothing either.
+ * the principal's direction. Only the newest time it was put counts, so one that was put again and not yet ruled approves nothing either.
  */
 export function whatARulingDoes(decision: DecisionId, ruling: Ruling | null, grants: readonly Grant[]): RulingDoes {
   if (ruling === null || ruling.by === "orchestrator") return { approves: null, declines: false, grants: [] };

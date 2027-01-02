@@ -10,7 +10,7 @@ import { folderOf, isUnder, isWithin, nameIn, pathIn } from "../../core/text/pat
 import type { Timestamp } from "../../core/time.ts";
 import { coresForAWritingAgent, noWritingAgentWithoutRoom, roomOfTheMachine } from "../../domain/admission/load-rules.ts";
 import { timesOfCommands, writersAtWork } from "../../domain/admission/slots.ts";
-import { noMoreWritersThanAllowed, noStartUnderAHalt, writersAllowed } from "../../domain/admission/start-rules.ts";
+import { noMoreWritingAgentsThanAllowed, noStartUnderAHalt, writingAgentsAllowed } from "../../domain/admission/start-rules.ts";
 import { takesAPlace, withoutAgentYet } from "../../domain/admission/who-starts.ts";
 import { briefNamedIn, readBrief } from "../../domain/agents/brief-reader.ts";
 import {
@@ -20,7 +20,7 @@ import {
 } from "../../domain/agents/briefs.ts";
 import { agentName, agentsHeld, beforeTheStart, entryOfAgent } from "../../domain/agents/entries.ts";
 import { isReadOnly } from "../../domain/agents/roles.ts";
-import { agentListNotRead, noAgentStartedFromWorktree, noAgentWorkWithoutEntry, noForegroundStartOfRoleAgent, noNameInUse, noWriterStartedByAgent, oneWriterForTask } from "../../domain/agents/rules.ts";
+import { agentListNotRead, noAgentStartedFromWorktree, noAgentWorkWithoutEntry, noForegroundStartOfRoleAgent, noNameInUse, noWritingAgentStartedByAgent, oneWritingAgentForTask } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { ActiveSession, AgentEntry, Brief, SessionState } from "../../domain/agents/types.ts";
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
@@ -32,7 +32,7 @@ import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { runOfCall } from "../../domain/run/session.ts";
 import { approvalIn, PLAN } from "../../domain/steps/approvals.ts";
 import { isAtWork } from "../../domain/steps/asked.ts";
-import { taskHasTheApprovalsItWaitsFor, writerStartsOnAnApprovedPlan } from "../../domain/steps/condition-rules.ts";
+import { taskHasTheApprovalsItWaitsFor, writingAgentStartsOnAnApprovedPlan } from "../../domain/steps/condition-rules.ts";
 import { addEntry, type ChangeResult, notKept, writeDocument } from "../../formats/change.ts";
 import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
@@ -93,21 +93,21 @@ type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Para
 const PROBE = [noStartWhereNothingCanBeWritten] as const;
 const READ = [runCanBeRead] as const;
 const HALT = [noStartUnderAHalt] as const;
-const APPROVED = [writerStartsOnAnApprovedPlan] as const;
+const APPROVED = [writingAgentStartsOnAnApprovedPlan] as const;
 const BOUND = [callHasAnOpenRun] as const;
 const NAMED = [noStartUnderNameOfSeveralTasks] as const;
 const WAITS = [taskHasTheApprovalsItWaitsFor] as const;
-const CALLED = [noWriterStartedByAgent, noAgentStartedFromWorktree, noForegroundStartOfRoleAgent] as const;
+const CALLED = [noWritingAgentStartedByAgent, noAgentStartedFromWorktree, noForegroundStartOfRoleAgent] as const;
 const DUE = [noStartWhileAFullTestRunIsDue] as const;
 const PLACES = [noStartPastTheNextFullTestRun] as const;
 const ROOM = [noWritingAgentWithoutRoom] as const;
-const ALLOWED = [noMoreWritersThanAllowed] as const;
+const ALLOWED = [noMoreWritingAgentsThanAllowed] as const;
 const NAME = [noNameInUse] as const;
 const ARTIFACT = [noStartWithArtifactOutside] as const;
 const PROTOTYPE = [noPrototypeForTask, noPrototypeWithoutItsWorktree, noPrototypeWriteWhereItShips] as const;
 const BRIEF = [noStartWithoutArtifact, noStartWithoutDuration, noStartWithFilesNotUnderstood] as const;
 const TASK = [noStartForUnknownTask, noStartUnderNameOfAnotherTask] as const;
-const WRITER = [oneWriterForTask] as const;
+const WRITER = [oneWritingAgentForTask] as const;
 const MADE = [noStartWithoutItsBrief, noStartWithChangedBrief, noStartWithBriefOfAnother] as const;
 const REUSE = [noStartWithoutSearchForReuse] as const;
 const KEPT = [noAgentWorkWithoutEntry] as const;
@@ -116,7 +116,7 @@ const TELLING = [agentListNotRead] as const;
 /** What is asked only where a run, its plan or a task of it is there is null where it is not. */
 interface Found extends Asked {
   readonly reading: InputOf<typeof runCanBeRead> | null;
-  readonly approved: InputOf<typeof writerStartsOnAnApprovedPlan> | null;
+  readonly approved: InputOf<typeof writingAgentStartsOnAnApprovedPlan> | null;
   readonly unbound: InputOf<typeof callHasAnOpenRun> | null;
   readonly waits: InputOf<typeof taskHasTheApprovalsItWaitsFor> | null;
   readonly place: InputOf<typeof noAgentStartedFromWorktree>["place"];
@@ -147,7 +147,7 @@ function withoutPlace({ places, asked, allowed }: Room): readonly Refusal[] {
   const past = places === null ? [] : consult(PLACES, places, [], "never");
   return [...(past.length > 0 ? past : consult(ROOM, asked, [], "never")), ...consult(ALLOWED, { writes: true, allowed, atWork: asked.atWork }, [], "never")];
 }
-const besideOthers = ({ start, run, made: { task } }: Asked, { session, others }: Sessions): InputOf<typeof oneWriterForTask> => ({ start, run: run?.run.run ?? null, task, session, others });
+const besideOthers = ({ start, run, made: { task } }: Asked, { session, others }: Sessions): InputOf<typeof oneWritingAgentForTask> => ({ start, run: run?.run.run ?? null, task, session, others });
 
 // ---- where the call is made
 
@@ -312,7 +312,7 @@ interface Room {
   /** Null where no task of the plan is started. */
   readonly places: InputOf<typeof noStartPastTheNextFullTestRun> | null;
   readonly asked: InputOf<typeof noWritingAgentWithoutRoom>;
-  readonly allowed: InputOf<typeof noMoreWritersThanAllowed>["allowed"];
+  readonly allowed: InputOf<typeof noMoreWritingAgentsThanAllowed>["allowed"];
   readonly capacity: WorkAsking["room"];
 }
 type OnPlan = Asked & { readonly run: RunUnderWay; readonly plan: Plan };
@@ -330,7 +330,7 @@ async function roomFor(asked: OnPlan, { set, followed, askedAt }: Limits, workin
   const machine = await machineNow({ entries, costs, askedAt, isShortOfCores: (now) => noWritingAgentWithoutRoom.decide({ ...one, machine: now })?.why === "cores" }, working);
   return {
     places: task === null ? null : { branch: followed, task: task.id, open: begunTasks(asked) }, asked: { ...one, machine },
-    allowed: writersAllowed.decide({ set, scale: plan.header.scale }), capacity: roomOfTheMachine.decide(machine),
+    allowed: writingAgentsAllowed.decide({ set, scale: plan.header.scale }), capacity: roomOfTheMachine.decide(machine),
   };
 }
 /** The tasks that were begun, are not over and take a place among those that write. */

@@ -10,7 +10,7 @@ import {
   type Answer, type DecisionToPut, type Grant, type HowSaid, isDecisionNumber, isNone, isSameQuestion, mayBeTyped, type Moves, needsThePrompt, type NoFit, noFitIn, onceName, type Ruling, type RulingDoes,
   type WaitingForAnAnswer, whatAnAnswerMoves, whatARulingDoes,
 } from "./decisions.ts";
-import { type PromptInRun, readPrompt, type ShownText, wasShown } from "./replies.ts";
+import { type PromptInRun, readPrompt, type ShownText, wasShown } from "./principal-directions.ts";
 import type { TypedReply } from "./types.ts";
 
 interface Of {

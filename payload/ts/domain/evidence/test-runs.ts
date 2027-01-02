@@ -169,7 +169,7 @@ export const isPassedOrReleasedOver = (is: HeadState["is"]): is is "passed" | "r
 /**
  * Whether the head passes its tests, by what was said in the order of the record. The newest full test run of a commit of the branch
  * decides. One that passed stands until code changes. One that failed stands until a later one passes, whatever was changed since, and the
- * principal's word goes over it until a later run has a result of its own.
+ * principal's direction goes over it until a later run has a result of its own.
  */
 export function headState(said: readonly SaidOfHead[]): HeadState {
   const newest = said.at(-1);

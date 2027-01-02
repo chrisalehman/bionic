@@ -114,10 +114,10 @@ payload/scripts/lib/dispatch.sh	134	dispatch_say	40b4671e9b85	refuses	no-start-p
 payload/scripts/lib/dispatch.sh	139	dispatch_say	80cfa32f023f	refuses	run-can-be-read
 payload/scripts/lib/dispatch.sh	147	dispatch_say	51194112f533	refuses	difference 12
 payload/scripts/lib/dispatch.sh	226	dispatch_say	86325af3f33d	refuses	run-can-be-read
-payload/scripts/lib/dispatch.sh	262	dispatch_say	781b9d3bce6c	refuses	no-more-writers-than-allowed
-payload/scripts/lib/dispatch.sh	268	dispatch_say	c065fc2469c6	refuses	no-more-writers-than-allowed
-payload/scripts/lib/dispatch.sh	275	dispatch_say	dae0cb0e1207	refuses	no-more-writers-than-allowed
-payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	no-more-writers-than-allowed
+payload/scripts/lib/dispatch.sh	262	dispatch_say	781b9d3bce6c	refuses	no-more-writing-agents-than-allowed
+payload/scripts/lib/dispatch.sh	268	dispatch_say	c065fc2469c6	refuses	no-more-writing-agents-than-allowed
+payload/scripts/lib/dispatch.sh	275	dispatch_say	dae0cb0e1207	refuses	no-more-writing-agents-than-allowed
+payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	no-more-writing-agents-than-allowed
 payload/scripts/lib/fill.sh	266	_fill_rows	011107e294ed	refuses	no-rule these words are of a list that is printed, and refuse nothing
 payload/scripts/lib/fill.sh	283	fill_start_free	23984da2dbab	refuses	no-rule these words are of a list that is printed, and refuse nothing
 payload/scripts/lib/fill.sh	318	_fill_place_free	c6206ec0c6ca	refuses	no-writing-agent-without-room

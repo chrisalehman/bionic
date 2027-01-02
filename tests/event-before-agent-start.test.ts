@@ -118,8 +118,8 @@ const CASES: Readonly<Record<string, Case>> = {
   "a plan that is gone": { then: (one) => { unlinkSync(planAt(one)); }, start: LOOKS, refused: [["run-can-be-read", { run: RUN, record: "read", plan: "absent" }]] },
   "a halt": { run: [{ kind: "halt-given", words: "wait for rain", direction: PROMPT }], start: LOOKS, refused: [["no-start-under-a-halt", { words: "wait for rain", at: at(1) }]] },
   "a halt that has ended": { run: [{ kind: "halt-given", words: "wait for rain", direction: PROMPT }, { kind: "halt-ended", direction: PROMPT }], start: LOOKS },
-  "a writing agent before the plan is approved": { unapproved: true, refused: [["writer-starts-on-an-approved-plan", { agentType: WRITER }]] },
-  "an agent of no type before the plan is approved": { unapproved: true, start: { type: null }, refused: [["writer-starts-on-an-approved-plan", { agentType: "" }]] },
+  "a writing agent before the plan is approved": { unapproved: true, refused: [["writing-agent-starts-on-an-approved-plan", { agentType: WRITER }]] },
+  "an agent of no type before the plan is approved": { unapproved: true, start: { type: null }, refused: [["writing-agent-starts-on-an-approved-plan", { agentType: "" }]] },
   "a read-only agent before the plan is approved": { unapproved: true, start: LOOKS },
   "a prototype before the plan is approved": { unapproved: true, start: tries() },
   "a writing agent of a session that directs no run, beside one that is open": {
@@ -135,7 +135,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a task that waits for the plan's approval alone": { tasks: [row("T1", "approval:plan")] },
 
   // who starts it, and where
-  "an agent starts one that writes": { start: { by: WRITER }, refused: [["no-writer-started-by-agent", { agent: "a1", type: WRITER, mayStart: ["bionic:researcher", "bionic:test-runner", "bionic:auditor", "bionic:critic", "Explore", "Plan"] }]] },
+  "an agent starts one that writes": { start: { by: WRITER }, refused: [["no-writing-agent-started-by-agent", { agent: "a1", type: WRITER, mayStart: ["bionic:researcher", "bionic:test-runner", "bionic:auditor", "bionic:critic", "Explore", "Plan"] }]] },
   "an agent starts one that only reads": { start: { ...LOOKS, by: WRITER } },
   "a start from inside a worktree": { worktrees: { w1: { agent: "digger-T1" } }, start: { from: ".worktrees/w1" }, refused: [["no-agent-started-from-worktree", { worktree: "<project>/.worktrees/w1", checkout: "<project>" }]] },
   "an agent starts one that only reads from inside a worktree": { worktrees: { w1: { agent: "digger-T1" } }, start: { ...LOOKS, by: WRITER, from: ".worktrees/w1" } },
@@ -149,10 +149,10 @@ const CASES: Readonly<Record<string, Case>> = {
   },
   "a read-only agent at that moment": { head: ["regression: 2"], tasks: [row("T1"), row("T2")], run: [begun("T2")], then: landed("c.ts"), start: LOOKS },
   "one more agent that writes than the principal allows": {
-    head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], entries: [agent("digger-T2", { task: task("T2") })], refused: [["no-more-writers-than-allowed", { atMost: 1, by: "principal", atWork: ["digger-T2"] }]],
+    head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], entries: [agent("digger-T2", { task: task("T2") })], refused: [["no-more-writing-agents-than-allowed", { atMost: 1, by: "principal", atWork: ["digger-T2"] }]],
   },
   "one more than that, where a task was begun and has no agent yet": {
-    head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], run: [begun("T2")], refused: [["no-more-writers-than-allowed", { atMost: 1, by: "principal", atWork: ["T2"] }]],
+    head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], run: [begun("T2")], refused: [["no-more-writing-agents-than-allowed", { atMost: 1, by: "principal", atWork: ["T2"] }]],
   },
   "as many as the principal allows, with its own task begun": { head: ["parallel-budget: source=user writers=1"], run: [begun("T1")] },
   "a read-only agent beside as many as are allowed": { head: ["parallel-budget: source=user writers=1"], entries: [agent("digger-T2")], start: LOOKS },
@@ -160,8 +160,8 @@ const CASES: Readonly<Record<string, Case>> = {
   // its name and its task
   "a name in use": { entries: [agent("digger-T1")], refused: [["no-name-in-use", { name: "digger-T1", state: "starting" }]] },
   "the name of an agent whose entry is closed": { entries: [agent("digger-T1"), closed("digger-T1")] },
-  "a task another agent writes on": { entries: [agent("other", { task: task("T1") })], refused: [["one-writer-for-task", { task: "T1", writer: "other", session: SESSION, ofThisSession: true }]] },
-  "a task an agent of another session writes on": { then: ofAnother(agent("other", { task: task("T1") })), refused: [["one-writer-for-task", { task: "T1", writer: "other", session: OTHER, ofThisSession: false }]] },
+  "a task another agent writes on": { entries: [agent("other", { task: task("T1") })], refused: [["one-writing-agent-for-task", { task: "T1", writer: "other", session: SESSION, ofThisSession: true }]] },
+  "a task an agent of another session writes on": { then: ofAnother(agent("other", { task: task("T1") })), refused: [["one-writing-agent-for-task", { task: "T1", writer: "other", session: OTHER, ofThisSession: false }]] },
   "a task the plan does not have": { start: { brief: [...OWES, "Row: T9", REUSE], name: "digger" }, refused: [["no-start-for-unknown-task", { task: "T9", tasks: ["T1", "T2"] }]] },
   "a name of another task than the brief's": {
     start: { name: "digger-T2" }, refused: [["no-start-under-name-of-another-task", { name: "digger-T2", task: "T1", ofName: ["T2"] }]],
@@ -201,7 +201,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a start with much that is wrong": {
     unapproved: true, entries: [agent("digger-T1")], start: { foreground: true, brief: ["Row: T1"] },
     refused: [
-      ["writer-starts-on-an-approved-plan", { agentType: WRITER }], ["no-foreground-start-of-role-agent", { type: WRITER }], ["no-name-in-use", { name: "digger-T1", state: "starting" }],
+      ["writing-agent-starts-on-an-approved-plan", { agentType: WRITER }], ["no-foreground-start-of-role-agent", { type: WRITER }], ["no-name-in-use", { name: "digger-T1", state: "starting" }],
       ["no-start-without-artifact", { task: "T1" }], ["no-start-without-duration", { stated: "" }], ["no-start-without-search-for-reuse", { task: "T1", stated: "" }],
     ],
   },

@@ -272,6 +272,6 @@ test("a criterion is said to be met by the test a page names beside it, as the d
   const one = page("met.md", `${reading(at.base, at.fix, "evidence", "pass")}${table}`, "evidence", at.fix, "pass");
   const corrected: Entry = { kind: "criterion-test-changed", criterion: "AC-1.2", from: "tests/b.test.ts § TWO", to: "tests/b.test.ts § OTHER", direction: PROMPT };
   const [read] = readings((await reviewed([one, corrected], { tests: [{ file: "tests/a.test.ts", title: "ONE" }] })).evidence);
-  expect(read?.verdicts.map(({ criterion, test: named }) => [criterion, named?.title ?? null])).toEqual([["AC-1.1", "ONE"], ["AC-1.2", "TWO"], ["AC-1.3", null]]);
+  expect(read?.criterionResults.map(({ criterion, test: named }) => [criterion, named?.title ?? null])).toEqual([["AC-1.1", "ONE"], ["AC-1.2", "TWO"], ["AC-1.3", null]]);
   expect([read?.from.commit, read?.scope]).toEqual([at.base, "piece"]);
 }, LIMIT);

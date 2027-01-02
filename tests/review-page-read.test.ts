@@ -89,7 +89,7 @@ describe("READ", () => {
       tests: [{ file: "tests/a.test.ts", title: "DIG" }, { file: "tests/a.test.ts", title: "DIG-MORE" }],
     };
     const read = reviewAsRead("/docs/record/a.md", readingsIn(PAGE), names);
-    expect(read?.criteria.map(({ criterion, test }) => [criterion, test?.title ?? null])).toEqual([["AC-1.1", "DIG-MORE"], ["AC-1.2", "DIG"], ["AC-1.3", null]]);
+    expect(read?.criterionResults.map(({ criterion, test }) => [criterion, test?.title ?? null])).toEqual([["AC-1.1", "DIG-MORE"], ["AC-1.2", "DIG"], ["AC-1.3", null]]);
     expect(read?.parts.at(-1)).toEqual({ cause: "1", name: "restates", says: "/docs/record/wave-09/critic.md#3" });
     const both = reviewAsRead("/docs/record/a.md", readingsIn(PAGE + LATER), names);
     expect(both).toMatchObject({
@@ -181,7 +181,7 @@ describe("CAUSES", () => {
 describe("VERDICTS", () => {
   /** The shell reads the last table of the whole page, so only pages of one reading are compared. */
   const ofOneReading = [...made, ...ofThePast].filter((text) => readingsIn(text).length === 1);
-  const verdictsOf = (text: string): readonly string[] => pageOf(text).criteria.flatMap(({ criterion, says }) => {
+  const verdictsOf = (text: string): readonly string[] => pageOf(text).criterionResults.flatMap(({ criterion, says }) => {
     const result = criterionResultIn(says);
     return result === null ? [] : [`${criterion}\t${result.toUpperCase()}`];
   }).toSorted();

@@ -29,25 +29,25 @@ export const takesAPlace = (task: Task): boolean => !LEAVE_A_RECORD.has(task.kin
 export const withoutAgentYet = (begun: readonly TaskId[], agents: readonly Pick<AgentEntry, "task">[]): readonly TaskId[] => begun.filter((task) => !agents.some((one) => one.task === task));
 
 /** How many agents that write may work at once, and who said so. */
-export type WritersAllowed = { readonly atMost: number; readonly by: "principal" | "scale" };
+export type WritingAgentsAllowed = { readonly atMost: number; readonly by: "principal" | "scale" };
 /** A number the principal set stands over the one of the plan's scale. Null where nobody set one. */
-export function allowedWriters({ set, scale }: { readonly set: number | null; readonly scale: Scale | null }): WritersAllowed | null {
+export function allowedWriters({ set, scale }: { readonly set: number | null; readonly scale: Scale | null }): WritingAgentsAllowed | null {
   if (set !== null) return { atMost: set, by: "principal" };
   const ofScale = scale === null ? null : SCALE_PROFILES[scale].writersAtMost;
   return ofScale === null ? null : { atMost: ofScale, by: "scale" };
 }
 
 /** How many more the allowed number leaves, with so many at work. */
-export const leftOf = ({ atMost }: WritersAllowed, atWork: number): number => Math.max(0, atMost - atWork);
+export const leftOf = ({ atMost }: WritingAgentsAllowed, atWork: number): number => Math.max(0, atMost - atWork);
 
-interface Writers {
-  readonly allowed: WritersAllowed | null;
+interface WritingAgents {
+  readonly allowed: WritingAgentsAllowed | null;
   readonly atWork: number;
   /** The places the plan leaves before its next full test run, as they are counted for the rule on them. Null where none are counted. */
   readonly beforeTheTestRun: number | null;
 }
 /** How many more agents that write may start. Null where nothing limits them. */
-export function writersFree({ allowed, atWork, beforeTheTestRun }: Writers): number | null {
+export function writersFree({ allowed, atWork, beforeTheTestRun }: WritingAgents): number | null {
   const limits = [...(allowed === null ? [] : [leftOf(allowed, atWork)]), ...(beforeTheTestRun === null ? [] : [beforeTheTestRun])];
   return limits.length === 0 ? null : Math.min(...limits);
 }

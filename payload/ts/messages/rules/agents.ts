@@ -40,12 +40,12 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-write-by-read-only-agent": ({ role }) => `bionic: an agent of the role ${role} writes no file. What it found belongs in its report.`,
   "no-commit-by-read-only-agent": ({ role }) => `bionic: an agent of the role ${role} commits nothing. Leave the files as they are and send the report; the orchestrator lands the work.`,
 
-  "no-writer-started-by-agent": ({ type, mayStart }) =>
+  "no-writing-agent-started-by-agent": ({ type, mayStart }) =>
     `bionic: an agent cannot start ${type === "" ? "an agent of no type" : `an agent of the type ${type}`}, because it may change files and only the orchestrator starts those. An agent may start one of: ${mayStart.join(", ")}. For any other, report to the orchestrator what is needed.`,
   "no-agent-started-from-worktree": ({ worktree, checkout }) =>
     `bionic: no agent is started from the worktree ${worktree}, which belongs to the agent it was made for. Start the agent from the main checkout, ${checkout}.`,
   "no-name-in-use": ({ name, state }) => `bionic: the name ${name} is in use: an open entry of this session's agent list holds it, and its agent is ${state}. Close that entry once its agent is done, or start this one under another name.`,
-  "one-writer-for-task": ({ task, writer, session, ofThisSession }) =>
+  "one-writing-agent-for-task": ({ task, writer, session, ofThisSession }) =>
     `bionic: task ${task} has a writing agent already, ${writer === "" ? "one with no name" : writer}, whose entry is open in ${ofThisSession ? "this session" : `session ${session}`}. Two would write in one worktree. Let it finish, or stop it${ofThisSession ? "" : " once this session has taken it over"}, and close its entry; then start this agent again.`,
   "no-foreground-start-of-role-agent": ({ type }) => `bionic: an agent of the type ${type} is started in the background. Only then is its id known while it works, and with it its task. Start it again in the background.`,
   "no-agent-work-without-entry": ({ why }) => `bionic: no agent was set to work, because its entry on the agent list could not be kept: ${why}. No rule could later say whose agent it is. Mend the cause and try again.`,

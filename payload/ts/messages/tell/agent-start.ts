@@ -25,7 +25,7 @@ export const wordings: Wordings<Facts> = {
   // The agent knows its task where the harness's report does not say it, so the condition is the agent's to judge.
   "agent-start-instructions": ({ numbers, tasks, words }) => {
     const condition = (task = ""): string => (task === "" ? "" : `only if your task is ${task}: `);
-    return ["Standing instructions of this run; each binds you until it is lifted:", ...numbers.map((number, i) => `instruction: ${number} — ${condition(tasks[i])}${words[i] ?? ""}`)].join("\n");
+    return ["Standing instructions of this run; each binds you until it is withdrawn:", ...numbers.map((number, i) => `instruction: ${number} — ${condition(tasks[i])}${words[i] ?? ""}`)].join("\n");
   },
   "agent-start-instructions-to-read": () => "Standing instructions of this run bind you, and they are not written here: read them before anything else, with bionic's tool instruction_list.",
 };

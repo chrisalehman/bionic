@@ -10,7 +10,7 @@ import { deadlineIn } from "../system/signals.ts";
 import { putEntry } from "../system/store.ts";
 import type { Handler } from "./handler.ts";
 import { joined } from "./joining.ts";
-import { NOTHING, type Outcome, undecided } from "./outcome.ts";
+import { type EventResult, NOTHING, undecided } from "./event-result.ts";
 import { deadlineOf, type EventInput, type EventName, TABLE } from "./table.ts";
 
 /** The longest the system is waited for when it is asked which process this is. */
@@ -39,7 +39,7 @@ export function lateEntries({ store, clock }: Means): OnLate {
  * It is the handler's own answer where that comes before the deadline. A handler that fails fails this call too, unless it had told of
  * a refusal: the harness is then given a failed answer, on which an event that fails closed blocks.
  */
-export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Outcome> {
+export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<EventResult> {
   const { clock } = means;
   const seconds = deadlineOf(name);
   const deadline = clock.passed() + seconds;
@@ -47,9 +47,9 @@ export async function answerEvent<Name extends EventName>(name: Name, handler: H
   if (unwanted.aborted) stop.abort();
   unwanted.addEventListener("abort", () => stop.abort(), { once: true });
 
-  const told: { refusal: Outcome | null } = { refusal: null };
-  const refused = (one: Outcome): boolean => one.decision === "refused";
-  const own = async (): Promise<Outcome> => {
+  const told: { refusal: EventResult | null } = { refusal: null };
+  const refused = (one: EventResult): boolean => one.decision === "refused";
+  const own = async (): Promise<EventResult> => {
     const answer = await handler(input, {
       ...means, deadline, over: stop.signal,
       refused: (one) => {

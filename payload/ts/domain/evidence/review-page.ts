@@ -25,7 +25,7 @@ export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criteria"> {
    */
   readonly ranges: readonly ({ readonly from: WrittenCommit; readonly to: WrittenCommit } | null)[];
   /** What it says of each criterion, and the test it names beside that. */
-  readonly criteria: readonly { readonly criterion: string; readonly says: string; readonly test: NamedTest | null }[];
+  readonly criterionResults: readonly { readonly criterion: string; readonly says: string; readonly test: NamedTest | null }[];
   /** A cause it restates is given by the file of the earlier review, as its entry names it, a number sign and the number. */
   readonly parts: ReadingLines["parts"];
 }
@@ -54,7 +54,7 @@ export function reviewAsRead(file: string, readings: readonly ReadingLines[], { 
   return {
     ...lines, file,
     ranges: readings.map(({ range }) => (range === null ? null : { from: commit(range.from), to: commit(range.to) })),
-    criteria: criteria.map(({ criterion, says, line }) => ({ criterion, says, test: tests.find((test) => namesWhole(line, test)) ?? null })),
+    criterionResults: criteria.map(({ criterion, says, line }) => ({ criterion, says, test: tests.find((test) => namesWhole(line, test)) ?? null })),
     parts: parts.map(({ cause, name, says }) => ({ cause, name, says: name === "restates" && says.includes("#") ? `${fileOf(says.slice(0, says.lastIndexOf("#")))}${says.slice(says.lastIndexOf("#"))}` : says })),
   };
 }
@@ -96,7 +96,7 @@ export interface WrittenCause {
   readonly restates: { readonly file: string; readonly cause: number } | null;
 }
 
-export interface Verdict {
+export interface ResultOfCriterion {
   readonly criterion: string;
   readonly result: CriterionResult;
   readonly test: NamedTest | null;
@@ -110,12 +110,12 @@ export interface ReviewPage {
   /** The commits it read: from the one, without it, to the other. */
   readonly from: WrittenCommit;
   readonly to: WrittenCommit;
-  readonly verdicts: readonly Verdict[];
+  readonly criterionResults: readonly ResultOfCriterion[];
   readonly causes: readonly WrittenCause[];
 }
 /** What stands for the page of a reading where nobody can read it any more: what it found is not known, so it passed nothing. */
 export const pageNotRead = (question: ReviewQuestion, commit: Id<"commit">): ReviewPage =>
-  ({ question, result: "fail", scope: "piece", from: { written: commit, commit }, to: { written: commit, commit }, verdicts: [], causes: [] });
+  ({ question, result: "fail", scope: "piece", from: { written: commit, commit }, to: { written: commit, commit }, criterionResults: [], causes: [] });
 
 const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
 const isNumber = (words: string): boolean => /^[1-9]\d*$/.test(words);
@@ -249,10 +249,10 @@ export function resultFault({ head, answers, causes }: ReviewAsRead, { question,
 }
 
 /** The criteria that an evidence review says are refuted while none of its causes shows one. */
-export function refutedByNoCause({ criteria, parts }: ReviewAsRead, { question }: AskedReview): readonly string[] {
+export function refutedByNoCause({ criterionResults, parts }: ReviewAsRead, { question }: AskedReview): readonly string[] {
   if (question !== "evidence") return [];
   const shown = new Set(refutedIn(parts));
-  return [...new Set(criteria.filter(({ says }) => criterionResultIn(says) === "refuted").map(({ criterion }) => criterion))].filter((criterion) => !shown.has(criterion));
+  return [...new Set(criterionResults.filter(({ says }) => criterionResultIn(says) === "refuted").map(({ criterion }) => criterion))].filter((criterion) => !shown.has(criterion));
 }
 
 // ---- the review it gives
@@ -281,9 +281,9 @@ export function reviewPage(read: ReviewAsRead, asked: AskedReview): ReviewPage |
       files: [...new Set(files)], refutes: refutedIn(own), restates: restatedIn(part("restates")),
     }];
   });
-  const verdicts = read.criteria.flatMap(({ criterion, says: words, test }): readonly Verdict[] => {
+  const criterionResults = read.criterionResults.flatMap(({ criterion, says: words, test }): readonly ResultOfCriterion[] => {
     const found = criterionResultIn(words);
     return found === null ? [] : [{ criterion, result: found, test }];
   });
-  return { question: asked.question, result, scope, from: range.from, to: range.to, verdicts, causes };
+  return { question: asked.question, result, scope, from: range.from, to: range.to, criterionResults, causes };
 }
