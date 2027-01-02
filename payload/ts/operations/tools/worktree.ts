@@ -19,7 +19,7 @@ import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { type Commit, COMMANDS, type GitCommand, type NotAnswered } from "../../system/git.ts";
+import { type Commit, COMMANDS, type GitCommand } from "../../system/git.ts";
 import { freeDiskAt, roomTakenBy } from "../../system/load.ts";
 import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
@@ -28,7 +28,7 @@ import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
 import { namedPath } from "../asked.ts";
 import { byThisCore, type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
-import { askInTime } from "../git-answers.ts";
+import { askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
 import { runUnderWay } from "../run-read.ts";
 import { openRunOf } from "../runs.ts";
@@ -50,11 +50,6 @@ async function saidByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   if (answer.ok) return answer.value;
   const { why: code, said } = faultOfGit(answer.error);
   throw new Error(`git did not answer: ${code}${said === "" ? "" : `, ${said}`}`);
-}
-/** Why git did nothing, and its own words or the settings it was kept back for. What git says may hold a secret. */
-export function faultOfGit(error: NotAnswered): { readonly why: string; readonly said: string } {
-  if ("settings" in error) return { why: error.why, said: error.settings.map(({ name, file }) => `${name} in ${file}`).join(", ") };
-  return { why: error.why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
 }
 
 /** The text of the brief bionic made under an agent's name in a run. Null where it made none. */
