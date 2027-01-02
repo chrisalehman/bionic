@@ -26,6 +26,8 @@ export type Facts = {
   readonly "agent-taken-by-another": { readonly agent: string; readonly by: string };
   readonly "agent-left-to-others": { readonly agent: string; readonly role: string; readonly from: string; readonly because: "another-run" | "no-run" | "record-not-read" | "no-agent-id"; readonly run: string };
   readonly "agents-not-read": { readonly sessions: readonly string[] };
+  /** Said of an agent of this session's list. What it was given is recorded all the same. */
+  readonly "agent-perhaps-taken-over": { readonly agent: string; readonly sessions: readonly string[] };
 
   /** `why` is said of an agent that owes no artifact. `closed` is how its entry was closed, at `closedAt`. */
   readonly "agent-delivery": {
@@ -74,7 +76,7 @@ function readiness({ isRecorded, branch, commit, uncommitted, otherSessions, cor
 const LEFT: { readonly [Because in Facts["agent-left-to-others"]["because"]]: (run: string) => string } = {
   "another-run": (run) => `it works for another run, ${run}, and stays with the session that directs that one`,
   "no-run": () => "it was started for no run, so nobody can say that it is of this one",
-  "record-not-read": () => "the record of its session could not be read whole, and nothing this session did afterwards could rest on it. If the agent has ended, start the work again",
+  "record-not-read": () => "the record of its session could not be read whole, so how it stands is not known. If the agent has ended, start the work again",
   "no-agent-id": () => "its id is not known, so no message and no stop would reach it. If it has ended, start the work again",
 };
 
@@ -85,7 +87,7 @@ const BINDS: { readonly [To in Facts["ruling-of-agent"]["to"]]: string } = { "ev
 function ruled({ agent, ruling, task, byPrincipal, isClosed }: Facts["agent-ruled"]): string {
   return [
     `bionic: ruling ${ruling} was recorded for ${known(agent, "", task)}${byPrincipal ? ", under the principal's name" : ""}.`,
-    isClosed ? "Its entry is closed, so it is shown the ruling only once it is set to work again." : "It is shown the ruling with the next call of a tool it makes, and can neither commit nor land before it was.",
+    isClosed ? "Its entry is closed. It is shown the ruling only once it is set to work again and commits." : "It is shown the ruling when it next commits: that commit is refused once for it, and its work does not land before.",
     ...(task === "" ? [] : [`Another agent that is started for task ${task} has it too.`]),
   ].join(" ");
 }
@@ -130,6 +132,8 @@ export const wordings: Wordings<Facts> = {
   "agent-taken-by-another": ({ agent, by }) => `bionic: ${agent} was taken over by session ${by} in the same moment and belongs to that session.`,
   "agent-left-to-others": ({ agent, role, from, because, run }) => `bionic: ${known(agent, role, "")}, of session ${from}, was left as it is: ${LEFT[because](run)}.`,
   "agents-not-read": ({ sessions }) => `bionic: the records of ${counted(sessions.length, "session")} could not be read whole (${sessions.join(", ")}), so there may be an agent of theirs that is not named here.`,
+  "agent-perhaps-taken-over": ({ agent, sessions }) =>
+    `bionic: the records of ${counted(sessions.length, "session")} could not be read whole (${sessions.join(", ")}), so it is not known whether one of them took ${agent} over. If one did, ${agent} is that session's: leave it alone.`,
 
   "agent-delivery": delivery,
   "agent-not-of-run": ({ agent, run, agents }) => `bionic: no agent ${agent} was started for the run ${run}. ${agents.length === 0 ? "It has no agent." : `Its agents are: ${agents.join(", ")}.`}`,

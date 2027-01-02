@@ -1,7 +1,8 @@
 // What the tools on an agent's start and its work do: whether an agent can be started, the agents earlier sessions left and their takeover,
 // more time and more files for an agent, the rulings for one, and whether an agent delivered what its brief asks.
 import { consult } from "../../core/consult.ts";
-import type { RunName, SessionId, TaskId } from "../../core/ids.ts";
+import { parseId, type RunName, type SessionId, type TaskId } from "../../core/ids.ts";
+import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOfValue } from "../../core/text/digest.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
@@ -11,9 +12,9 @@ import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../..
 import { binds } from "../../domain/agents/instructions.ts";
 import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
-import { readPlan } from "../../domain/plan/reader.ts";
+import { readPlan, soundOf } from "../../domain/plan/reader.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
-import { callHasAnOpenRun, runOfACall } from "../../domain/run/rules.ts";
+import { callHasAnOpenRun, type ReadingOfRun, runCanBeRead, runOfACall } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { isAtWork } from "../../domain/steps/asked.ts";
 import type { AskForOpinion } from "../../domain/steps/opinions.ts";
@@ -33,6 +34,10 @@ type Says = ToolAnswer["says"];
 
 /** The sessions of which not every entry could be read, as they are told of. */
 const notReadTold = (sessions: ReadonlySet<SessionId>): Says => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
+
+/** The same of an agent that was looked for on this session's list: one of them may have it, whether it is on the list or not. */
+const doubtOf = (entry: AgentEntry | null, sessions: ReadonlySet<SessionId>): Says =>
+  entry === null || sessions.size === 0 ? notReadTold(sessions) : [{ message: "agent-perhaps-taken-over", facts: { agent: agentName(entry), sessions: [...sessions] } }];
 
 // ---- whether an agent can be started
 
@@ -172,10 +177,11 @@ interface MoreTime {
 }
 export async function extend({ agent: given, why, to }: MoreTime, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session: id }, ...working } = called;
-  const { session, agents } = await agentsHeldBy(id, working.store);
+  const { session, agents, notRead } = await agentsHeldBy(id, working.store);
   const entry = agentNamed(given, agents);
+  const doubt = doubtOf(entry, notRead);
   const refusals = consult(TIME_RULES, { session, given, entry }, openedIn(TIME_RULES, called), "at-first-refusal");
-  if (refusals.length > 0 || entry === null) return not(...refusals);
+  if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
 
   const span = to === null ? null : parseSpan(to);
   if (span?.ok === false) throw new Error(`${to} was taken for a span of time and is none`);
@@ -186,13 +192,14 @@ export async function extend({ agent: given, why, to }: MoreTime, called: Called
   if (notOpened !== null) return not({ message: "agent-not-opened", facts: { agent, fault: notOpened } });
   const fault = notKept(await addToSession(id, { kind: "agent-time-extended", agentCall, minutes, reason: why }, working, call));
   if (fault !== null) return not({ message: "agent-not-given-time", facts: { agent, wasOpened, fault } });
-  return did({ message: "agent-given-time", facts: { agent, minutes: minutes ?? "", wasOpened, why } });
+  return did({ message: "agent-given-time", facts: { agent, minutes: minutes ?? "", wasOpened, why } }, ...doubt);
 }
 
 // ---- more files
 
-/** In the order a call is judged: whether it names paths is asked before whose they are to be. */
-const FILE_RULES = [noWorkInInactiveSession, noAddedFilesNotUnderstood, noFilesForTaskNotStarted, noChangeToUnlistedAgent, noFilesForClosedEntry, noFilesAlreadyHeld] as const;
+/** Whether the call can be judged and names paths is asked before whose they are to be, which may rest on a plan that cannot be read. */
+const PATH_RULES = [noWorkInInactiveSession, noAddedFilesNotUnderstood] as const;
+const FILE_RULES = [noFilesForTaskNotStarted, noChangeToUnlistedAgent, noFilesForClosedEntry, noFilesAlreadyHeld] as const;
 
 interface MoreFiles {
   readonly agent: string;
@@ -202,27 +209,39 @@ interface MoreFiles {
 export async function addFiles({ agent: given, files: named, why }: MoreFiles, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session: id, run }, ...working } = called;
   const { store } = working;
-  const { session, agents } = await agentsHeldBy(id, store);
+  const { session, agents, notRead } = await agentsHeldBy(id, store);
   const entry = agentNamed(given, agents);
-  const [brief, task] = entry === null ? [null, await taskNotStarted(given, run, agents, store)] : [await briefOf(entry, store), null];
+  const doubt = doubtOf(entry, notRead);
   const { paths, notPaths } = filesIn(named);
+  const first = consult(PATH_RULES, { session, notPaths }, openedIn(PATH_RULES, called), "at-first-refusal");
+  if (first.length > 0) return not(...first);
+
+  const task = entry === null ? await taskNotStarted(given, run, agents, store) : succeeded(null);
+  if (!task.ok) return not(...consult([runCanBeRead] as const, task.error, [], "never"), ...doubt);
+  const brief = entry === null ? null : await briefOf(entry, store);
   const briefed = brief?.files ?? [];
-  const refusals = consult(FILE_RULES, { session, notPaths, task, given, entry, briefed, files: paths }, openedIn(FILE_RULES, called), "at-first-refusal");
-  if (refusals.length > 0 || entry === null) return not(...refusals);
+  const refusals = consult(FILE_RULES, { task: task.value, given, entry, briefed, files: paths }, openedIn(FILE_RULES, called), "at-first-refusal");
+  if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
 
   const held = [...new Set([...briefed, ...filesAdded(entry)])];
   const added = paths.filter((file) => !held.includes(file));
   const agent = agentName(entry);
   const fault = notKept(await addToSession(id, { kind: "agent-files-added", agentCall: entry.agentCall, files: added, reason: why }, working, call));
   if (fault !== null) return not({ message: "agent-not-given-files", facts: { agent, files: added, fault } });
-  return did({ message: "agent-given-files", facts: { agent, added, all: [...held, ...added], isBriefRead: entry.brief === null || brief !== null, why } });
+  return did({ message: "agent-given-files", facts: { agent, added, all: [...held, ...added], isBriefRead: entry.brief === null || brief !== null, why } }, ...doubt);
 }
-/** The task of the run's plan that is named, where this session holds no agent for it. A plan that cannot be read names none. */
-async function taskNotStarted(given: string, run: RunName | null, agents: readonly AgentEntry[], store: Called["store"]): Promise<TaskId | null> {
-  const own = run === null ? null : await runNamed(run, store);
-  if (own?.is !== "read" || own.plan === null || agents.some(({ task }) => task === given)) return null;
+/** The task of the run's plan that is named, where this session holds no agent for it. It fails where the plan cannot be read, for it may be one all the same. */
+async function taskNotStarted(given: string, run: RunName | null, agents: readonly AgentEntry[], store: Called["store"]): Promise<Result<TaskId | null, ReadingOfRun>> {
+  const named = parseId("task", given);
+  const own = run === null || !named.ok || agents.some(({ task }) => task === given) ? null : await runNamed(run, store);
+  if (own === null || own.is === "none" || !named.ok) return succeeded(null);
+  if (own.is === "not-read") return failed(own.reading);
+  // Nobody reads the plan of a run that is closed, and it starts no agent any more.
+  if (own.plan === null) return own.run.closed === null ? failed({ run: own.run.run, record: "read", plan: "absent" }) : succeeded(null);
   const reading = readPlan(own.plan);
-  return [...(reading.valid ? reading.plan : reading.sound).tasks.keys()].find((task) => task === given) ?? null;
+  // A row with a fault is a task of the plan too.
+  const isOfPlan = soundOf(reading).tasks.has(named.value) || (!reading.valid && reading.faults.some(({ in: at }) => at.part === "task" && at.task === given));
+  return succeeded(isOfPlan ? named.value : null);
 }
 
 // ---- rulings
@@ -245,9 +264,11 @@ interface Ruling {
  */
 export async function rule({ agent: given, text, cause, belongs, adds, keep }: Ruling, called: Called, ask: AskForOpinion): Promise<ToolAnswer> {
   const { caller, direction, store } = called;
-  const entry = agentNamed(given, (await agentsHeldBy(caller.session, store)).agents);
+  const { agents, notRead } = await agentsHeldBy(caller.session, store);
+  const entry = agentNamed(given, agents);
+  const doubt = doubtOf(entry, notRead);
   const refusals = consult(RULING_RULES, { given, entry }, openedIn(RULING_RULES, called), "never");
-  if (refusals.length > 0 || entry === null) return not(...refusals);
+  if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
   const { task, joined, run: itsRun } = entry;
   const [agent, to] = [agentName(entry), task === null ? joined?.agent ?? null : null];
   if (task === null && to === null) return not({ message: "agent-not-reached", facts: { agent } });
@@ -262,9 +283,9 @@ export async function rule({ agent: given, text, cause, belongs, adds, keep }: R
   const heard = opinion?.value.says ?? [];
   if (heard.some(({ says }) => says === "refuse")) return not(...heard);
 
-  const ruling = await giveInstruction({ words: text, task, agent: to, direction, own: { cause, belongs, adds, kept: keep } }, run.run, called);
+  const ruling = await giveInstruction({ words: text, task, agent: to, direction, own: direction === null ? { cause, belongs, adds, kept: keep } : null }, run.run, called);
   if (!ruling.ok) return not(...heard, { message: "agent-not-ruled", facts: { agent, fault: ruling.error } });
-  return did(...heard, { message: "agent-ruled", facts: { agent, ruling: ruling.value, task: task ?? "", byPrincipal: direction !== null, isClosed: !isOpen(entry) } });
+  return did(...heard, { message: "agent-ruled", facts: { agent, ruling: ruling.value, task: task ?? "", byPrincipal: direction !== null, isClosed: !isOpen(entry) } }, ...doubt);
 }
 
 /** Every instruction that binds the agent, with whether it was shown it. */

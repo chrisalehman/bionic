@@ -27,15 +27,15 @@ export async function allSessions(id: SessionId, store: Store): Promise<AllSessi
   return { session, others, notRead };
 }
 
-export interface Holding {
+export interface Holding extends Pick<AllSessions, "notRead"> {
   readonly session: SessionState;
   /** Those no other session took over from it, in the order of its record. */
   readonly agents: readonly AgentEntry[];
 }
-/** The agents a session holds. A record of another session that cannot be read takes none of them from it. */
+/** The agents a session holds. A record of another session that cannot be read takes none of them from it, so one of those may have any of them. */
 export async function agentsHeldBy(id: SessionId, store: Store): Promise<Holding> {
-  const { session, others } = await allSessions(id, store);
-  return { session, agents: agentsHeld([session, ...others]).filter(({ holder }) => holder === id).map(({ entry }) => entry) };
+  const { session, others, notRead } = await allSessions(id, store);
+  return { session, notRead, agents: agentsHeld([session, ...others]).filter(({ holder }) => holder === id).map(({ entry }) => entry) };
 }
 
 export interface AgentsOfRun extends Pick<AllSessions, "notRead"> {

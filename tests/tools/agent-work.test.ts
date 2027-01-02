@@ -262,6 +262,20 @@ describe("agent adopt", () => {
     for (const _ of [1, 2]) expect(await answer(claude, "agent_adopt")).toEqual(all);
     expect<unknown>(kept(one, ADOPTED)).toEqual([]);
   }, LIMIT);
+  test("where the record of the session it was taken from is damaged later, this session goes on, and what was read of the agent holds", async () => {
+    const one = underWay();
+    start(one, "digger", { of: EARLIER, task: "T1" });
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_adopt")).toEqual(done(takenOver("digger", { task: "T1" }), delivery("digger", { task: "T1" })));
+    keepLines(one, ["{}"], EARLIER);
+    const [why, sessions] = ["the tests take longer", [EARLIER]];
+    expect(await answer(claude, "agent_extend", { agent: "digger", why })).toEqual(done(message("agent-given-time", { agent: "digger", minutes: "", wasOpened: false, why }), message("agent-perhaps-taken-over", { agent: "digger", sessions })));
+    // With no start to read the agent is on no list, and everything else of the session stands.
+    chmodSync(keptAt(one, sessionRecord.place, { session: EARLIER }), 0);
+    start(one, "filler");
+    expect(await answer(claude, "agent_extend", { agent: "digger", why })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "digger" }), message("agents-not-read", { sessions })));
+    expect((await answer(claude, "agent_extend", { agent: "filler", why }))[1]).toBe(false);
+  }, LIMIT);
   test("what cannot be recorded is not taken over, which is said", async () => {
     const one = underWay();
     start(one, "digger", { of: EARLIER });
@@ -343,6 +357,15 @@ describe("agent extend", () => {
     for (const agent of ["nobody", "digger"]) expect(await answer(claude, "agent_extend", { agent, why })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent })));
     expect<unknown>(kept(one, CHANGES)).toEqual([]);
   }, LIMIT);
+  test("where another session's record is damaged it may have taken the agent over, which is said, and so of an agent that is on no list", async () => {
+    const one = underWay();
+    start(one, "digger");
+    keepLines(one, ["{}"], EARLIER);
+    await using claude = inSession(one, SESSION);
+    const sessions = [EARLIER];
+    expect(await answer(claude, "agent_extend", { agent: "digger", why })).toEqual(done(message("agent-given-time", { agent: "digger", minutes: "", wasOpened: false, why }), message("agent-perhaps-taken-over", { agent: "digger", sessions })));
+    expect(await answer(claude, "agent_extend", { agent: "nobody", why })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "nobody" }), message("agents-not-read", { sessions })));
+  }, LIMIT);
   test("a session that is not active is refused, though it directs the run", async () => {
     const one = repositoryWorld();
     beginRun(one, ago(60 * MINUTE), PLAN);
@@ -405,6 +428,35 @@ describe("agent add-files", () => {
     await using claude = inSession(one, SESSION);
     expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("no-files-for-task-not-started", { task: "T2" })));
     for (const agent of ["T1", "nobody"]) expect(await answer(claude, "agent_add-files", given(agent, "b.ts"))).toEqual(not(ruled("no-change-to-unlisted-agent", { agent })));
+  }, LIMIT);
+  test("a task is the plan's also where its row has a fault", async () => {
+    const one = repositoryWorld();
+    beginRun(one, ago(60 * MINUTE), PLAN.replace("| T2 | 4 | build |", "| T2 | 4 | dig |"));
+    activate(one, SESSION);
+    await using claude = inSession(one, SESSION);
+    expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("no-files-for-task-not-started", { task: "T2" })));
+    expect(await answer(claude, "agent_add-files", given("T3", "b.ts"))).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "T3" })));
+  }, LIMIT);
+  test("where the plan cannot be read that is said, and nobody is said to be on no list; an agent that is on it is given its files all the same", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    await using claude = inSession(one, SESSION);
+    chmodSync(planAt(one), 0);
+    expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "not-read" })));
+    expect(await answer(claude, "agent_add-files", given("T2", "all the tests"))).toEqual(not(ruled("no-added-files-not-understood", { notPaths: ["all the tests"] })));
+    // What the agent's own task is need not be asked of the plan.
+    expect(await answer(claude, "agent_add-files", given("T1", "b.ts"))).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "T1" })));
+    unlinkSync(planAt(one));
+    expect(await answer(claude, "agent_add-files", given("T2", "b.ts"))).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "absent" })));
+    expect(await answer(claude, "agent_add-files", given("digger", "b.ts"))).toEqual(gave("digger", ["b.ts"], ["b.ts"]));
+  }, LIMIT);
+  test("where another session's record is damaged it may have taken the agent over, which is said", async () => {
+    const one = underWay();
+    start(one, "digger");
+    keepLines(one, ["{}"], EARLIER);
+    await using claude = inSession(one, SESSION);
+    const words = message("agent-given-files", { agent: "digger", added: ["b.ts"], all: ["b.ts"], isBriefRead: true, why });
+    expect(await answer(claude, "agent_add-files", given("digger", "b.ts"))).toEqual(done(words, message("agent-perhaps-taken-over", { agent: "digger", sessions: [EARLIER] })));
   }, LIMIT);
   test("an agent whose entry is closed is given none until the entry is opened again", async () => {
     const one = underWay();
@@ -592,8 +644,21 @@ describe("agent rule", () => {
     expect([no.before.decision, no.ran, given(one)]).toEqual(["asked", false, []]);
     const yes = await call(claude, "agent_rule", asks);
     expect(answerOf(yes)).toEqual(done(toldOf("digger", "I1", { task: "T1", byPrincipal: true })));
-    expect(given(one)).toEqual([instruction("I1", { ...T1, direction: { how: "permission-prompt", call: idOf("tool-call", yes.id) } })]);
+    expect(given(one)).toEqual([instruction("I1", { ...T1, own: null, direction: { how: "permission-prompt", call: idOf("tool-call", yes.id) } })]);
     expect(opinions(one)).toEqual([]);
+  }, LIMIT);
+  test("what is promised is what happens: the agent is shown it as it commits", async () => {
+    const one = underWay();
+    start(one, "digger", { task: "T1" });
+    start(one, "filler", { task: "T2", closed: "ended" });
+    keepLines(one, ["{}"], EARLIER);
+    await using claude = inSession(one, SESSION);
+    const sessions = [EARLIER];
+    const [words] = await answer(claude, "agent_rule", { agent: "digger", ...RULED });
+    expect(words).toContain("It is shown the ruling when it next commits");
+    expect(words.endsWith(message("agent-perhaps-taken-over", { agent: "digger", sessions }))).toBe(true);
+    expect((await answer(claude, "agent_rule", { agent: "filler", ...RULED }))[0]).toContain("It is shown the ruling only once it is set to work again and commits");
+    expect(await answer(claude, "agent_rule", { agent: "nobody", ...RULED })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "nobody" }), message("agents-not-read", { sessions })));
   }, LIMIT);
   test("over an objection nothing is recorded until it is kept with a reason, and a reason is taken over an objection alone", async () => {
     const one = underWay();

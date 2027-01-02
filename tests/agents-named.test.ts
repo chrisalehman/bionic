@@ -54,6 +54,7 @@ test("another session's damaged record is named and what it holds is given, and 
   const store = await storeOf(one);
   const { agents, notRead } = await agentsOfRun(RUN, OWN_ID, store);
   expect([callsOf(agents), [...notRead]]).toEqual([["a", "b"].map(call), [idOf("session", DAMAGED)]]);
+  expect([...(await agentsHeldBy(OWN_ID, store)).notRead]).toEqual([idOf("session", DAMAGED)]);
   expect((await allSessions(OWN_ID, store)).others.map(({ session }) => session)).toEqual([idOf("session", DAMAGED)]);
   await expect(allSessions(idOf("session", DAMAGED), store)).rejects.toThrow();
 });
