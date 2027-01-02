@@ -100,7 +100,7 @@ hooks/session-poker.sh	1716	-	9444a13d8573	refuses	interval-can-be-taken
 hooks/session-poker.sh	1721	-	50904462857a	refuses	interval-can-be-taken
 hooks/session-poker.sh	1722	-	eebbbf0e94bc	refuses	interval-can-be-taken
 hooks/watch-witness.sh	24	-	39bc91ccae1c	refuses	difference 20
-hooks/watch.sh	75	-	2803330afd67	tells	no-rule only the words before the actions that are told; each action is told by a rule of its own
+hooks/watch.sh	75	-	2803330afd67	tells	prompt-is-told-what-stands
 hooks/watch.sh	126	w_failed	1fafbfcae0a9	tells	failing-monitor-is-told
 hooks/watch.sh	128	w_failed	8d116bce28ca	tells	failing-monitor-is-told
 payload/scripts/lib/dispatch.sh	91	dispatch_say	ea2ba774929c	refuses	difference 20
