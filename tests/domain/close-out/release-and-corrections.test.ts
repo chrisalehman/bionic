@@ -24,7 +24,7 @@ import {
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { QuestionState, Reading, RecordedCause, ReviewLink, StandingCause } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../../../payload/ts/domain/evidence/rules.ts";
-import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
+import { type CommitsSince, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import type { Approval } from "../../../payload/ts/domain/steps/types.ts";
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { OPENINGS, reviewItems, sectionsOfThePullRequest, wordings } from "../../../payload/ts/messages/rules/close-out.ts";
@@ -456,9 +456,24 @@ describe("reviews-told-with-a-release", () => {
 
 // ---- the pull request
 
+type Landed = Parameters<typeof factsOfThePullRequest.decide>[0]["tasks"][number];
+const landed = (commit: Commit): Landed => ({ is: "landed", landed: { at: at(2), task: idOf("task", "T1"), commit, how: "queue" } });
+const prose = (...commits: readonly Commit[]): CommitsSince => commits.map((commit) => ({ commit, changes: "prose" }));
+const fullRun = (commit: Commit, seconds: number, since: CommitsSince, passed = true): SaidOfHead => ({ kind: "full-test-run", run: { commit, at: at(seconds), passed }, failedBefore: false, since });
+const OWN = { cause: "a gap", belongs: "the design", adds: 5, kept: null };
+const decided = (number: string, direction: typeof PROMPT | null) => {
+  const decision = idOf("decision", number);
+  return [decision, { at: at(3), decision, question: "which?", options: ["a", "b"], recommended: null, ruled: { at: at(4), decision, ruling: "a", direction } }] as const;
+};
+const instructed = (own: typeof OWN | null) => ({ at: at(5), instruction: idOf("instruction", "I1"), words: "use one", task: null, agent: null, direction: null, own, shownTo: new Set<never>(), settled: null });
 const RUN: Parameters<typeof factsOfThePullRequest.decide>[0] = {
-  fullTestRun: { run: { commit: B, at: at(1), passed: true }, landedSince: 2 }, fullTestRuns: 3, tasks: ["landed", "landed", "working", "dropped"], ownTasks: ["T7"],
-  criteria: [SHOWN, { ...SHOWN, owes: "ruling" }, { ...SHOWN, state: "waived" }, { ...SHOWN, tier: "human" }], calls: [{ kind: "naming", count: 1 }, { kind: "design", count: 2 }],
+  run: {
+    begunAt: at(0), decisions: new Map([decided("D1", null), decided("D2", null), decided("D3", PROMPT)]), instructions: [instructed(OWN), instructed(null)], instructionsTakenBack: [],
+    diagnoses: [{ at: at(6), question: "structure", missed: "the cause", cause: "a gap", belongs: "the design", adds: 5, kept: null, decided: "one owner" }],
+  },
+  said: [fullRun(A, -5, prose(B, C, D)), fullRun(A, 1, prose(B, C, D), false), fullRun(B, 2, prose(C, D))],
+  tasks: [landed(C), landed(D), { is: "pending" }, { is: "dropped", dropped: { at: at(3), task: idOf("task", "T2"), reason: "no need", direction: null } }], ownTasks: ["T7"],
+  criteria: [SHOWN, { ...SHOWN, owes: "ruling" }, { ...SHOWN, state: "waived" }, { ...SHOWN, tier: "human" }],
   reviews: told([FAILED, reading({ question: "structure" }), waiver()], [waiver("full-test-run").by]), causes: [LIMIT, SILENT], decisionRecords: ["adr-001-bills.md"],
 };
 const factsOf = (other: Partial<typeof RUN> = {}): PullRequestFacts => factsOfThePullRequest.decide({ ...RUN, ...other });
@@ -466,7 +481,21 @@ const linesOf = (facts: PullRequestFacts, heading: ToldSection["heading"]): read
 describe("facts-of-the-pull-request", () => {
   tried.add("facts-of-the-pull-request");
   test("count the tasks that landed and the criteria that were met, those for a person apart", () => {
-    expect(factsOf()).toMatchObject({ landed: 2, tasks: 4, criteria: { met: 1, of: 3, waived: 1 }, ofThePrincipal: { met: 1, of: 1, waived: 0 }, calls: [{ kind: "design", count: 2 }, { kind: "naming", count: 1 }], knownLimits: ["A bill may be a cent too high"] });
+    expect(factsOf()).toMatchObject({ landed: 2, tasks: 4, criteria: { met: 1, of: 3, waived: 1 }, ofThePrincipal: { met: 1, of: 1, waived: 0 }, calls: [{ kind: "decision", count: 2 }, { kind: "diagnosis", count: 1 }, { kind: "ruling", count: 1 }], knownLimits: ["A bill may be a cent too high"] });
+  });
+  test("have the full test run that stands for the version, with what landed since, and count those of the run that had a result", () => {
+    const standing = (...said: readonly SaidOfHead[]) => factsOf({ said }).fullTestRun;
+    expect(factsOf()).toMatchObject({ fullTestRun: { run: { commit: B }, landedSince: 2 }, fullTestRuns: 2 });
+    expect(standing(fullRun(C, 2, prose(D), false))).toEqual({ run: { commit: C, at: at(2), passed: false }, landedSince: 1 });
+    expect(standing(fullRun(C, 2, "not-read", false))?.landedSince).toBeNull();
+    expect(standing(fullRun(C, 2, prose(D), false), { kind: "released-over", commit: C, since: prose(D) })).toMatchObject({ run: { commit: C, passed: false }, landedSince: 1 });
+  });
+  test("have none where code was committed since the last that passed, and where none was made", () => {
+    expect(factsOf({ said: [fullRun(B, 2, [{ commit: C, changes: "code" }])] }).fullTestRun).toBeNull();
+    expect(factsOf({ said: [] }).fullTestRun).toBeNull();
+  });
+  test("count what was decided and then taken back", () => {
+    expect(factsOf({ run: { ...RUN.run, decisions: new Map(), instructions: [], diagnoses: [], instructionsTakenBack: [{ ...instructed(OWN), withdrawn: { at: at(9), instruction: idOf("instruction", "I1"), how: "withdrawn", home: null, direction: null } }] } }).calls).toEqual([{ kind: "ruling", count: 1 }]);
   });
   test("have the newest of each question, and what is released over beside it", () => {
     const { reviews, releasedOver } = factsOf();
@@ -479,15 +508,20 @@ describe("facts-of-the-pull-request", () => {
   });
   test("are worded in four sections", () => {
     expect(linesOf(factsOf(), "Testing")).toEqual([
-      `The full test run at ${B.slice(0, 12)}, with 2 landings since: it passed.`, "Tasks: 2 of 4 landed.", "Added by the orchestrator itself: T7.", "Full test runs in all: 3.",
-      "Criteria: 1 of 3 met, 1 waived.", "Criteria for a person to see: 1 of 1 met, 0 waived.", "Decided by the orchestrator itself: 2 design, 1 naming.",
+      `The full test run at ${B.slice(0, 12)}, with 2 landings since: it passed.`, "Tasks: 2 of 4 landed.", "Added by the orchestrator itself: T7.", "Full test runs in all: 2.",
+      "Criteria: 1 of 3 met, 1 waived.", "Criteria for a person to see: 1 of 1 met, 0 waived.", "Decided by the orchestrator itself: 2 decisions, 1 reason why a review failed again, 1 ruling for an agent.",
     ]);
     expect(linesOf(factsOf(), "Review")).toEqual(["evidence: waived by the principal", "structure: passed, T9.md", "Released over the review of evidence: not this year", "Released over the full test run: not this year"]);
     expect(linesOf(factsOf(), "Known limits")).toEqual(["A bill may be a cent too high"]);
     expect(linesOf(factsOf(), "Decision records")).toEqual(["adr-001-bills.md"]);
   });
+  test("say what of them is not known", () => {
+    const lines = linesOf(factsOf({ ownTasks: null, said: [fullRun(C, 2, "not-read", false)] }), "Testing");
+    expect(lines[0]).toBe(`The full test run at ${C.slice(0, 12)}, and what landed since could not be read: it failed.`);
+    expect(lines[2]).toBe("Added by the orchestrator itself: not known, for a plan that was approved is not there any more.");
+  });
   test("say of each kind that there is nothing of it", () => {
-    const empty = factsOf({ fullTestRun: null, fullTestRuns: 0, tasks: [], ownTasks: [], criteria: [], calls: [], reviews: [], causes: [], decisionRecords: [] });
+    const empty = factsOf({ run: { begunAt: at(0), decisions: new Map(), instructions: [], instructionsTakenBack: [], diagnoses: [] }, said: [], tasks: [], ownTasks: [], criteria: [], reviews: [], causes: [], decisionRecords: [] });
     expect(linesOf(empty, "Testing")).toEqual(["No full test run of this version has a result.", "Tasks: 0 of 0 landed.", "Full test runs in all: 0.", "Decided by the orchestrator itself: nothing."]);
     for (const heading of ["Review", "Known limits", "Decision records"] as const) expect(sectionsOfThePullRequest(empty).find((one) => one.heading === heading)?.lines.map(({ is }) => is)).toEqual(["none"]);
   });

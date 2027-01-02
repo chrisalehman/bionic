@@ -6,26 +6,26 @@ import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { StandingCause } from "../evidence/reviews.ts";
+import { headState, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import type { TaskState } from "../run/types.ts";
+import type { RunState, TaskState } from "../run/types.ts";
 import type { ToldReview } from "./list-of-changes.ts";
 import { knownLimitsOfARelease, type ReleasedCriterion } from "./release.ts";
 import type { PullRequestText } from "./types.ts";
 
 // ---- what the run shows
 
+/** What the orchestrator decides itself: a decision nobody else ruled on, what an agent at work is to do, and why a review failed again. */
+export type OwnCall = "decision" | "ruling" | "diagnosis";
 interface RunOfARelease {
-  /** The full test run that stands for the version, and how many tasks landed since. Null where none has a result. */
-  readonly fullTestRun: { readonly run: FullTestRun; readonly landedSince: number } | null;
-  /** How many of the run's full test runs had a result. */
-  readonly fullTestRuns: number;
+  readonly run: Pick<RunState, "begunAt" | "decisions" | "instructions" | "instructionsTakenBack" | "diagnoses">;
+  /** Each full test run that had a result, and each word of the principal's that goes over one, in the order of the record. */
+  readonly said: readonly SaidOfHead[];
   /** Of each task of the plan. */
-  readonly tasks: readonly TaskState["is"][];
-  /** The tasks the orchestrator added itself. */
-  readonly ownTasks: readonly string[];
+  readonly tasks: readonly TaskState[];
+  /** The tasks the orchestrator added itself. Null where a plan that was approved is not there to compare with. */
+  readonly ownTasks: readonly string[] | null;
   readonly criteria: readonly ReleasedCriterion[];
-  /** What the orchestrator decided itself, by kind. */
-  readonly calls: readonly { readonly kind: string; readonly count: number }[];
   readonly reviews: readonly ToldReview[];
   readonly causes: readonly StandingCause[];
   /** The records of the decisions this run made, each by its name. */
@@ -36,7 +36,12 @@ interface Count {
   readonly of: number;
   readonly waived: number;
 }
-export interface PullRequestFacts extends Pick<RunOfARelease, "fullTestRun" | "fullTestRuns" | "ownTasks" | "calls" | "decisionRecords"> {
+export interface PullRequestFacts extends Pick<RunOfARelease, "ownTasks" | "decisionRecords"> {
+  /** The one that stands for the version, and how many tasks landed since, which is null where nobody can read that. Null where none has a result that still counts. */
+  readonly fullTestRun: { readonly run: FullTestRun; readonly landedSince: number | null } | null;
+  /** How many of the run's full test runs had a result. */
+  readonly fullTestRuns: number;
+  readonly calls: readonly { readonly kind: OwnCall; readonly count: number }[];
   readonly landed: number;
   readonly tasks: number;
   readonly criteria: Count;
@@ -51,16 +56,36 @@ export interface PullRequestFacts extends Pick<RunOfARelease, "fullTestRun" | "f
 const countOf = (criteria: readonly ReleasedCriterion[]): Count => ({
   met: criteria.filter(({ state, owes }) => state === "shown" && owes === "nothing").length, of: criteria.length, waived: criteria.filter(({ state }) => state === "waived").length,
 });
+/** The run that decides what the head comes to. One that is out of date stands for nothing, and one the principal released over is told as it ended. */
+function runOfTheVersion(said: readonly SaidOfHead[], tasks: readonly TaskState[]): PullRequestFacts["fullTestRun"] {
+  const state = headState(said);
+  const isIt = ({ run }: Extract<SaidOfHead, { readonly kind: "full-test-run" }>): boolean => (state.is === "released-over" ? run.commit === state.commit : (state.is === "passed" || state.is === "failed") && run === state.run);
+  const standing = said.findLast((one) => one.kind === "full-test-run" && isIt(one));
+  if (standing?.kind !== "full-test-run") return null;
+  const { run, since } = standing;
+  const after = typeof since === "string" ? null : new Set(since.map(({ commit }) => commit));
+  return { run, landedSince: after === null ? null : tasks.filter((one) => one.is === "landed" && after.has(one.landed.commit)).length };
+}
+function callsOf({ decisions, instructions, instructionsTakenBack, diagnoses }: RunOfARelease["run"]): PullRequestFacts["calls"] {
+  const calls = [
+    { kind: "decision", count: [...decisions.values()].filter(({ ruled }) => ruled?.direction === null).length },
+    { kind: "diagnosis", count: diagnoses.length },
+    // One that was taken back was decided all the same.
+    { kind: "ruling", count: [...instructions, ...instructionsTakenBack].filter(({ own }) => own != null).length },
+  ] as const;
+  return calls.filter(({ count }) => count > 0);
+}
 const subjectOf = (one: ToldReview): string => (one.is === "reading" ? one.question : one.of);
 export const factsOfThePullRequest = chooses({
   name: "facts-of-the-pull-request",
-  decides: "A pull request tells of its release what the run shows: the full test run that stands for it, the tasks that landed, the criteria that were met and those for a person apart, the newest review of each question, what is released over, the known limits and the records of decisions. A waived criterion is not met.",
+  decides: "A pull request tells of its release what the run shows: the full test run that stands for it, the tasks that landed, the criteria that were met and those for a person apart, what the orchestrator decided itself, the newest review of each question, what is released over, the known limits and the records of decisions. A waived criterion is not met.",
   appliesTo: "tool",
-  decide: ({ fullTestRun, fullTestRuns, tasks, ownTasks, criteria, calls, reviews, causes, decisionRecords }: RunOfARelease): PullRequestFacts => {
+  decide: ({ run, said, tasks, ownTasks, criteria, reviews, causes, decisionRecords }: RunOfARelease): PullRequestFacts => {
     const newest = new Map(reviews.map((one) => [subjectOf(one), one]));
     return {
-      fullTestRun, fullTestRuns, ownTasks, decisionRecords, calls: calls.toSorted((a, b) => byBytes(a.kind, b.kind)),
-      landed: tasks.filter((is) => is === "landed").length, tasks: tasks.length,
+      fullTestRun: runOfTheVersion(said, tasks), ownTasks, decisionRecords, calls: callsOf(run),
+      fullTestRuns: said.filter((one) => one.kind === "full-test-run" && one.run.at >= run.begunAt).length,
+      landed: tasks.filter(({ is }) => is === "landed").length, tasks: tasks.length,
       criteria: countOf(criteria.filter(({ tier }) => tier !== "human")), ofThePrincipal: countOf(criteria.filter(({ tier }) => tier === "human")),
       reviews: [...newest].filter(([subject]) => REVIEW_QUESTIONS.some((question) => question === subject)).map(([, one]) => one),
       // A reading made after a waiver has a result of its own, and nothing is gone over any more.

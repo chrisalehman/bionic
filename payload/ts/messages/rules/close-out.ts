@@ -8,7 +8,7 @@ import type { Deferral, SectionToHold, WaveRow } from "../../domain/close-out/co
 import type { HandoffItem } from "../../domain/close-out/handoff.ts";
 import type { HostIssue } from "../../domain/close-out/issues.ts";
 import type { ToldReview } from "../../domain/close-out/list-of-changes.ts";
-import type { PullRequestFacts, ToldSection } from "../../domain/close-out/pull-request.ts";
+import type { OwnCall, PullRequestFacts, ToldSection } from "../../domain/close-out/pull-request.ts";
 import type { rules } from "../../domain/close-out/rules.ts";
 import type { Handoff, HandoffHeading } from "../../domain/close-out/types.ts";
 import type { FactsIn } from "../../domain/declared.ts";
@@ -238,6 +238,10 @@ export const reviewItems = (told: readonly ToldReview[]): readonly string[] => t
 
 const fact = (text: string): ToldSection["lines"][number] => ({ is: "fact", text });
 const orNone = (lines: readonly string[], none: string): ToldSection["lines"] => (lines.length === 0 ? [{ is: "none", text: none }] : lines.map(fact));
+const landedSince = (landed: number | null): string => (landed === 0 ? "" : landed === null ? ", and what landed since could not be read" : `, with ${counted(landed, "landing", "landings")} since`);
+const OWN_CALL: { readonly [Kind in OwnCall]: readonly [one: string, more: string] } = {
+  "decision": ["decision", "decisions"], "ruling": ["ruling for an agent", "rulings for agents"], "diagnosis": ["reason why a review failed again", "reasons why a review failed again"],
+};
 /** What the run shows, as the pull request of its release tells it. */
 export function sectionsOfThePullRequest(facts: PullRequestFacts): readonly ToldSection[] {
   const { fullTestRun, landed, tasks, ownTasks, fullTestRuns, criteria, ofThePrincipal, calls } = facts;
@@ -247,12 +251,12 @@ export function sectionsOfThePullRequest(facts: PullRequestFacts): readonly Told
       heading: "Testing", lines: [
         fullTestRun === null
           ? "No full test run of this version has a result."
-          : `The full test run at ${short(fullTestRun.run.commit)}${fullTestRun.landedSince === 0 ? "" : `, with ${counted(fullTestRun.landedSince, "landing", "landings")} since`}: it ${fullTestRun.run.passed ? "passed" : "failed"}.`,
+          : `The full test run at ${short(fullTestRun.run.commit)}${landedSince(fullTestRun.landedSince)}: it ${fullTestRun.run.passed ? "passed" : "failed"}.`,
         `Tasks: ${among(landed, tasks)} landed.`,
-        ...(ownTasks.length === 0 ? [] : [`Added by the orchestrator itself: ${listed(ownTasks)}.`]),
+        ...(ownTasks?.length === 0 ? [] : [`Added by the orchestrator itself: ${ownTasks === null ? "not known, for a plan that was approved is not there any more" : listed(ownTasks)}.`]),
         `Full test runs in all: ${fullTestRuns}.`,
         ...criteriaSaid("Criteria", criteria), ...criteriaSaid("Criteria for a person to see", ofThePrincipal),
-        `Decided by the orchestrator itself: ${calls.length === 0 ? "nothing" : calls.map(({ kind, count }) => `${count} ${kind}`).join(", ")}.`,
+        `Decided by the orchestrator itself: ${calls.length === 0 ? "nothing" : calls.map(({ kind, count }) => counted(count, ...OWN_CALL[kind])).join(", ")}.`,
       ].map(fact),
     },
     {
