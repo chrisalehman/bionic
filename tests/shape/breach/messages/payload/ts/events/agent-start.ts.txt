@@ -1,0 +1,14 @@
+// A handler that hands a wording to a place that takes a wording or any text: by itself, in a list, in an object that holds its own kind, the same once more, and by a function.
+import type { Wording } from "../messages/wording.ts";
+
+interface Told<Words> { readonly words: Words; readonly next: Told<Words> | null }
+const takes = (_: Wording | string): boolean => true;
+const takesAll = (_: readonly (Wording | string)[]): boolean => true;
+const takesTold = (_: Told<Wording | string> | null): boolean => true;
+const takesMaker = (_: () => Wording | string): boolean => true;
+export const one = (said: Wording): boolean => takes(said);
+export const many = (all: readonly Wording[]): boolean => takesAll(all);
+export const held = (told: Told<Wording> | null): boolean => takesTold(told);
+export const again = (kept: Told<Wording> | null): boolean => takesTold(kept);
+export const made = (make: () => Wording): boolean => takesMaker(make);
+export const asked = (spoken: Wording, show: (one: Wording | null) => boolean): boolean => show(spoken);
