@@ -93,6 +93,8 @@ describe("an agent that was started", () => {
     await using claude = open(one);
     await startEnds(claude, "toolu_1", "a111");
     writeFileSync(admissionAt(one), `\n${requested("toolu_1")}`);
+    // Nobody but the agent the entry is joined to is given that slot.
+    await startEnds(claude, "toolu_1", "a222");
     expect(joinsIn(one)).toEqual([]);
     await startEnds(claude, "toolu_1", "a111");
     expect(joinsIn(one)).toEqual([["toolu_1", "a111"]]);
@@ -157,8 +159,8 @@ describe("an agent that was started", () => {
   test("where the join cannot be kept the event fails, and the agent is given no slot", async () => {
     const one = startsOf(["toolu_1"]);
     const folder = dirname(keptAt(one, agentJoin.place, { "tool-call": "toolu_1" }));
-    mkdirSync(dirname(folder), { recursive: true, mode: 0o700 });
-    writeFileSync(folder, "a file stands where the joins are kept");
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    chmodSync(folder, 0o500);
     await using claude = open(one);
     expect(answered(await startEnds(claude, "toolu_1", "a111"))).toEqual(["failure"]);
     expect(admissionOf(one).entries).toHaveLength(1);

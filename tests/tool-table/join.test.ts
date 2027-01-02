@@ -188,7 +188,7 @@ describe("JOIN", () => {
     const host = spawn(process.execPath, ["--no-env-file", "--config=/dev/null", join(import.meta.dir, "../support/session-process.ts"), JSON.stringify({ ...one, session: SESSION, prompt: BRIEF, name: "digger", role: WRITER })], { stdio: ["pipe", "pipe", "inherit"] });
     const over = new Promise((end) => host.on("close", end));
     try {
-      const { value: agent = "" } = await createInterface({ input: host.stdout })[Symbol.asyncIterator]().next() as { readonly value?: string };
+      const agent = await new Promise<string>((said) => createInterface({ input: host.stdout }).once("line", said));
       expect((await slotsIn(one, 3600)).map(([, holder]) => holder)).toEqual([agent]);
       expect(readFileSync(admissionAt(one), "utf8")).toContain(`"pid":${host.pid}`);
     } finally {
