@@ -69,15 +69,15 @@ export async function checkReadiness(isDryRun: boolean, called: Called): Promise
 
 // ---- the agents earlier sessions left
 
-interface ByOthers extends Pick<AllSessions, "session" | "others"> {
+interface ByOthers extends AllSessions {
   /** The run this session directs. Null where it directs none. */
   readonly run: RunState | null;
 }
 /** What is taken over and what is left. Where the task of a reader that has ended is still at work, nobody has registered its reading. */
-export function takenOver({ session, others, run }: ByOthers): ReturnType<typeof openAgentsTakenOver.decide> {
+export function takenOver({ run, ...sessions }: ByOthers): ReturnType<typeof openAgentsTakenOver.decide> {
   const waitsForIt = ({ run: of, task }: AgentEntry): boolean => run !== null && of === run.run && task !== null && isAtWork(stateOfTask(run, task).is);
-  const unregistered = new Set(agentsHeld([session, ...others]).flatMap(({ entry }) => (waitsForIt(entry) ? [entry.agentCall] : [])));
-  return openAgentsTakenOver.decide({ session, others, run: run?.run ?? null, unregistered });
+  const unregistered = new Set(agentsHeld([sessions.session, ...sessions.others]).flatMap(({ entry }) => (waitsForIt(entry) ? [entry.agentCall] : [])));
+  return openAgentsTakenOver.decide({ ...sessions, run: run?.run ?? null, unregistered });
 }
 
 const ADOPTION_RULES = [noWorkInInactiveSession] as const;
@@ -98,7 +98,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
   if (of.found === "several") return didNot(...consult(ONE_RUN, { of, runs }, openedIn(ONE_RUN, called), "never"));
   if (of.found === "none" && unread.length > 0) return didNot({ message: "runs-not-read", facts: { runs: unread } });
-  const { take, leave } = takenOver({ session, others, run: of.found === "one" ? await runOf(of.run, called.store) : null });
+  const { take, leave } = takenOver({ session, others, notRead, run: of.found === "one" ? await runOf(of.run, called.store) : null });
 
   const taken: HeldAgent[] = [];
   const faults: Says[number][] = [];

@@ -178,7 +178,7 @@ describe("agent adopt", () => {
   const ADOPTED = ["agent-adopted"] as const;
   const adopted = (name: string, from: string = EARLIER, reason: string | null = null): unknown => [{ kind: "agent-adopted", agentCall: callOf(name), from, reason }, true];
   const NOTHING = done(message("nothing-to-take-over", {}));
-  const left = (agent: string, because: "another-run" | "no-run" | "no-agent-id", run: string): string => message("agent-left-to-others", { agent, role: "bionic:implementor", from: EARLIER, because, run });
+  const left = (agent: string, because: "another-run" | "no-run" | "record-not-read" | "no-agent-id", run: string): string => message("agent-left-to-others", { agent, role: "bionic:implementor", from: EARLIER, because, run });
 
   test("it takes the open agents of the session's run, says what each delivered, names those it leaves with why, and after that finds nothing more", async () => {
     const one = underWay();
@@ -259,13 +259,15 @@ describe("agent adopt", () => {
     await using claude = inSession(where, ALONE);
     expect(await answer(claude, "agent_adopt")).toEqual(not(ruled("no-work-in-inactive-session", { session: ALONE })));
   }, LIMIT);
-  test("a session whose record is damaged is named, with what could be read of it taken over", async () => {
+  test("from a session whose record is damaged none is taken, which is said of each, and this session goes on as before", async () => {
     const one = underWay();
     start(one, "digger", { of: EARLIER });
     keepLines(one, ["{}"], EARLIER);
     keepLines(one, ["{}"], OTHER);
     await using claude = inSession(one, SESSION);
-    expect(await answer(claude, "agent_adopt")).toEqual(done(takenOver("digger"), delivery("digger"), message("agents-not-read", { sessions: [EARLIER, OTHER] })));
+    const all = done(left("digger", "record-not-read", RUN), message("agents-not-read", { sessions: [EARLIER, OTHER] }));
+    for (const _ of [1, 2]) expect(await answer(claude, "agent_adopt")).toEqual(all);
+    expect(kept(one, ADOPTED)).toEqual([]);
   }, LIMIT);
   test("what cannot be recorded is not taken over, which is said", async () => {
     const one = underWay();

@@ -24,7 +24,7 @@ export type Facts = {
   readonly "agent-not-taken-over": { readonly agent: string; readonly from: string; readonly fault: string };
   /** Another session took it in the same moment, and has it. */
   readonly "agent-taken-by-another": { readonly agent: string; readonly by: string };
-  readonly "agent-left-to-others": { readonly agent: string; readonly role: string; readonly from: string; readonly because: "another-run" | "no-run" | "no-agent-id"; readonly run: string };
+  readonly "agent-left-to-others": { readonly agent: string; readonly role: string; readonly from: string; readonly because: "another-run" | "no-run" | "record-not-read" | "no-agent-id"; readonly run: string };
   readonly "agents-not-read": { readonly sessions: readonly string[] };
 
   /** `why` is said of an agent that owes no artifact. `closed` is how its entry was closed, at `closedAt`. */
@@ -67,6 +67,7 @@ function readiness({ isRecorded, branch, commit, uncommitted, otherSessions, cor
 const LEFT: { readonly [Because in Facts["agent-left-to-others"]["because"]]: (run: string) => string } = {
   "another-run": (run) => `it works for another run, ${run}, and stays with the session that directs that one`,
   "no-run": () => "it was started for no run, so nobody can say that it is of this one",
+  "record-not-read": () => "the record of its session could not be read whole, and nothing this session did afterwards could rest on it. If the agent has ended, start the work again",
   "no-agent-id": () => "its id is not known, so no message and no stop would reach it. If it has ended, start the work again",
 };
 
