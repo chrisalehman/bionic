@@ -1,6 +1,6 @@
 // What the machine has room for: the cores there are for work, those in use, and how many more agents that write fit beside what bionic has
 // let in. Everything measured is handed in.
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { MachineSettings } from "../../formats/home-store/machine-settings.ts";
 import type { Capacity, MachineLoad, Pause } from "./types.ts";
 
@@ -104,7 +104,6 @@ export interface FigureAsked {
 /** A no for want of cores rests only on a figure whose measuring began after the question, for the work that filled the machine may be over. */
 export function isFigureStale({ cores, isShortOfCores, askedAt, now }: FigureAsked): boolean {
   if (cores === null) return true;
-  const end = secondsOf(cores.at);
-  const age = secondsOf(now) - end;
-  return age < 0 || age > FIGURE_SECONDS || (isShortOfCores && end - cores.overSeconds < secondsOf(askedAt));
+  const age = secondsBetween(cores.at, now);
+  return age < 0 || age > FIGURE_SECONDS || (isShortOfCores && secondsBetween(askedAt, cores.at) < cores.overSeconds);
 }

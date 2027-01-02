@@ -2,7 +2,7 @@
 // is given as the entries to add to the record. An end that stands twice in it changes nothing, so two readers may add the same.
 import type { AgentId, ProcessIdentity, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
 import { entryOfAgent } from "../agents/entries.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../agents/types.ts";
@@ -115,7 +115,7 @@ export const reservationsLapse = chooses({
   decides: "A reservation that no agent joined within its life has lapsed, and so has one of a heavy command after the same time: from then on the cores in use tell of it.",
   appliesTo: "tool",
   decide: ({ entries, now }: OfRecord & { readonly now: Timestamp }): readonly SlotEnd[] =>
-    ended("reservation-lapsed", slotsOf(entries).filter(({ is, request }) => is === "reserved" && secondsOf(now) - secondsOf(request.at) > RESERVATION_SECONDS)),
+    ended("reservation-lapsed", slotsOf(entries).filter(({ is, request }) => is === "reserved" && secondsBetween(request.at, now) > RESERVATION_SECONDS)),
 });
 
 // ---- the processes that hold slots
