@@ -18,7 +18,7 @@ import { type AskedFor, heldQuestions } from "../../../payload/ts/domain/report/
 import { runSheet, type SheetFacts } from "../../../payload/ts/domain/report/sheet.ts";
 import { type RunToReport, statusReport } from "../../../payload/ts/domain/report/status.ts";
 import type { ExpectedEnd, Held, HeldQuestion, LandingReport, LongestLine, RunSheet, StatusReport, TimeAccount } from "../../../payload/ts/domain/report/types.ts";
-import { atWorkAtOnce, shareOf, timeAtWork, timeTakenBy, workAdded, workDone } from "../../../payload/ts/domain/report/work.ts";
+import { atWorkAtOnce, hasLanded, shareOf, timeAtWork, timeTakenBy, workAdded, workDone } from "../../../payload/ts/domain/report/work.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { OpenQuestion, RunState } from "../../../payload/ts/domain/run/types.ts";
 import type { QuestionWait, StepCondition } from "../../../payload/ts/domain/steps/types.ts";
@@ -110,6 +110,10 @@ describe("the work of a run", () => {
   test("is dealt to what landed, what was dropped and what is left, and the share is of what was not dropped", () => {
     const { plan, run } = runOf(rows, [after(1, started(T1)), after(2, landed(T1)), after(3, dropped(T2))]);
     expect(workDone({ plan, run })).toEqual({ dropped: { tasks: 1, minutes: 20 }, landed: { tasks: 1, minutes: 10 }, landedShare: 20, left: { tasks: 2, minutes: 40 }, lastLandingAt: at(2 * MINUTE) });
+  });
+  test("has landed for an agent once the agent's own task has, and never for an agent of no task", () => {
+    const run = stateFrom([after(1, started(T1)), after(2, landed(T1)), after(3, dropped(T2)), after(4, started(T3))]);
+    expect([T1, T2, T3, T4, null].map((task) => hasLanded(run, task))).toEqual([true, false, false, false, false]);
   });
   test("has no share where its plan gives no minutes", () => {
     const { plan, run } = runOf([build("T4", "about a day")]);
