@@ -25,6 +25,8 @@ export type Facts = {
 
   /** Every session that left something, by its id. `bound`: it is dead, and one that stays took an agent from it or gave it one. */
   readonly "sessions-cleaned-up": { readonly isDryRun: boolean; readonly removed: readonly string[]; readonly living: readonly string[]; readonly unknown: readonly string[]; readonly bound: readonly string[] };
+  /** Nobody can tell from whom it took an agent, so any session may be one of those. */
+  readonly "takers-not-known": { readonly session: string; readonly fault: string };
   readonly "session-not-removed": { readonly session: string; readonly fault: string };
 };
 
@@ -63,5 +65,6 @@ export const wordings: Wordings<Facts> = {
   "session-not-activated": ({ session, fault }) => `bionic: its rules do not apply in this session (${session}), because that could not be recorded: ${fault}.`,
 
   "sessions-cleaned-up": cleanedUp,
+  "takers-not-known": ({ session, fault }) => `bionic: what ${session} did cannot be read whole: ${fault}. It may have taken an agent from any other session, so none is removed until its record can be read or is gone.`,
   "session-not-removed": ({ session, fault }) => `bionic: what the session ${session} left is not gone, or not all of it: ${fault}.`,
 };

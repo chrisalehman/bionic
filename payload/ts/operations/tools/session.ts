@@ -167,9 +167,10 @@ export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAn
   const { store, caller: { session } } = called;
   const ids = await idsKept(sessionRecord.place, store);
   const liveness = await livenessOfSessions(ids, store);
-  const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, tookFrom: await tookFrom(one, ids, store) })));
+  const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, ...await takenOverBy(one, ids, store) })));
+  const notKnown = found.flatMap(({ session: one, fault }): Says => (fault === null ? [] : [{ message: "takers-not-known", facts: { session: one, fault } }]));
   const refusals = consult(CLEANUP, { session, found }, openedIn(CLEANUP, called), "never");
-  if (refusals.length > 0) return not(...refusals);
+  if (refusals.length > 0) return not(...refusals, ...notKnown);
 
   const removable = deadSessionsCleanedUp.decide({ session, found });
   const faults: Says[number][] = [];
@@ -191,9 +192,9 @@ export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAn
 }
 
 /** The sessions whose agents this one took over. Where its record is damaged any of them may be meant, so all are. */
-async function tookFrom(session: SessionId, all: readonly SessionId[], store: Store): Promise<readonly SessionId[]> {
+async function takenOverBy(session: SessionId, all: readonly SessionId[], store: Store): Promise<{ readonly tookFrom: readonly SessionId[]; readonly fault: string | null }> {
   const entries = await tried(recordAt(sessionRecord, { session }, store, failsOnUnread));
-  return entries.ok ? entriesOfKind(entries.value, "agent-adopted").map(({ from }) => from) : all;
+  return entries.ok ? { tookFrom: entriesOfKind(entries.value, "agent-adopted").map(({ from }) => from), fault: null } : { tookFrom: all, fault: entries.error };
 }
 
 /** Why what the session left is still there, or null where all of it is gone. */

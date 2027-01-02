@@ -370,10 +370,12 @@ describe("session cleanup", () => {
     const refused = not(ruled("no-cleanup-with-nothing-dead", { sessions: 2 }));
     expect([first, ...others]).toEqual([done(cleaned({ removed: [DEAD], living: [SESSION, LIVING] })), refused, refused, refused]);
   }, LIMIT);
-  test("one whose record is damaged is not taken for dead, and nothing goes that it may have taken an agent from", async () => {
+  test("one whose record is damaged is not taken for dead, nothing goes that it may have taken an agent from, and it is named as what stands in the way", async () => {
     const one = await worldOf(DAMAGED);
     await using claude = inWorld(one);
-    expect(await answer(claude, "session_cleanup")).toEqual(not(ruled("no-cleanup-with-nothing-dead", { sessions: 3 })));
+    const [words, failed] = await answer(claude, "session_cleanup");
+    expect([failed, words.startsWith(`${ruled("no-cleanup-with-nothing-dead", { sessions: 3 })}\n\n`)]).toEqual([true, true]);
+    expect(words).toContain(`what ${DAMAGED} did cannot be read whole: sessions/${DAMAGED}/record.jsonl is damaged at line `);
     expect([DEAD, DAMAGED].map((of) => stands(one, of))).toEqual([[true, true, true], [true, true, true]]);
   }, LIMIT);
   test("what cannot be removed is said, and the session is found again by the next cleanup", async () => {
