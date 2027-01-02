@@ -13,7 +13,7 @@ import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
-import { keepTestRun } from "../support/recorded-run.ts";
+import { keepRun, keepTestRun } from "../support/recorded-run.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { approvalOfPlan, beginRun, keepInRun, planAt, put, repositoryWorld, RUN, runEntriesOf } from "../support/run-on-disk.ts";
@@ -168,6 +168,8 @@ describe("what each report is refused for, and who may ask for it", () => {
     const one = repositoryWorld();
     await using claude = claudeIn(one);
     for (const tool of TOOLS) expect([tool, await ask(claude, tool)]).toEqual([tool, { failed: true, lines: [rule({ rule: "report-is-of-one-run", facts: { why: "none", runs: [] } })] }]);
+    for (const run of ["ponds", "reeds"]) keepRun(one, run, { at: minute(0), entries: [] });
+    for (const tool of TOOLS) expect([tool, await ask(claude, tool)]).toEqual([tool, { failed: true, lines: [rule({ rule: "report-is-of-one-run", facts: { why: "several", runs: ["ponds", "reeds"] } })] }]);
   }, LIMIT);
 
   test("a run that is none of the project, and one of which not everything can be read", async () => {
@@ -191,6 +193,15 @@ describe("what each report is refused for, and who may ask for it", () => {
     await using claude = claudeIn(one);
     expect((await ask(claude, "report_time")).failed).toBe(true);
     expect([(await ask(claude, "report_landings")).failed, (await ask(claude, "report_scorecard")).failed]).toEqual([false, false]);
+  }, LIMIT);
+
+  test("nobody is turned away: an agent's call is let through as the orchestrator's is, and asks the principal nothing", async () => {
+    const one = finished();
+    await using claude = claudeIn(one);
+    for (const tool of TOOLS) {
+      const said = await claude.happened("PreToolUse", `${OWN_TOOL}${tool}`, { tool_input: {}, tool_use_id: `toolu_${tool}`, agent_id: "a0000000000000002", agent_type: "bionic:implementor" });
+      expect([tool, said.decision, said.reasons]).toEqual([tool, "none", []]);
+    }
   }, LIMIT);
 
   test("a session that directs no run is told of the one that was closed last, and a mark is no argument of the other form", async () => {
