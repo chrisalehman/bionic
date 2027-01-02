@@ -96,6 +96,12 @@ describe("PRINCIPAL-NAME", () => {
         expect(heard.says).toContain(toOrchestrator(one));
       }
     }, LIMIT);
+    test("is read in its short form while another question of the run waits for no word of theirs", async () => {
+      const one = asks(between());
+      keepInRun(one, ago(4 * MINUTE), [{ kind: "open-question-asked", question: idOf("open-question", "q2"), words: "The pump is for later.", about: { is: "carried-forward" } }]);
+      await submitted(one, SHORT);
+      expect(recordedBy(one)).toEqual([approvedWith(one, SHORT)]);
+    }, LIMIT);
     test("is recorded once only: typed again it records nothing more", async () => {
       const one = asks(between());
       await submitted(one, LONG, { before: async (claude) => { await prompted(claude, LONG); } });
@@ -146,6 +152,13 @@ describe("PRINCIPAL-NAME", () => {
         said: SHORT, world: () => {
           const one = asks(between());
           keep(one, 4 * MINUTE, { kind: "open-question-asked", question: idOf("open-question", "q1"), words: "Which colour?" });
+          return one;
+        },
+      },
+      "for the short form while another question of the run waits for them": {
+        said: SHORT, world: () => {
+          const one = asks(between());
+          keepInRun(one, ago(4 * MINUTE), [{ kind: "open-question-asked", question: idOf("open-question", "q2"), words: "Which colour?", about: null }]);
           return one;
         },
       },

@@ -4,7 +4,7 @@ import type { AgentId, SessionId } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { secondsOf, type Timestamp } from "../../core/time.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
-import type { WaitingReply } from "../run/types.ts";
+import type { RunQuestion, WaitingReply } from "../run/types.ts";
 import type { TypedReply } from "./types.ts";
 
 // ---- whether the question stood in front of the principal
@@ -70,8 +70,8 @@ export interface PromptInRun {
   readonly endedTurn: number | null;
   /** In the order of the run's record. */
   readonly waiting: readonly PutReply[];
-  /** The open questions that wait for the principal and for no typed reply. */
-  readonly otherQuestions: number;
+  /** What each open question that waits for the principal is about, those a waiting reply answers among them. */
+  readonly questions: readonly RunQuestion["about"][];
   /** What a person types to call each page that begins or resumes a run, such as `/bionic:resume`. */
   readonly pages: readonly string[];
 }
@@ -97,13 +97,21 @@ function formOf(reply: string): Form {
   if (decision !== undefined && answer !== undefined) return { long, short: answer, of: decision };
   return /^approve ./s.test(long) ? { long, short: "approve", of: long } : { long, short: long, of: null };
 }
+/** What an open question is about, as the form of a reply to it names that. Null where no form does. */
+function namedBy(about: RunQuestion["about"]): string | null {
+  switch (about?.is) {
+    case "decision": return about.decision.toLowerCase();
+    case "approval": return `approve ${about.approval}`.toLowerCase();
+    default: return null;
+  }
+}
 interface Waiting extends PutReply {
   readonly forms: readonly Form[];
 }
 const isAbout = ({ forms }: Waiting, of: string | null): boolean => of !== null && forms.some((form) => form.of === of);
 
 /** The reply a text is, by the one question it answers. Null where it is none, or where it does not say which of several. */
-function replyIn(said: string, { prompt: { session }, endedTurn, waiting, otherQuestions }: PromptInRun): { readonly to: Waiting; readonly answer: string } | null {
+function replyIn(said: string, { prompt: { session }, endedTurn, waiting, questions }: PromptInRun): { readonly to: Waiting; readonly answer: string } | null {
   const all = waiting.map((one) => ({ ...one, forms: one.replies.map(formOf) }));
   // A question that was put again is answered in its last form alone, and once that was answered the earlier one is over too.
   const open = all.filter((one, at) => one.used === null && !all.slice(at + 1).some((later) => one.forms.some(({ of }) => isAbout(later, of))));
@@ -117,7 +125,7 @@ function replyIn(said: string, { prompt: { session }, endedTurn, waiting, otherQ
   if (named !== undefined) return named;
   const [only] = open;
   // A short form names nothing, so it counts only where it can be to one question alone, and that one was the last thing said.
-  if (only === undefined || open.length > 1 || otherQuestions > 0 || only.session !== session || only.turn !== endedTurn) return null;
+  if (only === undefined || open.length > 1 || questions.some((about) => !isAbout(only, namedBy(about))) || only.session !== session || only.turn !== endedTurn) return null;
   return answer(only, ({ short }) => short === typed)[0] ?? null;
 }
 

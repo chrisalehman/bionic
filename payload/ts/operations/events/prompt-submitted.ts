@@ -7,7 +7,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { SessionState } from "../../domain/agents/types.ts";
 import { actionIsToldAtAPrompt, type FoundMessage, newsAndActions, promptIsToldWhatStands } from "../../domain/monitor/news-and-actions.ts";
 import { runCanBeRead, sessionHearsItsOpening } from "../../domain/run/rules.ts";
-import type { RunState } from "../../domain/run/types.ts";
+import type { RunQuestion, RunState } from "../../domain/run/types.ts";
 import { personSitsAtTheProcess, promptIsReadAsAReply, replyToAQuestionNotShown } from "../../domain/steps/decision-rules.ts";
 import type { TypedReply } from "../../domain/steps/types.ts";
 import { clearValue, notKept } from "../../formats/change.ts";
@@ -17,11 +17,13 @@ import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import type { Said } from "../../messages/said.ts";
 import { readEnvironment } from "../../system/environment.ts";
+import type { Store } from "../../system/store.ts";
 import { type FoundSession, sessionFound } from "../activation.ts";
 import { apply, type Means, type Working } from "../apply.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt } from "../kept.ts";
 import { openingText } from "../opening-text.ts";
 import { recordTypedAnswer } from "../principals-answers.ts";
+import { questionsNow } from "../questions.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
@@ -137,11 +139,15 @@ async function whatWasTyped(prompt: Submitted, before: BeforeIt, working: Workin
 async function takenUp({ session, agent, folder, text }: Submitted, { own, active, requestedAt }: BeforeIt, working: Working): Promise<Typed> {
   // A session in which bionic is not active directs no run, so nothing waits for a reply in it. A command that takes a run up makes it active.
   const run = active ? await openRunOfCall(own, null, working.store) : null;
-  const reply = promptIsReadAsAReply.decide({
+  const asked = {
     prompt: { text, session, agent, isAttended: personSitsAtTheProcess.decide(readEnvironment()), turnRequestedAt: requestedAt, now: working.clock.now() },
     orchestrator: run?.orchestrator ?? null, endedTurn: own.endedTurn, waiting: [...run?.replies.values() ?? []],
-    otherQuestions: otherQuestionsOf(run, own), pages: PAGES_THAT_TAKE_A_RUN_UP,
-  });
+    pages: PAGES_THAT_TAKE_A_RUN_UP,
+  };
+  // What waits beside it is read from the plan, the reviews and git, so only where the prompt is a reply if nothing does.
+  const alone = promptIsReadAsAReply.decide({ ...asked, questions: [] });
+  const isReply = alone.fits === "waiting-reply" || alone.fits === "reply-not-shown";
+  const reply = isReply && run !== null ? promptIsReadAsAReply.decide({ ...asked, questions: [...await waitingForThePrincipal(run, session, working.store), ...own.questions.map(() => null)] }) : alone;
   if (reply.fits === "waiting-reply" && run !== null) return { reply, ...await recorded(run, reply, { ...working, session }) };
   const answer = reply.fits === "typed-command" ? await takeUpTyped({ session, folder, typed: reply }, working) : null;
   return { reply, says: answer?.says ?? [], notice: null };
@@ -158,8 +164,11 @@ async function recorded(run: RunState, reply: Parameters<typeof recordTypedAnswe
     case "used-already": return { says: [{ message: "reply-used-already", facts: { answer } }], notice: null };
   }
 }
-/** Every open question beside the waiting replies, those that wait for somebody else too: one too many only keeps a short form from being read. */
-const otherQuestionsOf = (run: RunState | null, own: SessionState): number => (run?.questions.length ?? 0) + own.questions.length;
+/** What each question of the run is about that waits for the principal now. */
+async function waitingForThePrincipal(run: RunState, session: SessionId, store: Store): Promise<readonly RunQuestion["about"][]> {
+  const waiting = new Set((await questionsNow(run, session, store)).flatMap(({ wait }) => (wait.waitsOn === "principal" ? [wait.question.question] : [])));
+  return run.questions.flatMap(({ question, about }) => (waiting.has(question) ? [about] : []));
+}
 
 // ---- what stands in the run
 
