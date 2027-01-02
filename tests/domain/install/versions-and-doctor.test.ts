@@ -43,7 +43,7 @@ const PLUGINS: readonly ListedPlugin[] = [
 const SAID: VersionsSaid = { bun: "1.5.0", claudeCode: "2.1.400", git: "git version 2.55.0\n" };
 const S1 = idOf("session", "a1");
 const MONITOR: Health["monitors"][number] = {
-  session: S1, since: at(0), core: "alive", last: { at: at(1000), core: { pid: 10, startedAt: at(0) }, tookMs: 200, pendingActions: [] },
+  session: S1, since: at(0), core: "alive", last: { at: at(1000), core: { pid: 10, startedAt: at(0) }, tookMs: 200, pendingActions: [], failed: null },
 };
 
 const WELL: Health = {
@@ -281,7 +281,7 @@ test("only what is wrong is told of a project's memory", () => {
 // ---- the monitor
 
 const pass = (secondsAgo: number, changed: Partial<Health["monitors"][number]> = {}, tookMs = 200): Parameters<typeof monitorMakesItsPasses.decide>[0] =>
-  ({ monitor: { ...MONITOR, last: { at: at(0), core: { pid: 10, startedAt: at(0) }, tookMs, pendingActions: [] }, ...changed }, secondsBetweenPasses: 60, now: at(secondsAgo) });
+  ({ monitor: { ...MONITOR, last: { at: at(0), core: { pid: 10, startedAt: at(0) }, tookMs, pendingActions: [], failed: null }, ...changed }, secondsBetweenPasses: 60, now: at(secondsAgo) });
 const silent = (seconds: number, ended = false): { readonly session: string; readonly seconds: number; readonly ended: boolean } => ({ session: S1, seconds, ended });
 rule(monitorMakesItsPasses, wordings["monitor-makes-its-passes"], [
   ["a monitor that missed three passes", pass(181), silent(181), ["181 seconds", S1, "start it again"]],

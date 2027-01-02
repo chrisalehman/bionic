@@ -1,7 +1,7 @@
 // What makes a session active, for each event and tool that does it. The activation is recorded before the page that asks for it is
 // opened, since none of bionic's rules holds in a session without that entry.
 import { consult } from "../core/consult.ts";
-import type { SessionId, ToolCallId } from "../core/ids.ts";
+import type { AgentId, SessionId, ToolCallId } from "../core/ids.ts";
 import type { Result } from "../core/result.ts";
 import { folderOf } from "../core/text/paths.ts";
 import { mainSkillActivates } from "../domain/agents/rules.ts";
@@ -56,8 +56,14 @@ export interface Activation {
   readonly isNew: boolean;
 }
 
+/** Of an event, what tells who is at work. An event that is never an agent's has no field for one, and few name the transcript. */
+export interface HeardEvent {
+  readonly session: SessionId;
+  readonly agent?: AgentId | null;
+  readonly transcript?: string | null;
+}
 /** Told of each event as it comes in. It gives nothing back, so that no answer waits for it. */
-export type OnHeard = (event: { readonly session: SessionId }) => void;
+export type OnHeard = (event: HeardEvent) => void;
 
 /**
  * Records the processes each active session runs in, once for this core: another session can tell by them that it is at work. One that is

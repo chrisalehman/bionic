@@ -1,0 +1,4 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+export const recordOf = (path: string): string => readFileSync(path, "utf8");
+export const headOf = (folder: string): string => String(spawnSync("git", ["-C", folder, "rev-parse", "HEAD"]).stdout);
