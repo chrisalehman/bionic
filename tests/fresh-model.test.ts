@@ -97,11 +97,13 @@ describe("what comes back", () => {
     expect(model.processes().map(isRunning)).toEqual([false]);
   }, LIMIT);
   test("nor is one waited for once the call is called off", async () => {
-    const over = new AbortController();
+    const [over, begun] = [new AbortController(), performance.now()];
     const asking = asked(CALL, "never", { over: over.signal });
     setTimeout(() => { over.abort(); }, 1500);
     const { said, model } = await asking;
     expect([said.result, model.processes().map(isRunning)]).toEqual(["no-answer", [false]]);
+    // The stand-in ends by itself after 30 seconds.
+    expect(performance.now() - begun).toBeLessThan(20_000);
   }, LIMIT);
   test("a design has 200 seconds and every other question 90", () => { expect(ANSWER_SECONDS).toEqual({ call: 90, change: 90, design: 200 }); });
 
