@@ -1,6 +1,6 @@
 // What the store holds of a run, gathered for whoever handles an event or a tool call, and the one way an entry of an event is added to
 // it. It reads the files; what the entries add up to is the domain's to say.
-import type { RunName, SessionId } from "../core/ids.ts";
+import type { RunName, SessionId, ToolCallId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
@@ -105,6 +105,6 @@ export async function openRunOfCall({ session, plan }: Pick<SessionState, "sessi
   return own.found === "one" ? open(own.run) : null;
 }
 
-/** Adds an entry to the run's record for a session, of what no tool call led to and nobody overrode. */
-export const addToRun = (run: RunName, session: SessionId, entry: RunEntry["entry"], working: Working): Promise<ChangeResult> =>
-  byThisCore(working, (by) => addEntry(runRecord, { run }, { ...by, session, call: null, override: null, entry }));
+/** Adds an entry that nobody overrode to the run's record for a session, by the tool call that led to it where there is one. */
+export const addToRun = (run: RunName, session: SessionId, entry: RunEntry["entry"], working: Working, call: ToolCallId | null = null): Promise<ChangeResult> =>
+  byThisCore(working, (by) => addEntry(runRecord, { run }, { ...by, session, call, override: null, entry }));

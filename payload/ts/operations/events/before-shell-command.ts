@@ -33,7 +33,6 @@ import { kindsIn, RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.t
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
-import { unreadInstructions } from "../../domain/steps/instructions.ts";
 import { addEntry, type ChangeResult, claimName, notKept } from "../../formats/change.ts";
 import { overrideUse } from "../../formats/claims/override-use.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
@@ -52,10 +51,11 @@ import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { ask } from "../git-answers.ts";
+import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
 import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
 import { CONFIGURATION, configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOfCall } from "../runs.ts";
+import { openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
 
@@ -297,9 +297,7 @@ async function keptAsRefused({ refusals, key }: Pick<Overridden, "key"> & { read
   const { session, toolCall, command, instructed } = found;
   const run = await runIfKnown(found);
   // The answer shows them. Where that cannot be recorded they are told once more.
-  if (run !== null && instructed !== null) {
-    for (const { instruction } of unreadInstructions(instructed.instructions, instructed.task, instructed.agent)) await addToRun(run.run.run, session, { kind: "instruction-shown", instruction, agent: instructed.agent }, working);
-  }
+  if (run !== null && instructed !== null) await markShown(instructed, { run: run.run.run, session, call: toolCall }, working);
   const said = refusals.map((one) => wordingToKeep(one));
   const kept = await addToSession(session, { kind: "refused", rules: refusals.map(({ rule }) => rule), key, action: maskCommand(command), said }, working, toolCall);
   return consult(OFFER, { key: notKept(kept) === null ? key : null, hasRun: run !== null, isDryRun: false }, [], "never");

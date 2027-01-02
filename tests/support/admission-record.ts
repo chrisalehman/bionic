@@ -2,13 +2,18 @@
 // what stands in it afterwards.
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Timestamp } from "../../payload/ts/core/time.ts";
+import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { slotsOf } from "../../payload/ts/domain/admission/slots.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type AdmissionEntry, admissionRecord } from "../../payload/ts/formats/home-store/admission-record.ts";
+import { coresInUse } from "../../payload/ts/formats/home-store/cores-in-use.ts";
+import { machineSettings } from "../../payload/ts/formats/home-store/machine-settings.ts";
+import { type MeasuredCost, measuredCosts } from "../../payload/ts/formats/home-store/measured-costs.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import { CORE, SESSION } from "./recorded-session.ts";
+import { at } from "./rule-cases.ts";
+import { put } from "./run-on-disk.ts";
 import { valueOf } from "./value-of.ts";
 
 type Told = AdmissionEntry["entry"];
@@ -16,6 +21,17 @@ type Told = AdmissionEntry["entry"];
 /** Where the record of this world lies. */
 export const admissionAt = ({ claudeHome }: World): string => join(claudeHome, "bionic-3", ...admissionRecord.place.names.map((name) => (typeof name === "string" ? name : "")));
 
+const now = (): Timestamp => valueOf(timestampAt(Date.now() / 1000));
+/**
+ * A machine with nearly nothing in use, whose every core is for work, and what was measured of earlier work on it: what this one is busy
+ * with then changes no answer that is given on the figure that is kept.
+ */
+export function quiet(one: World, ...measured: readonly MeasuredCost["entry"][]): void {
+  const home = dirname(admissionAt(one));
+  put(join(home, "cores-in-use.json"), write(coresInUse, { at: now(), cores: 0.1, overSeconds: 1 }));
+  put(join(dirname(home), "settings.json"), write(machineSettings, { sharePercent: 100, coresKeptBack: 0, notifications: null }));
+  put(join(home, "costs.jsonl"), measured.map((entry) => `\n${write(measuredCosts, { at: at(0), entry })}`).join(""));
+}
 /** Adds these lines to the record as they are. */
 export function keepInAdmission(one: World, lines: readonly string[]): void {
   mkdirSync(dirname(admissionAt(one)), { recursive: true, mode: 0o700 });
