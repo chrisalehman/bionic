@@ -4,7 +4,7 @@
 import { byBytes } from "../core/text/order.ts";
 import type { NamedTest } from "../domain/evidence/criterion.ts";
 import { type NamesOnAPage, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
-import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink } from "../domain/evidence/reviews.ts";
+import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink, saidOfACause } from "../domain/evidence/reviews.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
 import type { Finding } from "../domain/evidence/types.ts";
 import { testNamedIn } from "../domain/plan/criteria.ts";
@@ -188,10 +188,10 @@ function readingOf({ entry, page }: ReadEntry, all: readonly ReadEntry[], run: R
   return { ...entry, ...page, findings, causes: page.causes.map((cause) => causeOf(cause, entry, own, run)) };
 }
 
-/** What became of a cause is recorded by the page as it was then. A page that was added to since keeps its causes' numbers. */
+/** What a page says of a cause, with what became of it since. */
 function causeOf(cause: WrittenCause, entry: Recorded, own: readonly ReadEntry[], run: RunState): RecordedCause {
   const digests = new Set(own.map((one) => one.entry.digest));
-  const ofThis = <One extends { readonly review: Recorded["digest"]; readonly cause: number }>(entries: readonly One[]): readonly One[] => entries.filter((one) => one.cause === cause.cause && digests.has(one.review));
+  const ofThis = <One extends { readonly review: Recorded["digest"]; readonly cause: number }>(entries: readonly One[]): readonly One[] => saidOfACause(entries, cause.cause, digests);
   const resolutions = ofThis(run.resolutions);
   const resolution = resolutions.at(-1) ?? null;
   const landed = (task: Task["id"] | null, is: LandedFix["is"]): readonly LandedFix[] => {
