@@ -28,7 +28,7 @@ export interface Plan {
   readonly tasks?: readonly string[];
   readonly after?: readonly string[];
 }
-export const TASKS = ["| T1 | 4 | build | Dig the pond adds: 40 tests-adds: 20 | - | 30 | REQ-1 | src/pond.ts | - |", "| T2 | 8 | document | Write of it | approval:deploy-window | 20 | REQ-1 | guide.md | - |"];
+export const TASKS = ["| T1 | 4 | build | Dig the pond adds: 40 tests-adds: 20 | - | 30 | REQ-1 | src/pond.ts | - |", "| T2 | 8 | doc | Write of it | approval:deploy-window | 20 | REQ-1 | guide.md | - |"];
 export const planText = (base: string, { head = [], tasks = TASKS, after = [] }: Plan = {}): string => [
   "---", "canonical_sdlc_version: 15", "scale: task", "rigor: double", "multi_agent: true", "working-branch: main", `base-sha: ${base}`, "requirements: docs/requirements.md", "spec: docs/design.md",
   "architecture: exempt", "architecture-reason: one file", "walk: exempt", "fix-forecast: 2", "overrun-code: 50", "overrun-tests: 40", "passes: 1", ...head, "---",

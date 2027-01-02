@@ -45,7 +45,7 @@ describe("FIELDS", () => {
       },
       "before-task-stop": { ...core, toolCall: TOOL_CALL, transcript: "/home/p/.claude/projects/-work/5f6c.jsonl", taskStop: { kind: "task-stop", target: "b7x2k9" } },
       "before-skill": { ...core, toolCall: TOOL_CALL, skillStart: { kind: "skill-start", skill: "bionic:canonical-sdlc", arguments: { raw: "the plan" } } },
-      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [] } },
+      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [], beforeQuestion: null } },
       "after-tool-call": { ...core, toolCall: TOOL_CALL, ended: { of: "shell-command", call: { kind: "shell-command", command: { raw: "echo post-ok" }, background: false, timeLimitMs: null }, report: "completed" } },
       "after-failed-shell-command": { ...core, toolCall: TOOL_CALL, failure: { interrupted: false, exitCode: 1 } },
       "agent-start": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },

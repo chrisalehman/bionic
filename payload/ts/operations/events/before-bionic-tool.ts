@@ -7,7 +7,7 @@ import type { Result } from "../../core/result.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { noToolWithAgentsNotToldApart } from "../../domain/agents/rules.ts";
 import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
-import type { Question, Refusal } from "../../domain/declared.ts";
+import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../domain/permissions/callers.ts";
 import type { CalledTool, Caller } from "../../domain/permissions/types.ts";
 import { callHasAnOpenRun, namedRunIsOfTheProject, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
@@ -16,8 +16,9 @@ import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { keepCaller } from "../caller.ts";
+import { keepCaller, type ToolToCome } from "../caller.ts";
 import { idsKept, tried } from "../kept.ts";
+import { saidBefore } from "../overrides.ts";
 import { type RunsOfProject, runsOf } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
 import { movingOf, NOTHING_TAKEN_UP, takenUpBy } from "../taking-up.ts";
@@ -31,13 +32,15 @@ interface BeforeTool {
   readonly folder: string;
   readonly toolCall: ToolCallId;
   readonly permission: PermissionMode;
-  readonly bionicTool: CalledTool;
+  readonly bionicTool: ToolToCome;
 }
 interface Answered {
   readonly refusals: readonly Refusal[];
   readonly questions: readonly Question[];
+  readonly context: readonly AddedContext[];
   readonly messages: readonly DeclaredMessage[];
 }
+const NOTHING_SAID = { refusals: [], shows: [], context: [] } as const;
 
 export async function beforeTool(call: BeforeTool, working: Working): Promise<Answered> {
   const { session, agent, agentType, folder, toolCall, permission, bionicTool: called } = call;
@@ -49,15 +52,16 @@ export async function beforeTool(call: BeforeTool, working: Working): Promise<An
     ? NOTHING_TAKEN_UP
     : await takenUpBy({ folder, plan: textOf(called.arguments["plan"]), handoff: textOf(called.arguments["handoff"]) }, working.store);
   const mayNot = [...turnedAway, ...about.refusals, ...takenUp.refusals];
-  const refusals = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
+  const turned = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
   const moving = movingOf(session, takenUp.run);
-  const questions = [...consult([directingCallAsks] as const, { called }, [], "never"), ...moving.questions];
+  const caller = { session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: about.run.found === "one" ? about.run.run : null };
+  // No yes is asked for what the tool would then refuse.
+  const own = turned.length > 0 || !called.directs ? NOTHING_SAID : await saidBefore(called, { ...working, call: toolCall, folder, caller, opened: [] });
+  const refusals = [...turned, ...own.refusals];
+  const questions = [...consult([directingCallAsks] as const, { called }, [], "never"), ...moving.questions, ...own.shows];
 
-  const notKept = await keepCaller(toolCall, {
-    session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: about.run.found === "one" ? about.run.run : null,
-    tool: called.tool, folder, refusals, questions, moves: moving.moves,
-  }, working);
-  return { refusals: [...refusals, ...notKept], questions, messages: turnedAway.length > 0 || called.mayCall === "main-thread" ? notReadOf(called, who) : [] };
+  const notKept = await keepCaller(toolCall, { ...caller, tool: called.tool, folder, refusals, questions, moves: moving.moves }, working);
+  return { refusals: [...refusals, ...notKept], questions, context: own.context, messages: turnedAway.length > 0 || called.mayCall === "main-thread" ? notReadOf(called, who) : [] };
 }
 
 /** What is known of the one who calls. */
