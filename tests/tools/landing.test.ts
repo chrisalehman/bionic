@@ -541,6 +541,15 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
     await call(claude, SUBMIT, { task: "T2" });
     expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T1, commit: merge, how: "by-hand" }, { kind: "landed", task: T2, commit: headOf(project), how: "queue" }]);
   }, LIMIT);
+  test("and a worktree that only took the working branch in brought nothing there, so its task stays at work", async () => {
+    const one = atWork({ files: {}, worktrees: { ...POND, ...WALK }, then: second });
+    const { project } = one;
+    committed(project, { "c.ts": "1\n" });
+    git(treeOf(one), "merge", "-q", "--ff-only", "work");
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T2" });
+    expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T2, commit: headOf(project), how: "queue" }]);
+  }, LIMIT);
 });
 
 describe("SUBMIT, WHERE A MERGE STOPS ON GENERATED FILES", () => {
@@ -715,6 +724,16 @@ describe("MANUAL", () => {
     await typed(claude, one, "passed");
     const { commit } = preparedOf(one);
     expect((await call(claude, MANUAL, { path: PATH, why: WHY })).result).toEqual(did(landedWith(commit, { how: "by-hand", queue: ["T2"] })));
+    expect(entriesOf(one, "manual-action")).toHaveLength(1);
+  }, LIMIT);
+  test("a landing that the queue made and that is finished by hand is recorded as one by hand, and its check counts on", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T1" });
+    await typed(claude, one, "passed");
+    const { commit } = preparedOf(one);
+    expect((await call(claude, MANUAL, { path: PATH, why: WHY })).result).toEqual(did(landedWith(commit, { how: "by-hand" })));
+    expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T1, commit, how: "by-hand" }]);
     expect(entriesOf(one, "manual-action")).toHaveLength(1);
   }, LIMIT);
 
