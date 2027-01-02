@@ -8,7 +8,7 @@ import { isOpen } from "../agents/entries.ts";
 import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../agents/types.ts";
 import { entriesOfKind } from "../run/entries.ts";
-import { counted, type WritingAgentsAsked } from "./capacity.ts";
+import { counted, freeCores, type MachineNow, type WritingAgentsAsked } from "./capacity.ts";
 import type { Slot, SlotRequest } from "./types.ts";
 
 /**
@@ -26,9 +26,12 @@ export function slotsOf(entries: readonly AdmissionEntry[]): readonly Slot[] {
         asked.add(entry.request);
         const { request, work, harness, cores, room } = entry;
         const made: SlotRequest = { at, request, work, harness, cores, room };
-        slots.set(request, work.kind === "agent-message" ? { is: "held", request: made, joined: null } : { is: "reserved", request: made });
+        slots.set(request, work.kind === "agent-message" ? { is: "held", request: made, joined: null } : { is: "reserved", request: made, seenAt: at });
         break;
       }
+      case "room-seen":
+        if (slot?.is === "reserved") slots.set(entry.request, { ...slot, request: { ...slot.request, room: entry.room }, seenAt: at });
+        break;
       case "reservation-joined":
         if (slot?.is === "reserved" && slot.request.work.kind === "agent-start") slots.set(entry.request, { is: "held", request: slot.request, joined: { at, request: entry.request, agent: entry.agent } });
         break;
@@ -77,10 +80,14 @@ export type AtItsPlace =
   /** The record does not hold the request, or holds its end. */
   | { readonly answer: "over" };
 
+/** The first of all needs no more than some room, or work that is promised more than there is would never run. */
+const fits = (cores: number, { free, isFirst }: { readonly free: number; readonly isFirst: boolean }): boolean => (isFirst ? free > 0 : cores <= free);
+/** Whether work that asks now for so many cores would not be let in for want of cores. */
+export const isShortFor = (cores: number, now: MachineNow): boolean => !fits(cores, { free: freeCores(now) ?? 0, isFirst: now.promised === 0 });
+
 /**
  * Whether a request is let in, by the room it was decided on and the requests before it that have not ended, let in or not. Those after it
- * count for nothing, and those before it only grow fewer, so what was let in once stays in. The first of all needs no more than some
- * room, or work that is promised more than there is would never run.
+ * count for nothing, and those before it only grow fewer, so what was let in once stays in.
  */
 export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequest["request"]): AtItsPlace {
   const slots = slotsOf(entries);
@@ -94,7 +101,7 @@ export function atItsPlace(entries: readonly AdmissionEntry[], request: SlotRequ
   const isFirst = before.length === 0;
   if (room === null) return { answer: isFirst ? "let-in" : "not-measured", cores, promised, room };
   const free = Math.max(0, counted(room.capacity - room.inUse - promised));
-  return { answer: (isFirst ? free > 0 : cores <= free) ? "let-in" : "no-room", cores, free, promised, room };
+  return { answer: fits(cores, { free, isFirst }) ? "let-in" : "no-room", cores, free, promised, room };
 }
 
 // ---- what is at work

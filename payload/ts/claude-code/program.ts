@@ -5,6 +5,7 @@ import { paragraphs } from "../core/text/paragraphs.ts";
 import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
+import { startsKept } from "../operations/activation.ts";
 import { projectOf } from "../operations/checkout.ts";
 import { clock } from "../system/clock.ts";
 import { type Environment, readEnvironment } from "../system/environment.ts";
@@ -29,8 +30,9 @@ async function openStore(environment: Environment): Promise<Result<Store, Cannot
 /** An event's entrance is asked first, so a tool of the same name would never be reached. */
 function answerWith(store: Store): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
   const means = { clock, store };
+  const [late, heard] = [lateEntries(means), startsKept(means)];
   return async (call, unwanted) => {
-    const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, lateEntries(means));
+    const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, late, heard);
     if (ofEvent !== null) return ofEvent;
     const ofTool = await answerToolCall(call, means, unwanted);
     return ofTool === null ? null : { text: paragraphs(ofTool.says), failed: ofTool.failed };
