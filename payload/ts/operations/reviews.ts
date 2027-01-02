@@ -228,7 +228,7 @@ export interface DecidedCause extends Pick<EntryOf<RunEntry, "cause-resolved">, 
 }
 /**
  * The entries of a decision on a cause, in their order. A sentence goes before it, so a decision that stands in the record has the words
- * that were given with it. With the principal's word that a cause ships, each criterion it refutes is released not met: nobody else lets
+ * that were given with it. Where the principal directs that a cause ships, each criterion it refutes is released not met: nobody else lets
  * one go.
  */
 export const decisionRecorded = ({ cause: { review, cause, refutes }, resolution, reason, direction, sentence, head }: DecidedCause): readonly RunEntry["entry"][] => [
