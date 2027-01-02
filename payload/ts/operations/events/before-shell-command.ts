@@ -17,6 +17,7 @@ import type { ActiveSession } from "../../domain/agents/types.ts";
 import { noCommandInAnothersWorktree } from "../../domain/agents/worktrees.ts";
 import type { AddedContext, Question, Refusal } from "../../domain/declared.ts";
 import { FAILING_COMMAND } from "../../domain/evidence/test-runs.ts";
+import { COMMIT_LET_THROUGH, noCommitOverAnUnadmittedOne } from "../../domain/landing/change.ts";
 import { USUAL_LONGEST_CALL } from "../../domain/monitor/turn-and-notice.ts";
 import { actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand } from "../../domain/permissions/action-rules.ts";
 import { noDestructiveDatabaseStatement } from "../../domain/permissions/database.ts";
@@ -34,7 +35,6 @@ import { type SessionEntry, sessionRecord } from "../../formats/records/session-
 import { testRuns } from "../../formats/records/test-runs.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
-import { COMMANDS } from "../../system/git.ts";
 import { repositoryOver, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
@@ -44,13 +44,13 @@ import { type InputOf, memoryWritten, ownerOf, type Place, placeOf } from "../as
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
-import { ask } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
-import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
+import { namedTestRun, type PlaceOfARun, stateOfAWorktree } from "../named-commands.ts";
 import { keptAsRefused, overrideFor, passedBy, type RefusedAction } from "../overrides.ts";
 import { configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
+import { unadmittedUnder } from "../unadmitted-commits.ts";
 import { heldForRoom } from "./heavy-command-hold.ts";
 
 export interface ReportedCommand {
@@ -96,8 +96,9 @@ const HEAVY = [heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFile
 const MEMORY = [noCommandIntoMemoryStore] as const;
 const STASH = [noStashOfAgents] as const;
 const INSTRUCTIONS = [noCommitUnderUnreadInstructions] as const;
+const UNADMITTED = [noCommitOverAnUnadmittedOne] as const;
 /** What an override is known by rests on each of them. */
-const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMIT_RULES, ...ON_THE_MAIN_THREAD, ...OF_AN_AGENT, ...HEAVY, ...MEMORY, ...STASH, ...INSTRUCTIONS];
+const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMIT_RULES, ...ON_THE_MAIN_THREAD, ...OF_AN_AGENT, ...HEAVY, ...MEMORY, ...STASH, ...INSTRUCTIONS, ...UNADMITTED];
 
 interface Found extends Typed, ActionsFound {
   readonly who: InputOf<typeof noCommandWithAgentsNotToldApart> & InputOf<typeof noCommandWithoutRecordedStart> & InputOf<typeof noCommitByReadOnlyAgent> & InputOf<typeof noCommandInAnothersWorktree>;
@@ -110,16 +111,17 @@ interface Found extends Typed, ActionsFound {
   readonly memory: readonly InputOf<typeof noCommandIntoMemoryStore>[];
   /** Null where no agent commits, or no run is open. */
   readonly instructed: InputOf<typeof noCommitUnderUnreadInstructions> | null;
+  readonly built: InputOf<typeof noCommitOverAnUnadmittedOne>;
   /** Where the command is heavy it waits for the machine's room, once however often it is asked, and gives why it may not go on. */
   readonly room: () => Promise<readonly Refusal[]>;
   /** The open run the call is made in. It is read where something turns on it, and throws where it is not known. */
   readonly run: () => Promise<RunUnderWay | null>;
 }
-const refusalsOf = ({ who, actions, pushes, command, judged, heavy, memory, agent, commands, instructed }: Found): readonly Refusal[] => [
+const refusalsOf = ({ who, actions, pushes, command, judged, heavy, memory, agent, commands, instructed, built }: Found): readonly Refusal[] => [
   ...consult(WHO, who, [], "never"), ...consult(ACTIONS, actions, [], "never"), ...consult(PUSHES, pushes, [], "never"), ...consult(DATABASE, command, [], "never"), ...judged.refusals,
   ...consult(ON_THE_MAIN_THREAD, heavy, [], "never"), ...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
   ...memory.flatMap((one) => consult(MEMORY, one, [], "never")).slice(0, 1), ...consult(STASH, { isAgent: agent !== null, commands: gitCommandsIn(commands) }, [], "never"),
-  ...(instructed === null ? [] : consult(INSTRUCTIONS, instructed, [], "never")),
+  ...(instructed === null ? [] : consult(INSTRUCTIONS, instructed, [], "never")), ...consult(UNADMITTED, built, [], "never"),
 ];
 
 // ---- what the command's text and the disk say
@@ -160,6 +162,7 @@ async function gathered(typed: Typed, session: ActiveSession, working: Working):
     ...typed, ...actions, who, run, configuration, testRun, heavy, room: once(() => heldForRoom({ ...typed, typed: heavy.typed }, working)), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
+    built: { unadmitted: open === null ? [] : await unadmittedUnder(commits, { folder, under: open, checkout }) },
   };
 }
 
@@ -248,7 +251,7 @@ async function goesOn(found: Found, { opened, context }: GoingOn, working: Worki
 
   // The event after the call looks at each of them again.
   const object = maskCommand(command);
-  const later = [...(judged.inProject ? [{ action: "commit", object }] : []), ...(permission !== null || asking.length === 0 ? [] : actions.actions.map((one) => ({ action: one.name, object: one.command })))];
+  const later = [...(judged.inProject ? [{ action: COMMIT_LET_THROUGH, object }] : []), ...(permission !== null || asking.length === 0 ? [] : actions.actions.map((one) => ({ action: one.name, object: one.command })))];
   for (const one of later) await recordedFirst(found, { kind: "action-let-through", ...one }, working);
   const isTestRun = await testIntended(found, working);
   const { timeLimitMs, longestLimit } = found;
@@ -275,9 +278,7 @@ async function testIntended(found: Found, working: Working): Promise<boolean> {
   if (background) return false;
   if (command.raw === FAILING_COMMAND) await recordedFirst(found, { kind: "failing-command-intended", shellCall: toolCall }, working);
   if (place === null) return false;
-  const changes = await ask(COMMANDS.status(place.folder));
-  const state = changes === null ? null : { commit: place.commit, clean: changes.length === 0 };
-  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state } as const;
+  const entry = { kind: "test-run-intended", command: maskCommand(command), configuration: digestOf(bytes), state: await stateOfAWorktree(place.folder, place.commit) } as const;
   must(await byThisCore(working, (by) => addEntry(testRuns, { worktree: place.worktree }, { ...by, session, call: toolCall, override: null, entry })));
   return true;
 }
