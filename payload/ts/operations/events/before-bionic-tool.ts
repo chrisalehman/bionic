@@ -4,27 +4,23 @@ import type { PermissionMode } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import { type AgentId, parseId, type SessionId, type ToolCallId } from "../../core/ids.ts";
 import type { Result } from "../../core/result.ts";
-import { pathIn } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { noToolWithAgentsNotToldApart } from "../../domain/agents/rules.ts";
 import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
-import { handoffLeadsToARun } from "../../domain/close-out/handoff.ts";
 import type { Question, Refusal } from "../../domain/declared.ts";
 import { directingCallAsks, noYesAtThePromptInAutoMode, toolIsForItsCaller } from "../../domain/permissions/callers.ts";
 import type { CalledTool, Caller } from "../../domain/permissions/types.ts";
-import { callHasAnOpenRun, movingARunAsks, namedRunIsOfTheProject, type ReadingOfRun, runCanBeRead, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
-import type { RunOfCall, RunState } from "../../domain/run/types.ts";
+import { callHasAnOpenRun, namedRunIsOfTheProject, runOfACall, runOfAReading } from "../../domain/run/rules.ts";
+import type { RunOfCall } from "../../domain/run/types.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
-import { resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { keepCaller } from "../caller.ts";
-import { known } from "../checkout.ts";
-import { handedPage } from "../handoffs.ts";
 import { idsKept, tried } from "../kept.ts";
-import { runOfPlan, type RunsOfProject, runsOf } from "../runs.ts";
+import { type RunsOfProject, runsOf } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
+import { movingOf, NOTHING_TAKEN_UP, takenUpBy } from "../taking-up.ts";
 
 interface BeforeTool {
   readonly session: SessionId;
@@ -44,18 +40,22 @@ interface Answered {
 }
 
 export async function beforeTool(call: BeforeTool, working: Working): Promise<Answered> {
-  const { session, agent, agentType, toolCall, permission, bionicTool: called } = call;
+  const { session, agent, agentType, folder, toolCall, permission, bionicTool: called } = call;
   const who = await gathered(call, working.store);
   const turnedAway = turnedAwayBy(called, who);
   const about = called.onlyReads ? await readingOf(called, who, working.store) : { run: who.own, refusals: [] };
-  const takenUp = turnedAway.length > 0 ? { run: null, refusals: [] } : await takenUpBy(call, working.store);
+  // A call that does not direct takes no run up, one whose arguments cannot be read among them.
+  const takenUp = turnedAway.length > 0 || !called.directs
+    ? NOTHING_TAKEN_UP
+    : await takenUpBy({ folder, plan: textOf(called.arguments["plan"]), handoff: textOf(called.arguments["handoff"]) }, working.store);
   const mayNot = [...turnedAway, ...about.refusals, ...takenUp.refusals];
   const refusals = mayNot.length > 0 ? mayNot : consult([noYesAtThePromptInAutoMode] as const, { called, permission }, [], "never");
-  const questions = [...consult([directingCallAsks] as const, { called }, [], "never"), ...questionsOfMoving(session, takenUp)];
+  const moving = movingOf(session, takenUp.run);
+  const questions = [...consult([directingCallAsks] as const, { called }, [], "never"), ...moving.questions];
 
   const notKept = await keepCaller(toolCall, {
     session, agent: agent === null ? null : { id: agent, type: agentType ?? "" }, run: about.run.found === "one" ? about.run.run : null,
-    tool: called.tool, refusals, questions,
+    tool: called.tool, folder, refusals, questions, moves: moving.moves,
   }, working);
   return { refusals: [...refusals, ...notKept], questions, messages: turnedAway.length > 0 || called.mayCall === "main-thread" ? notReadOf(called, who) : [] };
 }
@@ -119,30 +119,5 @@ async function readingOf({ arguments: given }: CalledTool, { own, project: { run
     refusals: consult([namedRunIsOfTheProject] as const, { named, isOfProject, open }, [], "never"),
   };
 }
-
-interface TakenUp {
-  /** Null where there is none yet, and where one is refused. */
-  readonly run: RunState | null;
-  readonly refusals: readonly Refusal[];
-}
-/**
- * The run that the session is to take up by this call: the one of the plan, or of the handoff page, that it was given. A call that does
- * not direct takes none up, one whose arguments cannot be read among them.
- */
-async function takenUpBy({ folder, bionicTool: { directs, arguments: given } }: BeforeTool, store: Store): Promise<TakenUp> {
-  const [plan, handoff] = directs ? [textOf(given["plan"]), textOf(given["handoff"])] : [null, null];
-  if (handoff !== null) {
-    const handed = await handedPage(pathIn(folder, handoff), store);
-    return "unread" in handed ? notTakenUp(handed.unread) : { run: handed.run, refusals: consult([handoffLeadsToARun] as const, handed.page, [], "never") };
-  }
-  if (plan === null) return { run: null, refusals: [] };
-  const found = await runOfPlan(known(resolved(pathIn(folder, plan))), store);
-  return found.is === "not-read" ? notTakenUp(found.reading) : { run: found.is === "read" ? found.run : null, refusals: [] };
-}
-/** The principal is not asked about a run that cannot be read: the question could not say which session it is taken from. */
-const notTakenUp = (reading: ReadingOfRun): TakenUp => ({ run: null, refusals: consult([runCanBeRead] as const, reading, [], "never") });
-/** To take up an open run that another session directs is to move it, and whoever is asked for that is told which session it is taken from. */
-const questionsOfMoving = (session: SessionId, { run }: TakenUp): readonly Question[] =>
-  (run === null || run.closed !== null ? [] : consult([movingARunAsks] as const, { session, run }, [], "never"));
 
 const textOf = (given: unknown): string | null => (typeof given === "string" ? given : null);

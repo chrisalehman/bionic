@@ -10,7 +10,7 @@ export const setup = {
   setup_dependency: NOT_BUILT,
   setup_version: async () => {
     const found = runningVersion(readEnvironment());
-    if (!found.ok) return { did: false, says: { message: "setup-version-no-folder", facts: { name: found.error.name } } };
-    return { did: true, says: { message: "setup-version", facts: found.value } };
+    if (!found.ok) return { did: false, says: [{ message: "setup-version-no-folder", facts: { name: found.error.name } }] };
+    return { did: true, says: [{ message: "setup-version", facts: found.value }] };
   },
 } as const satisfies HandlersIn<"setup">;
