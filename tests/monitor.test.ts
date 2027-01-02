@@ -663,6 +663,49 @@ describe("TEST RUNS", () => {
     keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
     expect(await waits()).toEqual([["T9", []]]);
   });
+  /** A review of the whole branch up to a commit, with its page on the disk. */
+  function readAs(one: World, question: string, commit: string, result: "pass" | "fail", name = question): Told {
+    const page = join(one.project, `.bionic/docs/record/${name}.md`);
+    put(page, `reviewed: ${git(one.project, "rev-parse", `${commit}~1`)}..${commit}\nquestion: ${question}\nresult: ${result}\nscope: whole\ncauses: 0\n`);
+    return { kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: page, digest: digestOf(new Uint8Array(readFileSync(page))), result };
+  }
+  /** A run at its reviews, all three read and the one of the evidence failed, and what its last test still waits for. */
+  async function afterAFailedReview() {
+    const { one, merged } = withALanding([TASKS[0] ?? "", "| T8 | 6 | test | Look once more | T1 | 30 | - | - | - |", "| T9 | 6 | review | Read it | T1 | 30 | - | - | - |"]);
+    keepTestRun(one, merged, 100, "passed");
+    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, readAs(one, "adversarial", merged, "pass"), readAs(one, "structure", merged, "pass"), readAs(one, "evidence", merged, "fail")]);
+    const waits = async () => (await readAt(one, 120)).work?.order.find(({ task }) => task === "T8")?.waits;
+    expect(await waits()).toMatchObject([{ for: "dependency", dependency: { on: "reviews" } }]);
+    return { one, merged, waits };
+  }
+  test("a question of the reviews that the principal waived holds no task any more", async () => {
+    const { one, merged, waits } = await afterAFailedReview();
+    keepInRun(one, at(102), [{ kind: "waiver-given", of: "evidence", commit: idOf("commit", merged), reason: "a trial", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "waive" } }]);
+    expect(await waits()).toEqual([]);
+  });
+  test("a later reading that passes answers one that failed", async () => {
+    const { one, merged, waits } = await afterAFailedReview();
+    keepInRun(one, at(102), [readAs(one, "evidence", merged, "pass", "evidence-again")]);
+    expect(await waits()).toEqual([]);
+  });
+  test.each(["docs", ".bionic/docs", null])("a document of the plan is found where its pointer leads, in %p, and its approval stands until it changes", async (folder) => {
+    const [requirements, design] = ["a.requirements.md", "a.spec.md"].map((name) => `${folder === null ? "" : `${folder}/`}specs/${name}`);
+    const one = runUnderWay({ head: [`requirements: ${requirements}`, `spec: ${design}`], tasks: ["| T1 | 4 | build | Dig the pond | approval:step1, approval:step2 | 30 | - | a.ts | - |"] });
+    const waits = async () => (await readAt(one, 30)).work?.order.flatMap(({ waits: all }) => all.map((wait) => (wait.for === "dependency" && wait.dependency.on === "approval" ? wait.dependency.name : wait.for)));
+    expect(await waits()).toEqual(["step1", "step2"]);
+    for (const [step, pointer] of [["step1", requirements], ["step2", design]] as const) {
+      const file = join(one.project, folder === null ? ".bionic/docs" : "", pointer ?? "");
+      put(file, step);
+      const [reply, digest] = [idOf("reply", step), digestOf(new Uint8Array(readFileSync(file)))];
+      keepInRun(one, at(2), [
+        { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May it be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
+        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+      ]);
+    }
+    expect(await waits()).toEqual([]);
+    put(join(one.project, folder === null ? ".bionic/docs" : "", design ?? ""), "changed");
+    expect(await waits()).toEqual(["step2"]);
+  });
   test("a folder of documents with its whole path is known by its place on the disk, whatever it is called", async () => {
     const { one, merged } = withALanding();
     const settings = join(one.project, ".bionic/config.yaml");
