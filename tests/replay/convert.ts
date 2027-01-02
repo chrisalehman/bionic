@@ -436,7 +436,7 @@ function approval(line: Line, run: Run): void {
   if (number !== undefined) return standing(line, run, number, direction);
   if (/^D\d+$/.test(key)) return run.say({ kind: "decision-ruled", decision: idOf(parseId("decision", key), NO_ID), ruling: words(run, line.get("said")), settled: null, direction });
   if (/^AC-/.test(key)) return lost("line approval of a criterion");
-  if (key === "size-room") return run.say({ kind: "allowance-raised", allowance: "landing-size", to: numberIn(line, "n"), direction });
+  if (key === "size-room") return run.say({ kind: "allowance-raised", allowance: "landing-size", to: numberIn(line, "n"), adds: null, direction });
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
@@ -572,7 +572,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     const allowance = line.need("allowance");
     const named = LIMITS[allowance] ?? allowance.replace(/^overrun-/, "");
     if (!ALLOWANCES.some((one) => one === named)) return run.note("line raise of a limit that is gone");
-    run.say({ kind: "allowance-raised", allowance: named, to: numberIn(line, "to"), direction: saidBy(line, run) });
+    run.say({ kind: "allowance-raised", allowance: named, to: numberIn(line, "to"), adds: line.get("adds") === null ? null : numberIn(line, "adds"), direction: saidBy(line, run) });
   },
   hand: (line, run) => {
     const what = line.get("what") ?? "";

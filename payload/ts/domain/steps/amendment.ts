@@ -2,6 +2,7 @@
 import type { TaskId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { ALLOWANCES } from "../../formats/documents/head.ts";
+import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { isCode } from "../plan/files.ts";
 import { soundOf } from "../plan/reader.ts";
 import type { Plan, PlanHeader, PlanReading, Task, WaitsFor } from "../plan/types.ts";
@@ -89,6 +90,12 @@ export interface StatedLimits {
   readonly allowances: PlanHeader["allowances"];
   /** By the kind, each as the plan writes it. */
   readonly startsOfAKind: ReadonlyMap<string, number>;
+}
+/** One line of the head raises the starts of one kind of task: the kind, and the number. */
+const STARTS = /^([^\s:]+)[\s:]+([0-9]+)$/;
+export function limitsStated({ head: { values } }: WrittenDocument, { allowances }: Pick<PlanHeader, "allowances">): StatedLimits {
+  const starts = (values["starts-raise"] ?? []).flatMap((words): readonly (readonly [string, number])[] => { const [, kind, number] = STARTS.exec(words) ?? []; return kind === undefined ? [] : [[kind, Number(number)]]; });
+  return { allowances, startsOfAKind: new Map(starts) };
 }
 export interface MovedLimit {
   readonly limit: string;
