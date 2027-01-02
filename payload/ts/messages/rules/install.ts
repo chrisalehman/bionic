@@ -1,7 +1,7 @@
 // What the rules of `domain/install/` say.
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/install/rules.ts";
-import { changeLines } from "../machine-changes.ts";
+import { changeLines, folderFault } from "../machine-changes.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
@@ -89,6 +89,7 @@ export const wordings: Wordings<Facts> = {
     `bionic: ${lines(facts)} were left as they are: they are not as bionic wrote them, so some of them may be yours. Take out what stands between the two marks, and the marks, if none of it is to stay, and try again.`,
   "earlier-export-goes-alone": (facts) =>
     `bionic: ${lines(facts)}, which an earlier version of bionic put there, were left as they are: ${EXPORT_LEFT[facts.why]}. Take them out by hand. They are needed no more.`,
+  "only-own-folders-go": (facts) => `bionic: ${folderFault(facts)}. Look at what stands there, and move it away if it is yours.`,
   "file-is-as-it-was-shown": ({ path }) => `bionic: ${path} has changed since its new text was shown to you, so nothing was written to it. Look at it again and say yes to what it would be now.`,
   "shell-start-file-is-known": ({ shell }) =>
     `bionic: ${shell === "" ? "which shell you use is not known, since SHELL is not set" : `your shell is ${shell}`}, and the function is written only for zsh and bash, so no file was changed.`,
