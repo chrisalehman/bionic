@@ -73,11 +73,11 @@ describe("a page that cannot be read", () => {
   test("it is no page of another form and none that is gone: that it cannot be read is said", async () => {
     const where = handed();
     chmodSync(join(where.project, PAGE), 0);
-    await expect(leadsTo(where)).rejects.toThrow(`it cannot be told what stands at ${join(where.project, PAGE)}: EACCES`);
+    expect(await leadsTo(where)).toEqual({ file: PAGE, page: { cause: `it cannot be told what stands at ${join(where.project, PAGE)}: EACCES` }, directedBy: null });
     mkdirSync(join(where.project, "shut"));
     keepPage(where, RUN, "shut/page.md");
     chmodSync(join(where.project, "shut"), 0);
-    await expect(leadsTo(where, "shut/page.md")).rejects.toThrow("EACCES");
+    expect(await leadsTo(where, "shut/page.md")).toEqual({ file: "shut/page.md", page: { cause: `it cannot be told what stands at ${join(where.project, "shut/page.md")}: EACCES` }, directedBy: null });
     chmodSync(join(where.project, "shut"), 0o700);
     expect(await leadsTo(where, "not-there.md")).toMatchObject({ page: "no-file" });
   });

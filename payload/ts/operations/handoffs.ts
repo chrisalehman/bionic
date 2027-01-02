@@ -10,6 +10,7 @@ import { readBytes } from "../system/files.ts";
 import { standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import { known } from "./checkout.ts";
+import { tried } from "./kept.ts";
 import { runNamed } from "./runs.ts";
 
 export type Handed =
@@ -18,10 +19,12 @@ export type Handed =
   /** The page names a run that is not closed as far as is known, and what it rests on cannot be read. */
   | { readonly unread: ReadingOfRun };
 
-/** The page at a path. A link is no page, and neither is what is there and is no file. It throws where the page cannot be read, since nobody can say then whether it is one. */
+/** The page at a path. A link is no page, and neither is what is there and is no file. */
 export async function handedPage(file: string, store: Store): Promise<Handed> {
-  if (known(standing(file))?.isFile() !== true) return { page: { file, page: "no-file" }, run: null };
-  const found = read(renderedDocument, succeeded(known(await readBytes(file))));
+  const bytes = await tried(bytesAt(file));
+  if (!bytes.ok) return { page: { file, page: { cause: bytes.error } }, run: null };
+  if (bytes.value === null) return { page: { file, page: "no-file" }, run: null };
+  const found = read(renderedDocument, succeeded(bytes.value));
   const head = found.ok && found.value.found ? found.value.value.head : null;
   if (head?.document !== "handoff") return { page: { file, page: "other-form" }, run: null };
   const { run } = head;
@@ -32,3 +35,4 @@ export async function handedPage(file: string, store: Store): Promise<Handed> {
   const [state, plan] = kept.is === "read" ? [kept.run, kept.plan] : [null, null];
   return { page: { file, page: { run, closed: state?.closed?.how ?? null, isParked: plan !== null && isPutOff(plan), isPlanThere: plan !== null } }, run: state };
 }
+const bytesAt = async (file: string): Promise<Uint8Array | null> => (known(standing(file))?.isFile() === true ? known(await readBytes(file)) : null);

@@ -71,6 +71,7 @@ async function handedOn(run: RunName | null, active: boolean, { store }: Means):
   if (!handed.ok) return { said: [], unread: [handed.error] };
   if ("unread" in handed.value) return { said: [{ message: "handoff-not-known", facts: { run, page } }], unread: [] };
   const { page: read } = handed.value;
+  if (typeof read.page !== "string" && "cause" in read.page) return { said: [], unread: [read.page.cause] };
   const leadsOn = consult(LEADS_ON, read, [], "never").length === 0 && typeof read.page !== "string" && read.page.run === run;
   return { said: leadsOn ? [{ message: "run-was-handed-on", facts: { run, page, active } }] : [], unread: [] };
 }
