@@ -157,7 +157,7 @@ function forAnAgent({ typed, byAgent, settings, namedByATool }: OnTheMainThread)
   const shortMs = settings["farm-out-short-ms"] ?? SHORT_MS;
   // The harness ends the shell at the call's limit, and not what the shell sent to the background.
   const inTheBackground = sentToTheBackgroundBy(typed) === "its-text";
-  const isShort = typed.timeLimitMs !== null && typed.timeLimitMs > 0 && typed.timeLimitMs <= shortMs;
+  const isShort = typed.timeLimitMs !== null && Number.isInteger(typed.timeLimitMs) && typed.timeLimitMs > 0 && typed.timeLimitMs <= shortMs;
   return isShort && !inTheBackground ? null : { kinds, role: roleFor(kinds), shortMs, inTheBackground };
 }
 export const heavyCommandGoesToAnAgent = refuses({

@@ -7,14 +7,10 @@
 #   what   the shell's decision with the rules that carry its sentences, and the new program's with its own.
 # test	n	event	what
 background-suite-guard	40	before a shell command	none -> refused by no-full-test-run-by-an-agent
-canonical-sdlc-evidence-gate-2	1	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	2	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	3	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	4	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
 canonical-sdlc-evidence-gate-2	9	before a shell command	none -> refused by step-has-its-reviews
 canonical-sdlc-evidence-gate-2	12	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	15	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	17	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	15	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	17	before a shell command	none -> refused by step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	30	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> none
 canonical-sdlc-evidence-gate-2	34	before a shell command	refused -> none
 canonical-sdlc-evidence-gate-2	35	before a shell command	refused -> none
@@ -23,11 +19,9 @@ canonical-sdlc-evidence-gate-2	40	before a shell command	refused by one-writing-
 canonical-sdlc-evidence-gate-2	41	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate-2	42	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate-2	43	before a shell command	none -> refused by requirements-are-there
-canonical-sdlc-evidence-gate-2	48	before a file write	refused by head-has-its-settings, override-is-offered -> none
-canonical-sdlc-evidence-gate-2	49	before a file write	refused by head-has-its-settings, override-is-offered -> none
-canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate	40	before a shell command	none -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	41	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate	42	before a shell command	refused by override-is-offered, run-can-be-read -> refused by requirements-are-there
@@ -112,7 +106,6 @@ farm-out-reminder	63	before a shell command	none -> refused by heavy-command-goe
 farm-out-reminder	64	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	71	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	74	before a shell command	refused by heavy-command-goes-to-an-agent -> none
-farm-out-reminder	78	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	110	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	136	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	137	before a shell command	refused by heavy-command-goes-to-an-agent -> none
@@ -120,7 +113,7 @@ fold	8	before a shell command	asked by actions-asked -> refused by tool-is-for-i
 fold	14	before a shell command	none -> refused by merge-names-its-commit
 fold	89	before a shell command	none -> refused by command-is-read-whole-to-be-asked
 fold	145	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
-fold	148	before a file write	refused by no-misstated-asked-command -> none
+fold	148	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
 fold	151	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
 fold	168	before a shell command	refused by command-is-read-whole-to-be-asked, override-is-offered -> asked by actions-asked
 fold	186	before a file write	none -> asked by settings-change-asked
@@ -134,15 +127,12 @@ fold	384	before a shell command	none -> refused by heavy-command-goes-to-an-agen
 fold	385	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 fold	669	before a shell command	none -> refused by tool-is-for-its-caller
 fold	671	before a shell command	none -> refused by tool-is-for-its-caller
-inbox	29	before a shell command	refused by instruction-is-told-to-its-agent, no-commit-under-unread-instructions, override-is-offered -> none
-inbox	38	before a shell command	refused by instruction-is-told-to-its-agent, no-commit-under-unread-instructions, override-is-offered -> none
 notify	44	before a shell command	none -> refused by step-has-its-reviews
 run-mend	2	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	3	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	4	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	5	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	6	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
-run-mend	7	before a shell command	none -> refused by commit-is-judged-by-a-sound-plan, step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 run-mend	36	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	37	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	38	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none

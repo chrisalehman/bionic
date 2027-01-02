@@ -108,7 +108,8 @@ const listsOnDocument = (judged: Judged): readonly Asked[] => {
   const { from, plan, whole } = judged;
   return [
     () => onItsHead(judged, "at-first-refusal"),
-    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal"), () => onItsSettings(judged, "at-first-refusal")]),
+    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal")]),
+    () => onItsSettings(judged, "at-first-refusal"),
     ...(plan === null ? [] : listsOnPlan(plan, "at-first-refusal")),
     ...(whole?.design == null ? [] : [whole.design].map((design) => () => consult(DESIGN, design, [], "at-first-refusal"))),
     ...(whole?.owesItsGoal === true ? [() => consult(GOAL, judged, [], "at-first-refusal")] : []),

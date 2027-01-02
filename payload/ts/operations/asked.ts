@@ -1,6 +1,7 @@
 // What a call of Claude's asks for, before any rule is asked about it: where each path it names leads and whose worktree that is, what a
 // file says, and what the project's configuration says of the actions the principal is asked about.
 import { parseId, type WorktreeId } from "../core/ids.ts";
+import { trimmed } from "../core/text/blanks.ts";
 import { isRooted, nameIn, pathIn, unfolded } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
 import { NOWHERE, type noWriteIntoMemoryStore } from "../domain/permissions/places.ts";
@@ -79,11 +80,12 @@ export async function placeOfAPush(folder: string | null): Promise<PushPlace | n
 
 // ---- the configuration as it stands
 
-/** What a configuration says of the question, with what is wrong in its list whatever line that stands on. */
-export function askedBy(text: string): { readonly asks: boolean; readonly commands: NonNullable<Configuration["values"]["screen-commands"]>; readonly faults: Configuration["faults"] } {
+type FaultInTheList = Configuration["faults"][number] & { readonly stated: string };
+/** What a configuration says of the question, with what is wrong in its list: whatever line that stands on, and with what the line says, which a fault names by its command alone. */
+export function askedBy(text: string): { readonly asks: boolean; readonly commands: NonNullable<Configuration["values"]["screen-commands"]>; readonly faults: readonly FaultInTheList[] } {
   const read = readConfiguration<never>({ ok: true, value: bytesOf(text) });
   if (!read.ok) throw new Error(`the configuration was not read: ${read.error.why}`);
   if (!read.value.found) return { asks: true, commands: [], faults: [] };
   const { values, faults } = read.value.value;
-  return { asks: values["permission-screen"] !== "off", commands: values["screen-commands"] ?? [], faults: faults.flatMap((one) => ("key" in one && one.key === "screen-commands" ? [{ ...one, line: 0 }] : [])) };
+  return { asks: values["permission-screen"] !== "off", commands: values["screen-commands"] ?? [], faults: faults.flatMap((one) => ("key" in one && one.key === "screen-commands" ? [{ ...one, line: 0, stated: trimmed(text.split("\n")[one.line - 1] ?? "") }] : [])) };
 }

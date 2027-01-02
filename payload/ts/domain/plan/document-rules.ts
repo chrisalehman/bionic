@@ -76,15 +76,16 @@ export const documentHasAHead = refuses({
   decide: ({ file, document }: OfFile & OfDocument): InFile | null => (document.faults.some(({ how }) => how === "no-head") ? { file } : null),
 });
 
-const EVERY_HEAD_SAYS = ["governing-skill", "intent", "rigor", "scale"] as const;
-/** A plan names these too. What it says of one may be nothing, as where the work has no language. */
-const A_PLAN_NAMES = ["surface_type", "language", "has_ui", "multi_agent", "deploy_target", "model_plan"] as const;
+const OF_THE_RUN = ["governing-skill", "intent", "rigor", "scale"] as const;
+/** Each is named. What a head says of one may be nothing, as where the work has no language. */
+const OF_THE_PROJECT = ["surface_type", "language", "has_ui", "multi_agent", "deploy_target", "model_plan"] as const;
 export const headHasItsSettings = refuses({
   name: "head-has-its-settings",
-  decides: "The head of a document says which skill governs it, and the run's intent, rigor and scale. A plan's names six settings of the project beside them.",
+  decides: "The head of a document says which skill governs it, and the run's intent, rigor and scale, and names six settings of the project beside them.",
   appliesTo: "file-write", override: "allowed", measuredAfresh: [],
-  decide: ({ file, isPlan, document }: OfFile & OfDocument & { readonly isPlan: boolean }): InFile & { readonly missing: readonly string[] } | null => {
-    const missing = [...EVERY_HEAD_SAYS.filter((setting) => (wordsOf(document, setting) ?? "") === ""), ...(isPlan ? A_PLAN_NAMES : []).filter((setting) => wordsOf(document, setting) === null)];
+  /** The project's are asked only once the rest of the head is understood and the page is written from where it may be. */
+  decide: ({ file, andTheProjects, document }: OfFile & OfDocument & { readonly andTheProjects: boolean }): InFile & { readonly missing: readonly string[] } | null => {
+    const missing = [...OF_THE_RUN.filter((setting) => (wordsOf(document, setting) ?? "") === ""), ...(andTheProjects ? OF_THE_PROJECT : []).filter((setting) => wordsOf(document, setting) === null)];
     return ifAny(missing, { file, missing });
   },
 });
