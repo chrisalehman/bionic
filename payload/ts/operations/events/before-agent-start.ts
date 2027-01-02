@@ -44,10 +44,10 @@ import { holds, resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { admissionEntries, costsMeasured, endSlots, machineNow, requestForAgent, settledEntries, type WorkAsking } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
-import { namedPath, ownerOf } from "../asked.ts";
+import { type InputOf, namedPath, ownerOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
-import { askInTime } from "../git-answers.ts";
+import { askOrThrow } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried } from "../kept.ts";
 import { pointedFrom } from "../plan-written.ts";
 import { lastProbeOf, probedNow } from "../readiness.ts";
@@ -104,8 +104,6 @@ export async function judgeStart(call: StartAsked, working: Working): Promise<Ju
 }
 
 // ---- the rules, in their order
-
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 const PROBE = [noStartWhereNothingCanBeWritten] as const;
 const READ = [runCanBeRead] as const;
@@ -315,11 +313,10 @@ async function prototypeOf({ isPrototype, worktree, files }: Brief, where: Where
 }
 /** The files of the project's last commit. */
 async function trackedIn(main: string): Promise<readonly string[]> {
-  const head = await askInTime(COMMANDS.commitAt(main, { name: "HEAD" }));
-  const files = !head.ok ? head : head.value === null ? null : await askInTime(COMMANDS.filesAt(main, { commit: head.value }));
-  if (files === null) return [];
-  if (!files.ok) throw new Error(`git did not say which files it tracks: ${files.error.why}`);
-  return files.value;
+  const head = await askOrThrow(COMMANDS.commitAt(main, { name: "HEAD" }));
+  const files = head === null ? [] : await askOrThrow(COMMANDS.filesAt(main, { commit: head }));
+  if (files === null) throw new Error("git refused to say which files it tracks");
+  return files;
 }
 
 // ---- the places of agents that write, and the machine's room
