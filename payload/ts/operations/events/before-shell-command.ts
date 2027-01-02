@@ -12,5 +12,5 @@ const RULES = [noCommandWithAgentsNotToldApart] as const;
 /** Nothing reads yet what a command does, so each one counts as one that may write. */
 export async function beforeCommand({ session }: { readonly session: SessionId }, { store }: { readonly store: Store }): Promise<readonly Refusal[]> {
   const state = await sessionOf(session, store);
-  return isActive(state) ? consult(RULES, { agents: state.agents, guarded: true }, new Set(), "never") : [];
+  return isActive(state) ? consult(RULES, { agents: state.agents, guarded: true }, [], "never") : [];
 }

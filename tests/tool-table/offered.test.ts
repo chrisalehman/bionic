@@ -9,6 +9,9 @@ import { isObject, type Plan } from "../../payload/ts/formats/shape.ts";
 import { argumentsSchema, type Form, readArguments } from "../../payload/ts/tool-calls/arguments.ts";
 import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
+import { toolIsForItsCaller } from "../../payload/ts/domain/permissions/callers.ts";
+import type { MayCall } from "../../payload/ts/domain/permissions/types.ts";
+import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
 import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, spoken, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { JOB_LIST } from "../../tools/ts/job-list.ts";
@@ -151,7 +154,7 @@ describe("OFFERED", () => {
 
   test("the sums of the table", () => {
     const { carriesDirection, ...sums } = SUMS;
-    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 43, anyoneReads: 32, anyoneWrites: 11, orchestrator: 57, orchestratorOrOwnAgent: 2 });
+    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 39, anyoneReads: 32, anyoneWrites: 7, orchestrator: 55, orchestratorOrOwnAgent: 2, orchestratorOrAnyAgent: 4, mainThread: 2 });
     // Which tools they are follows from the run's record, in the test below.
     expect(carriesDirection).toBe(toolsThat((line) => line.carriesDirection).length);
   });
@@ -201,6 +204,33 @@ describe("OFFERED", () => {
     expect(reading.filter((name) => !READS_OF_NO_RUN.includes(name) && !lineOf(name).forms.every((form) => form["run"]?.needed === false))).toEqual(["decision_list"]);
     // A tool that writes has the run from who calls it, and is told none.
     expect(toolsThat(({ onlyReads, forms }) => !onlyReads && forms.some((form) => Object.hasOwn(form, "run")))).toEqual([]);
+  });
+
+  test("who may call each tool, where it is not the orchestrator alone", () => {
+    const of = (who: MayCall): readonly ToolName[] => toolsThat(({ mayCall, onlyReads }) => mayCall === who && !onlyReads);
+    expect(of("anyone")).toEqual(["session_activate", "session_cleanup", "agent_check-readiness", "agent_adopt", "setup_run", "setup_dependency", "setup_remove"]);
+    expect(of("orchestrator-or-any-agent")).toEqual(["run_promote", "task_brief", "landing_submit", "release_propose"]);
+    expect(of("orchestrator-or-own-agent")).toEqual(["agent_add-files", "release_write-part"]);
+    // No session could come to direct a run if only its orchestrator might begin one.
+    expect(of("main-thread")).toEqual(toolsThat(({ directed }) => directed.includes("orchestrator-named")));
+    expect(of("main-thread")).toEqual(["run_bind", "run_resume"]);
+  });
+
+  test("what Claude reads of a tool, what it is told when it may not call it and what the page shows name the same callers, for every tool", () => {
+    const pageOf = (name: ToolName): string => PAGE.split("\n").find((line) => line.startsWith(`| \`${spoken(name)}\` |`)) ?? "";
+    for (const { name, description } of OFFERED) {
+      const { mayCall } = lineOf(name);
+      const said = toolIsForItsCaller.consult({ tool: name, mayCall, caller: null, about: { agent: null, task: null } });
+      const [who] = /(?<=because only ).*?(?= may call it)/.exec(said === null ? "" : wordingOfRule(said)) ?? [];
+      expect([name, who === undefined]).toEqual([name, mayCall === "anyone"]);
+      expect([name, / Only (.*?) may call it\./.exec(description)?.[1]]).toEqual([name, who]);
+      expect([name, pageOf(name).includes(` | ${who ?? "anyone"} | `)]).toEqual([name, true]);
+    }
+    const sentences = (names: readonly ToolName[]): readonly (string | undefined)[] => names.map((name) => /Only .*? may call it\./.exec(OFFERED.find((one) => one.name === name)?.description ?? "")?.[0]);
+    expect(sentences(["run_bind", "run_resume"])).toEqual(["Only the main thread of any session may call it.", "Only the main thread of any session may call it."]);
+    expect(sentences(["task_brief", "agent_add-files", "task_start", "setup_run"])).toEqual([
+      "Only the orchestrator of the run or an agent may call it.", "Only the orchestrator of the run or the agent it is about may call it.", "Only the orchestrator of the run may call it.", undefined,
+    ]);
   });
 
   test("each exact command of the project is given by one tool, which only reads", () => {
@@ -338,8 +368,8 @@ describe("OFFERED", () => {
     const rows = PAGE.split("\n").filter((line) => /^\| `\w+ [a-z-]+` \|/.test(line)).map((line) => line.split(" | ").map((cell) => cell.replace(/^\| | \|$/g, "")));
     expect(rows.map(([name]) => name)).toEqual(TOOL_NAMES.map((name) => `\`${spoken(name)}\``));
     const count = (column: number, says: string): number => rows.filter((row) => row[column]?.trim() === says).length;
-    expect([count(3, "anyone"), count(3, "the orchestrator"), count(4, "yes"), count(5, "yes")]).toEqual([SUMS.anyone, SUMS.orchestrator, SUMS.anyoneReads, SUMS.carriesDirection]);
-    expect(PAGE).toContain("- 43 may be called by anyone: 32 of them only read, and 11 write.");
+    expect([count(3, "anyone"), count(3, "the orchestrator of the run"), count(4, "yes"), count(5, "yes")]).toEqual([SUMS.anyone, SUMS.orchestrator, SUMS.anyoneReads, SUMS.carriesDirection]);
+    expect(PAGE).toContain("- 4 may be called by the orchestrator of the run or an agent: `run promote`, `task brief`, `landing submit`, `release propose`.");
     expect(PAGE).toContain("- the full test run: `test regression-status`");
   });
 });

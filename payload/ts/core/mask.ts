@@ -10,6 +10,9 @@ export type MaskedText = string & { readonly [covered]: true };
 
 const MASK = "[masked]";
 
+/** Whether a part of a text was covered. What was there nobody can tell any more, so two such texts that are alike may have had two secrets. */
+export const isCovered = (text: string): boolean => text.includes(MASK);
+
 /** A name that says its value is a secret. */
 const SECRET = "(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|passphrase|authorization)";
 

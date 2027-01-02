@@ -2,15 +2,16 @@
 // that asks says so in the table of tools, where it is asked each time and no permission given beforehand covers it.
 import type { RawText } from "../../core/calls.ts";
 import { type MaskedText, maskCommand } from "../../core/mask.ts";
+import { short } from "../../core/text/commit.ts";
 import type { ConfigurationFault, ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { readCommand } from "../shell-command/command-text.ts";
 import { gitCommandsIn } from "../shell-command/git-commands.ts";
-import { FEEDS, SHELLS } from "../shell-command/programs.ts";
+import { FEEDS, IN_THIS_SHELL, SHELLS } from "../shell-command/programs.ts";
 import type { CommandsRun, FilesTouched, GitCommand, RunCommand, ShellCommand, Unread } from "../shell-command/types.ts";
 import { commandsRun, doer, prefixName } from "../shell-command/where.ts";
 import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, typed } from "./hidden-actions.ts";
 import { hostChange } from "./host-changes.ts";
-import { type FoundPush, pushAction, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
+import { type FoundPush, pushAction, pushesSubtree, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
 import type { ActionTable } from "./types.ts";
 
 // ---- the table
@@ -107,7 +108,7 @@ function mergeOf(one: ShellCommand): FoundAction {
   const isHeld = !waits && commits.length === 1 && /^[0-9a-f]{40}$/.test(commit);
   const command = ["gh", ...kept];
   // The commit is a long number, as a secret may be, and stands in the note as its first figures, which no mask covers.
-  return made("merge", command, [...(isHeld ? [`at:${commit.slice(0, 12)}` as const] : []), ...notes], { request, commit: isHeld ? commit : null, command: masked(command.join(" ")) });
+  return made("merge", command, [...(isHeld ? [`at:${short(commit)}` as const] : []), ...notes], { request, commit: isHeld ? commit : null, command: masked(command.join(" ")) });
 }
 /** A merge by a free request to the code host, which holds it to no commit. */
 function mergeByRequest(words: readonly string[]): FoundAction {
@@ -130,7 +131,7 @@ interface Reading {
 }
 
 /** What runs the lines it is given to read, and gets them from a program. */
-const isFed = (name: string): boolean => SHELLS.has(name) || FEEDS.has(name) || name === "eval" || name === "source" || name === ".";
+const isFed = (name: string): boolean => SHELLS.has(name) || FEEDS.has(name) || IN_THIS_SHELL.has(name);
 /** The words that are a caller's, handed on as they are. */
 const IS_THE_CALLERS = /^["']?\$(?:[@*1-9]|\{[@*1-9]\})["']?$/;
 
@@ -209,7 +210,7 @@ function read(reading: Reading): readonly Said[] {
 function actionOf(program: string, words: readonly string[], git: GitCommand | undefined, command: ShellCommand): FoundAction | null {
   const told = git?.arguments.map(typed) ?? [];
   if (git?.name === "tag" && told.length > 0 && !told.some((word) => SHOWS_TAGS.test(word))) return made("tag", ["git", ...words]);
-  if (git?.name === "subtree" && told.includes("push")) return made("change-code-host", ["git", ...words]);
+  if (git !== undefined && pushesSubtree(git)) return made("change-code-host", ["git", ...words]);
   const change = hostChange(program, words);
   if (change === null) return null;
   if (change === "merge") return mergeOf(command);
