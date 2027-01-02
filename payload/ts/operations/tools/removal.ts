@@ -78,7 +78,7 @@ interface Looked {
   readonly is: FolderFound | null;
   readonly owner: OwningFolder | null;
 }
-const notOurs = ({ path, ...fault }: NotOwned | Unread): Looked => ({ is: { is: "not-ours", path, why: fault.code ?? ("why" in fault ? fault.why : "") }, owner: null });
+const notOurs = ({ path, ...fault }: NotOwned | Unread): Looked => ({ is: { is: "not-ours", path, why: "why" in fault ? fault.code ?? fault.why : fault.code }, owner: null });
 function lookAt(owned: Result<OwningFolder, NotOwned>, runs: readonly string[] = [], keeps = false): Looked {
   if (!owned.ok) return notOurs(owned.error);
   const spot = locate({ owner: owned.value, names: [] });
