@@ -27,9 +27,10 @@ import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { known } from "./checkout.ts";
 import { ask, askInTime } from "./git-answers.ts";
-import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
+import { idsKept } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
 import { approvalsOf, branchOf, commandOf, fullTestRunsIn, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
@@ -169,7 +170,7 @@ function releaseCheckAt(head: Commit, command: string | null, { evidence }: RunS
 
 /** The worktrees of the run whose folders are still there, each as its record says last. */
 export async function worktreesOfRun({ run, store }: Pick<RunUnderWay, "run" | "store">): Promise<readonly Pick<TaskWorktree, "id" | "path" | "task">[]> {
-  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (id) => ({ id, last: (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1) })));
+  const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (id) => ({ id, last: await lastOfWorktree(id, store) })));
   return all.flatMap(({ id, last }) => (last?.run !== run.run || !isThere(last.path) ? [] : [{ id, path: last.path, task: last.task }]));
 }
 /** One whose task the plan does not have is no correction's, and is left behind as much as any. */

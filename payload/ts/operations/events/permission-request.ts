@@ -18,6 +18,7 @@ import { filesTouched } from "../../domain/shell-command/files-touched.ts";
 import type { CommandsRun, FileAccess, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
 import { type Environment, readEnvironment } from "../../system/environment.ts";
+import { readAnyText } from "../../system/files.ts";
 import { resolved } from "../../system/paths.ts";
 import { spotsOf } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
@@ -26,7 +27,7 @@ import { sessionFound } from "../activation.ts";
 import { askerOf, type FoundAsker, type NotJudged, orNotJudged } from "../asker.ts";
 import { namedPath, placeOf } from "../asked.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
-import { configurationOf, type RunUnderWay } from "../run-read.ts";
+import { CONFIGURATION, configurationOf, type RunUnderWay } from "../run-read.ts";
 
 export interface AskedPermission {
   readonly session: SessionId;
@@ -88,6 +89,8 @@ async function gathered(asked: AskedPermission, store: Store): Promise<Found> {
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
   const checkout = await checkoutAsked(project.value);
   const { isActive, session } = await sessionAsked(asked, store);
+  // Settings that cannot be read may say that every question is the principal's, so nothing is answered without them. A project that is not found has none.
+  if (checkout.ok) known(await readAnyText(pathIn(checkout.value.main, CONFIGURATION)));
   const { values } = await configurationOf(checkout.ok ? checkout.value.main : project.value.folder);
 
   const { requested: request, folder, agent, permission } = asked;

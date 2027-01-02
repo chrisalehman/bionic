@@ -247,14 +247,14 @@ const inputOf = ({ does }: Case, places: Places): { readonly tool: string; reado
   return { tool, input: Object.fromEntries(Object.entries(input).map(([name, value]) => [name, typeof value === "string" ? filled(value, places) : value])) };
 };
 const typeOf = (by: By): string => (by === "writer" || by === "without its worktree" ? "bionic:implementor" : "bionic:critic");
-async function answered(one: World, claude: ClaudeCode, asked: Case): Promise<{ readonly decision: Heard["decision"]; readonly reasons: readonly string[] }> {
+async function answered(one: World, claude: ClaudeCode, asked: Case, came: "answer" | "failure" = "answer"): Promise<{ readonly decision: Heard["decision"]; readonly reasons: readonly string[] }> {
   const places = placesOf(one);
   const { tool, input } = inputOf(asked, places);
   const { decision, reasons, entries, context, notices } = await claude.happened("PermissionRequest", tool, {
     permission_mode: asked.mode ?? "bypassPermissions", cwd: filled(asked.from ?? "{project}", places), scratchpad_dir: places.scratch, tool_input: input,
     ...(asked.by === undefined ? {} : { agent_id: AGENTS[asked.by], agent_type: typeOf(asked.by) }),
   });
-  expect({ entries, context, notices }).toEqual({ entries: [{ tool: "permission-request", came: "answer" }], context: [], notices: [] });
+  expect({ entries, context, notices }).toEqual({ entries: [{ tool: "permission-request", came }], context: [], notices: [] });
   return { decision, reasons };
 }
 const ALLOWED = { decision: "allowed", reasons: [] } as const;
@@ -346,6 +346,22 @@ describe("where the store cannot be read", () => {
     expect(await answered(one, claude, { ...SCRATCH, by: "writer" })).toEqual(ALLOWED);
     const withoutRecord = (places: Places): Granted => ({ ...WRITER(places), write: [places.scratch, places.own, places.tree] });
     expect(await answered(one, claude, OUTSIDE)).toEqual(denied(outside("{far}/a.txt", "write", withoutRecord)(placesOf(one)), notJudged("run-not-read", fault)));
+  });
+  test("settings that cannot be read leave every request to the principal, for they may say that it is theirs", async () => {
+    const one = prepared("a run");
+    const claude = openIn(one);
+    expect(await answered(one, claude, SCRATCH)).toEqual(ALLOWED);
+    chmodSync(join(one.project, ".bionic/config.yaml"), 0o000);
+    for (const asked of [SCRATCH, OUTSIDE, { does: "touch {scratch}/a", says: "left" } as const]) expect(await answered(one, claude, asked, "failure")).toEqual(LEFT);
+  });
+  test("where git does not say where the run's branch is checked out, its checkout is not granted, and a denial says why", async () => {
+    const one = prepared("a run");
+    const claude = openIn(one);
+    writeFileSync(join(one.project, ".git/config"), "[");
+    expect(await answered(one, claude, SCRATCH)).toEqual(ALLOWED);
+    const without = (places: Places): Granted => { const all = LEAD(places).write.filter((place) => place !== places.project); return { ...LEAD(places), write: all, delete: all }; };
+    const inside: Case = { does: writes("{project}/src/a.ts"), says: "left" };
+    expect(await answered(one, claude, inside)).toEqual(denied(outside("{project}/src/a.ts", "write", without)(placesOf(one)), notJudged("run-not-read", "refused")));
   });
   test("a plan that cannot be read denies the main thread", async () => {
     const one = prepared("a run");

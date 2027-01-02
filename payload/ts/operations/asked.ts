@@ -1,12 +1,12 @@
 // What a call of Claude's asks for, before any rule is asked about it: where each path it names leads and whose worktree that is, what a
 // file says, and what the project's configuration says of the actions the principal is asked about.
-import { parseId } from "../core/ids.ts";
+import { parseId, type WorktreeId } from "../core/ids.ts";
 import { isRooted, nameIn, pathIn, unfolded } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
 import type { noWriteIntoMemoryStore } from "../domain/permissions/places.ts";
 import type { PushPlace } from "../domain/permissions/pushes.ts";
 import { type Configuration, readConfiguration } from "../formats/documents/configuration.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
+import { type WorktreeOwner, worktreeOwner } from "../formats/records/worktree-owner.ts";
 import type { Environment } from "../system/environment.ts";
 import { bytesOf } from "../system/files.ts";
 import { COMMANDS, type GitCommand } from "../system/git.ts";
@@ -40,11 +40,14 @@ export function placeOf(named: string, checkout: Checkout): Place {
 /** Where a path leads on the disk. It throws where that cannot be told, since every rule on a path rests on it. */
 const ledTo = (path: string): string => known(resolved(path));
 
+/** A worktree as its record says last. Undefined where there is no record of it. */
+export const lastOfWorktree = async (worktree: WorktreeId, store: Store): Promise<WorktreeOwner | undefined> => (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+
 /** A worktree is known by its folder's name, and is whose its record says last. One that bionic did not make has no record. */
 export async function ownerOf(path: string, store: Store): Promise<Pick<TaskWorktree, "id" | "path" | "agentName">> {
   const id = parseId("worktree", nameIn(path));
   if (!id.ok) throw new Error(`the worktree ${path} has a name that is no id`);
-  const last = (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1);
+  const last = await lastOfWorktree(id.value, store);
   return { id: id.value, path, agentName: last?.agentName ?? null };
 }
 

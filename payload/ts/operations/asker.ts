@@ -7,14 +7,14 @@ import type { JoinedAgentEntry } from "../domain/agents/types.ts";
 import { isWorktreeOf } from "../domain/agents/worktrees.ts";
 import type { Asker, GrantPlaces } from "../domain/permissions/grants.ts";
 import type { permissionRequestCanBeJudged } from "../domain/permissions/requests.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
-import { COMMANDS } from "../system/git.ts";
+import { COMMANDS, type NotAnswered } from "../system/git.ts";
 import { scratchFolder } from "../system/owned.ts";
 import { resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { type Checkout, worktreeOf } from "./checkout.ts";
-import { ask } from "./git-answers.ts";
-import { failsOnUnread, recordAt, tried } from "./kept.ts";
+import { askInTime } from "./git-answers.ts";
+import { tried } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
 import type { RunUnderWay } from "./run-read.ts";
 import { briefOf } from "./seen.ts";
@@ -74,15 +74,17 @@ async function mainThread({ run, checkout }: Asking, scratch: readonly string[])
   const worktrees = await orNotJudged("record-not-read", ofRun(under, checkout));
   if (!worktrees.ok) return worktrees;
   const pointed = [requirements, design].flatMap((pointer) => (pointer === null ? [] : [pointedFrom(pointer, checkout)]));
-  const inRun = [...placed([await checkedOutAt(workingBranch, checkout)]), ...worktrees.value, ...placed([under.begun.plan, ...pointed])];
-  return succeeded({ asker: { is: "orchestrator" }, places: { scratch, record: recordOf(under), run: inRun }, unread: null });
+  const at = await checkedOutAt(workingBranch, checkout);
+  const inRun = [...placed([at.ok ? at.value : null]), ...worktrees.value, ...placed([under.begun.plan, ...pointed])];
+  return succeeded({ asker: { is: "orchestrator" }, places: { scratch, record: recordOf(under), run: inRun }, unread: at.ok ? null : { because: "run-not-read", fault: at.error.why } });
 }
 const recordOf = ({ begun }: RunUnderWay): string | null => placed([begun.recordFolder])[0] ?? null;
 const ofRun = async (under: RunUnderWay, checkout: Checkout): Promise<readonly string[]> => (await worktreesOfRun(under)).flatMap(({ path }) => worktreeAt(path, checkout) ?? []);
-/** The folder in which the run's branch is checked out. */
-async function checkedOutAt(branch: string | null, { main }: Checkout): Promise<string | null> {
-  const all = branch === null ? null : await ask(COMMANDS.worktrees(main));
-  return all?.find((one) => one.branch === branch)?.path ?? null;
+/** The folder in which the run's branch is checked out. Null where it is in none. */
+async function checkedOutAt(branch: string | null, { main }: Checkout): Promise<Result<string | null, NotAnswered>> {
+  if (branch === null) return succeeded(null);
+  const all = await askInTime(COMMANDS.worktrees(main));
+  return all.ok ? succeeded(all.value.find((one) => one.branch === branch)?.path ?? null) : all;
 }
 
 // ---- an agent
@@ -99,7 +101,7 @@ async function agentsOwn(asking: Asking, agent: AgentId, scratch: readonly strin
 /** The worktree the agent works in, and null where it has none that still stands. */
 async function worktreeFor(entry: JoinedAgentEntry, checkout: Checkout, store: Store): Promise<string | null> {
   const id = entry.worktree;
-  const last = id === null ? undefined : (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1);
+  const last = id === null ? undefined : await lastOfWorktree(id, store);
   return id === null || last === undefined || !isWorktreeOf(entry, { id, agentName: last.agentName }) ? null : worktreeAt(last.path, checkout);
 }
 /** The worktree of the project's at a path, where it really lies. What came to stand there in its place, a link to a worktree among it, is none. */

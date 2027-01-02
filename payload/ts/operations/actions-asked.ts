@@ -18,7 +18,7 @@ import type { Store } from "../system/store.ts";
 import { askedBy, type Place, placeOfAPush } from "./asked.ts";
 import { type Checkout, known } from "./checkout.ts";
 import { tried } from "./kept.ts";
-import { type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { CONFIGURATION, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { openRunOfCall } from "./runs.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -64,7 +64,7 @@ export interface ActionsFound {
   readonly pushes: InputOf<typeof noForcedPush>;
 }
 export async function actionsIn({ agent, command, commands, files, checkout }: ReadCall, changed: readonly Changed[], run: InARun["run"]): Promise<ActionsFound> {
-  const settings = pathIn(checkout.main, ".bionic/config.yaml");
+  const settings = pathIn(checkout.main, CONFIGURATION);
   const { asks, commands: listed, faults } = askedBy(known(await readAnyText(settings)) ?? "");
   const named = actionsNamed({ text: command, run: commands, files }, projectActions(listed, faults));
   const pushes = await Promise.all(named.pushes.map(async (push) => ({ ...push, place: await placeOfAPush(push.git.where.meant) })));
@@ -121,7 +121,7 @@ export function changed(change: FileWriteCall["change"], text: string): string |
 export async function settingsWritten(
   { agent, fileWrite: { change } }: { readonly agent: AgentId | null; readonly fileWrite: Pick<FileWriteCall, "change"> }, { spots, checkout: { main } }: Place,
 ): Promise<(InputOf<typeof settingsChangeAsked> & InputOf<typeof noMisstatedAskedCommandWritten>) | null> {
-  const file = known(resolved(pathIn(main, ".bionic/config.yaml")));
+  const file = known(resolved(pathIn(main, CONFIGURATION)));
   if (!spots.some((spot) => holds(file, spot))) return null;
   const text = known(await readAnyText(file)) ?? "";
   const then = changed(change, text);
