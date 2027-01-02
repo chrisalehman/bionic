@@ -1,26 +1,29 @@
 // What the event after a tool call does, from end to end: it joins an agent that was started to the entry made before its call and to the
-// slot kept for it, adds nothing to the plan a write gave the session, and tells an agent the instructions it has yet to be shown. Each
-// case is put to the plugin as it ships, through the stub.
+// slot kept for it, adds nothing to the plan a write gave the session, keeps what a shell call showed, and tells an agent the instructions
+// it has yet to be shown. Each case is put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { timestampAt } from "../payload/ts/core/time.ts";
 import { agentJoin } from "../payload/ts/formats/claims/agent-join.ts";
 import { read } from "../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { afterCall } from "../payload/ts/operations/events/after-tool-call.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { idOf } from "./formats/samples.ts";
-import { storeOf, type World } from "./start/planted.ts";
-import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
+import { session, SHIPPED, storeOf, type World } from "./start/planted.ts";
+import { type ClaudeCode, type Ending, type Heard, shell } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
-import { type Entry, heardOf, kept, open, type Setting, worldOf } from "./support/guarded-command.ts";
+import { type Entry, headOf, heardOf, kept, open, type Setting, testEntries, TESTS, worldOf } from "./support/guarded-command.ts";
+import { git } from "./support/host.ts";
 import { CORE, keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { keepInRun, planAt, RUN } from "./support/run-on-disk.ts";
+import { keepInRun, planAt, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { heldByCommand, intended } from "./support/shell-call.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -187,6 +190,185 @@ test("a write of a plan leaves the one entry that was made before it, and nothin
   expect(kept(one, "session-plan-set").map(({ plan }) => plan)).toEqual([planAt(one)]);
 }, LIMIT);
 
+// ---- what a shell call showed
+
+const MAIN = "main-checkout";
+/** A shell call the event before it may have recorded something for. */
+function shellEnds(claude: ClaudeCode, ending: Ending, { command = TESTS, ...ended }: Omit<Ended, "tool" | "input" | "response"> & { readonly command?: string } = {}): Promise<Heard> {
+  if (ending.ends !== "passed") throw new Error("this event follows a call that did not fail");
+  return ends(claude, { tool: "Bash", input: { command }, response: ending.response, ...ended });
+}
+const isOfNoCommit = (one: World): string => wordingOfRule({ rule: "test-run-is-of-committed-code", facts: { commit: headOf(one.project), found: "uncommitted-change" } });
+
+describe("a shell call", () => {
+  test("whose commit was let through leaves the one entry that was made before it", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    await heardOf(claude, one, "git commit --allow-empty -m x", {}, { call: "toolu_9" });
+    const before = kept(one, "action-let-through");
+    expect(before).toMatchObject([{ action: "commit" }]);
+    const heard = await shellEnds(claude, shell.passed("[work 1a2b3c] x"), { command: "git commit --allow-empty -m x" });
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect([answered(heard), kept(one, "action-let-through")]).toEqual([["answer"], before]);
+  }, LIMIT);
+
+  test("that ran the tests to their end is recorded as passed, with the command as it ran, and its first report counts", async () => {
+    const one = worldOf({});
+    intended(one, { call: "toolu_9" });
+    await using claude = open(one);
+    for (const command of [`rtk ${TESTS}`, TESTS]) expect(await shellEnds(claude, shell.passed("12 passed"), { command })).toMatchObject(SAID_NOTHING);
+    expect(testEntries(one, MAIN).slice(1)).toMatchObject([{ call: "toolu_9", entry: { kind: "test-run-reported", report: { as: "passed" }, ran: `rtk ${TESTS}`, state: { commit: headOf(one.project), clean: true } } }]);
+    expect(kept(one, "failure-shown")).toEqual([]);
+  }, LIMIT);
+
+  test("under the id of no test run is none, though it ran the very same command", async () => {
+    const one = worldOf({});
+    intended(one, { call: "toolu_9" });
+    await using claude = open(one);
+    expect((await shellEnds(claude, shell.passed("12 passed"), { call: "toolu_10" })).context).toEqual([]);
+    expect(testEntries(one, MAIN)).toHaveLength(1);
+  }, LIMIT);
+
+  test("that is evidence of nothing is told of before the instructions of the agent that made it", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    intended(one, { call: "toolu_9", clean: false });
+    await using claude = open(one);
+    expect((await shellEnds(claude, shell.passed("12 passed"), { by: "a1" })).context).toEqual([[isOfNoCommit(one), ...tells("i1")].join("\n\n")]);
+  }, LIMIT);
+
+  for (const [what, ending, standing] of [
+    ["has ended", shell.passed("done"), ["toolu_8"]],
+    ["went on in the background", shell.wentOn(), ["toolu_9", "toolu_8"]],
+    ["was cut off, which may be either", shell.cutOff(), ["toolu_9", "toolu_8"]],
+    ["is reported in a form nobody knows", { ends: "passed", response: "done", text: "done" }, ["toolu_9", "toolu_8"]],
+  ] as const satisfies readonly (readonly [string, Ending, readonly string[]])[]) test(`of a heavy command that ${what} leaves these slots: ${standing.join(" and ")}`, async () => {
+    const one = worldOf({});
+    for (const call of ["toolu_9", "toolu_8"]) heldByCommand(one, call);
+    await using claude = open(one);
+    expect(answered(await shellEnds(claude, ending, { command: "npm test" }))).toEqual(["answer"]);
+    expect(admissionOf(one).standing).toEqual([...standing]);
+  }, LIMIT);
+
+  test("where the record of the test runs is damaged, the event fails, tells no instruction and records none as shown, and gives the slot back", async () => {
+    const one = worldOf({ by: T1, run: [instruct("i1")] });
+    intended(one, { call: "toolu_9" });
+    heldByCommand(one, "toolu_9");
+    const record = keptAt(one, testRuns.place, { worktree: MAIN });
+    appendFileSync(record, "\n{}\n");
+    await using claude = open(one);
+    const heard = await shellEnds(claude, shell.passed("12 passed"), { by: "a1" });
+    expect(heard).toMatchObject(SAID_NOTHING);
+    expect([answered(heard), shownIn(one), admissionOf(one).standing]).toEqual([["failure"], [], []]);
+    // The next call of any other tool tells it.
+    expect((await ends(claude, { by: "a1", call: "toolu_10" })).context).toEqual(tells("i1"));
+  }, LIMIT);
+
+  test("in a session in which bionic is not active leaves nothing and gives nothing back", async () => {
+    const one = worldOf({ inactive: true });
+    intended(one, { call: "toolu_9" });
+    heldByCommand(one, "toolu_9");
+    await using claude = open(one);
+    const heard = await shellEnds(claude, shell.passed("12 passed"));
+    expect([answered(heard), heard.context, testEntries(one, MAIN).length, admissionOf(one).standing]).toEqual([["answer"], [], 1, ["toolu_9"]]);
+  }, LIMIT);
+});
+
+// ---- a commit none of bionic's rules was asked about
+
+const COMMIT = "git commit --allow-empty -qm x";
+const unadmittedIn = (one: World): readonly string[] => runEntriesOf(one).flatMap((entry) => (entry.kind === "commit-not-admitted" ? [String(entry.commit)] : []));
+const overUnadmitted = (...commits: readonly string[]): string => wordingOfRule({ rule: "no-commit-over-an-unadmitted-one", facts: { commits } });
+/** A call that was typed as another command, and that another plugin made a commit of after the guardrail was asked. */
+async function commitsUnasked(claude: ClaudeCode, folder: string): Promise<string> {
+  const { ran, after } = await claude.call("Bash", { command: "ls" }, { rewritten: { command: COMMIT }, runs: () => { git(folder, "commit", "--allow-empty", "-qm", "x"); return shell.passed(""); } });
+  expect([ran, after?.entries, after?.context]).toEqual([true, [{ tool: "after-tool-call", came: "answer" }], []]);
+  return headOf(folder);
+}
+/** A task's worktree whose branch holds such a commit, and the shell that stands in it. */
+async function treeWithOne(setting: Setting = {}): Promise<{ readonly one: World; readonly folder: string; readonly claude: ClaudeCode; readonly commit: string }> {
+  const one = worldOf({ worktrees: { w1: { task: "T1" }, w2: { task: "T1" } }, ...setting });
+  const folder = join(one.project, ".worktrees/w1");
+  const claude = session(SHIPPED, { session: SESSION, members: { cwd: folder } }, one);
+  return { one, folder, claude, commit: await commitsUnasked(claude, folder) };
+}
+
+describe("a commit none of bionic's rules was asked about", () => {
+  test("is recorded, and the next one over it is refused and names it, until an action by hand names it with a reason", async () => {
+    const { one, folder, claude, commit } = await treeWithOne();
+    await using _ = claude;
+    expect(unadmittedIn(one)).toEqual([commit]);
+    const next = async (call: string): Promise<Heard> => heardOf(claude, one, COMMIT, {}, { folder, call });
+    const refused = await next("toolu_1");
+    expect([refused.decision, refused.reasons]).toEqual(["refused", [overUnadmitted(commit)]]);
+    expect(overUnadmitted(commit)).toContain(commit);
+    // The principal may let it through, as the offer says.
+    expect(kept(one, "refused").map(({ key }) => key?.rules)).toEqual([["no-commit-over-an-unadmitted-one"]]);
+    // Nothing else waits for it.
+    expect((await heardOf(claude, one, "git status", {}, { folder, call: "toolu_2" })).decision).toBe("none");
+    keepInRun(one, at(6), [{ kind: "manual-action", action: `unjudged commit ${commit.slice(0, 12)}`, reason: "cut short" }]);
+    expect((await next("toolu_3")).decision).toBe("refused");
+    keepInRun(one, at(7), [{ kind: "manual-action", action: `unjudged commit ${commit}`, reason: "read by hand" }]);
+    expect((await next("toolu_4")).decision).toBe("none");
+  }, LIMIT);
+
+  test.each<readonly [string, (one: World, folder: string) => void, string]>([
+    ["once it was taken back", (_, folder) => { git(folder, "reset", "-q", "--soft", "HEAD^"); }, ".worktrees/w1"],
+    ["once the working branch holds it", ({ project }) => { git(project, "merge", "-q", "--no-ff", "-m", "land", "wt/w1"); }, ".worktrees/w1"],
+    ["in a worktree whose branch does not hold it", () => {}, ".worktrees/w2"],
+  ])("holds no commit up %s", async (_, then, where) => {
+    const { one, folder, claude } = await treeWithOne();
+    await using __ = claude;
+    expect((await heardOf(claude, one, COMMIT, {}, { folder })).reasons).toHaveLength(1);
+    then(one, folder);
+    expect((await heardOf(claude, one, COMMIT, {}, { folder: join(one.project, where), call: "toolu_2" })).decision).toBe("none");
+  }, LIMIT);
+
+  test("is named after the instructions an agent has yet to read", async () => {
+    const by = { type: WRITER, joined: { task: "T1", worktree: "w1" } };
+    const { one, folder, claude, commit } = await treeWithOne({ by, run: [instruct("i1", "T1")] });
+    await using _ = claude;
+    const unread = wordingOfRule({ rule: "no-commit-under-unread-instructions", facts: { instructions: ["i1: Do i1."] } });
+    expect((await heardOf(claude, one, COMMIT, { by }, { folder })).reasons).toEqual([[unread, overUnadmitted(commit)].join("\n\n")]);
+  }, LIMIT);
+
+  test.each<readonly [string, string, Ending, string, number]>([
+    ["that went on in the background", COMMIT, shell.wentOn(), "toolu_9", 1],
+    ["that was let through with it", COMMIT, shell.passed(""), "toolu_let", 0],
+    ["made in a repository that is not the project's", "git -C /tmp commit -m x", shell.passed(""), "toolu_9", 0],
+    ["that only prints the words", `echo ${COMMIT}`, shell.passed(""), "toolu_9", 0],
+  ])("of a call %s: of '%s'", async (_, command, ending, call, count) => {
+    const one = worldOf({});
+    await using claude = open(one);
+    await heardOf(claude, one, COMMIT, {}, { call: "toolu_let" });
+    expect(answered(await shellEnds(claude, ending, { command, call }))).toEqual(["answer"]);
+    expect(unadmittedIn(one)).toEqual(Array.from({ length: count }, () => String(headOf(one.project))));
+  }, LIMIT);
+
+  test("is recorded in the run an agent was started for, and where no run is open or bionic is not active nowhere", async () => {
+    const one = worldOf({ by: T1 });
+    await using claude = open(one);
+    await shellEnds(claude, shell.passed(""), { command: COMMIT, by: "a1" });
+    expect(unadmittedIn(one)).toEqual([headOf(one.project)]);
+    const inactive = worldOf({ inactive: true });
+    await using other = open(inactive);
+    expect(answered(await shellEnds(other, shell.passed(""), { command: COMMIT }))).toEqual(["answer"]);
+    expect(unadmittedIn(inactive)).toEqual([]);
+    const closed = worldOf({ run: [{ kind: "run-closed", how: "finished", reason: null }] });
+    await using third = open(closed);
+    expect(answered(await shellEnds(third, shell.passed(""), { command: COMMIT }))).toEqual(["answer"]);
+    expect(unadmittedIn(closed)).toEqual([]);
+  }, LIMIT);
+
+  test("where it cannot be recorded the event fails, and the slot of the call is given back all the same", async () => {
+    const one = worldOf({});
+    heldByCommand(one, "toolu_9");
+    chmodSync(keptAt(one, runRecord.place, { run: RUN }), 0o400);
+    await using claude = open(one);
+    expect(answered(await shellEnds(claude, shell.passed(""), { command: COMMIT }))).toEqual(["failure"]);
+    expect([unadmittedIn(one), admissionOf(one).standing]).toEqual([[], []]);
+  }, LIMIT);
+});
+
 // ---- what an agent is told
 
 const T1 = { type: WRITER, joined: { task: "T1" } };
@@ -252,7 +434,7 @@ describe("an instruction", () => {
     const store = await storeOf(one);
     // The last thing read before an instruction is recorded is the clock, so this is where the other call comes in between.
     const overtaken = { ...clock, passed: () => { keepInRun(one, at(5), [shown("i1")]); return 0; } };
-    const told = await afterCall({ session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null }, { clock: overtaken, store, over: new AbortController().signal, deadline: 1 });
+    const told = await afterCall({ session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), folder: one.project, ended: { of: "other" } }, { clock: overtaken, store, over: new AbortController().signal, deadline: 1 });
     expect(told.map((one): string => wordingOfRule(one))).toEqual([...tells("i2")]);
     expect(shownIn(one)).toEqual([["i1", "a1", null], ["i1", "a1", "toolu_9"], ["i2", "a1", "toolu_9"]]);
   }, LIMIT);
@@ -285,7 +467,7 @@ describe("an instruction", () => {
   test("is not recorded as shown once the answer is late, so that a commit still waits for it", async () => {
     const one = worldOf({ by: T1, run: [instruct("i1")] });
     const store = await storeOf(one);
-    const call = { session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), started: null };
+    const call = { session: idOf("session", SESSION), agent: idOf("agent", "a1"), toolCall: idOf("tool-call", "toolu_9"), folder: one.project, ended: { of: "other" } } as const;
     const told = (deadline: number) => afterCall(call, { clock, store, over: new AbortController().signal, deadline });
     expect(await told(clock.passed())).toEqual([]);
     expect(shownIn(one)).toEqual([]);
