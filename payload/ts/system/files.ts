@@ -6,8 +6,8 @@ import { access, chmod, mkdir, readdir, readFile, realpath, rename, rm, stat, un
 import { dirname, join } from "node:path";
 import type { OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { locate, type NotOwned } from "./owned.ts";
-import { codeOf, holdsGit, isSame, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
+import { liesInProtectedStore, locate, type NotOwned } from "./owned.ts";
+import { codeOf, holdsGit, isSame, namedFrom, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- reading
 
@@ -93,13 +93,30 @@ export async function replaceFile(path: string, content: string | Uint8Array): P
 export async function makeFolder(at: OwnedPath): Promise<Result<string, NotOwned | Unwritten>> {
   const place = locate(at);
   if (!place.ok) return place;
-  const { path } = place.value;
+  return madeFolder(place.value.path);
+}
+async function madeFolder(path: string): Promise<Result<string, Unwritten>> {
   try {
     await mkdir(path, { recursive: true, mode: FOLDER });
     return succeeded(path);
   } catch (error) {
     return failed({ path, code: codeOf(error) });
   }
+}
+
+/**
+ * Makes a folder for documents of the project, with the folders above it that are not there, and gives the path it leads to. Documents are
+ * the person's: no folder of them is bionic's, so nothing bionic removes can reach them, and a folder of them may be a link to another one
+ * of the project. None is made outside the project, in git's own folder, or where a protected store may stand.
+ */
+export async function makeDocumentFolder(path: string, project: string): Promise<Result<string, Unwritten>> {
+  const [top, at] = [resolved(project), resolved(path)];
+  if (!top.ok) return top;
+  if (!at.ok) return at;
+  const named = namedFrom(top.value, at.value, [".git"]);
+  if (named === null) return failed({ path, code: "not-in-the-project" });
+  if (named.slice(top.value.length).split("/").includes(".git") || liesInProtectedStore(at.value)) return failed({ path, code: "protected-place" });
+  return madeFolder(at.value);
 }
 
 // ---- the removal
