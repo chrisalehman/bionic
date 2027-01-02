@@ -12,6 +12,8 @@ export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as co
 export { PLAN, RELEASE };
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
+/** The approval of this name as it was given last, whether or not it still stands. An early one is another. */
+export const latestApproval = (given: readonly GivenApproval[], of: string): GivenApproval | null => given.findLast((one) => one.of === of && !isEarly(one)) ?? null;
 
 /** What may be asked of the approvals of a run. */
 export interface ApprovalInRun {
@@ -23,14 +25,34 @@ export interface ApprovalInRun {
 }
 
 /**
- * An early approval is none: it is a yes to what is not there yet, and the approval it allows is given when that is. A document that was
- * taken away or came new is a change as much as one that was written over, so each digest that only one side has is one.
+ * The approval itself, which an early one is not: that is a yes to what is not there yet. A document that was taken away or came new is
+ * a change as much as one that was written over, so each digest that only one side has is one.
  */
 export function approvalOf({ of, given, now }: ApprovalInRun): Approval {
-  const latest = given.findLast((one) => one.of === of && !isEarly(one));
-  if (latest === undefined) return { is: "absent", of };
+  const latest = latestApproval(given, of);
+  if (latest === null) return { is: "absent", of };
   const changed = [...latest.documents.filter((one) => !now.includes(one)), ...now.filter((one) => !latest.documents.includes(one))];
   return changed.length === 0 ? { is: "standing", of, given: latest } : { is: "out-of-date", of, given: latest, changed };
+}
+
+/** What the principal is asked about each time, whatever they said before: what cannot be taken back, and the steps of the run itself. */
+const EACH_TIME: ReadonlySet<string> = new Set(["merge", "push", "rewrite", "tag", RELEASE, "judge", "check-from", PLAN, "amend"]);
+export const isAskedEachTime = (of: string): boolean => EACH_TIME.has(of) || of.startsWith("step") || isDecisionNumber(of);
+
+/** Whether an early approval was given for a task in these words. */
+export const isGivenFor = ({ documents }: Pick<EarlyApproval, "documents">, text: Digest): boolean => documents.includes(text);
+/** An approval of a run, with the text of each task that waits for it now. */
+export interface ApprovalWaitedFor extends ApprovalInRun {
+  readonly waiting: readonly Digest[];
+}
+/**
+ * What counts where something waits for an approval. Where the approval itself was not given an early one counts for it, as long as each
+ * task that waits is one it was given for and says what it said then. With a task that was added or changed it counts for none of them.
+ */
+export function approvalThatCounts({ waiting, ...one }: ApprovalWaitedFor): Approval {
+  const itself = approvalOf(one);
+  const early = itself.is === "absent" && waiting.length > 0 && !isAskedEachTime(one.of) ? one.given.findLast((given) => given.of === one.of && isEarly(given)) : undefined;
+  return early !== undefined && waiting.every((text) => isGivenFor(early, text)) ? { is: "standing", of: one.of, given: early } : itself;
 }
 
 /** What a list of approvals holds of one. What it does not hold was not given. */

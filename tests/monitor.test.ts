@@ -29,7 +29,7 @@ import { sessionOf } from "../payload/ts/operations/sessions.ts";
 import type { Clock } from "../payload/ts/system/clock.ts";
 import { type Look, measureCoresInUse, ofAll, onLinux, type Worked } from "../payload/ts/system/load.ts";
 import { changedAt, filesUnder, standing } from "../payload/ts/system/paths.ts";
-import { runsWith } from "../payload/ts/system/processes.ts";
+import { ownIdentity, runsWith } from "../payload/ts/system/processes.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import type { Store } from "../payload/ts/system/store.ts";
 import { idOf } from "./formats/samples.ts";
@@ -423,6 +423,26 @@ describe("SEEN", () => {
     keepInRun(one, at(2), [{ kind: "setting-chosen", setting: "regression", value: "no", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "no" } }]);
     expect((await readAt(one, 30)).work?.testRuns.due).toEqual({ due: false, why: "never" });
   });
+  test("a place is taken by each agent that writes and is at work, and by a task that was begun and has no agent yet", async () => {
+    const free = async (setting: Setting, then: (one: World) => void = () => {}) => {
+      const one = runUnderWay({ head: ["parallel-budget: source=user writers=2"], ...setting });
+      then(one);
+      return (await readAt(one, 30)).work?.free;
+    };
+    const atIt: Setting = { run: [taskStarted("T1")], session: [started("c1", "T1")] };
+    expect(await free({})).toBe(2);
+    expect(await free(atIt)).toBe(1);
+    expect(await free({ run: [taskStarted("T1")] })).toBe(1);
+    // Its entry stays until it is closed, and it has ended once its slot was given back.
+    const harness = valueOf(await ownIdentity(deadlineIn(20_000)));
+    const slot = (holder: typeof harness, ...ends: readonly string[]) => (one: World): void => {
+      keepJoin(one, "c1", "a1", at(2));
+      keepInAdmission(one, [...slotOf("a1", "message").map((entry) => lineIn(at(2), entry.kind === "slot-requested" ? { ...entry, harness: holder } : entry)), ...ends.map((request) => lineIn(at(3), { kind: "slot-given-back", request: idOf("slot-request", request) }))]);
+    };
+    expect(await free(atIt, slot(harness))).toBe(1);
+    expect(await free(atIt, slot(harness, "slot-a1"))).toBe(2);
+    expect(await free(atIt, slot(CORE))).toBe(2);
+  });
   test("a worktree of a task is compared with the head of the branch", async () => {
     const one = runUnderWay({ run: [taskStarted("T1", "w1")] });
     const path = keepWorktree(one, "w1", null, at(1));
@@ -735,7 +755,7 @@ describe("TEST RUNS", () => {
       const [reply, digest] = [idOf("reply", step), digestOf(new Uint8Array(readFileSync(file)))];
       keepInRun(one, at(2), [
         { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May it be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
-        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, number: null, direction: { how: "waiting-reply", reply, said: "approve" } },
       ]);
     }
     expect(await waits()).toEqual([]);

@@ -25,6 +25,7 @@ export const SINGLES: Readonly<Record<string, Values>> = {
   "name for git": { takes: ["work/one", "2f45ba492"], not: ["--force", "two words", ""] },
   "web address": { takes: ["https://code.invalid/pull/7"], not: ["code.invalid/pull/7", "file:///etc", "https://code.invalid/two words"] },
   "finding": { takes: ["record/wave/critic.md#3", "record/wave/critic.md#AC-1.2"], not: ["record/wave/critic.md", "#3", "critic.md#"] },
+  "requirement": { takes: ["REQ-2", "REQ-12"], not: ["REQ-", "REQ-2b", "AC-2.1", "2", ""] },
   "criterion's test": { takes: ["tests/one.test.ts § ONE"], not: ["tests/one.test.ts", "§ ONE", "tests/one.test.ts § "] },
 };
 export function single(of: string): Values {

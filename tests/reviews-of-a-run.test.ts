@@ -12,7 +12,7 @@ import type { Plan, ReviewQuestion } from "../payload/ts/domain/plan/types.ts";
 import { stateOf } from "../payload/ts/domain/run/state.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { readWrittenDocument } from "../payload/ts/formats/documents/written-document.ts";
-import { type AskedReviews, questionsReviewed } from "../payload/ts/operations/reviews.ts";
+import { type AskedReviews, decisionRecorded, questionsReviewed } from "../payload/ts/operations/reviews.ts";
 import { askGit, type Commit, COMMANDS } from "../payload/ts/system/git.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { TASK_COLUMNS } from "../payload/ts/formats/documents/tasks-table.ts";
@@ -199,6 +199,18 @@ describe("what needs no reading", () => {
     expect(await where([upTo(at.written)], { branch: await since("beside") })).toBe("not covered, owes a reading");
   }, LIMIT);
 
+  test("a clean merge counts by the integration branch as it was last fetched, and by the local one where it never was", async () => {
+    const own = await since("merge");
+    const merged = (): Promise<string> => where([upTo(at.fix)], { branch: own });
+    const fetched = git(main, "rev-parse", "refs/remotes/origin/main");
+    git(main, "update-ref", "refs/remotes/origin/main", at.base);
+    expect(await merged()).toBe("not covered, owes a reading");
+    git(main, "update-ref", "-d", "refs/remotes/origin/main");
+    expect(await merged()).toBe("covered");
+    git(main, "update-ref", "refs/remotes/origin/main", fetched);
+    expect(await merged()).toBe("covered");
+  }, LIMIT);
+
   test("documents of the release need none once the release check passed at them or later", async () => {
     const { base, since: all } = await since("fix");
     const branch = { base, since: all.map((one) => (one.commit === at.fix ? { ...one, changes: "release-documents" as const } : one)) };
@@ -275,6 +287,50 @@ describe("what became of a cause", () => {
     expect(await isWaived(waived("AC-1.1", at.fix), resolved(found))).toEqual([false]);
   }, LIMIT);
 
+  test("is fixed by what landed or was named for it since it was last decided, and a later decision takes an earlier fix back", async () => {
+    const found = page("back.md", reading(at.base, at.first, "evidence", "flag", { causes: ["the total is wrong"] }), "evidence", at.first, "flag");
+    const fixes = async (...entries: readonly Entry[]) => (await causesOf([found, ...entries]))[0]?.flatMap((one) => one.fixes.map(({ task }) => String(task)));
+    const made = resolved(found, { task: idOf("task", "T1") });
+    const linked = (task: string): Entry => ({ kind: "cause-linked", review: found.digest, cause: 1, task: idOf("task", task) });
+    expect(await fixes(made, landed(at.fix))).toEqual(["T1"]);
+    expect(await fixes(made, landed(at.fix), resolved(found, { reason: "it leaks still" }))).toEqual([]);
+    expect(await fixes(linked("T3"), landed(at.fix, "T3"), resolved(found, { resolution: "defer" }))).toEqual([]);
+    expect(await fixes(linked("T3"), resolved(found), landed(at.fix, "T3"))).toEqual(["T3"]);
+    expect(await fixes(landed(at.fix, "T3"), resolved(found), linked("T3"))).toEqual(["T3"]);
+    expect(await where([found, made, landed(at.fix)])).toBe("failing, waits for a confirming-reading");
+    expect(await where([found, made, landed(at.fix), resolved(found, { reason: "it leaks still" })])).toBe("failing, waits for a fix");
+  }, LIMIT);
+
+  test("is asked about while the decision that would decide it is not ruled, by whichever digest its page then had", async () => {
+    const name = "asked.md";
+    const text = reading(at.base, at.first, "evidence", "flag", { causes: ["the total is wrong"] });
+    const found = page(name, text, "evidence", at.first, "flag");
+    const puts = (decision: string, number: number): Entry => ({
+      kind: "decision-put", decision: idOf("decision", decision), question: "Does it ship?", options: ["yes", "no"], recommended: "no",
+      whole: {
+        form: "yes-or-no", holds: [], undoing: "easy", undoingWhy: "", principle: null, facts: [], why: "", changed: null, yes: "it ships", no: "it is fixed", recommends: "no",
+        grants: [{ what: "cause", answer: "yes", cause: `${name}#${number}`, review: found.digest, number, resolution: "defer" }],
+      },
+    });
+    const asked = async (...entries: readonly Entry[]) => (await causesOf([found, ...entries])).map(([one]) => one?.asked);
+    const ruled: Entry = { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "yes", settled: null, direction: PROMPT };
+    expect(await asked(puts("D1", 1))).toEqual([idOf("decision", "D1")]);
+    expect(await where([found, puts("D1", 1)])).toBe("failing, waits for a ruling");
+    expect(await asked(puts("D1", 2))).toEqual([null]);
+    expect(await asked(puts("D1", 1), ruled)).toEqual([null]);
+    const later = page(name, `${text}\n${reading(at.first, at.fix, "evidence", "flag", { causes: ["the total is still wrong"] })}`, "evidence", at.fix, "flag");
+    expect(await asked(puts("D1", 1), later)).toEqual([idOf("decision", "D1"), idOf("decision", "D1")]);
+  }, LIMIT);
+
+  test("where it is decided, the sentence goes before the decision, and only the principal's word lets the criteria it refutes go", () => {
+    const review = digestOf(bytesOf("a page"));
+    const one = { cause: { review, cause: 1, refutes: ["AC-1.1", "AC-1.2"] }, resolution: "defer", reason: "not this year", sentence: "A bill may be wrong.", direction: PROMPT, head: at.fix } as const;
+    const [sentence, decision] = [{ kind: "cause-sentence-given", review, cause: 1, sentence: one.sentence }, { kind: "cause-resolved", review, cause: 1, resolution: "defer", reason: one.reason, task: null, direction: PROMPT }] as const;
+    expect(decisionRecorded(one)).toEqual([sentence, decision, waived("AC-1.1", at.fix), waived("AC-1.2", at.fix)]);
+    expect(decisionRecorded({ ...one, sentence: null, direction: null })).toEqual([{ ...decision, direction: null }]);
+    expect(decisionRecorded({ ...one, sentence: null, resolution: "fix" })).toEqual([{ ...decision, resolution: "fix" }]);
+  });
+
   test("a decision by the principal is theirs, and a page names another by the file its entry has", async () => {
     const one = page("named.md", reading(at.base, at.first, "evidence", "flag", { causes: ["the total is wrong"] }), "evidence", at.first, "flag");
     const two = page("names.md", `${reading(at.first, at.fix, "evidence", "flag", { causes: ["said otherwise"] })}restates: 1 record/named.md#1\n`, "evidence", at.fix, "flag");
@@ -287,7 +343,7 @@ describe("what became of a cause", () => {
 test("a criterion is said to be met by the test a page names beside it, as the design names that test or once did", async () => {
   const table = "\n| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | tests/a.test.ts § ONE |\n| AC-1.2 | CONFIRMED | tests/b.test.ts § TWO |\n| AC-1.3 | CONFIRMED | tests/c.test.ts § THREE |\n";
   const one = page("met.md", `${reading(at.base, at.fix, "evidence", "pass")}${table}`, "evidence", at.fix, "pass");
-  const corrected: Entry = { kind: "criterion-test-changed", criterion: "AC-1.2", from: "tests/b.test.ts § TWO", to: "tests/b.test.ts § OTHER", direction: PROMPT };
+  const corrected: Entry = { kind: "criterion-test-changed", criterion: "AC-1.2", from: "tests/b.test.ts § TWO", to: "tests/b.test.ts § OTHER", why: null, direction: PROMPT };
   const [read] = readings((await reviewed([one, corrected], { tests: [{ file: "tests/a.test.ts", title: "ONE" }] })).evidence);
   expect(read?.criterionResults.map(({ criterion, test: named }) => [criterion, named?.title ?? null])).toEqual([["AC-1.1", "ONE"], ["AC-1.2", "TWO"], ["AC-1.3", null]]);
   expect([read?.from.commit, read?.scope]).toEqual([at.base, "piece"]);

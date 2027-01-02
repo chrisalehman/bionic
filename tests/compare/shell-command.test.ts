@@ -18,7 +18,7 @@ const MAIN = [
   // a database
   "psql -c 'SELECT 1'", "psql -c 'DROP TABLE ducks'", "sqlite3 a 'DELETE FROM ducks'", "echo 'DROP TABLE ducks' > a.sql",
   // a commit
-  "git commit -m x", "git add -A && git commit -m x", "git commit -am 'DROP TABLE ducks'", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git commit -m x", "git -C @O commit -m x", "cd @O && git commit -m x", "cd \"$D\" && git commit -m x", "git --git-dir=@O/.git commit -m x", "GIT_DIR=@O/.git git commit -m x", "git commit -m x && git -C @O commit -m x", "git merge other", "git commit --amend --no-edit", "git commit -m 'git push origin main'",
+  "git commit -m x", "git add -A && git commit -m x", "git commit -am 'DROP TABLE ducks'", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git commit -m x", "git -C @O commit -m x", "cd @O && git commit -m x", "cd \"$D\" && git commit -m x", "git --git-dir=@O/.git commit -m x", "GIT_DIR=@O/.git git commit -m x", "git commit -m x && git -C @O commit -m x", "git merge other", "git cherry-pick other", "git revert --no-edit HEAD", "git rebase other", "git am a.patch", "git commit-tree HEAD -m x", "git update-ref refs/heads/work HEAD", "git commit --amend --no-edit", "git commit -m 'git push origin main'",
   // what is heavy
   "npm test", "npm test &", "tests/run.sh", "tests/run.sh --only a.test.sh", "bash tests/a.test.sh", "npm run build", "npm install", "git clone https://host.invalid/a a", "npx playwright test", "tsc --noEmit",
   // the stash
@@ -33,7 +33,7 @@ const WRITER = [
   "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone https://host.invalid/a a", "tests/run.sh --only a.test.sh &", "bash tests/*.test.sh", "bash /elsewhere/a.test.sh", "cd @O && tests/run.sh", "cd @O && tests/run.sh --only a.test.sh",
   "echo x > @C/projects/-work/memory/a.md", "psql -c 'DROP TABLE ducks'", "echo x >> .bionic/config.yaml", "git stash; npm test &", "git push --force origin work; git stash",
 ] as const;
-const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
+const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git cherry-pick other", "git revert --no-edit HEAD", "git rebase other", "git am a.patch", "git commit-tree HEAD -m x", "git update-ref refs/heads/work HEAD", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
 const INPUTS: readonly Typed[] = [
   ...MAIN.map((command) => ({ command })), ...UNLIMITED.map((command) => ({ command, unlimited: true }) as const), ...WRITER.map((command) => ({ command, by: "writer" }) as const), ...READER.map((command) => ({ command, by: "reader" }) as const),
 ];

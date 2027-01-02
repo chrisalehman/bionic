@@ -6,10 +6,9 @@ import { keyNamed, noOverrideOfWhatCannotBeShown, overrideIsAsked, shortNameOf }
 import { notKept } from "../../formats/change.ts";
 import { sessionRecord } from "../../formats/records/session-record.ts";
 import type { Store } from "../../system/store.ts";
-import { type BeforeAsking, type Called, type CallToCome, did, not, type ToolAnswer } from "../caller.ts";
+import { type BeforeAsking, type Called, type CallToCome, did, directed, not, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import { commitOfOverrides } from "../overrides.ts";
-import { directionOf } from "../principals-answers.ts";
 import { runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, type OpenRun } from "../runs.ts";
 
@@ -45,6 +44,6 @@ export async function requestOverride(name: string, called: Called): Promise<Too
   if (!own.ok) return own.error;
   const { says, key, commit } = await toAsk(name, own.value, called);
   if (says.refusals.length > 0 || key === null || commit === null) return not(...says.refusals);
-  const fault = notKept(await addToRun(own.value.run.run, called.caller.session, { kind: "override-given", key, commit, direction: directionOf(called) }, called, called.call));
+  const fault = notKept(await addToRun(own.value.run.run, called.caller.session, { kind: "override-given", key, commit, direction: directed(called) }, called, called.call));
   return fault === null ? did({ message: "override-was-given", facts: { commit } }) : not({ message: "override-not-recorded", facts: { fault } });
 }

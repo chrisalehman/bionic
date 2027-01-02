@@ -9,16 +9,16 @@ import { type Digest, digestOf } from "../../core/text/digest.ts";
 import { folderOf, isUnder, isWithin, nameIn, pathIn } from "../../core/text/paths.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { coresForAWritingAgent, noWritingAgentWithoutRoom, roomOfTheMachine } from "../../domain/admission/load-rules.ts";
-import { timesOfCommands, writersAtWork } from "../../domain/admission/slots.ts";
+import { timesOfCommands } from "../../domain/admission/slots.ts";
 import { noMoreWritingAgentsThanAllowed, noStartUnderAHalt, writingAgentsAllowed } from "../../domain/admission/start-rules.ts";
-import { takesAPlace, withoutAgentYet } from "../../domain/admission/who-starts.ts";
+import { placesTaken, takesAPlace } from "../../domain/admission/who-starts.ts";
 import { briefNamedIn, readBrief } from "../../domain/agents/brief-reader.ts";
 import {
   noPrototypeForTask, noPrototypeWithoutItsWorktree, noPrototypeWriteWhereItShips, noStartForUnknownTask, noStartUnderNameOfAnotherTask, noStartUnderNameOfSeveralTasks, noStartWhereNothingCanBeWritten,
   noStartWithArtifactOutside, noStartWithBriefOfAnother, noStartWithChangedBrief, noStartWithFilesNotUnderstood, noStartWithoutArtifact, noStartWithoutDuration, noStartWithoutItsBrief,
   noStartWithoutSearchForReuse, taskOfStart,
 } from "../../domain/agents/briefs.ts";
-import { agentName, agentsHeld, beforeTheStart, entryOfAgent } from "../../domain/agents/entries.ts";
+import { agentsHeld, beforeTheStart, entryOfAgent } from "../../domain/agents/entries.ts";
 import { isReadOnly } from "../../domain/agents/roles.ts";
 import { agentListNotRead, noAgentStartedFromWorktree, noAgentWorkWithoutEntry, noForegroundStartOfRoleAgent, noNameInUse, noWritingAgentStartedByAgent, oneWritingAgentForTask } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
@@ -44,12 +44,12 @@ import { holds, resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { admissionEntries, costsMeasured, endSlots, machineNow, requestForAgent, settledEntries, type WorkAsking } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
-import { namedPath, ownerOf } from "../asked.ts";
+import { type InputOf, namedPath, ownerOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
-import { askInTime } from "../git-answers.ts";
+import { askOrThrow } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried } from "../kept.ts";
-import { documentsOf } from "../plan-written.ts";
+import { pointedFrom } from "../plan-written.ts";
 import { lastProbeOf, probedNow } from "../readiness.ts";
 import { approvalsOf, type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { openRunOfCall, runsOf } from "../runs.ts";
@@ -104,8 +104,6 @@ export async function judgeStart(call: StartAsked, working: Working): Promise<Ju
 }
 
 // ---- the rules, in their order
-
-type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 const PROBE = [noStartWhereNothingCanBeWritten] as const;
 const READ = [runCanBeRead] as const;
@@ -303,7 +301,7 @@ async function prototypeOf({ isPrototype, worktree, files }: Brief, where: Where
   const { checkout } = where;
   const { main } = checkout;
   const folder = worktree === null ? null : ledTo(worktree, where);
-  const places = [pathIn(documentsOf(checkout), "record"), ...(folder === null ? [] : [folder])];
+  const places = [pointedFrom("record/", checkout), ...(folder === null ? [] : [folder])];
   const tracked = files.length === 0 ? [] : await trackedIn(main);
   return {
     worktree: folder !== null && worktreeOf(folder, checkout) === folder ? await ownerOf(folder, store) : null,
@@ -315,11 +313,10 @@ async function prototypeOf({ isPrototype, worktree, files }: Brief, where: Where
 }
 /** The files of the project's last commit. */
 async function trackedIn(main: string): Promise<readonly string[]> {
-  const head = await askInTime(COMMANDS.commitAt(main, { name: "HEAD" }));
-  const files = !head.ok ? head : head.value === null ? null : await askInTime(COMMANDS.filesAt(main, { commit: head.value }));
-  if (files === null) return [];
-  if (!files.ok) throw new Error(`git did not say which files it tracks: ${files.error.why}`);
-  return files.value;
+  const head = await askOrThrow(COMMANDS.commitAt(main, { name: "HEAD" }));
+  const files = head === null ? [] : await askOrThrow(COMMANDS.filesAt(main, { commit: head }));
+  if (files === null) throw new Error("git refused to say which files it tracks");
+  return files;
 }
 
 // ---- the places of agents that write, and the machine's room
@@ -343,8 +340,8 @@ interface Limits {
 async function roomFor(asked: OfARun & { readonly plan: Plan }, { set, followed: { followed, begunTasks }, askedAt }: Limits, working: Working): Promise<Room> {
   const { run, plan, task } = asked;
   const open = begunTasks.filter(takesAPlace).map(({ id }) => id);
-  const [entries, costs] = await Promise.all([settledEntries(working), costsMeasured(working.store)]);
-  const atWork = atWorkBeside(asked, { open, entries, before: asked, now: asked });
+  const [entries, costs] = await Promise.all([settledEntries(working.clock.now(), working.store), costsMeasured(working.store)]);
+  const atWork = atWorkBeside(asked, { open, entries, session: asked.session, others: asked.others });
   const one = { needs: coresForAWritingAgent.decide({ costs, plan: run.begun.plan }), ...timesOfCommands(entries, working.clock.now()), atWork };
   const machine = await machineNow({ entries, costs, askedAt, isShortOfCores: (now) => noWritingAgentWithoutRoom.decide({ ...one, machine: now })?.why === "cores" }, working);
   return {
@@ -352,15 +349,12 @@ async function roomFor(asked: OfARun & { readonly plan: Plan }, { set, followed:
     allowed: writingAgentsAllowed.decide({ set, scale: plan.header.scale }), capacity: roomOfTheMachine.decide(machine),
   };
 }
-interface AtWork extends Pick<Room, "open"> {
+interface AtWork extends Pick<Room, "open">, Sessions {
   readonly entries: Awaited<ReturnType<typeof admissionEntries>>;
-  /** The lists as they stood before this start, and as they are known now. */
-  readonly before: Sessions;
-  readonly now: Sessions;
 }
-/** The other agents that write and are at work in the run, by their names, and the tasks that are to have theirs next. */
-const atWorkBeside = ({ run: { run }, task }: OfARun, { open, entries, before, now }: AtWork): readonly string[] =>
-  [...writersAtWork(run.run, agentsIn(before), entries).map(agentName), ...withoutAgentYet(open, agentsIn(now)).filter((one) => one !== task?.id)];
+/** Who takes a place in the run beside this start. Its own task, which may be begun, takes none from it. */
+const atWorkBeside = ({ run: { run }, task }: OfARun, { open, entries, ...sessions }: AtWork): readonly string[] =>
+  placesTaken({ run: run.run, agents: agentsIn(sessions), begun: open.filter((one) => one !== task?.id), entries });
 
 // ---- a start that no rule refuses
 
@@ -404,7 +398,7 @@ async function lostToAnother(found: Admitting, { store }: Working): Promise<read
   const [session, others, entries] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store), admissionEntries(store)]);
   const before: Sessions = { session: beforeTheStart(toolCall, session), others };
   const beside = besideOthers(found, before);
-  const atWork = room === null || run === null ? null : atWorkBeside({ ...found, run }, { open: room.open, entries, before, now: { session, others } });
+  const atWork = room === null || run === null ? null : atWorkBeside({ ...found, run }, { open: room.open, entries, ...before });
   return [...consult(NAME, beside, [], "never"), ...consult(WRITER, beside, [], "never"), ...(atWork === null || room === null ? [] : consult(ALLOWED, { writes: true, allowed: room.allowed, atWork }, [], "never"))];
 }
 

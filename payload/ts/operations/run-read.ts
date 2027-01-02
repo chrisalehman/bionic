@@ -12,8 +12,8 @@ import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { questionNow } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type QuestionAsRead, questionNow } from "../domain/evidence/reviews.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type NamedTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
@@ -83,27 +83,34 @@ export function changeOf(path: string): Timestamp | null {
 // ---- the project's configuration
 
 export interface ReadConfiguration {
+  /** False where a file is there that nobody can read. What stands for its settings is then no word of the project's. */
+  readonly isRead: boolean;
   readonly values: Settings;
   /** What an approval or a test run is bound to. */
   readonly bytes: Uint8Array;
   readonly interval: number;
   readonly stated: readonly StatedInterval[];
 }
-const CONFIGURATION = ".bionic/config.yaml";
-/** One that is not there states nothing, and so does one that cannot be read: each setting then has its usual value. */
+export const CONFIGURATION = ".bionic/config.yaml";
+/** One that is not there states nothing, and each setting then has its usual value. A letter that cannot be read hides nothing of the rest. */
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
   const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
-  const found = readConfiguration(file);
+  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
   const values: Settings = configuration.values ?? {};
   const at = changeOf(path);
   const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
   return {
-    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
+    isRead: file.ok, values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
     interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
     stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
   };
+}
+/** The same for whoever judges a command or a step by it, where a setting nobody can read would count as one nobody made. So it throws. */
+export function mustBeRead(configuration: ReadConfiguration): ReadConfiguration {
+  if (!configuration.isRead) throw new Error("the configuration of the project cannot be read, so what it asks is not known");
+  return configuration;
 }
 /** A folder of documents is named from the project, or by its whole path. */
 export function proseOf(project: string, settings: Settings): ProseOfProject {
@@ -188,15 +195,14 @@ export interface FullTestRuns {
   readonly said: readonly SaidOfHead[];
   readonly underWay: boolean;
 }
-/** They are read from every worktree, for a run is typed wherever its commit is checked out. One of this session goes on only as long as its turn does. */
-export async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store }: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
+/** One of this session goes on only as long as its turn does. */
+export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
+  const { run, session, turnBeganAt } = under;
   if (command === null) return { said: [], underWay: false };
-  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
-  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
-  const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
+  const { configuration, made } = await madeRunsOf(under, command);
+  const own = made.map((one) => one.run);
   const [first] = own;
-  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration: digestOf(configuration.bytes) }, made);
+  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration }, made);
   const said = [
     ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
@@ -205,6 +211,20 @@ export async function fullTestRunsIn({ run, session, turnBeganAt, configuration,
     said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
   };
+}
+
+/** The runs that were made of a named command, and the configuration a run has to have been made under to count now. */
+export interface MadeRuns extends Pick<NamedTestRun, "configuration"> {
+  /** In the order of their results, those that showed nothing among them. */
+  readonly made: readonly MadeTestRun[];
+}
+/** They are read from every worktree, for a run is typed wherever its commit is checked out. With no command named they are those of every one. */
+export async function madeRunsOf({ session, configuration, store }: Pick<RunUnderWay, "session" | "configuration" | "store">, command: string | null): Promise<MadeRuns> {
+  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
+  const own = all.filter(({ intended }) => command === null || intended.command === command).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
+  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
+  const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
+  return { configuration: digestOf(configuration.bytes), made };
 }
 
 // ---- the working branch a run follows
@@ -219,6 +239,8 @@ export interface BranchFollowed {
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
+  /** Each question the plan has reviewed, with all that bears on it. */
+  readonly reviewed: readonly QuestionAsRead[];
 }
 /** `agents` are those of the run, each once, whoever holds them. */
 export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<BranchFollowed> {
@@ -241,5 +263,5 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
     buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
   };
-  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, begunTasks: all.filter(({ id }) => isAtWork(stateOfTask(run, id).is)) };
+  return { atStart, order, reviewed, followed, runs: { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, begunTasks: all.filter(({ id }) => isAtWork(stateOfTask(run, id).is)) };
 }

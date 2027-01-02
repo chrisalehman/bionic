@@ -12,7 +12,7 @@ import { decision, task } from "../formats/parts.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { absolutePath, flag, id, listOf, members, oneOf, type Shape, timestamp, variants, wholeNumber, wordedText } from "../formats/shape.ts";
 import { MAY_CALL } from "../messages/rules/permissions.ts";
-import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, spanOfTime, step, type Unread, webAddress, YES_OR_NO } from "./arguments.ts";
+import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, requirement, spanOfTime, step, type Unread, webAddress, YES_OR_NO } from "./arguments.ts";
 import { atOnce, canDirect, directs, gives, type Line, onlyWith, type ProjectCommand, reads, unlessWith, writes } from "./line.ts";
 
 // ---- arguments that more than one tool takes
@@ -52,7 +52,7 @@ const evidenceKind: Shape<EvidenceName | "walk" | "review"> = oneOf("task", "lan
 const heading: Shape<HandoffHeading> = oneOf("summary", "goal", "state", "findings", "decisions", "ruled-out", "open", "suggested-skills", "next", "resume");
 
 const home = "Where it lives on: in a task of the plan, in a requirement, in a file it is carried to, or in the project's own file of instructions.";
-const ref = "The task or the requirement by its id, or the file by its path.";
+const ref = "The task or the requirement by its id, such as T7 or REQ-2, or the file by its path.";
 const worktreePath = needed(wordedText, "The worktree, by its path.");
 const shows = "What it is evidence of.";
 const evidenceFiles = "The files that show it, by their paths from the folder of documents.";
@@ -240,7 +240,8 @@ export const TABLE = {
   instruction_withdraw: onlyWith(directs("orchestrator", ["instruction-ended"], "Withdraws an instruction.", { instruction, byPrincipal }), "byPrincipal"),
   instruction_settle: onlyWith(directs("orchestrator", ["instruction-ended"], "Says where an instruction lives on after the run, which settles it.",
     { instruction, home: needed(oneOf("task"), home), ref: needed(task, ref), byPrincipal },
-    { instruction, home: needed(oneOf("requirement", "carried"), home), ref: needed(wordedText, ref), byPrincipal },
+    { instruction, home: needed(oneOf("requirement"), home), ref: needed(requirement, ref), byPrincipal },
+    { instruction, home: needed(oneOf("carried"), home), ref: needed(wordedText, ref), byPrincipal },
     { instruction, home: needed(oneOf("file"), home), byPrincipal },
   ), "byPrincipal"),
   instruction_list: reads("Lists the instructions of a run.",
@@ -256,8 +257,8 @@ export const TABLE = {
     action: needed(wordedText, "The action, by its name in the list of actions that ask the principal."),
     on: needed(wordedText, "The one thing it may be done to."),
   }),
-  "standing_approve-early": writes("orchestrator", "Asks the principal to approve something before its step is reached.", { names: needed(listOf(wordedText), "What is to be approved, such as plan.") }),
-  standing_withdraw: directs("orchestrator", ["standing-ruling-withdrawn", "standing-permission-withdrawn"], "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
+  "standing_approve-early": writes("orchestrator", "Asks the principal to approve something before its step is reached.", { names: needed(listOf(wordedText), "What is to be approved, by the name a task of the plan waits for it by, such as deploy-db.") }),
+  standing_withdraw: directs("orchestrator", ["standing-ruling-withdrawn", "standing-permission-withdrawn", "approval-withdrawn"], "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
 
   task_start: writes("orchestrator", "Starts a task: its brief, its worktree, and the call that starts its agent.", {
     task: ofTask,

@@ -50,7 +50,7 @@ const callsOf = (name: ToolName): readonly Made[] =>
 const isAsked = ({ name, way }: Made): boolean => TOOLS[name] !== undefined && !TOOLS[name].includes(way);
 const named = ({ name, way }: Made): string => `${name}(${way})`;
 
-const { where, agents } = twoRuns([{ kind: "standing-permission-given", permission: idOf("permission", "1"), action: "merge", object: "pull request 7", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } }]);
+const { where, agents } = twoRuns([{ kind: "standing-permission-given", permission: idOf("permission", "1"), action: "merge", object: "pull request 7", words: null, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } }]);
 const claude = inSession(where, OF_PAYMENTS);
 afterAll(() => claude.close());
 const working = { store: await storeOf(where), clock, over: new AbortController().signal };

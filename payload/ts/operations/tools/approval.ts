@@ -14,12 +14,12 @@ import { notKept } from "../../formats/change.ts";
 import { approvalInAList, approvalReplyLine, inWords } from "../../messages/tell/approval.ts";
 import { addAndRead } from "../added.ts";
 import { approvedText, copyKept, type DocumentName, type DocumentToPut, documentToPut, isDocumentName, keepDocument, readWithADesign } from "../approved-documents.ts";
-import { type BeforeAsking, type Called, type CallToCome, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type BeforeAsking, type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { factsOf } from "../document-facts.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { changeOfPlan } from "../plan-change.ts";
 import { documentOf } from "../plan-written.ts";
-import { closeQuestions, type Direction, directionOf, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../principals-answers.ts";
+import { closeQuestions, type Direction, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../principals-answers.ts";
 import { putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
 import { approvalsOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
@@ -147,7 +147,7 @@ export async function record(of: string, undo: boolean, called: Called): Promise
   const own = await openRunOf(called);
   if (!own.ok) return own.error;
   const { run } = own.value;
-  const direction = directionOf(called);
+  const direction = directed(called);
   if (!undo) return answerTo(of, "given", await giveApproval(of, run, { typed: null, direction }, { ...called, session: called.caller.session }));
 
   const refused = notStanding(of, run);
@@ -193,7 +193,7 @@ export async function raise(given: Raise, called: Called): Promise<ToolAnswer> {
   const { run } = own.value;
   const refused = await againstRaising(given, run, called);
   if (refused.length > 0) return not(...refused);
-  return answerTo(given.allowance, "raised", await recordRaise(given, run, directionOf(called), { ...called, session: called.caller.session }));
+  return answerTo(given.allowance, "raised", await recordRaise(given, run, directed(called), { ...called, session: called.caller.session }));
 }
 /** Raises the limit and closes what was asked about it. A task held by another limit too is held again when it is next tried. */
 export async function recordRaise({ allowance, to, adds }: Raise, run: RunState, direction: Direction, by: Parameters<typeof closeQuestions>[3]): Promise<WhatCame> {

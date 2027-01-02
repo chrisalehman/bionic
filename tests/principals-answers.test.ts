@@ -2,16 +2,18 @@
 // a reply that is refused is not used up. Each case reads the record of a run that stands on the disk.
 import "./preload.ts";
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { copyKept } from "../payload/ts/operations/approved-documents.ts";
 import type { Called } from "../payload/ts/operations/caller.ts";
+import { askEarly } from "../payload/ts/operations/early-approvals.ts";
 import { recordTypedAnswer } from "../payload/ts/operations/principals-answers.ts";
 import { digestOfCommit, putToPrincipal, questionOfApproval } from "../payload/ts/operations/put-to-principal.ts";
-import { runOf } from "../payload/ts/operations/runs.ts";
+import { openRunOf, runOf } from "../payload/ts/operations/runs.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import { at } from "./support/rule-cases.ts";
-import { committed, keepInRun, put, runEntriesOf, RUN } from "./support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, runEntriesOf, RUN } from "./support/run-on-disk.ts";
 import { digestAt, fileAt, headOf, REQUIREMENTS, requirementsAt, runToApprove, SESSION } from "./support/run-to-approve.ts";
 
 const LIMIT = 30_000;
@@ -42,7 +44,7 @@ test("a typed yes is recorded with the document it is of and what was typed, its
   expect(await type("approve step1", "Approve step1.")).toMatchObject({ is: "recorded", of: "step1", says: [{ message: "approval-was-given", facts: { of: "step1", commit: headOf(where), amends: false } }] });
   const direction = { how: "waiting-reply", reply: idOf("reply", "toolu_put"), said: "Approve step1." } as const;
   expect(addedIn(where)).toEqual([
-    { kind: "approval-given", of: "step1", documents: [digest], commit: headOf(where), early: false, direction },
+    { kind: "approval-given", of: "step1", documents: [digest], commit: headOf(where), early: false, number: null, direction },
     { kind: "open-question-closed", question: questionOfApproval("step1"), how: "answered", reason: null, direction },
   ]);
   const kept = await copyKept(digest, store);
@@ -92,4 +94,49 @@ test("a release is approved at the commit it was put for, also where the work we
   const other = runToApprove();
   const { type: unasked } = await typing(other, "step1", digestAt(fileAt.step1(other)));
   expect(await unasked("approve release")).toMatchObject({ is: "refused", of: "release", says: [{ rule: "approval-answers-a-request" }] });
+}, LIMIT);
+
+/** A yes in advance to these names is asked for, and the principal typed it. */
+async function typingEarly(where: World, ...names: readonly string[]) {
+  const store = await storeOf(where);
+  const by = { clock, store, over: new AbortController().signal };
+  const run = async () => {
+    const open = await openRunOf({ caller: { session, agent: null, run: idOf("run", RUN) }, store });
+    if (!open.ok) throw new Error("no run");
+    return open.value;
+  };
+  const asked = await askEarly(names, await run(), { ...by, call: idOf("tool-call", "toolu_early"), caller: { session, agent: null, run: idOf("run", RUN) }, opened: [], folder: where.project, asked: null, direction: null });
+  expect(asked.did).toBe(true);
+  keepInRun(where, at(2), [{ kind: "reply-shown", reply: idOf("reply", "toolu_early") }]);
+  const said = `approve early ${names.join(", ")}`;
+  return async () => recordTypedAnswer((await run()).run, { fits: "waiting-reply", reply: idOf("reply", "toolu_early"), said, answer: said }, { ...by, session });
+}
+const EARLY = ["| T1 | 4 | build | Dig the pond | approval:deploy-db | 30 | REQ-1 | src/pond.ts | - |", "| T2 | 8 | doc | Write of it | approval:deploy-window | 20 | REQ-1 | guide.md | - |"];
+
+test("a typed yes in advance gives each name once, by the reply alone: typed again, or by two at one moment, it gives nothing more", async () => {
+  const where = runToApprove([], { tasks: EARLY });
+  const type = await typingEarly(where, "deploy-db", "deploy-window");
+  const came = await Promise.all([type(), type()]);
+  expect(came.map(({ is }) => is).toSorted()).toEqual(["recorded", "used-already"]);
+  expect(came.find(({ is }) => is === "recorded")).toMatchObject({
+    of: "deploy-db, deploy-window",
+    says: [{ message: "early-approval-was-given", facts: { number: 1, of: "deploy-db", tasks: ["T1"] } }, { message: "early-approval-was-given", facts: { number: 2, of: "deploy-window", tasks: ["T2"] } }],
+  });
+  expect((await type()).is).toBe("used-already");
+  const direction = { how: "waiting-reply", reply: idOf("reply", "toolu_early"), said: "approve early deploy-db, deploy-window" };
+  expect(addedIn(where)).toMatchObject([
+    { kind: "approval-given", of: "deploy-db", early: true, number: "standing-1", direction }, { kind: "approval-given", of: "deploy-window", early: true, number: "standing-2", direction },
+    { kind: "open-question-closed", how: "answered", direction },
+  ]);
+}, LIMIT);
+
+test("a typed yes in advance to a task that changed since is refused and not used up", async () => {
+  const where = runToApprove([], { tasks: EARLY });
+  const type = await typingEarly(where, "deploy-db");
+  const plan = readFileSync(planAt(where), "utf8");
+  put(planAt(where), plan.replace("Dig the pond |", "Dig two ponds |"));
+  expect(await type()).toMatchObject({ is: "refused", of: "deploy-db", says: [{ rule: "approval-is-of-what-was-put" }] });
+  expect(addedIn(where)).toEqual([]);
+  put(planAt(where), plan);
+  expect((await type()).is).toBe("recorded");
 }, LIMIT);

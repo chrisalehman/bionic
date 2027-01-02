@@ -89,7 +89,12 @@ const isSameCause = (one: WrittenCause, other: WrittenCause): boolean =>
 /** The principal's decision is given at the permission prompt, which the entry then holds. */
 export const isThePrincipals = ({ resolution }: Pick<Cause, "resolution">): boolean => resolution !== null && resolution.direction !== null;
 
-const DECIDED = { fix: "to-fix", defer: "deferred", refute: "refuted" } as const satisfies Readonly<Record<NonNullable<Cause["resolution"]>["resolution"], CauseState>>;
+/** Where a cause stands by what was decided of it. */
+export const DECIDED = { fix: "to-fix", defer: "deferred", refute: "refuted" } as const satisfies Readonly<Record<NonNullable<Cause["resolution"]>["resolution"], CauseState>>;
+
+/** What the record holds of the cause of this number: an entry names it by its page as that was at one of these readings, and a page that was added to since keeps its causes' numbers. */
+export const saidOfACause = <One extends { readonly review: Review["digest"]; readonly cause: number }>(entries: readonly One[], cause: number, readings: ReadonlySet<Review["digest"]>): readonly One[] =>
+  entries.filter((one) => one.cause === cause && readings.has(one.review));
 
 /** What was decided of a cause. The orchestrator decides on the cause as it then is, so its word ends when that changes. The principal's stands. */
 export function decisionOn(cause: RecordedCause): Exclude<CauseState, "fixed"> {
@@ -163,7 +168,7 @@ export type QuestionState =
   | { readonly is: "not-covered"; readonly after: Id<"commit">; readonly owes: "reading" | "release-check" }
   | { readonly is: "covered" };
 
-const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
+export const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
 
 // ---- a cause that is said again
 

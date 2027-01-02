@@ -2,8 +2,8 @@
 // that are made of them. The rules on a step have tests of their own, so a case here says only what was read.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { conditionsOf, type FactsOfAStep } from "../payload/ts/domain/steps/conditions.ts";
@@ -111,6 +111,7 @@ describe("PLAN", () => {
   }, LIMIT);
   test.each<readonly [string, readonly string[], boolean]>([
     ["no note", [], false], ["a note that says what it waits for", ["## Wake Note", "", "- the vendor's answer"], true], ["a heading that says it", ["## Wake Note — the vendor's answer"], true],
+    ["a heading that says it over a note that says none", ["## Wake Note — the vendor's answer", "", "(none)"], true],
     ["a note that says none", ["## Wake Note", "", "(none)"], false], ["a heading alone", ["## Wake Note", ""], false],
   ])("whether the release was put off, with %s", async (_, after, isParked) => expect((await factsOf(atWork({ after }))).isParked).toBe(isParked), LIMIT);
   test("the task whose worktree a commit is made in is given with its state and whether it waits to let the loaded text grow", async () => {
@@ -157,6 +158,16 @@ describe("RECORD", () => {
     committed(one.project, { "README.md": "1" });
     expect((await factsOf(one)).releaseCheck).toBe("behind");
   }, LIMIT);
+  test("a configuration that nobody can read is none that says nothing: no step is judged by it, and one letter that cannot be read hides nothing of the rest", async () => {
+    const one = atWork({ configuration: "release-check: sh check.sh\n" });
+    const settings = join(one.project, ".bionic/config.yaml");
+    writeFileSync(settings, Buffer.concat([Buffer.from("# caf\xe9\n", "latin1"), Buffer.from("release-check: sh check.sh\n")]));
+    expect((await factsOf(one)).releaseCheck).toBe("not-run");
+    chmodSync(settings, 0);
+    await expect(factsOf(one)).rejects.toThrow("the configuration of the project cannot be read");
+    unlinkSync(settings);
+    expect((await factsOf(one)).releaseCheck).toBe("none");
+  }, LIMIT);
   test("an entry whose name or step is none of a run's is no evidence", async () => {
     const one = atWork({ run: [evidence("delivered", "yes", { step: 9 }), evidence("something", "yes"), evidence("cleanup", "yes", { step: 77 })] });
     expect((await factsOf(one)).evidence).toMatchObject([{ step: 9, name: "delivered", value: "yes" }]);
@@ -172,6 +183,10 @@ describe("RECORD", () => {
     expect((await factsOf(one)).standing).toEqual([]);
     put(record, own);
     expect((await factsOf(one)).standing).toHaveLength(1);
+    // Of one that cannot be looked at nobody knows whether it is gone.
+    const folder = dirname(path);
+    chmodSync(folder, 0);
+    try { await expect(factsOf(one)).rejects.toThrow("it cannot be told what stands at"); } finally { chmodSync(folder, 0o755); }
     git(one.project, "worktree", "remove", path);
     expect((await factsOf(one)).standing).toEqual([]);
   }, LIMIT);
@@ -200,7 +215,7 @@ describe("BRANCH", () => {
     const one = atWork(MERGED);
     expect(await factsOf(one)).toMatchObject({ approvedAt: null, since: [] });
     const approved = head(one);
-    keepInRun(one, at(2), [{ kind: "approval-given", of: "release", documents: [], commit: approved, early: false, direction: PROMPT }]);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "release", documents: [], commit: approved, early: false, number: null, direction: PROMPT }]);
     const prose = committed(one.project, { "README.md": "1" });
     const code = idOf("commit", committed(one.project, { "a.ts": "1" }));
     expect(await factsOf(one)).toMatchObject({ approvedAt: approved, head: code, since: [{ commit: prose, changes: "prose" }, { commit: code, changes: "code" }] });
@@ -283,7 +298,7 @@ describe("CRITERIA", () => {
   test("one a person is to see is seen once the principal said so", async () => {
     const one = atWork({ criteria: [shows("AC-1", "human", "-", "T1")] });
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ tier: "human", isSeen: false, owes: "ruling" });
-    keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents: [], commit: head(one), early: false, direction: PROMPT }]);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents: [], commit: head(one), early: false, number: null, direction: PROMPT }]);
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ isSeen: true, owes: "nothing" });
   }, LIMIT);
   test("a corrected test shows the criterion once an evidence review confirmed it by that test, and until then none does", async () => {
@@ -292,7 +307,7 @@ describe("CRITERIA", () => {
     const commit = committed(one.project, { [SUITE]: 'test("POND", () => {});\ntest("LAKE", () => {});\n' });
     keepTestRun(one, commit, 5, "passed");
     expect(criterion(await factsOf(one), "AC-1").state).toBe("shown");
-    keepInRun(one, at(6), [{ kind: "criterion-test-changed", criterion: "AC-1", from: `${SUITE} § POND`, to: `${SUITE} § LAKE`, direction: PROMPT }]);
+    keepInRun(one, at(6), [{ kind: "criterion-test-changed", criterion: "AC-1", from: `${SUITE} § POND`, to: `${SUITE} § LAKE`, why: null, direction: PROMPT }]);
     expect(criterion(await factsOf(one), "AC-1").state).toBe("not-shown");
     const page = docs(one, "record/evidence.md");
     put(page, [`reviewed: ${base}..${commit}`, "question: evidence", "result: pass", "scope: whole", "causes: 0", `AC-1: confirmed, by ${SUITE} § LAKE`, ""].join("\n"));
