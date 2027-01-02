@@ -3,7 +3,7 @@
 import { filesTouched } from "../shell-command/files-touched.ts";
 import { gitWords, pushOf } from "../shell-command/git-commands.ts";
 import type { GitCommand, Push, RunCommand } from "../shell-command/types.ts";
-import { doer } from "../shell-command/where.ts";
+import { compoundsAround, doer } from "../shell-command/where.ts";
 import { typed } from "./hidden-actions.ts";
 
 /** One push of a command. */
@@ -49,10 +49,7 @@ export function branchesPushed({ references }: Push, { branch }: PushPlace): rea
 // ---- what may move it
 
 /** The place they stand in may run again, or is run from elsewhere. */
-const runsAgain = ({ command }: RunCommand): boolean => {
-  for (let inside = command.inside; inside !== null; inside = inside.inside) if (inside.kind !== "subshell" && inside.kind !== "branch" && inside.kind !== "case") return true;
-  return false;
-};
+const runsAgain = ({ command }: RunCommand): boolean => compoundsAround(command).some(({ kind }) => kind !== "subshell" && kind !== "branch" && kind !== "case");
 /** Before a push these change nothing of it, unless a function has their name. */
 const LEAVE_IT: ReadonlySet<string> = new Set(["cd", "cat", "echo"]);
 const LEAVE_IT_OF_GIT: ReadonlySet<string> = new Set(["add", "commit", "status"]);
