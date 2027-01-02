@@ -15,16 +15,17 @@ import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
-import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
+import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { matching, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
-import type { Plan, PlanHeader } from "../domain/plan/types.ts";
+import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
@@ -201,6 +202,10 @@ export async function fullTestRunsIn({ run, session, turnBeganAt, configuration,
 export interface BranchFollowed {
   /** What the rules on a full test run rest on. */
   readonly followed: FollowedBranch;
+  /** Whether one is under way or due. No entry tells of the timed tests yet. */
+  readonly runs: { readonly due: ReturnType<typeof fullTestRunIsDue.decide>; readonly timed: { readonly is: "none" } };
+  /** The tasks that were begun and are not over. */
+  readonly begunTasks: readonly Task[];
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
@@ -222,11 +227,9 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
   };
   const order = orderOfTaskStarts.decide(atStart);
-  return {
-    atStart, order,
-    followed: {
-      setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
-      buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
-    },
+  const followed: FollowedBranch = {
+    setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
+    buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
   };
+  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, begunTasks: all.filter(({ id }) => isAtWork(stateOfTask(run, id).is)) };
 }

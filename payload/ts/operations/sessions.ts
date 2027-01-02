@@ -2,11 +2,13 @@
 // reads the files; what the entries add up to is the domain's to say.
 import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { agentCallsOf, recordsToRead, sessionState, stopRequestsOf } from "../domain/agents/session-state.ts";
-import type { SessionState } from "../domain/agents/types.ts";
+import type { Liveness, SessionState } from "../domain/agents/types.ts";
 import { agentJoin } from "../formats/claims/agent-join.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
+import { isRunning, readProcesses } from "../system/processes.ts";
+import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
@@ -18,12 +20,33 @@ export const sessionOf = (session: SessionId, store: Store): Promise<SessionStat
 
 /**
  * The state of every other session of the project, in the order of their ids. Of one that could not be read whole it holds what could
- * be: a session that left a damaged record behind would otherwise hold up every other one for good.
+ * be: a session that left a damaged record behind would otherwise hold up every other one for good. Whoever asks may be told which it is.
  */
-export async function otherSessionsOf(session: SessionId, store: Store): Promise<readonly SessionState[]> {
+export async function otherSessionsOf(session: SessionId, store: Store, unread: (session: SessionId) => void = () => {}): Promise<readonly SessionState[]> {
   const ids = await idsKept(sessionRecord.place, store);
-  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => {})));
+  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => unread(id))));
 }
+
+/** The longest the system is waited for when it is asked which processes run. */
+const PROCESSES_MS = 2000;
+/**
+ * Whether these sessions live, each by the core that wrote the last entry of its record. One without an entry is not among them. It is
+ * not known of one that is not seen to run, where the processes or the whole of its record could not be read.
+ */
+export async function livenessOfSessions(sessions: readonly SessionId[], store: Store, deadline = deadlineIn(PROCESSES_MS)): Promise<ReadonlyMap<SessionId, Liveness>> {
+  const last = await Promise.all(sessions.map(async (session) => {
+    let isWhole = true;
+    const entries = await recordAt(sessionRecord, { session }, store, () => { isWhole = false; });
+    return { session, core: entries.at(-1)?.core ?? null, isWhole };
+  }));
+  const running = await readProcesses(last.flatMap(({ core }) => (core === null ? [] : [core.pid])), deadline);
+  const livenessOf = ({ core, isWhole }: (typeof last)[number]): Liveness =>
+    running.ok && core !== null && isRunning(core, running.value) ? "alive" : running.ok && isWhole ? "dead" : "unknown";
+  return new Map(last.filter(({ core, isWhole }) => core !== null || !isWhole).map((one) => [one.session, livenessOf(one)]));
+}
+/** Those of these sessions that are taken to live: also each of which it is not known, for what a living session holds is not anybody's to take. */
+export const livingAmong = async (sessions: readonly SessionId[], store: Store): Promise<ReadonlySet<SessionId>> =>
+  new Set([...await livenessOfSessions(sessions, store)].flatMap(([session, is]) => (is === "dead" ? [] : [session])));
 
 async function stateOf(session: SessionId, store: Store, unread: OnUnread): Promise<SessionState> {
   const own = await recordAt(sessionRecord, { session }, store, unread);

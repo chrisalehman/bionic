@@ -1,6 +1,7 @@
 // What a brief says, read from its lines by the label each begins with.
+import type { RawText } from "../../core/calls.ts";
 import { parseId } from "../../core/ids.ts";
-import { trimmed } from "../../core/text/blanks.ts";
+import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { withoutMark } from "../../core/text/marks.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
@@ -82,6 +83,17 @@ export interface FileList {
 export function filesIn(entries: readonly string[]): FileList {
   const read = entries.map((entry) => ({ entry: trimmed(entry), path: trimmed(bare(trimmed(entry))) })).filter(({ path }) => path !== "" && !isNone(path));
   return { paths: [...new Set(read.filter(({ path }) => isPath(path)).map(({ path }) => path))], notPaths: read.filter(({ path }) => !isPath(path)).map(({ entry }) => entry) };
+}
+
+// ---- which brief a call names
+
+/** How the path of a brief ends: as bionic keeps the one it made, in the folder of its run and its agent, or as 2.x kept one. */
+const OF_A_BRIEF = /(?:^|\/)(?:runs\/[^/]+\/[^/]+\/document|briefs\/.+)\.md$/s;
+/** The path of the brief an agent is started with, which the first line of the call's text that holds anything names and nothing else. */
+export function briefNamedIn({ raw }: RawText): string | null {
+  const first = trimmed(raw.split("\n").find((line) => !isBlank(line)) ?? "");
+  const path = trimmed(first.replace(/^brief(?: file)?:/i, "")).replace(/^`(.*)`$/s, "$1");
+  return !/[\s`]/.test(path) && OF_A_BRIEF.test(path) ? path : null;
 }
 
 // ---- the whole brief

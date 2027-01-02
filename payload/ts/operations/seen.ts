@@ -11,7 +11,7 @@ import { agentName, agentsHeld, entryOfAgent, type HeldAgent, isOpen } from "../
 import { isReadOnly } from "../domain/agents/roles.ts";
 import type { AgentEntry, Brief, Delivery, Liveness, SessionState } from "../domain/agents/types.ts";
 import { headState } from "../domain/evidence/test-runs.ts";
-import { fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun } from "../domain/landing/full-test-runs.ts";
+import { noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun } from "../domain/landing/full-test-runs.ts";
 import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-actions.ts";
 import { mendedSince, type SeenAgent, type SeenWorktree, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { readPlan } from "../domain/plan/reader.ts";
@@ -23,7 +23,6 @@ import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { approvalOf, PLAN } from "../domain/steps/approvals.ts";
-import { isAtWork } from "../domain/steps/asked.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
 import { renderedDocument } from "../formats/documents/rendered-document.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
@@ -254,10 +253,8 @@ async function plannedWork(asked: Asked, { plan, writers }: ReadPlan, agents: re
   const { run } = asked;
   const all = [...plan.tasks.values()];
   const entries = agents.map(({ entry }) => entry);
-  const { followed, atStart, order: isHeldByNone } = await followedBranchOf(asked, plan, entries);
-  const runs = { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } } as const;
+  const { followed, runs, begunTasks, atStart, order: isHeldByNone } = await followedBranchOf(asked, plan, entries);
   const order = noStartWhileAFullTestRunIsDue.decide(runs) === null ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
-  const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));
   const free = writersFree({
     allowed: writingAgentsAllowed.decide({ set: writers, scale: plan.header.scale }), atWork: entries.filter((entry) => isOpen(entry) && !isReadOnly(entry.role)).length,
     beforeTheTestRun: placesBeforeTheNextFullTestRun({ branch: followed, open: begunTasks.filter(takesAPlace).map(({ id }) => id) })?.free ?? null,
