@@ -6,8 +6,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { TestType } from "../../formats/documents/criteria-table.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
-import type { NamedTest } from "../plan/criteria.ts";
-import type { ReviewQuestion, Step } from "../plan/types.ts";
+import type { NamedTest, ReviewQuestion, Step } from "../plan/types.ts";
 import type { EntryOf } from "../run/types.ts";
 
 /** What a piece of evidence shows. Walks and reviews have entries of their own. */

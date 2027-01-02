@@ -40,7 +40,9 @@ function commit(name: string, text: string): Commit {
   return head();
 }
 const head = (): Commit => idOf("commit", git(main, "rev-parse", "HEAD"));
-const at = {} as { base: Commit; first: Commit; fix: Commit; prose: Commit; merge: Commit; written: Commit };
+const NONE = idOf("commit", "0".repeat(40));
+/** Each is made before the first test. */
+const at = { base: NONE, first: NONE, fix: NONE, prose: NONE, merge: NONE, written: NONE };
 beforeAll(() => {
   main = codeHost().clone;
   put(".gitignore", ".bionic/\n");
@@ -114,7 +116,7 @@ async function reviewed(entries: readonly Entry[], { apart = 1, ...other }: Othe
   const moment = (seconds: number) => valueOf(timestampAt(1_798_704_000 + seconds));
   const run = stateOf({
     run: idOf("run", "a"), replyUses: new Map(), entries: entries.map((entry, index) => ({ ...head, at: moment(index * apart), entry })),
-    begun: { ...head, at: moment(0), bionic: "3.0.0", plan: join(main, "a.plan.md"), project: main, recordFolder: join(main, "record"), beginsAgain: false } as unknown as Parameters<typeof stateOf>[0]["begun"],
+    begun: { core: CORE, session: head.session, at: moment(0), bionic: "3.0.0", plan: join(main, "a.plan.md"), project: main, recordFolder: join(main, "record"), beginsAgain: false },
   });
   const all = await questionsReviewed({ run, plan: planWith(EPIC), main, branch: await since("fix"), tests: [], ...other });
   const of = (question: ReviewQuestion): ReviewedQuestion => all.find((one) => one.question === question) ?? (() => { throw new Error(`no ${question}`); })();
@@ -227,7 +229,7 @@ describe("what became of a cause", () => {
     const one = page(name, first, "evidence", at.first, "flag");
     const made = resolved(one, { task: idOf("task", "T1") });
     const linked: Entry = { kind: "cause-linked", review: one.digest, cause: 1, task: idOf("task", "T3") };
-    const sentence: Entry = { kind: "cause-sentence-given", review: one.digest, cause: 1, sentence: "A bill may be wrong." } as Entry;
+    const sentence: Entry = { kind: "cause-sentence-given", review: one.digest, cause: 1, sentence: "A bill may be wrong." };
     const two = page(name, `${first}\n${reading(at.first, at.fix, "evidence", "flag", { causes: ["the total is still wrong"] })}`, "evidence", at.fix, "flag");
     const all = await causesOf([one, made, linked, sentence, landed(at.fix), landed(at.fix, "T3"), two]);
     expect(all).toMatchObject([

@@ -240,7 +240,7 @@ describe("OVERRIDE", () => {
     const { one, claude, again } = await given("git stash list", STASH);
     await using _ = claude;
     expect(await again()).toMatchObject({ decision: "none", reasons: [] });
-    expect(JSON.parse(readFileSync(used(one), "utf8"))).toMatchObject({ call: "toolu_1", key: { rules: ["no-stash-of-agents"] } });
+    expect(JSON.parse(readFileSync(used(one), "utf8")) as unknown).toMatchObject({ call: "toolu_1", key: { rules: ["no-stash-of-agents"] } });
     expect(kept(one, "action-let-through")).toEqual([{ kind: "action-let-through", action: "override", object: maskCommand({ raw: "git stash list" }) }]);
     expect((await again()).decision).toBe("refused");
   }, LIMIT);
