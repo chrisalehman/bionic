@@ -102,8 +102,13 @@ function at(second: number): RunEntry["at"] {
   return moment.value;
 }
 const made = some(35, 60, (pick, below): readonly RunEntry[] => Array.from({ length: 40 }, (_, i) => ({ at: at(i), core, session, call: null, override: null, entry: madeEntry(pick, below) })));
+/** A task whose landing was given back, and nothing after it. By chance alone a made record may end none so. */
+const returned = ((task, commit): readonly RunEntry[] => [
+  ...(made[0] ?? []),
+  ...([{ kind: "task-started", task, worktree: null }, { kind: "task-ready", task, commit }, { kind: "landing-returned", task, reason: "red", direction: null }] as const).map((entry, i) => ({ at: at(40 + i), core, session, call: null, override: null, entry })),
+])(idOf("task", "T4"), idOf("commit", "a".repeat(40)));
 /** The sample, which holds every kind the record has, and the made ones. */
-const RECORDS = [sample.entries, ...made];
+const RECORDS = [sample.entries, ...made, returned];
 
 describe("STATE", () => {
   test("the records the cases below rest on hold every kind, entries that count and entries that do not", () => {

@@ -23,7 +23,7 @@ import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, type Store } from "../../system/store.ts";
-import { type InputOf, lastOfWorktree, namedPath } from "../asked.ts";
+import { type InputOf, lastOfWorktree, namedPath, worktreeRecordedAt } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askInTime, faultOfGit, toldByGit } from "../git-answers.ts";
@@ -204,12 +204,11 @@ async function standingOne(named: string, called: Called): Promise<Standing | { 
   const found = known(standing(path)) === null ? "nothing" : worktreeOf(path, checkout) === path ? "worktree" : "no-worktree";
   const none = consult(IS_ONE, { given: named, found }, openedIn(IS_ONE, called), "never");
   if (none.length > 0) return { refused: none };
-  const id = parseId("worktree", nameIn(path));
-  const last = id.ok ? await lastOfWorktree(id.value, store) : undefined;
-  // A record is of a name, and a worktree that somebody made elsewhere may have the same one.
-  const owner = last !== undefined && known(resolved(last.path)) === path ? last : null;
-  const anothers = consult(OF_THE_RUN, { worktree: path, madeFor: owner?.run ?? null, run }, openedIn(OF_THE_RUN, called), "never");
-  return anothers.length > 0 || owner === null || !id.ok ? { refused: anothers } : { id: id.value, path, main: checkout.main, owner };
+  const recorded = await worktreeRecordedAt(path, store);
+  const anothers = consult(OF_THE_RUN, { worktree: path, madeFor: recorded?.run ?? null, run }, openedIn(OF_THE_RUN, called), "never");
+  if (anothers.length > 0 || recorded === null) return { refused: anothers };
+  const { id, ...owner } = recorded;
+  return { id, path, main: checkout.main, owner };
 }
 
 export async function assignWorktree({ given: { path: named, agent }, ...called }: Called & { readonly given: { readonly path: string; readonly agent: string } }): Promise<ToolAnswer> {

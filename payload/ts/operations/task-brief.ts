@@ -15,7 +15,7 @@ import type { AgentEntry } from "../domain/agents/types.ts";
 import { ownCallsSince, rangeToRead } from "../domain/evidence/reading-asked.ts";
 import { causeName, type QuestionAsRead, type Reading, readingsIn, type RecordedCause, toldAs } from "../domain/evidence/reviews.ts";
 import { namedTaskCanBeRead } from "../domain/plan/drop-rules.ts";
-import { readPlan } from "../domain/plan/reader.ts";
+import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import { questionsOf } from "../domain/plan/readers.ts";
 import type { Plan, PlanFault, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import { namesAnything } from "../domain/plan/tasks.ts";
@@ -103,10 +103,7 @@ async function copyOf(digest: Digest, store: Store): Promise<string | null> {
   return copy.value.found ? textOf(copy.value.value) : null;
 }
 /** The tasks a text of the plan has, without a row that is not understood. */
-export function tasksIn(text: WrittenDocument): Plan["tasks"] {
-  const reading = readPlan(text);
-  return (reading.valid ? reading.plan : reading.sound).tasks;
-}
+export const tasksIn = (text: WrittenDocument): Plan["tasks"] => soundOf(readPlan(text)).tasks;
 
 // ---- making one
 

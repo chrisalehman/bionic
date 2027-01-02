@@ -299,6 +299,10 @@ describe("WHOSE", () => {
     "a worktree that was made by hand": {
       then: ({ project }) => git(project, "worktree", "add", "-q", "--detach", join(project, ".worktrees/hand")), path: (one) => pathOf(one, "hand"), refused: (one) => ["no-change-to-worktree-of-another-run", { worktree: pathOf(one, "hand"), madeFor: "", run: RUN }],
     },
+    "one that was made by hand inside the folder a record of its name is of": {
+      then: (one) => { const inner = join(pathOf(one), "w1"); git(one.project, "worktree", "add", "-q", "--detach", inner); }, path: (one) => join(pathOf(one), "w1"),
+      refused: (one) => ["no-change-to-worktree-of-another-run", { worktree: join(pathOf(one), "w1"), madeFor: "", run: RUN }],
+    },
     "one that was made by hand under a name that has a record": {
       then: ({ project }) => git(project, "worktree", "add", "-q", "--detach", join(dirname(project), "w1")), path: ({ project }) => join(dirname(project), "w1"),
       refused: ({ project }) => ["no-change-to-worktree-of-another-run", { worktree: join(dirname(project), "w1"), madeFor: "", run: RUN }],

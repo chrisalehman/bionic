@@ -20,7 +20,7 @@ import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { call, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
+import { call, did, refused, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { ALONE, keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
@@ -29,8 +29,6 @@ const containing: (text: string) => unknown = expect.stringContaining;
 const matching: (pattern: RegExp) => unknown = expect.stringMatching;
 const answerOf = async (claude: Caller, tool: ToolName, given: Arguments = {}): Promise<Called["result"]> => (await call(claude, tool, given)).result;
 
-const refused = (...said: readonly RuleSaid[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
-const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
 
 const [T1, T2] = [idOf("task", "T1"), idOf("task", "T2")];
 const started = (task: typeof T1, worktree: string | null = null): Entry => ({ kind: "task-started", task, worktree: worktree === null ? null : idOf("worktree", worktree) });

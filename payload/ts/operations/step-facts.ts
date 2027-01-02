@@ -12,7 +12,7 @@ import { type CommitsSince, headState, type MadeTestRun, type SaidOfHead } from 
 import type { Criterion, CriterionState, Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
-import { readPlan } from "../domain/plan/reader.ts";
+import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
 import { AT_THE_CLOSE } from "../domain/plan/task-rules.ts";
@@ -54,7 +54,7 @@ export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "be
   const written = documentOf(text ?? "");
   const document = withChoices(written, run.settings);
   const reading = readPlan(document);
-  return { text, written, document, reading, plan: reading.valid ? reading.plan : reading.sound };
+  return { text, written, document, reading, plan: soundOf(reading) };
 }
 
 /** Beside the facts, the full test run that would count but for a failure its session has not shown. No condition rests on it. */

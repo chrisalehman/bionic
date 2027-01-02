@@ -26,6 +26,10 @@ export type RuleSaid = { readonly [Name in keyof FactsByRule]: readonly [Name, F
 export const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
 export const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
 
+/** The result of a call that was refused by these rules, and of one that did its work. */
+export const refused = (...said: readonly RuleSaid[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
+export const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
+
 /** What a tool answers, and whether that is a failure: its words, one part after the other. */
 export type Answer = readonly [words: string, failed: boolean];
 export const done = (...words: readonly string[]): Answer => [words.join("\n\n"), false];

@@ -30,7 +30,7 @@ import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer }
 import { judgeStart } from "../events/before-agent-start.ts";
 import { faultOfGit } from "../git-answers.ts";
 import { tried } from "../kept.ts";
-import { checkOfALanding, headOfBranch, joinedBy, placeOfALanding } from "../landings.ts";
+import { checkOfThePrepared, headOfBranch } from "../landings.ts";
 import { unrecordedReadings } from "../review-files.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
 import { hasRunnerAt, testRunOfFiles } from "../named-commands.ts";
@@ -143,6 +143,9 @@ export async function startTask({ given: { task: id, agent, role }, ...called }:
   }, ...(made?.beside ?? []), ...judged.value.context);
 }
 
+/** The worktrees of a task that still stand. */
+const worktreesOfTask = async (task: TaskId, under: RunUnderWay): Promise<readonly TaskWorktree[]> => (await worktreesOfRun(under)).filter((one) => one.task === task);
+
 interface Beginning {
   /** Whether the release was merged, which is asked for a correction alone. */
   readonly merge: SeenMerge["is"];
@@ -154,7 +157,7 @@ async function beginningOf(task: Task, { under, plan: { header } }: Work, head: 
   const { run, begun: { project } } = under;
   const merged: SeenMerge = task.kind !== "correction" ? { is: "seen", at: head } : head === null ? { is: "not-known", at: null } : await mergeOf({ main: project, head, integration: header.integrationBranch });
   if (task.kind === "integrate" || !writesCode(task)) return { merge: merged.is, worktree: "none-needed" };
-  const standing = (await worktreesOfRun(under)).findLast((one) => one.task === task.id);
+  const standing = (await worktreesOfTask(task.id, under)).at(-1);
   return { merge: merged.is, worktree: standing ?? (merged.at === null ? "none-to-begin-at" : { base: merged.at, branch: branchForTheTask(task, { run: run.run, epic: header.epic }) }) };
 }
 
@@ -174,7 +177,7 @@ export async function dropTask({ given: { task, why }, ...called }: Called & { r
 
   const unkept = notKept(await addToRun(run.run, called.caller.session, { kind: "task-dropped", task, reason: why, direction: directed(called) }, called, called.call));
   if (unkept !== null) return not({ message: "task-not-recorded", facts: { task, as: "dropped", why: unkept } });
-  const worktrees = (await worktreesOfRun(under)).filter((one) => one.task === task).map(({ path }) => path);
+  const worktrees = (await worktreesOfTask(task, under)).map(({ path }) => path);
   return did({ message: "task-recorded-as-dropped", facts: { task, worktrees } }, ...notReadTold(work.notRead));
 }
 
@@ -206,7 +209,7 @@ export async function showTask({ given: { task }, ...called }: Called & { readon
   const order = branch?.order ?? [];
   const held = branch === null || !order.some((one) => one.task === task) ? [] : heldBy(work, branch, called);
   const planned = plan.tasks.get(task);
-  const worktrees = (await worktreesOfRun(under)).filter((one) => one.task === task);
+  const worktrees = await worktreesOfTask(task, under);
   return did(
     listed(task, work, order, held.length === 0), ...held, ...(planned === undefined ? [] : [rowOf(planned)]),
     ...worktrees.map(({ path, branch: on, base, agentName: agent }): Said => ({ message: "worktree-of-task", facts: { path, branch: on, base, agent: agent ?? "" } })),
@@ -224,16 +227,14 @@ async function testRunOf({ id, files }: Task, worktree: string | null, { begun: 
 
 /** The check of a landing that is prepared and has not ended, as the one who lands it is to type it. */
 async function checkOf(task: TaskId, { under, plan: { header } }: Work): Promise<readonly Said[]> {
-  const { run, begun: { project } } = under;
+  const { run } = under;
   const prepared = landingQueueOf(run).find((one) => one.task === task)?.prepared ?? null;
   if (prepared === null || run.closed !== null) return [];
-  const joins = await joinedBy(project, prepared);
-  if (joins === null) return [{ message: "landing-check-not-known", facts: { task, why: "its-merge-was-not-read", said: prepared.commit } }];
-  const place = placeOfALanding(project, { base: prepared.base, joins });
-  if (!place.ok) return [{ message: "landing-check-not-known", facts: { task, ...faultOfGit(place.error) } }];
-  const { folder } = place.value;
-  const check = await checkOfALanding({ ...under, header, joined: prepared, folder });
-  return [check.ok ? { message: "landing-check-of-task", facts: { task, command: check.value.command ?? "", folder } } : { message: "landing-check-not-known", facts: { task, ...faultOfGit(check.error) } }];
+  const check = await checkOfThePrepared(prepared, { ...under, header });
+  if (!check.ok) return [{ message: "landing-check-not-known", facts: { task, ...faultOfGit(check.error) } }];
+  if (check.value === null) return [{ message: "landing-check-not-known", facts: { task, why: "its-merge-was-not-read", said: prepared.commit } }];
+  const { place: { folder }, command } = check.value;
+  return [{ message: "landing-check-of-task", facts: { task, command: command ?? "", folder } }];
 }
 
 // ---- list

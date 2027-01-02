@@ -5,7 +5,7 @@ import type { RunName } from "../../core/ids.ts";
 import { nameIn } from "../../core/text/paths.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import { isPattern, isShellTest } from "../plan/files.ts";
-import { isRecordOfATask, LEAVES_A_RECORD } from "../plan/task-rules.ts";
+import { isARecord, LEAVES_A_RECORD } from "../plan/task-rules.ts";
 import type { ReviewQuestion, Task } from "../plan/types.ts";
 
 // ---- the files of a task
@@ -13,7 +13,7 @@ import type { ReviewQuestion, Task } from "../plan/types.ts";
 const isProgress = (path: string): boolean => path.endsWith(".progress.md");
 
 /** A record the task's own words name. */
-const recordIn = (words: string): string | null => words.split(/[ \t,;()"'`]+/).find(isRecordOfATask) ?? null;
+const recordIn = (words: string): string | null => words.split(/[ \t,;()"'`]+/).find(isARecord) ?? null;
 
 /**
  * The page a later reading of a question is added to. A page `<words>-<question>-<n>.md` is the n-th of its question, and the plan goes on
@@ -23,7 +23,7 @@ function readAgainAt(path: string, pages: PagesRead): string {
   const [, before, question, end] = new RegExp(`^(.+-)(${REVIEW_QUESTIONS.join("|")})((?:-[0-9]+)?\\.md)$`).exec(nameIn(path)) ?? [];
   const read = [...pages].find(([one]) => one === question)?.[1] ?? [];
   const last = Math.max(1, ...read.map((page) => Number(new RegExp(`-${question}-([2-9]|[1-9][0-9]+)\\.md$`).exec(page)?.[1] ?? 1)));
-  return before === undefined || end === undefined || last === 1 || !isRecordOfATask(path) ? path : `${path.slice(0, -nameIn(path).length)}${before}${question}-${last}.md`;
+  return before === undefined || end === undefined || last === 1 || !isARecord(path) ? path : `${path.slice(0, -nameIn(path).length)}${before}${question}-${last}.md`;
 }
 /** The pages that were recorded for each question, by their paths. */
 export type PagesRead = ReadonlyMap<ReviewQuestion, readonly string[]>;
@@ -40,7 +40,7 @@ export function pathsOfATask(task: Task, { folder, pages }: { readonly folder: s
   const again = (path: string): string => (kind === "review" ? readAgainAt(path, pages) : path);
   const files = task.files.map(({ path }) => again(path));
   const each = files.filter((path) => !isPattern(path));
-  const shows = each.filter(isRecordOfATask);
+  const shows = each.filter(isARecord);
   const isNamedForIt = (path: string): boolean => nameIn(path) === `${id}.md` || nameIn(path).startsWith(`${id}-`);
   const said = (artifact !== null && !/[ \t,]/.test(artifact) ? again(artifact) : null) ?? shows.find(isNamedForIt) ?? shows[0] ?? recordIn(does);
   const own = said === null && LEAVES_A_RECORD.has(kind) ? `${folder}/${id}.md` : null;

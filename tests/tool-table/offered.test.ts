@@ -105,8 +105,8 @@ describe("OFFERED", () => {
     expect(directing).toBe(toolsThat(canDirect).length);
   });
 
-  test("the tools that can record the principal's direction are those whose entries have a place for it, and the seven that still lack one", () => {
-    /** The run's record has no place yet for the direction of the first four. The yes to a change of the machine is kept outside any run. */
+  test("the tools that can record the principal's direction are those whose entries have a place for it, and the four that still lack one", () => {
+    /** The run's record has no place yet for the direction of the first. The yes to a change of the machine is kept outside any run. */
     const NO_PLACE: readonly ToolName[] = [
       "release_correct",
       "setup_run", "setup_dependency", "setup_remove",
