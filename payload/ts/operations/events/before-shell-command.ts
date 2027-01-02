@@ -49,7 +49,7 @@ import type { Project, Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { askedBy, type InputOf, memoryWritten, ownerOf, type Place, placeOf, placeOfAPush } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
-import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
+import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { ask } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
@@ -143,11 +143,10 @@ interface Typed extends Omit<ReportedCommand, "shellCommand">, Pick<ShellCommand
 }
 function typedCommand({ shellCommand, ...call }: ReportedCommand): Typed {
   const environment = readEnvironment();
-  const project = projectOf(environment);
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
+  const project = projectHere(environment);
   const { home, longestShellCall } = environment;
   const commands = commandsRun(readCommand(shellCommand.command), { folder: call.folder, variables: home.ok ? { HOME: home.value } : {} });
-  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? USUAL_LONGEST_CALL, project: project.value, checkout: checkoutOf(project.value), commands, files: filesTouched(commands) };
+  return { ...call, ...shellCommand, longestLimit: longestShellCall ?? USUAL_LONGEST_CALL, project, checkout: checkoutOf(project), commands, files: filesTouched(commands) };
 }
 
 type Changing = { readonly access: "write" | "delete"; readonly path: string; readonly whole: boolean };
