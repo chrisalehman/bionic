@@ -43,7 +43,7 @@ import { bytesOf, readBytes, textIn } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { ask, headOfBranch } from "./git-answers.ts";
+import { ask, headWhereKnown } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
@@ -169,7 +169,7 @@ export interface SeenBranch {
   readonly sinceTheBase: CommitsSince;
 }
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
-  const [head, from] = await Promise.all([headOfBranch(project, name), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
+  const [head, from] = await Promise.all([headWhereKnown(project, name), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
   return { base: from, head, sinceTheBase: changes === null ? "not-read" : commitsSinceOf(changes, prose) };
 }

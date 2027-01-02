@@ -16,7 +16,7 @@ import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
 import { type BeforeAsking, byThisCore, type CallToCome, type Said, type ToolAnswer, type ToolToCome } from "./caller.ts";
-import { headOfBranch } from "./git-answers.ts";
+import { headWhereKnown } from "./git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { openRunNamed } from "./runs.ts";
@@ -46,7 +46,7 @@ export interface PastRefusals {
 /** The commit an override holds at: where the run's working branch stands. Null where there is none, or where it cannot be read. */
 export async function commitOfOverrides(under: RunUnderWay): Promise<Id<"commit"> | null> {
   const { plan: { header: { workingBranch } } } = await planUnderWay(under);
-  return headOfBranch(under.begun.project, workingBranch);
+  return headWhereKnown(under.begun.project, workingBranch);
 }
 
 /** What some refusals are known by, and the override that stands for them. */
