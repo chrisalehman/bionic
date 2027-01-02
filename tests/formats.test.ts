@@ -178,6 +178,7 @@ describe("ADDED-LATER", () => {
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction",
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
+      "test-runs.entry<test-run-intended>.typed",
     ]);
   });
 });

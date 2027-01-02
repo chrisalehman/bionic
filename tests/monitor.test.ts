@@ -578,7 +578,7 @@ describe("TEST RUNS", () => {
     const state = { commit: idOf("commit", commit), clean: true };
     const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(seconds), core: CORE, session, call: idOf("tool-call", "t1"), override: null, entry });
     put(keptAt(one, testRuns.place, { worktree: "w1" }), [
-      line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
+      line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), typed: null, configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
       ...(as !== null ? [line({ kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state })] : []),
     ].map((text) => `\n${text}`).join(""));
   }

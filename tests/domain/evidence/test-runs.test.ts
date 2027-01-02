@@ -42,7 +42,7 @@ type Intended = Extract<TestRunEntry["entry"], { readonly kind: "test-run-intend
 type Reported = Extract<TestRunEntry["entry"], { readonly kind: "test-run-reported" }>;
 
 const intend = (call: string, second: number, state: State = CLEAN, other: Partial<Intended> = {}): TestRunEntry =>
-  ({ ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-intended", command: COMMAND, configuration: APPROVED, state, ...other } });
+  ({ ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-intended", command: COMMAND, typed: null, configuration: APPROVED, state, ...other } });
 const report = (call: string, second: number, as: "passed" | "failed", state: State = CLEAN, ran = COMMAND): TestRunEntry => {
   const said: Reported["report"] = as === "passed" ? { as } : { as, exitLine: "Exit code 1" };
   return { ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-reported", report: said, ran, state } };

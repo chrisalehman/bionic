@@ -42,7 +42,7 @@ function keepTestRun(one: World, worktree: string, { session, from, to, commit =
   const state = { commit: idOf("commit", commit), clean: true };
   const command = maskCommand({ raw: "make test" });
   const entries: readonly TestRunEntry[] = [
-    { ...head, at: at(from), entry: { kind: "test-run-intended", command, configuration: digestOf(bytesOf(configuration)), state } },
+    { ...head, at: at(from), entry: { kind: "test-run-intended", command, typed: null, configuration: digestOf(bytesOf(configuration)), state } },
     { ...head, at: at(to), entry: { kind: "test-run-reported", report: { as: "passed" }, ran: command, state } },
   ];
   put(keptAt(one, testRuns.place, { worktree }), entries.map((entry) => `\n${write(testRuns, entry)}`).join(""));

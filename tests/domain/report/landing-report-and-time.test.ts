@@ -115,7 +115,7 @@ function testRun(from: number, to: number, on: Commit, as: "passed" | "failed" |
   const entry = { core: HEAD.core, session, override: null, call: callOf(`run-${calls++}`) };
   const state = { commit: on, clean: true };
   return [
-    { ...entry, at: minute(from), entry: { kind: "test-run-intended", command, configuration: APPROVED, state } },
+    { ...entry, at: minute(from), entry: { kind: "test-run-intended", command, typed: null, configuration: APPROVED, state } },
     ...(as === null ? [] : [{ ...entry, at: minute(to), entry: { kind: "test-run-reported" as const, ran: command, state, report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" } } }]),
   ];
 }
