@@ -118,6 +118,9 @@ export type RunSeen =
    */
   | { readonly is: "absent" | "damaged"; readonly run: RunName; readonly seen: Seen | null }
   | { readonly is: "read"; readonly run: RunName; readonly seen: Seen };
+/** How the session's run was read. Where its beginning is not there or cannot be read, its plan was not looked for. */
+export const readingOf = (of: Exclude<RunSeen, { readonly is: "none" | "several" }>): ReadingOfRun =>
+  of.seen?.reading ?? { run: of.run, record: of.is === "absent" ? "absent" : "not-read", plan: "read" };
 export interface WhatIsSeen {
   readonly session: SessionState;
   /** Every agent of the project's sessions, each once. */
