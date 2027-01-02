@@ -3,7 +3,7 @@
 // ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, readFileSync, renameSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
@@ -11,6 +11,7 @@ import type { FactsByRule, Question, Refusal } from "../payload/ts/domain/declar
 import { overrideUse } from "../payload/ts/formats/claims/override-use.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { idOf } from "./formats/samples.ts";
 import type { World } from "./start/planted.ts";
@@ -19,7 +20,7 @@ import { type Agent, type Command, type Entry, headOf, heardOf, kept, open, PROM
 import { git } from "./support/host.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { keepInRun, planAt, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 
@@ -48,6 +49,9 @@ const OF_T1 = { w1: { agent: "digger", task: "T1" } } as const;
 const AT_WORK: readonly Entry[] = [{ kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }];
 const DEEPER: Entry = { kind: "instruction-given", instruction: idOf("instruction", "1"), words: "dig deeper", task: null, direction: PROMPT };
 const anotherRepository = ({ claudeHome }: World): void => { git(claudeHome, "init", "-q"); };
+const LOADED = "agents/one.md";
+/** The project is bionic's own source, and a file that every session is given became six letters longer. */
+const withLoadedText = ({ project }: World): void => { committed(project, { "payload/.claude-plugin/plugin.json": '{ "name": "bionic" }\n', [LOADED]: "1\n" }); put(join(project, LOADED), "1\n12345\n"); };
 const MERGE = `gh pr merge 7 --merge --match-head-commit ${"a".repeat(40)}`;
 
 const forAnAgent = (more: Partial<FactsByRule["heavy-command-goes-to-an-agent"]> = {}): Said<Refusal> => ["heavy-command-goes-to-an-agent", { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false, ...more }];
@@ -113,9 +117,18 @@ const CASES: Readonly<Record<string, Case>> = {
   "a commit in another repository, which an option names as well": { command: ({ claudeHome }) => `git -C ${claudeHome} --git-dir=.git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
   "a commit in the home folder, which the command names by its variable": { command: "git -C $HOME commit -m x", unapproved: true, env: { HOME: "/usr" } },
   "a commit in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x`, unapproved: true, then: anotherRepository },
+  "a commit in a repository that stands in the project's folder": { command: "cd vendor && git commit -m x", unapproved: true, then: ({ project }) => { put(join(project, "vendor/a"), "1"); git(join(project, "vendor"), "init", "-q"); } },
+  "two commits, of which only the first is refused": { command: "git -C .worktrees/w1 commit -m x; git commit -m x", worktrees: { w1: { agent: "digger", task: "T2" } }, refused: [["task-of-a-commit-is-not-ahead", { task: "T2", itsStep: 5, step: 4 }]] },
+  "two commits, of which the first takes the longer text in": {
+    command: `git add ${LOADED} && git commit -m x; git commit --allow-empty -m y`, then: withLoadedText, refused: [["loaded-text-grows-by-approval", { bytes: 6, files: [LOADED], task: "", lacks: ["task", "approval"] }]],
+  },
   "two commits, the second in another repository": { command: ({ claudeHome }) => `git commit -m x && git -C ${claudeHome} commit -m x`, unapproved: true, then: anotherRepository, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "two commits, the first in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x && git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
   "a commit in the worktree of a task that is ahead of the run": { command: "git -C .worktrees/w1 commit -m x", worktrees: { w1: { agent: "digger", task: "T2" } }, refused: [["task-of-a-commit-is-not-ahead", { task: "T2", itsStep: 5, step: 4 }]] },
+  "a commit in a worktree that was made for another run": {
+    command: "git -C .worktrees/w1 commit -m x", worktrees: { w1: { agent: "digger", task: "T2" } },
+    then: (one) => { const at = keptAt(one, worktreeOwner.place, { worktree: "w1" }); writeFileSync(at, readFileSync(at, "utf8").replaceAll(`"run":"${RUN}"`, '"run":"other"')); },
+  },
   "a commit in the main checkout at a step that owes more": { command: "git commit -m x", step: 5, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
   "a commit in the worktree of a task at work, which the later step does not hold up": { command: "git -C .worktrees/w1 commit -m x", worktrees: OF_T1, run: AT_WORK, step: 5 },
 
@@ -181,6 +194,12 @@ describe("TOLD", () => {
     expect(await heardOf(claude, one, "git clone ../a c; docker run d")).toMatchObject({ decision: "none", context: [toldOf(["docker run"], true)] });
     expect((await heardOf(claude, one, "git clone ../a d")).context).toEqual([]);
   }, LIMIT);
+  test("a commit of a release that goes elsewhere than its epic's plan says is told of it", async () => {
+    const epic = (branch: string) => ({ project }: World): void => put(join(project, ".bionic/docs/plans/ponds/epic.plan.md"), `---\nintegration-branch: ${branch}\n---\n`);
+    const told = async (branch: string) => (await saidOf("git commit -m x", { head: ["epic: ponds"], step: 8, then: epic(branch) })).heard.context;
+    expect((await told("line")).join("\n")).toContain(wordingOfRule({ rule: "release-goes-where-its-epic-does", facts: { own: "trunk", ofTheEpic: "line" } }));
+    expect((await told("trunk")).join("\n")).not.toContain("epic");
+  }, LIMIT);
   test("where the project only wants it said, tests on the main thread run and it is said each time", async () => {
     const setting = { configuration: "farm-out-mode: advisory\n" };
     const one = worldOf(setting);
@@ -211,6 +230,12 @@ describe("REFUSED", () => {
     const { one, heard } = await saidOf("git commit -m x; git stash list", { by: { type: "bionic:critic" } });
     expect(kept(one, "refused")).toMatchObject([{ rules: ["no-commit-by-read-only-agent", "no-stash-of-agents"], key: null }]);
     expect(heard.context).toEqual([]);
+  }, LIMIT);
+  test("where the refusal cannot be kept it is told all the same, and no tool is named, for the tool would show nothing of it", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    chmodSync(keptAt(one, sessionRecord.place, { session: SESSION }), 0o400);
+    expect(await heardOf(claude, one, "git push --force origin work")).toMatchObject({ decision: "refused", context: [] });
   }, LIMIT);
   test("where no run is open no tool is named, and in a session that is not active nothing is kept", async () => {
     const { one, heard } = await saidOf("git push --force origin work", { noRun: true });
@@ -248,12 +273,16 @@ describe("OVERRIDE", () => {
     expect(await again()).toMatchObject({ decision: "none", reasons: [] });
     expect(JSON.parse(readFileSync(used(one), "utf8")) as unknown).toMatchObject({ call: "toolu_1", key: { rules: ["no-stash-of-agents"] } });
     expect(kept(one, "action-let-through")).toEqual([{ kind: "action-let-through", action: "override", object: maskCommand({ raw: "git stash list" }) }]);
-    expect((await again()).decision).toBe("refused");
+    // The entry of what was let through names the override it was let through by.
+    expect(readFileSync(keptAt(one, sessionRecord.place, { session: SESSION }), "utf8")).toMatch(/"override":\{[^}]*"no-stash-of-agents"[^\n]*"action-let-through"/);
+    const heard = await again();
+    expect([heard.decision, heard.reasons]).toEqual(["refused", [wordingOfRule({ rule: "no-stash-of-agents", facts: { command: "git stash list" } })]]);
   }, LIMIT);
   test("it opens neither another command nor the same one once the working branch went on", async () => {
     const { one, claude, again } = await given("git stash list", STASH);
     await using _ = claude;
     expect((await heardOf(claude, one, "git stash show", STASH)).decision).toBe("refused");
+    expect((await heardOf(claude, one, "git stash list", STASH, { folder: join(one.project, ".worktrees/w1") })).decision).toBe("refused");
     git(one.project, "commit", "-q", "--allow-empty", "-m", "more");
     expect((await again()).decision).toBe("refused");
     expect(existsSync(used(one))).toBe(false);
@@ -285,6 +314,20 @@ describe("PERMITTED", () => {
     expect(heard).toMatchObject({ decision: "none", reasons: [] });
     expect(runEntriesOf(one).at(-1)).toEqual({ kind: "action-permitted", action: "push-to-integration-branch", object: command, question: "", decision: null, command: maskCommand({ raw: command }), direction: PROMPT });
     expect(kept(one, "action-let-through")).toEqual([]);
+  }, LIMIT);
+  test("it covers the command also where the project is reached by another name of its folder", async () => {
+    const one = worldOf({ run: [permission] });
+    const other = `${one.project}-by-another-name`;
+    symlinkSync(one.project, other);
+    await using claude = open(one);
+    expect((await heardOf(claude, one, command, {}, { folder: other })).decision).toBe("none");
+  }, LIMIT);
+  test("where its use cannot be recorded the command does not run", async () => {
+    const one = worldOf({ run: [permission] });
+    await using claude = open(one);
+    chmodSync(keptAt(one, runRecord.place, { run: RUN }), 0o400);
+    const heard = await heardOf(claude, one, command);
+    expect([heard.decision, heard.reasons.length, heard.entries.map(({ came }) => came)]).toEqual(["refused", 1, ["answer"]]);
   }, LIMIT);
   test.each<readonly [string, string, readonly Entry[]]>([
     ["of another thing", "git push origin trunk:refs/heads/trunk", [permission]], ["beside another command", "git push origin trunk && ls", [permission]],
