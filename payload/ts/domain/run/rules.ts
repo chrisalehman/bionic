@@ -1,10 +1,12 @@
 // The rules on what has happened in a run, which run a session works on, and what stands on the run by the principal's direction.
-import type { RunName, SessionId } from "../../core/ids.ts";
+import { parseId, type RunName, type SessionId } from "../../core/ids.ts";
 import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
+import { folderOf, nameIn } from "../../core/text/paths.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
+import type { Step } from "../plan/types.ts";
 import { openRunsOf, openRunsTold, ownRunTold, runOfCall, runOfReading } from "./session.ts";
 import type { DirectedRun, EntryOf, GivenApproval, Halt, Instruction, RunOfCall } from "./types.ts";
 
@@ -124,6 +126,74 @@ export const movingARunAsks = asks({
     orchestrator === null || orchestrator === session ? null : { run, from: orchestrator },
 });
 
+/** A run that is to be taken up, as it stands at the call itself, and the move the principal was asked about before it. */
+export interface CoveredMove {
+  readonly run: RunName;
+  /** The session it would be taken from now. Null where it is taken from none. */
+  readonly from: SessionId | null;
+  /** Null where no move was put to them. */
+  readonly put: { readonly run: RunName; readonly from: SessionId } | null;
+}
+type NotCovered = { readonly run: string; readonly why: "not-asked" | "another-run" | "another-session"; readonly from: string; readonly asked: string };
+export const yesCoversTheMove = refuses({
+  name: "yes-covers-the-move",
+  decides: "A run is moved only as the principal was asked: the run that was named to them, from the session that was named to them. Where that has changed since, they are asked again.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ run, from, put }: CoveredMove): NotCovered | null => {
+    if (put !== null && put.run !== run) return { run, why: "another-run", from: from ?? "", asked: put.run };
+    if (from === null || put?.from === from) return null;
+    return put === null ? { run, why: "not-asked", from, asked: "" } : { run, why: "another-session", from, asked: put.from };
+  },
+});
+
+/** A plan by its whole path. */
+const PLAN = ".plan.md";
+/** The one plan of an epic's folder that is named for what it is and not for its work. */
+const OF_AN_EPIC = "epic";
+export const nameOfARun = chooses({
+  name: "name-of-a-run",
+  decides: "A run has the name of its plan's file, and an epic's that of its folder. Its record folder has that name as it is; in the run's own name a hyphen stands for each character no name of a run has.",
+  appliesTo: "tool",
+  decide: (plan: string): { readonly run: RunName | null; readonly folder: string } => {
+    const file = nameIn(plan).slice(0, -PLAN.length);
+    const own = folderOf(plan);
+    const folder = file === OF_AN_EPIC && nameIn(folderOf(own)) === "plans" ? nameIn(own) : file;
+    const run = parseId("run", folder.replace(/[^A-Za-z0-9_-]/g, "-"));
+    return { run: run.ok ? run.value : null, folder };
+  },
+});
+
+/** What follows a page's name in the command that calls it. */
+export const runOfATypedCommand = chooses({
+  name: "run-of-a-typed-command",
+  decides: "The typed command of bionic's main skill begins or resumes a run where one path and nothing else follows it: a plan's, which is known by the end of its name, or that of a handoff page. With any other words it begins none.",
+  appliesTo: "prompt",
+  decide: (said: string): { readonly plan: string } | { readonly handoff: string } | null => {
+    const [, path] = /^\S+\s+(\S+)\s*$/.exec(said) ?? [];
+    return path === undefined || !path.endsWith(".md") ? null : path.endsWith(PLAN) ? { plan: path } : { handoff: path };
+  },
+});
+
+/** A plan that a run is to begin for, and who has the name that run would have. */
+export interface NewRun {
+  readonly plan: string;
+  /** Null where the plan's file gives none. */
+  readonly run: RunName | null;
+  /** The plan of the run that has it. Null where none has. */
+  readonly taken: string | null;
+}
+export const runNameIsFree = refuses({
+  name: "run-name-is-free",
+  decides: "A run begins under a name that no other run of the project has.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ plan, run, taken }: NewRun): { readonly plan: string; readonly run: string; readonly taken: string } | null =>
+    run !== null && taken === null ? null : { plan, run: run ?? "", taken: taken ?? "" },
+});
+
 /** A run as it was named to a tool: by its name, or where one is to begin by the path of its plan. */
 export interface NamedRun {
   readonly named: string;
@@ -152,6 +222,18 @@ export const abandonedRunIsNotResumed = refuses({
   override: "never",
   measuredAfresh: [],
   decide: ({ run, closed }: DirectedRun): { readonly run: string } | null => (closed?.how === "abandoned" ? { run } : null),
+});
+
+// ---- the steps of a run
+
+export const severalStepsAreOnlyTried = refuses({
+  name: "several-steps-are-only-tried",
+  decides: "A run takes one step at a time. Of several it is only said whether it could take each.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ steps, isOnlyTried }: { readonly steps: readonly Step[]; readonly isOnlyTried: boolean }): { readonly steps: readonly string[] } | null =>
+    steps.length === 1 || (isOnlyTried && steps.length > 1) ? null : { steps: steps.map(String) },
 });
 
 // ---- what a session is told of the project's runs
@@ -221,7 +303,8 @@ export const whoTakesItBack = chooses({
 export const rules = [
   runCanBeRead, manualActionSaysWhy, approvedTextIsKept,
   runOfACall, runOfAReading, callHasAnOpenRun,
-  sessionDirectsOneOpenRun, movingARunAsks, namedRunIsOfTheProject, abandonedRunIsNotResumed,
+  sessionDirectsOneOpenRun, movingARunAsks, yesCoversTheMove, namedRunIsOfTheProject, runOfATypedCommand, nameOfARun, runNameIsFree, abandonedRunIsNotResumed,
+  severalStepsAreOnlyTried,
   sessionIsToldItsRun, openRunsAreTold,
   directionHasWords, haltStandsToBeEnded, instructionStands, whoTakesItBack,
 ] as const;

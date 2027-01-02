@@ -3,9 +3,10 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { parseId, type TaskId } from "../../../payload/ts/core/ids.ts";
+import { parseTimestamp } from "../../../payload/ts/core/time.ts";
 import {
-  allowanceIsANumber, architectureIsCalled, architectureStatesItsParts, criterionNamesItsTest, decisionNamesWhatItServes, decisionRecordsAreThere, designHasItsTableOfTests, designIsStated,
-  documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState,
+  allowanceIsANumber, architectureIsCalled, architectureStatesItsParts, choiceOf, criterionNamesItsTest, decisionNamesWhatItServes, decisionRecordsAreThere, designHasItsTableOfTests, designIsStated,
+  documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, linesOfChoice, namedTestStands, planHoldsNoState,
   planIsWrittenInTheMainCheckout, recordNamesItsDecision, requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "../../../payload/ts/domain/plan/document-rules.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
@@ -117,6 +118,25 @@ rule(settingChoiceIsRecorded, wordings["setting-choice-is-recorded"], [
   }],
   ["settings nobody is said to have chosen", { plan: headed(["regression: end", "rigor: single", "design-interview: true"]), design: headed([]), chosen: [] }],
 ]);
+
+test("the lines that say a choice are those its rule takes for it, and a design that is asked for after all has none", () => {
+  const at = valueOf(parseTimestamp("2026-12-31T09:00:00Z"));
+  const linesFor = (setting: string, value: string): readonly string[] => linesOfChoice(choiceOf({ setting, value, at })).map(([name, words]) => `${name}: ${words}`);
+  const who = "by the principal on 2026-12-31";
+  for (const [setting, value, lines] of [
+    ["regression", "end", ["regression: end", `regression-override: ${who}`]], ["rigor", "single", ["rigor: single", `rigor-override: ${who}`]],
+    ["design-interview", "false", [`design-interview: false ${who}`]], ["design", "waived", [`design-waived: ${who}`]],
+  ] as const) {
+    expect([setting, linesFor(setting, value)]).toEqual([setting, [...lines]]);
+    const [plan, design] = setting === "design" ? [headed([]), headed(lines)] : [headed(lines), headed([])];
+    const chosen = choiceOf({ setting, value, at });
+    expect([setting, settingChoiceIsRecorded.decide({ plan, design, chosen: [chosen] })]).toEqual([setting, null]);
+    expect([setting, settingChoiceIsRecorded.decide({ plan, design, chosen: [] })]).not.toEqual([setting, null]);
+  }
+  expect(linesFor("design", "required")).toEqual([]);
+  expect(settingChoiceIsRecorded.decide({ plan: headed([]), design: headed([`design-waived: ${who}`]), chosen: [choiceOf({ setting: "design", value: "required", at })] }))
+    .toEqual({ settings: ["design-waived"], chosen: ["required"], by: ["the principal"], on: ["2026-12-31"] });
+});
 
 // ---- the sections a document owes
 

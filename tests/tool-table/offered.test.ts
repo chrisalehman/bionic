@@ -204,14 +204,17 @@ describe("OFFERED", () => {
 
   test("every tool is taken in each way its line has, with every argument and with those it needs alone", async () => {
     for (const name of TOOL_NAMES) {
-      const answer = name === "setup_version"
-        ? { text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false }
-        : { text: `bionic: ${name} did nothing, because it is not built yet.`, failed: true };
+      const notBuilt = `bionic: ${name} did nothing, because it is not built yet.`;
       for (const form of lineOf(name).forms) {
-        for (const which of ["every", "needed"] as const) expect([name, await call(name, madeIn(form, which))]).toEqual([name, answer]);
+        for (const which of ["every", "needed"] as const) {
+          const answer = await call(name, madeIn(form, which));
+          if (HANDLERS[name] === NOT_BUILT) expect([name, answer]).toEqual([name, { text: notBuilt, failed: true }]);
+          // What a built tool makes of the sample is for its own test. Here its arguments were taken.
+          else expect([name, answer.text === notBuilt, answer.text.includes("its arguments are not those it takes")]).toEqual([name, false, false]);
+        }
       }
     }
-    expect(TOOL_NAMES.filter((name) => HANDLERS[name] !== NOT_BUILT)).toEqual(["setup_version"]);
+    expect(await call("setup_version", {})).toEqual({ text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false });
   }, 300_000);
 
   test("an argument the table does not show is refused for every tool, and is not repeated", async () => {
