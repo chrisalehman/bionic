@@ -17,7 +17,7 @@ export interface WrittenCommit {
 }
 
 /** The last reading of a review's page, with what its names stand for. */
-export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criteria"> {
+export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criterionResults"> {
   readonly file: string;
   /**
    * The ranges that were read, the oldest first. A later reading of the same reviewer's is added below the earlier one and opens with its
@@ -49,12 +49,12 @@ function namesWhole(line: string, { file, title }: NamedTest): boolean {
 export function reviewAsRead(file: string, readings: readonly ReadingLines[], { commitOf, fileOf, tests }: NamesOnAPage): ReviewAsRead | null {
   const last = readings.at(-1);
   if (last === undefined) return null;
-  const { range: _, criteria, parts, ...lines } = last;
+  const { range: _, criterionResults, parts, ...lines } = last;
   const commit = (written: string): WrittenCommit => ({ written, commit: commitOf(written) });
   return {
     ...lines, file,
     ranges: readings.map(({ range }) => (range === null ? null : { from: commit(range.from), to: commit(range.to) })),
-    criterionResults: criteria.map(({ criterion, says, line }) => ({ criterion, says, test: tests.find((test) => namesWhole(line, test)) ?? null })),
+    criterionResults: criterionResults.map(({ criterion, says, line }) => ({ criterion, says, test: tests.find((test) => namesWhole(line, test)) ?? null })),
     parts: parts.map(({ cause, name, says }) => ({ cause, name, says: name === "restates" && says.includes("#") ? `${fileOf(says.slice(0, says.lastIndexOf("#")))}${says.slice(says.lastIndexOf("#"))}` : says })),
   };
 }

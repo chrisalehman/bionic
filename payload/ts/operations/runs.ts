@@ -3,9 +3,9 @@
 import type { RunName, SessionId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { runOfCall } from "../domain/run/session.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
+import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
@@ -99,7 +99,7 @@ export async function openRunOfCall({ session, plan }: Pick<SessionState, "sessi
   const open = async (run: RunName): Promise<RunState | null> => { const state = await runOf(run, store); return state?.closed === null ? state : null; };
   if (entry !== null && entry.run !== null) return open(entry.run);
   const { runs, unread } = await runsOf(store);
-  const own = runOfCall({ by: "main-thread", session, last: plan?.run ?? null, runs });
+  const own = runOfCall({ by: "session", session, last: plan?.run ?? null, runs });
   if (own.found === "several") throw new Error(`the session directs more than one open run: ${own.runs.join(", ")}`);
   if (own.found === "none" && unread[0] !== undefined) throw new Error(`whether the session directs a run is not known: ${unread[0]}`);
   return own.found === "one" ? open(own.run) : null;

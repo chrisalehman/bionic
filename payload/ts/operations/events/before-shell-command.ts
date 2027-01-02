@@ -37,7 +37,7 @@ import { overrideUse } from "../../formats/claims/override-use.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
 import { testRuns } from "../../formats/records/test-runs.ts";
-import { wordingOfRule } from "../../messages/rule.ts";
+import { wordingToKeep } from "../../messages/tell/before-shell-command.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { COMMANDS } from "../../system/git.ts";
@@ -310,7 +310,7 @@ async function keptAsRefused({ refusals, key }: Pick<Overridden, "key"> & { read
   if (run !== null && instructed !== null) {
     for (const { instruction } of unreadInstructions(instructed.instructions, instructed.task, instructed.agent)) await addToRun(run.run.run, session, { kind: "instruction-shown", instruction, agent: instructed.agent }, working);
   }
-  const said = refusals.map((one) => maskCommand({ raw: wordingOfRule(one) }));
+  const said = refusals.map((one) => wordingToKeep(one));
   const kept = await addToSession(session, { kind: "refused", rules: refusals.map(({ rule }) => rule), key, action: maskCommand(command), said }, working, toolCall);
   return consult(OFFER, { key: notKept(kept) === null ? key : null, hasRun: run !== null, isDryRun: false }, [], "never");
 }
