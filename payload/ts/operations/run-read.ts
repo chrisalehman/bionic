@@ -176,7 +176,7 @@ export async function commandOf(project: string, head: Commit, settings: Setting
 export interface FullTestRuns {
   readonly said: readonly SaidOfHead[];
   readonly underWay: boolean;
-  /** The run by which the head would pass its tests if its session had shown a failure. Null where none is, or where the head passes them. */
+  /** The run of this session by which the head would pass its tests if the session had shown a failure. Null where none is, or where the head passes them. */
   readonly awaitsAFailure: MadeTestRun | null;
 }
 /** They are read from every worktree, for a run is typed wherever its commit is checked out. One of this session goes on only as long as its turn does. */
@@ -193,11 +193,12 @@ export async function fullTestRunsIn({ run, session, turnBeganAt, configuration,
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
   ].toSorted((one, other) => secondsBetween(other.at, one.at));
   const said = saidBy(made);
-  const ifShown = headState(saidBy(made.map(({ run: one }) => ({ run: one, shown: { session: one.session, shown: true, by: "failed-call", call: one.call } }))));
+  const awaits = ({ run: one, shown: by }: MadeTestRun): boolean => one.session === session.session && !by.shown;
+  const ifShown = headState(saidBy(made.map((one) => (awaits(one) ? { ...one, shown: { session: session.session, shown: true, by: "failed-call", call: one.run.call } } : one))));
   return {
     said,
     awaitsAFailure: ifShown.is !== "passed" || isPassedOrReleasedOver(headState(said).is) ? null
-      : made.findLast(({ run: one, shown: by }) => !by.shown && one.intended.state?.commit === ifShown.run.commit) ?? null,
+      : made.findLast((one) => awaits(one) && one.run.intended.state?.commit === ifShown.run.commit) ?? null,
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
   };
 }

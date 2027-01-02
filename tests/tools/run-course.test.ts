@@ -5,10 +5,11 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
+import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
-import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
@@ -411,11 +412,11 @@ function atWork(more: readonly RunEntry["entry"][] = []): { readonly one: World;
 async function keepReport(one: World, toolCall: string, commit: string): Promise<void> {
   const [worktree, ...others] = await idsKept(testRuns.place, await storeOf(one));
   if (worktree === undefined || others.length > 0) throw new Error("the event before the call recorded no test run, or several");
-  appendFileSync(keptAt(one, testRuns.place, { worktree }), `\n${write(testRuns, {
-    at: at(8), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", toolCall), override: null,
-    entry: { kind: "test-run-reported", report: { as: "passed" }, ran: maskCommand({ raw: TESTS }), state: { commit: idOf("commit", commit), clean: true } },
-  })}`);
+  appendFileSync(keptAt(one, testRuns.place, { worktree }), lineOfARun(SESSION, toolCall, passedAt(commit)));
 }
+const lineOfARun = (session: string, toolCall: string, entry: TestRunEntry["entry"]): string =>
+  `\n${write(testRuns, { at: at(8), core: CORE, session: idOf("session", session), call: idOf("tool-call", toolCall), override: null, entry })}`;
+const passedAt = (commit: string): TestRunEntry["entry"] => ({ kind: "test-run-reported", report: { as: "passed" }, ran: maskCommand({ raw: TESTS }), state: { commit: idOf("commit", commit), clean: true } });
 const notRun = (step: number): Told => ({ rule: "step-has-its-full-test-run", facts: { step, why: "never-run", ran: "" } });
 const wasTried = (step: number, canBeTaken: boolean, ...told: readonly Told[]): string => says(String(wordingOfMessage({ message: "step-was-tried", facts: { step, canBeTaken } })), ...told.map((one) => String(wordingOfRule(one))));
 const stepsOf = (one: World): readonly number[] => entries(one, RUN).flatMap((entry) => (entry.kind === "step-taken" ? [entry.step] : []));
@@ -442,6 +443,17 @@ describe("run advance", () => {
     expect(await call(claude, "run_advance", { steps: [5], dryRun: true })).toEqual({ failed: false, text: wasTried(5, true) });
     expect(await call(claude, "run_advance", { steps: [5] })).toEqual(done({ message: "step-was-taken", facts: { run: RUN, from: 4, step: 5 } }));
     expect(lastOf(one, RUN)).toMatchObject({ session: SESSION, entry: { kind: "step-taken", step: 5 } });
+  }, LIMIT);
+
+  test("a passing run of another session is not said to count by what this session's shell shows", async () => {
+    const { one, head } = atWork();
+    const configuration = digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml"))));
+    const intended = { kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration, state: { commit: idOf("commit", head), clean: true } } as const;
+    await using claude = inSession(one, SESSION);
+    for (const [session, more] of [[ALONE, []], [SESSION, [{ rule: "passing-test-run-needs-a-shown-failure", facts: { commit: head, type: "false", shell: "not-shown" } }]]] as const) {
+      put(keptAt(one, testRuns.place, { worktree: "w1" }), lineOfARun(session, "toolu_run", intended) + lineOfARun(session, "toolu_run", passedAt(head)));
+      expect([session, await call(claude, "run_advance", { steps: [5] })]).toEqual([session, refused(notRun(5), ...more)]);
+    }
   }, LIMIT);
 
   test("where the run is already, nothing is recorded, also once the core was ended and started", async () => {

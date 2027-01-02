@@ -28,7 +28,7 @@ import { readBytes } from "../../system/files.ts";
 import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
 import type { Working } from "../apply.ts";
-import { type Asked, byThisCore, type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Asked, byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, valueAt } from "../kept.ts";
 import { documentsOf } from "../plan-written.ts";
 import { runUnderWay } from "../run-read.ts";
@@ -38,8 +38,6 @@ import { stepFacts } from "../step-facts.ts";
 import { mainCheckout, movingOf, type NamedToTakeUp, placeNamed, planNamed, takenUpBy } from "../taking-up.ts";
 
 type Says = ToolAnswer["says"];
-const did = (...says: Says): ToolAnswer => ({ did: true, says });
-const didNot = (...says: Says): ToolAnswer => ({ did: false, says });
 
 // ---- a run is taken up
 
@@ -75,12 +73,12 @@ async function mayNotTakeUp(run: RunState, { session, put, store }: TakingUp): P
  */
 async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswer> {
   const mayNot = await mayNotTakeUp(run, by);
-  if (mayNot.length > 0) return didNot(...mayNot);
+  if (mayNot.length > 0) return not(...mayNot);
   const { session, call, direction, store } = by;
   const plan = (await valueAt(runBegun, { run: run.run }, store, failsOnUnread))?.plan;
   if (plan === undefined) throw new Error(`the run ${run.run} was taken away while it was taken up`);
 
-  const notRecorded = (part: "activation" | "orchestrator" | "session", fault: string): ToolAnswer => didNot({ message: "run-not-taken-up", facts: { run: run.run, part, fault } });
+  const notRecorded = (part: "activation" | "orchestrator" | "session", fault: string): ToolAnswer => not({ message: "run-not-taken-up", facts: { run: run.run, part, fault } });
   if (by.activates) {
     const fault = notKept((await activate({ session, page: MAIN_SKILL, toolCall: call }, by)).kept);
     if (fault !== null) return notRecorded("activation", fault);
@@ -97,7 +95,7 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
   const now = await runNamed(run.run, store);
   if (now.is !== "read") throw new Error(`the run ${run.run} could not be read once it was taken up`);
   const taken = await mayNotTakeUp(now.run, { ...by, put: null });
-  return taken.length > 0 ? didNot(...taken) : did(takenUp(now.run, plan, page));
+  return taken.length > 0 ? not(...taken) : did(takenUp(now.run, plan, page));
 }
 /** What stands on the run and waits in it, as the record has it. Where it stands in full is for the report to say. */
 function takenUp({ run, step, closed, halt, instructions, questions, decisions }: RunState, plan: string, page: string): Says[number] {
@@ -126,23 +124,23 @@ async function begin(plan: string, beginsAgain: boolean, by: TakingUp): Promise<
   const main = mainCheckout();
   const { run, folder } = nameOfARun.decide(plan);
   const holder = run === null ? null : await runNamed(run, store);
-  if (holder?.is === "not-read") return didNot(...consult([runCanBeRead] as const, holder.reading, [], "never"));
+  if (holder?.is === "not-read") return not(...consult([runCanBeRead] as const, holder.reading, [], "never"));
   const taken = run === null || holder?.is !== "read" ? null : (await valueAt(runBegun, { run }, store, failsOnUnread))?.plan ?? null;
   const { runs } = await runsOf(store);
   const open = runs.filter(({ closed }) => closed === null).map((one) => one.run);
   const mayNot = consult(NEW, { named: plan, isOfProject: isPlanOf(main, plan), open, plan, run, taken }, [], "at-first-refusal");
-  if (run === null || mayNot.length > 0) return didNot(...mayNot);
+  if (run === null || mayNot.length > 0) return not(...mayNot);
   const another = consult(ONE_ALONE, { session, asked: run, runs }, [], "never");
-  if (another.length > 0) return didNot(...another);
+  if (another.length > 0) return not(...another);
   // A run whose plan cannot be read would have begun and could not be gone on with.
-  if (!readWrittenDocument(await readBytes(plan)).ok) return didNot(...consult([runCanBeRead] as const, { run, record: "absent", plan: "not-read" }, [], "never"));
+  if (!readWrittenDocument(await readBytes(plan)).ok) return not(...consult([runCanBeRead] as const, { run, record: "absent", plan: "not-read" }, [], "never"));
 
   const begun = await byThisCore(by, (head) => claimName(runBegun, { run }, { ...head, session, bionic: BIONIC_VERSION, plan, project: main, recordFolder: pathIn(documentsOf({ main }), `record/${folder}`), beginsAgain }));
-  if (begun.gave === "failed") return didNot({ message: "run-not-taken-up", facts: { run, part: "beginning", fault: begun.why } });
+  if (begun.gave === "failed") return not({ message: "run-not-taken-up", facts: { run, part: "beginning", fault: begun.why } });
   // Another session may have begun it since. It is then a run like any other, and is taken up as it stands.
   const found = await runNamed(run, store);
   if (found.is === "none") throw new Error(`the run ${run} was taken away as it began`);
-  return found.is === "read" ? takeUp(found.run, by) : didNot(...consult([runCanBeRead] as const, found.reading, [], "never"));
+  return found.is === "read" ? takeUp(found.run, by) : not(...consult([runCanBeRead] as const, found.reading, [], "never"));
 }
 
 // ---- the tools that begin and resume, and the typed command
@@ -157,11 +155,11 @@ export interface NamedPlan {
 export async function bind(named: NamedPlan, called: Called): Promise<ToolAnswer> {
   const by = takingUp(called, false);
   const inactive = consult(IN_ACTIVE, { session: await sessionOf(by.session, by.store) }, [], "never");
-  return inactive.length > 0 ? didNot(...inactive) : ofPlan(named, by);
+  return inactive.length > 0 ? not(...inactive) : ofPlan(named, by);
 }
 async function ofPlan({ plan, beginAgain }: NamedPlan, by: TakingUp): Promise<ToolAnswer> {
   const { run, refusals } = await takenUpBy({ folder: by.folder, plan, handoff: null }, by.store);
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
   return run === null ? begin(planNamed(by, plan), beginAgain, by) : takeUp(run, by);
 }
 
@@ -169,7 +167,7 @@ async function ofPlan({ plan, beginAgain }: NamedPlan, by: TakingUp): Promise<To
 export const resume = (handoff: string, called: Called): Promise<ToolAnswer> => ofPage(handoff, takingUp(called, true));
 async function ofPage(handoff: string, by: TakingUp): Promise<ToolAnswer> {
   const { run, refusals, told } = await takenUpBy({ folder: by.folder, plan: null, handoff }, by.store);
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
   if (told.length > 0) return did(...told);
   if (run === null) throw new Error("a handoff page led to no run, and no rule said so");
   return takeUp(run, by, placeNamed(by, handoff));
@@ -211,7 +209,7 @@ export async function advance({ steps, isOnlyTried }: AskedSteps, called: Called
   if (!open.ok) return open.error;
   const { run } = open.value;
   const mayNot = consult(STEPS, { steps, isOnlyTried }, [], "never");
-  if (mayNot.length > 0) return didNot(...mayNot);
+  if (mayNot.length > 0) return not(...mayNot);
   if (isOnlyTried) {
     const tried = await Promise.all(steps.map(async (one) => ({ step: one, ...await judged(one, run, called) })));
     return did(...tried.flatMap(({ step: one, canBeTaken, says }): Says => [{ message: "step-was-tried", facts: { step: one, canBeTaken } }, ...says]));
@@ -219,7 +217,7 @@ export async function advance({ steps, isOnlyTried }: AskedSteps, called: Called
   const [step] = steps;
   if (step === undefined) throw new Error("the run was to take a step and none was named");
   const { canBeTaken, says } = await judged(step, run, called);
-  if (!canBeTaken) return didNot(...says);
+  if (!canBeTaken) return not(...says);
   if (says.length > 0) return did(...says);
   return await notRecorded(run.run, { kind: "step-taken", step }, called) ?? did({ message: "step-was-taken", facts: { run: run.run, from: run.step, step } });
 }
@@ -245,7 +243,7 @@ async function judged(step: Step, run: RunState, called: Called): Promise<Judged
 /** Adds one entry to the run for a call. Null where it stands, and otherwise what the tool answers. */
 async function notRecorded(run: RunName, entry: RunEntry["entry"], { caller: { session }, call, ...working }: Called): Promise<ToolAnswer | null> {
   const fault = notKept(await addToRun(run, session, entry, working, call));
-  return fault === null ? null : didNot({ message: "entry-not-recorded", facts: { run, fault } });
+  return fault === null ? null : not({ message: "entry-not-recorded", facts: { run, fault } });
 }
 function directed({ direction }: Called): Way<"permission-prompt"> {
   if (direction === null) throw new Error("something is to be recorded under the principal's name and they were not asked");
@@ -258,7 +256,7 @@ export async function halt(words: string, called: Called): Promise<ToolAnswer> {
   if (!open.ok) return open.error;
   const { run: { run } } = open.value;
   const mayNot = consult(HALT, { given: "halt", words }, [], "never");
-  if (mayNot.length > 0) return didNot(...mayNot);
+  if (mayNot.length > 0) return not(...mayNot);
   return await notRecorded(run, { kind: "halt-given", words, direction: directed(called) }, called) ?? did({ message: "halt-recorded", facts: { run, words } });
 }
 
@@ -268,7 +266,7 @@ export async function goOn(called: Called): Promise<ToolAnswer> {
   if (!open.ok) return open.error;
   const { run } = open.value;
   const mayNot = consult(GOES_ON, run, [], "never");
-  if (mayNot.length > 0) return didNot(...mayNot);
+  if (mayNot.length > 0) return not(...mayNot);
   return await notRecorded(run.run, { kind: "halt-ended", direction: directed(called) }, called) ?? did({ message: "halt-was-ended", facts: { run: run.run } });
 }
 
@@ -278,7 +276,7 @@ export async function declareManual({ action, reason }: { readonly action: strin
   if (!open.ok) return open.error;
   const { run: { run } } = open.value;
   const mayNot = consult(BY_HAND, { action, reason }, [], "never");
-  if (mayNot.length > 0) return didNot(...mayNot);
+  if (mayNot.length > 0) return not(...mayNot);
   return await notRecorded(run, { kind: "manual-action", action, reason }, called) ?? did({ message: "manual-action-recorded", facts: { run, action, why: reason } });
 }
 
@@ -299,11 +297,11 @@ export async function set({ setting, value }: ChosenSetting, called: Called): Pr
   const direction = directed(called);
   if (value === null) {
     const mayNot = consult(TAKEN_BACK, { setting, choices: settings }, [], "never");
-    if (mayNot.length > 0) return didNot(...mayNot);
+    if (mayNot.length > 0) return not(...mayNot);
     return await notRecorded(run, { kind: "setting-withdrawn", setting, direction }, called) ?? did({ message: "setting-taken-back", facts: { run, ...sayingSo(choiceIn(settings, setting)) } });
   }
-  const not = await notRecorded(run, { kind: "setting-chosen", setting, value, direction }, called);
-  if (not !== null) return not;
+  const fault = await notRecorded(run, { kind: "setting-chosen", setting, value, direction }, called);
+  if (fault !== null) return fault;
   // The line names the day of the entry, so the entry is read.
   const now = await runNamed(run, called.store);
   if (now.is !== "read") throw new Error(`the run ${run} could not be read once a setting was recorded in it`);
