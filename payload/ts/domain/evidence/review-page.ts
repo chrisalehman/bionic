@@ -17,7 +17,7 @@ export interface WrittenCommit {
 }
 
 /** The last reading of a review's page, with what its names stand for. */
-export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criteria"> {
+export interface ReviewAsRead extends Omit<ReadingLines, "range" | "criterionResults"> {
   readonly file: string;
   /**
    * The ranges that were read, the oldest first. A later reading of the same reviewer's is added below the earlier one and opens with its

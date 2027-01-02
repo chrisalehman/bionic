@@ -57,7 +57,7 @@ describe("READ", () => {
         { of: "check", id: "names", answer: "PASS", reason: "each is one \tword" }, { of: "check", id: "bare", answer: "", reason: "" },
         { of: "call", id: "D4", answer: "FAIL", reason: "no reason was there" },
       ],
-      criteria: [
+      criterionResults: [
         { criterion: "AC-1.1", says: "REFUTED", line: "| AC-1.1 | REFUTED | `tests/a.test.ts` § DIG-MORE |" },
         { criterion: "AC-1.2", says: "confirmed, by tests/a.test.ts § DIG", line: "| AC-1.2 | confirmed, by tests/a.test.ts § DIG | same log |" },
         { criterion: "AC-1.3", says: "UNVERIFIABLE nobody ran it", line: "AC-1.3: UNVERIFIABLE nobody ran it" },
@@ -93,7 +93,7 @@ describe("READ", () => {
     expect(read?.parts.at(-1)).toEqual({ cause: "1", name: "restates", says: "/docs/record/wave-09/critic.md#3" });
     const both = reviewAsRead("/docs/record/a.md", readingsIn(PAGE + LATER), names);
     expect(both).toMatchObject({
-      file: "/docs/record/a.md", head: [{ says: "evidence" }, { says: "pass" }, { says: "piece" }], causes: [], criteria: [],
+      file: "/docs/record/a.md", head: [{ says: "evidence" }, { says: "pass" }, { says: "piece" }], causes: [], criterionResults: [],
       ranges: [{ from: { written: "aaaa111", commit: null }, to: { written: "bbbb222", commit: "b".repeat(40) } }, { from: { commit: "b".repeat(40) }, to: { written: "cccc333" } }],
     });
     expect(reviewAsRead("/a.md", [], names)).toBeNull();
