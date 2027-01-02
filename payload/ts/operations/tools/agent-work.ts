@@ -19,25 +19,17 @@ import { isAtWork } from "../../domain/steps/asked.ts";
 import type { AskForOpinion } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
-import { readEnvironment } from "../../system/environment.ts";
 import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions } from "../agents-named.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { checkoutOf, projectOf } from "../checkout.ts";
+import { checkoutOf, projectHere } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { probedNow } from "../readiness.ts";
-import { openRunOf, runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
+import { openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
-
-/** The folder of the project's main checkout. */
-function mainFolder(): string {
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`${project.error.name} holds no whole path in the environment`);
-  return checkoutOf(project.value).main;
-}
 
 /** The sessions of which not every entry could be read, as they are told of. */
 const notReadTold = (sessions: ReadonlySet<SessionId>): Says => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
@@ -49,7 +41,7 @@ const found = <T extends string | number>(value: T | null): Found<T> => value ??
 /** What was found is recorded also where no agent can be started on it, for it takes the place of what was found before. */
 export async function checkReadiness(isDryRun: boolean, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session }, ...working } = called;
-  const probe = await probedNow({ session, project: mainFolder() }, working.store);
+  const probe = await probedNow({ session, project: checkoutOf(projectHere()).main }, working.store);
   const fault = isDryRun ? null : notKept(await addToSession(session, probe, working, call));
   const refusals = consult(START_RULES, { probe }, openedIn(START_RULES, called), "never");
   const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
@@ -90,7 +82,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   // A session with no run takes the agents of every run, so that it has none must be known.
   const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
   if (of.found === "several") return not(...consult(ONE_RUN, { of, runs }, openedIn(ONE_RUN, called), "never"));
-  if (of.found === "none" && unread.length > 0) return not({ message: "runs-not-read", facts: { runs: unread } });
+  if (of.found === "none" && unread.length > 0) return not(...toldOfUnread(unread));
   const { take, leave } = takenOver({ session, others, notRead, run: of.found === "one" ? await runOf(of.run, called.store) : null });
 
   const taken: HeldAgent[] = [];
@@ -103,7 +95,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   // Another session may have taken one in the same moment, and only the records say which of the two has it.
   const after = isDryRun ? null : await allSessions(id, called.store);
   const holders = new Map(after === null ? [] : agentsHeld([after.session, ...after.others]).map(({ entry, holder }) => [entry.agentCall, holder]));
-  const main = mainFolder();
+  const main = checkoutOf(projectHere()).main;
   const told = await Promise.all(taken.map((one) => takeoverTold(one, holders.get(one.entry.agentCall) ?? id, { isDryRun, session: id, main, called })));
   const says: Says = [
     ...told.flat(), ...faults,
@@ -163,7 +155,7 @@ export async function checkDelivery(given: string | null, called: Called): Promi
   const { run: { run }, agents, notRead } = asked;
   const one = given === null ? null : agentNamed(given, agents);
   if (given !== null && one === null) return notOfRun(given, asked);
-  const main = mainFolder();
+  const main = checkoutOf(projectHere()).main;
   const told = await Promise.all((one === null ? agents : [one]).map((entry) => deliveryTold(entry, main, called)));
   return did(...(told.length === 0 ? [{ message: "run-without-agents", facts: { run } } as const] : told), ...notReadTold(notRead));
 }
