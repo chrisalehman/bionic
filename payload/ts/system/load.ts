@@ -1,11 +1,14 @@
-// How many of the machine's cores are in use. The system counts the time its processors worked, so the figure is what was added between
-// two looks at that count, and a measuring takes as long as the time between them.
-import { availableParallelism, cpus } from "node:os";
+// What is read of the machine, all of it here: its cores and how many are in use, its memory and how much is in use, and the room left on
+// a disk. The system counts the time its processors worked, so the cores in use are what was added between two looks at that count, and a
+// measuring takes as long as the time between them.
+import { statfs } from "node:fs/promises";
+import { availableParallelism, cpus, totalmem } from "node:os";
 import { sum } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { Clock } from "./clock.ts";
 import { readText } from "./files.ts";
+import { type Deadline, start } from "./start.ts";
 
 /** What the processors worked until now and how long that took, both in one unit. Only what two looks add says anything. */
 export interface Worked {
@@ -90,4 +93,44 @@ async function usedByGroup(cgroup: string): Promise<number | null> {
   const newer = await textAt(`${cgroup}/cpu.stat`);
   const [text, inASecond] = newer === null ? [(await lineAt(`${cgroup}/cpuacct/cpuacct.usage`)) ?? "", 1e9] : [/^usage_usec (\d+)$/m.exec(newer)?.[1] ?? "", 1e6];
   return COUNT.test(text) ? Number(text) / inASecond : null;
+}
+
+// ---- what the machine has
+
+/** The cores work may use: those of the machine, or the fewer its group may. */
+export async function coresOfTheMachine({ cgroup }: Pick<LinuxPlaces, "cgroup"> = PLACES, cores = availableParallelism()): Promise<number> {
+  return Math.min(cores, await quotaOf(cgroup) ?? cores);
+}
+
+/** In kilobytes. */
+export const memoryOfTheMachine = (): number => Math.floor(totalmem() / 1024);
+
+/**
+ * How much of the memory is in use, in percent. It is what the system says it could not give to a program that asks now, so what it only
+ * keeps for speed is none. Null where it did not say, which is not taken for memory nobody uses.
+ */
+export async function memoryInUse(deadline: Deadline): Promise<number | null> {
+  const free = process.platform === "linux" ? await freeOnLinux(PLACES) : await freeOnMac(deadline);
+  return free === null ? null : 100 - free;
+}
+async function freeOnMac(deadline: Deadline): Promise<number | null> {
+  const ran = await start("memory_pressure", [], { folder: "/", deadline });
+  return ran.ok && ran.value.code === 0 ? percentIn(/^System-wide memory free percentage: +(\d+)%$/m.exec(ran.value.out.raw)?.[1] ?? "") : null;
+}
+/** A part of a percent counts as in use. */
+export async function freeOnLinux({ proc }: Pick<LinuxPlaces, "proc">): Promise<number | null> {
+  const text = await textAt(`${proc}/meminfo`) ?? "";
+  const [total, available] = ["MemTotal", "MemAvailable"].map((name) => Number(new RegExp(`^${name}: +(\\d+) kB$`, "m").exec(text)?.[1] ?? NaN));
+  return total === undefined || available === undefined || !(total > 0) ? null : percentIn(String(Math.floor((available * 100) / total)));
+}
+const percentIn = (said: string): number | null => (COUNT.test(said) && Number(said) <= 100 ? Number(said) : null);
+
+/** The room the disk under a folder has for whoever asks, in kilobytes. Null where the system does not say. */
+export async function freeDiskAt(folder: string): Promise<number | null> {
+  try {
+    const { bavail, bsize } = await statfs(folder);
+    return Math.floor((bavail * bsize) / 1024);
+  } catch {
+    return null;
+  }
 }

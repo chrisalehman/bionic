@@ -5,7 +5,7 @@ import type { MaskedText } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
-import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { Halt } from "../run/types.ts";
 import { tasksBefore } from "./queue.ts";
@@ -67,10 +67,10 @@ export const commandOfALandingCheck = chooses({
   appliesTo: "tool",
   decide: ({ base, commit, releaseCheck, command }: Commands): string | null => {
     const parts = [
-      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [`sh -c ${shellWord(releaseCheck)}`]),
-      ...(command === null || isBlank(command) ? [] : [`${OF_A_LANDING}${base} BIONIC_LANDING_HEAD=${commit} sh -c ${shellWord(command)}`]),
+      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [["sh", "-c", releaseCheck]]),
+      ...(command === null || isBlank(command) ? [] : [[`${OF_A_LANDING}${base}`, `BIONIC_LANDING_HEAD=${commit}`, "sh", "-c", command]]),
     ];
-    return parts.length === 0 ? null : parts.join(" && ");
+    return parts.length === 0 ? null : typedIn(parts);
   },
 });
 

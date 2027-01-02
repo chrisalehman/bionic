@@ -54,6 +54,13 @@ export interface SizedFile {
   readonly path: string;
   readonly bytes: number;
 }
+/** A tag that is on a commit, by its short name. */
+export interface Tag {
+  readonly tag: string;
+  readonly commit: Commit;
+  /** How many commits a head has since. Null where the head does not hold the tag's commit. */
+  readonly behind: number | null;
+}
 /** One of the settings a push goes by. */
 export interface PushSetting extends Pick<Setting, "name" | "value"> {}
 
@@ -193,6 +200,10 @@ export const COMMANDS = {
   isHeldBy: (folder: string, { commit, by }: { readonly commit: Commit; readonly by: Commit }) =>
     command<boolean>(folder, ["merge-base", "--is-ancestor", "--end-of-options", commit, by], () => succeeded(true), { codes: new Map([[1, false]]) }),
 
+  /** Whether one of the files a commit holds has a line that the pattern describes. The files are named from the top of the worktree, and a `*` takes in the folders below. */
+  holdsLine: (folder: string, { commit, files, pattern }: { readonly commit: Commit; readonly files: string; readonly pattern: string }) =>
+    command<boolean>(folder, ["grep", "-q", "-I", "-G", "--no-textconv", "--no-recurse-submodules", "-e", pattern, commit, "--", `:(top)${files}`], () => succeeded(true), { codes: new Map([[1, false]]) }),
+
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
@@ -203,6 +214,10 @@ export const COMMANDS = {
   /** Every branch and every tag, by its whole name. */
   branchesAndTags: (folder: string) =>
     command(folder, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags"], (out) => each(out, "\n", (line) => (/^refs\/(?:heads|tags)\/./.test(line) ? line : undefined))),
+
+  /** The tags whose commit a branch holds, in the order of their names, and how far a head has gone from each. git counts so from 2.41 on, and refuses before. */
+  tagsOf: (folder: string, { branch, head }: { readonly branch: string; readonly head: Commit }) =>
+    command(folder, ["for-each-ref", `--merged=refs/heads/${branch}`, `--format=%(objectname) %(*objectname) %(ahead-behind:${head}) %(refname:strip=2)`, "refs/tags"], (out) => each(out, "\n", tagOf)),
 
   /** The settings by which a push sends more than it names, or elsewhere, from every file git reads for the folder, the person's own among them. */
   pushSettings: (folder: string) =>
@@ -283,6 +298,13 @@ function madeOf(line: string): MadeCommit | undefined {
   // The first commit of all was made from none, and its line ends on a blank.
   const [id, files, all] = [commitOf(commit), treeOf(tree), (parents.length === 1 && parents[0] === "" ? [] : parents).map(commitOf)];
   return id === undefined || files === undefined || parents.length === 0 || all.includes(undefined) ? undefined : { commit: id, tree: files, parents: all.flatMap((one) => one ?? []) };
+}
+
+/** Its own id, the commit it is a note on where it is one, how many commits it is ahead of the head and behind it, and its name. */
+function tagOf(line: string): Tag | undefined {
+  const [, own = "", on = "", ahead, behind, tag] = /^(\S+) (\S*) (\d+) (\d+) (.+)$/.exec(line) ?? [];
+  const commit = commitOf(on === "" ? own : on);
+  return commit === undefined || tag === undefined ? undefined : { tag, commit, behind: ahead === "0" ? Number(behind) : null };
 }
 
 /** The bytes are the first thing the form holds, and the path the second. What has no bytes of its own is left out. */

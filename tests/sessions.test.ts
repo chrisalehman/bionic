@@ -14,12 +14,15 @@ import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { apply } from "../payload/ts/operations/apply.ts";
 import { failsOnUnread, recordAt } from "../payload/ts/operations/kept.ts";
 import { addToRun } from "../payload/ts/operations/runs.ts";
-import { addToSession, otherSessionsOf, sessionOf } from "../payload/ts/operations/sessions.ts";
+import { addToSession, livenessOfSessions, otherSessionsOf, sessionOf } from "../payload/ts/operations/sessions.ts";
 import { clock } from "../payload/ts/system/clock.ts";
+import { ownIdentity } from "../payload/ts/system/processes.ts";
+import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
+import { valueOf } from "./support/value-of.ts";
 
 const [OWN, FIRST, MIDDLE, LAST] = [idOf("session", "own"), idOf("session", "first"), idOf("session", "middle"), idOf("session", "last")];
 type Told = SessionEntry["entry"];
@@ -142,9 +145,40 @@ describe("an entry as a change", () => {
     const call = idOf("tool-call", "call-9");
     const run = idOf("run", "wave-1");
     const told = { kind: "pending-action-told", action: "ready-task-is-started", about: "T-9" } as const;
-    expect([await addToSession(OWN, started("one"), working), await addToSession(OWN, started("two"), working, call), await addToRun(run, OWN, told, working)]).toEqual([{ gave: "done" }, { gave: "done" }, { gave: "done" }]);
+    expect([await addToSession(OWN, started("one"), working), await addToSession(OWN, started("two"), working, call), await addToRun(run, OWN, told, working), await addToRun(run, OWN, told, working, call)]).toEqual(Array.from({ length: 4 }, () => ({ gave: "done" })));
     const head = { at: at(7), core: { pid: process.pid }, session: OWN, override: null };
     expect<unknown>(await recordAt(sessionRecord, { session: OWN }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: started("one") }, { ...head, call, entry: started("two") }]);
-    expect<unknown>(await recordAt(runRecord, { run }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: told }]);
+    expect<unknown>(await recordAt(runRecord, { run }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: told }, { ...head, call, entry: told }]);
+  });
+});
+
+describe("whether sessions live", () => {
+  const NO_RECORD = idOf("session", "no-record");
+  const turn: Told = { kind: "turn-started", turn: 1 };
+  /** A session of a core that runs, which a core that is gone began, and one that only such a core wrote to. */
+  async function two(): Promise<World> {
+    const one = kept({ [FIRST]: [turn], [MIDDLE]: [turn] });
+    const core = valueOf(await ownIdentity(deadlineIn(20_000)));
+    keepLines(one, [write(sessionRecord, { at: at(9), core, session: FIRST, call: null, override: null, entry: turn })], FIRST);
+    return one;
+  }
+  const told = async (one: World, within?: number): Promise<readonly (readonly string[])[]> =>
+    [...(await livenessOfSessions([FIRST, MIDDLE, NO_RECORD], await storeOf(one), ...(within === undefined ? [] : [deadlineIn(within)])))].map(([session, is]) => [session, is]);
+
+  test("each is told by the core that wrote its last entry, and nothing is told of one that has none", async () => {
+    expect(await told(await two())).toEqual([[FIRST, "alive"], [MIDDLE, "dead"]]);
+  });
+  test("where the processes cannot be read none is taken for dead", async () => {
+    expect(await told(await two(), 0)).toEqual([[FIRST, "unknown"], [MIDDLE, "unknown"]]);
+  });
+  test("one whose record is damaged lives where its last sound entry says so, and is not known where it does not", async () => {
+    const one = await two();
+    for (const session of [FIRST, MIDDLE]) keepLines(one, ["{}"], session);
+    expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "unknown"]]);
+  });
+  test("one whose record cannot be read is not known", async () => {
+    const one = await two();
+    chmodSync(keptAt(one, sessionRecord.place, { session: MIDDLE }), 0);
+    expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "unknown"]]);
   });
 });
