@@ -150,7 +150,7 @@ const DIRECTED: SaidAs = {
   "halt-ended": () => ["the halt is ended", "bionic's tool run_halt"],
   "instruction-given": ({ instruction, words, task, agent }) => [`instruction ${instruction} to ${task ?? agent ?? "every agent"}: “${words}”`, "bionic's tool instruction_withdraw"],
   "instruction-ended": ({ instruction, how }) => (how === "withdrawn" ? [`the instruction ${instruction} is taken back`, WITHDRAWN_ALREADY] : [`the instruction ${instruction} has its home and binds all the same`, "bionic's tool instruction_withdraw, which takes back the instruction itself"]),
-  "open-question-closed": ({ question, reason }) => [`the question ${question} is closed without an answer${reason === null ? "" : `, because ${reason}`}`, "asking it again"],
+  "open-question-closed": ({ question, how, reason }) => [`the question ${question} is closed, ${how === "answered" ? "with its answer" : "for it needs no answer any more"}${reason === null ? "" : `: ${reason}`}`, "asking it again, with the tool that asked it"],
   "override-given": ({ key, commit }) => [`${key.rules.join(", ")} passed over once, for one ${key.action.kind} at ${short(commit)}`, "nothing: it let one action through, and holds for no other"],
   "standing-permission-given": ({ permission, action, object }) => [`standing permission ${permission}: ${action} on ${object}`, "bionic's tool standing_withdraw"],
   "standing-permission-withdrawn": ({ permission }) => [`the standing permission ${permission} is taken back`, WITHDRAWN_ALREADY],

@@ -235,10 +235,10 @@ test("each tool the report sends its reader to is one of bionic's", async () => 
 // ---- the tests
 
 /** One run of the whole test command in a worktree of the project, and how it was reported. */
-function keepTestRun(one: World, minute: number, as: "passed" | "failed"): void {
+function keepTestRun(one: World, minute: number, as: "passed" | "failed", { of = SESSION, worktree = "w1" } = {}): void {
   const state = { commit: headOf(one), clean: true };
-  const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(minute), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", "t1"), override: null, entry });
-  put(keptAt(one, testRuns.place, { worktree: "w1" }), [
+  const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(minute), core: CORE, session: idOf("session", of), call: idOf("tool-call", "t1"), override: null, entry });
+  put(keptAt(one, testRuns.place, { worktree }), [
     line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
     line({ kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state }),
   ].map((text) => `\n${text}`).join(""));
@@ -270,6 +270,17 @@ describe("the full test run", () => {
     expect(after).not.toContain(SENTENCE);
     expect(told(after, "Last full test run")).toEqual([`Last full test run: it passed on the commit ${headOf(one).slice(0, 12)}, ${inWords(at(55))}`]);
     expect(told(after, "Full test run:")).toEqual(["Full test run: not due, for the head of the working branch has a result"]);
+  }, LIMIT);
+
+  test("one that passed and does not count is not asked about where another session's run of the same commit shows what it would show", async () => {
+    const one = atWork({ head: ["regression: 1"] });
+    keepTestRun(one, 55, "passed");
+    await using claude = claudeIn(one);
+    expect(await statusIn(claude)).toContain(SENTENCE);
+    keepTestRun(one, 57, "passed", { of: ALONE, worktree: "w2" });
+    expect((await statusIn(claude)).split(SENTENCE)).toHaveLength(3);
+    keepLines(one, [lineOf(at(58), { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_false"), exitLine: "Exit code 1" }, ALONE)], ALONE);
+    expect(await statusIn(claude)).not.toContain(SENTENCE);
   }, LIMIT);
 });
 
