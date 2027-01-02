@@ -363,6 +363,17 @@ describe("where the store cannot be read", () => {
     const inside: Case = { does: writes("{project}/src/a.ts"), says: "left" };
     expect(await answered(one, claude, inside)).toEqual(denied(outside("{project}/src/a.ts", "write", without)(placesOf(one)), notJudged("run-not-read", "refused")));
   });
+  test("a worktree of the run that cannot be looked at is not passed over as one that is gone: the main thread is denied, and told which", async () => {
+    const one = prepared("a run");
+    const claude = openIn(one);
+    expect(await answered(one, claude, SCRATCH)).toEqual(ALLOWED);
+    chmodSync(join(one.project, ".worktrees"), 0);
+    try {
+      expect(await answered(one, claude, SCRATCH)).toEqual(denied(notJudged("record-not-read", `it cannot be told what stands at ${join(one.project, ".worktrees/24-T1")}: EACCES`)));
+    } finally {
+      chmodSync(join(one.project, ".worktrees"), 0o700);
+    }
+  });
   test("a plan that cannot be read denies the main thread", async () => {
     const one = prepared("a run");
     const claude = openIn(one);
