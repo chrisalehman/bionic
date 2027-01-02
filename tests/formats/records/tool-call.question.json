@@ -9,9 +9,14 @@
   "session": "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11",
   "agent": null,
   "run": null,
-  "tool": "release_approve",
+  "tool": "run_bind",
+  "folder": "/work/shop",
   "answer": {
     "is": "question",
-    "question": "Release version 2.4.0?"
+    "question": "Do this on your word? It moves the run wave-02-payments to this session.",
+    "moves": {
+      "run": "wave-02-payments",
+      "from": "6a7d1e0f-1111-4222-8333-444455556666"
+    }
   }
 }

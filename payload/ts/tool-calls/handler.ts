@@ -1,19 +1,10 @@
 // What the handler of a tool is given and what it gives back.
-import type { DeclaredMessage } from "../messages/message.ts";
-import type { Working } from "../operations/apply.ts";
-import type { TakenCall } from "../operations/caller.ts";
+import type { Called, ToolAnswer } from "../operations/caller.ts";
 import type { GivenTo, Group, ToolName } from "./table.ts";
 
-/** What a call is worked with, who makes it, and the principal's direction where they were asked. */
-export interface Called extends Working, TakenCall {}
-/** What a handler is given: beside that, the arguments as the tool's line has them. */
+/** What a handler is given: who calls and what it works with, and the arguments as the tool's line has them. */
 export interface ToolCourse<Given> extends Called {
   readonly given: Given;
-}
-/** What a tool did, or why it did not, in one message. */
-export interface ToolAnswer {
-  readonly did: boolean;
-  readonly says: DeclaredMessage;
 }
 export type ToolHandler<Given> = (course: ToolCourse<Given>) => Promise<ToolAnswer>;
 

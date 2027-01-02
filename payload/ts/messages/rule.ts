@@ -1,5 +1,6 @@
 // The table from a rule's name to its wording. Each module of the domain has one file of it under `rules/`, where a rule of that
 // module without a wording fails the compiler, so that the writers of two modules never write one file.
+import type { Message } from "../core/rule.ts";
 import { paragraphs } from "../core/text/paragraphs.ts";
 import type { FactsByRule, Question, RuleName } from "../domain/declared.ts";
 import { wordings as admission } from "./rules/admission.ts";
@@ -23,5 +24,7 @@ const table: Table<FactsByRule> = {
 
 /** The words of what a rule said. */
 export const wordingOfRule = <Name extends RuleName>({ rule, facts }: { readonly rule: Name; readonly facts: FactsByRule[Name] }): Wording => wording(table[rule](facts));
+/** The words of what a pass over the run found, which has the name and the facts of the rule that found it. */
+export const wordingOfFound = <Name extends RuleName>({ message, facts }: Message<Name, FactsByRule[Name]>): Wording => wordingOfRule({ rule: message, facts });
 /** The words of what the principal is asked at once. */
 export const wordingOfQuestions = (questions: readonly Question[]): Wording => wording(paragraphs(questions.map((one) => wordingOfRule(one))));
