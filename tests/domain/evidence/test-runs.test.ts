@@ -246,12 +246,15 @@ const HEADS: readonly (readonly [string, readonly SaidOfHead[], HeadState])[] = 
   ["their word on a commit of another branch", [ran(red, []), over("elsewhere")], { is: "failed", run: red }],
 ];
 describe("the newest run at a commit", () => {
-  const at = { configuration: APPROVED, commit: A };
+  const BOTH = [COMMAND, maskCommand({ raw: "bun test a.test.ts" })];
+  const at = { commands: BOTH, configuration: APPROVED, commit: A };
   const of = (call: string, second: number, as: "passed" | "failed", state: State = CLEAN, other: Partial<Intended> = {}): MadeTestRun =>
     ({ run: runOf(intend(call, second, state, other), report(call, second + 1, as, state)), shown: SHOWN });
   const [FIRST, SECOND] = [of("one", 10, "failed"), of("two", 20, "passed", CLEAN, { command: maskCommand({ raw: "bun test a.test.ts" }) })];
-  test("is the last that showed something, whatever its command", () => {
+  test("is the last that showed something, whichever of the commands it was of", () => {
     expect(newestRunAt(at, [FIRST, SECOND])).toEqual(SECOND);
+    expect(newestRunAt({ ...at, commands: BOTH.slice(0, 1) }, [FIRST, SECOND])).toEqual(FIRST);
+    expect(newestRunAt({ ...at, commands: [] }, [FIRST, SECOND])).toBeNull();
     expect(newestRunAt(at, [FIRST, SECOND, { ...SECOND, shown: NONE }])).toEqual(SECOND);
   });
   test("is the last of all where none showed anything", () => {

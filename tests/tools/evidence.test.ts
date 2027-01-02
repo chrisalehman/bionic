@@ -131,7 +131,7 @@ describe("evidence add, its files", () => {
     keepTestRun(where, { command: ALL, when: past(2), report: PASSED });
     writePlan(where, { criteria: CRITERIA, head: { "working-branch": "gone" } });
     expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("working-branch-has-a-commit", { branch: "gone" })));
-    writePlan(where, { criteria: CRITERIA });
+    writePlan(where, { criteria: CRITERIA, tasks: [`| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | ${LOG} |`] });
     const empty = atWork();
     document(empty, LOG, "all is well");
     withNoCommit(empty);
@@ -156,33 +156,102 @@ describe("evidence add, its files", () => {
 
 describe("evidence add, a task", () => {
   const GIVEN = { kind: "task", evidence: [LOG] };
+  const OWN = "bash a.test.sh";
+  const OTHER = "bash b.test.sh";
+  const row = (id: string, files: string, artifact: string): string => `| ${id} | 4 | build | Dig the pond | - | 30 | - | ${files} | ${artifact} |`;
+  const TASKS = [row("T1", "a.test.sh", LOG), row("T2", "b.test.sh, record/w/t2.log", "-")];
+  function planned(tasks: readonly string[] = TASKS, configuration = CONFIGURATION): World {
+    const { where } = withPlan({ criteria: CRITERIA, configuration, tasks });
+    document(where, LOG, "all is well");
+    keepShownFailure(where, past(1));
+    return where;
+  }
   const entry = (where: World, file = LOG): Recorded => ({ kind: "evidence-recorded", step: 0, name: "task", value: "passed", failed: [], commit: headOf(where), file: onDisk(where, file) });
-  const shown = (where: World, command: string, file = LOG): Answer => done(message("task-was-shown", { file: onDisk(where, file), commit: headOf(where), command }));
+  const shown = (where: World, command: string, file = LOG, tasks = ["T1"]): Answer => done(message("task-was-shown", { tasks, file: onDisk(where, file), commit: headOf(where), command }));
+  const unrun = (where: World, task = "T1", commands = [OWN, ALL]): string => message("task-has-no-run-at-the-head", { task, commands, head: headOf(where) });
   const facts = (where: World) => ({ file: onDisk(where, LOG), commit: headOf(where), head: headOf(where) });
 
-  test("the newest run at the head that showed something shows it, whatever its command", async () => {
-    const where = atWork();
+  test("its own tests show it that passed at the head, and count only once their session has shown a failure", async () => {
+    const { where } = withPlan({ criteria: CRITERIA, configuration: CONFIGURATION, tasks: TASKS });
     document(where, LOG, "all is well");
-    keepTestRun(where, { command: "sh some.sh", when: past(2), report: PASSED });
+    keepTestRun(where, { command: OWN, when: past(2), report: PASSED });
     expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("passing-test-run-needs-a-shown-failure", { commit: headOf(where), type: "false", shell: "not-shown" })));
     keepShownFailure(where, past(3));
-    keepTestRun(where, { command: ALL, when: past(4), report: PASSED, clean: false });
-    expect(await twice(where, OF_PAYMENTS, "evidence_add", GIVEN)).toEqual([shown(where, "sh some.sh"), shown(where, "sh some.sh")]);
+    keepTestRun(where, { command: OWN, when: past(4), report: PASSED, clean: false });
+    expect(await twice(where, OF_PAYMENTS, "evidence_add", GIVEN)).toEqual([shown(where, OWN), shown(where, OWN)]);
     expect(evidence(where)).toEqual([entry(where), entry(where)]);
-    keepTestRun(where, { command: ALL, when: past(5), report: FAILED });
-    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("evidence-says-that-it-passed", { file: onDisk(where, LOG), ended: "failed" })));
     committed(where.project, { "README.md": "1" });
-    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(message("task-has-no-run-at-the-head", { head: headOf(where) })));
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(unrun(where)));
+  }, LIMIT);
+  test("a full test run shows it, and the newest of the two counts", async () => {
+    const where = planned();
+    keepTestRun(where, { command: ALL, when: past(2), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(shown(where, ALL));
+    keepTestRun(where, { command: OWN, when: past(3), report: FAILED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("evidence-says-that-it-passed", { file: onDisk(where, LOG), ended: "failed" })));
+    keepTestRun(where, { command: OWN, when: past(4), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(shown(where, OWN));
+  }, LIMIT);
+  test("a run of another task's tests, or of one other file, neither shows it nor takes anything back", async () => {
+    const where = planned();
+    for (const [at, command] of [OTHER, "bash c.test.sh"].entries()) keepTestRun(where, { command, when: past(2 + at), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(unrun(where)));
+    expect(evidence(where)).toEqual([]);
+    keepTestRun(where, { command: OWN, when: past(4), report: PASSED });
+    keepTestRun(where, { command: OTHER, when: past(5), report: FAILED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(shown(where, OWN));
+  }, LIMIT);
+  test("a file that no task names is refused, a review among them, and with it the others that were given", async () => {
+    const where = planned();
+    const [stray, page] = ["record/w/stray.log", "record/w/page.md"];
+    keepTestRun(where, { command: ALL, when: past(2), report: PASSED });
+    document(where, stray, "all is well");
+    document(where, page, `reviewed: ${root(where)}..${headOf(where)}`, "result: pass");
+    const unnamed = (file: string): string => ruled("evidence-of-a-task-is-a-file-it-names", { file: onDisk(where, file) });
+    expect(await ask(where, "evidence_add", { kind: "task", evidence: [LOG, stray, page] })).toEqual(not(unnamed(stray), unnamed(page)));
+    expect(evidence(where)).toEqual([]);
+  }, LIMIT);
+  test("one that two tasks name is shown for each of them by a run of its own", async () => {
+    const where = planned([row("T1", "a.test.sh", LOG), row("T2", `b.test.sh, ${LOG}`, "-")]);
+    keepTestRun(where, { command: OWN, when: past(2), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(unrun(where, "T2", [OTHER, ALL])));
+    keepTestRun(where, { command: OTHER, when: past(3), report: PASSED });
+    const [one, other] = [message("task-was-shown", { tasks: ["T1"], file: onDisk(where, LOG), commit: headOf(where), command: OWN }), message("task-was-shown", { tasks: ["T2"], file: onDisk(where, LOG), commit: headOf(where), command: OTHER })];
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(done(one, other));
+    expect(evidence(where)).toEqual([entry(where)]);
+    keepTestRun(where, { command: ALL, when: past(4), report: FAILED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("evidence-says-that-it-passed", { file: onDisk(where, LOG), ended: "failed" })));
+  }, LIMIT);
+  test("what one run lacks is said once, whichever of the tasks it is of", async () => {
+    const { where } = withPlan({ criteria: CRITERIA, configuration: CONFIGURATION, tasks: [row("T1", "a.test.sh", LOG), row("T2", `b.test.sh, ${LOG}`, "-")] });
+    document(where, LOG, "all is well");
+    keepTestRun(where, { command: ALL, when: past(2), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("passing-test-run-needs-a-shown-failure", { commit: headOf(where), type: "false", shell: "not-shown" })));
+  }, LIMIT);
+  test("where the project's runner takes the files it is to run, a task's own tests are run by it", async () => {
+    const where = planned([row("T1", "tests/a.test.sh", LOG)]);
+    committed(where.project, { "tests/run.sh": "case $1 in --only) ;; esac" });
+    keepTestRun(where, { command: "bash tests/a.test.sh", when: past(2), report: PASSED });
+    const byTheRunner = "tests/run.sh --only a.test.sh";
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(unrun(where, "T1", [byTheRunner, ALL])));
+    keepTestRun(where, { command: byTheRunner, when: past(3), report: PASSED });
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(shown(where, byTheRunner));
+  }, LIMIT);
+  test("where no command runs its tests the full test run alone shows it, and where the project names none either that is said", async () => {
+    const [where, bare] = [planned([row("T1", "a.ts", LOG)]), planned([row("T1", "a.ts", LOG)], "")];
+    expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(unrun(where, "T1", [ALL])));
+    const [said] = await ask(bare, "evidence_add", GIVEN);
+    expect(said).toBe(unrun(bare, "T1", []));
+    expect(said).toContain("regression-command");
   }, LIMIT);
   test("one over a change that was not committed shows nothing", async () => {
-    const where = atWork();
-    document(where, LOG, "all is well");
+    const where = planned();
     keepTestRun(where, { command: ALL, when: past(4), report: PASSED, clean: false });
     expect(await ask(where, "evidence_add", GIVEN)).toEqual(not(ruled("evidence-is-of-committed-work", { file: onDisk(where, LOG) })));
     expect(evidence(where)).toEqual([]);
   }, LIMIT);
   test("a review shows it that read up to the head and did not fail the work, with no test run", async () => {
-    const where = atWork();
+    const where = planned();
     const page = (to: string, result: string): string => document(where, LOG, `reviewed: ${root(where).slice(0, 9)}..${to}`, `result: ${result}`);
     committed(where.project, { "a.ts": "1" });
     page(headOf(where).slice(0, 9), "flag");

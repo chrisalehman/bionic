@@ -64,9 +64,11 @@ export async function judged<Ready>(judging: Judging<Ready>): Judging<Ready> {
   return made.ok ? made.value : failed(not({ message: "evidence-not-judged", facts: { fault: made.error } }));
 }
 
-/** The walks the plan asks for that no walk of the run was recorded for. The files of a task are named as anything a plan points to. */
+/** Where a file that a task names stands, as the place of a recorded file is kept. It is named as anything a plan points to. */
+export const placeNamed = (named: string, project: Pick<Checkout, "main">): string => known(resolved(pointedFrom(named, project)));
+/** The walks the plan asks for that no walk of the run was recorded for. */
 export const walksOwed = (plan: Pick<Plan, "tasks">, run: Pick<RunState, "walks" | "tasks">, project: Pick<Checkout, "main">): readonly TaskId[] =>
-  walksStillOwed(plan, { walks: run.walks, isOver: (task) => isOver(stateOfTask(run, task).is), placeOf: (named) => known(resolved(pointedFrom(named, project))) });
+  walksStillOwed(plan, { walks: run.walks, isOver: (task) => isOver(stateOfTask(run, task).is), placeOf: (named) => placeNamed(named, project) });
 
 // ---- the commit a file of evidence names
 

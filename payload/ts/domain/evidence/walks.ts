@@ -1,5 +1,6 @@
 // The walks a plan asks for, and which of them nobody has recorded yet.
 import type { TaskId } from "../../core/ids.ts";
+import { filesNamedBy } from "../plan/files.ts";
 import type { Plan } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
 
@@ -16,5 +17,5 @@ export interface KnownWalks extends Pick<RunState, "walks"> {
  */
 export const walksStillOwed = ({ tasks }: Pick<Plan, "tasks">, { walks, isOver, placeOf }: KnownWalks): readonly TaskId[] =>
   [...tasks.values()].filter(({ id, kind }) => kind === "walk" && !isOver(id))
-    .filter(({ files, artifact }) => ![...(artifact === null ? [] : [artifact]), ...files.map(({ path }) => path)].some((named) => walks.some(({ file }) => file === placeOf(named))))
+    .filter((task) => !filesNamedBy(task).some((named) => walks.some(({ file }) => file === placeOf(named))))
     .map(({ id }) => id);

@@ -117,6 +117,15 @@ export const evidenceIsOfTheWorkingBranch = refuses({
     of !== "task" && commit !== null && between === "another-branch" ? { file, commit, head } : null,
 });
 
+export const evidenceOfATaskIsAFileItNames = refuses({
+  name: "evidence-of-a-task-is-a-file-it-names",
+  decides: "A task is shown by a file that its own row in the plan names, as its artifact or among its files: of any other nobody could say which task's tests have to have passed.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ file, tasks }: { readonly file: string; /** Those that name it. */ readonly tasks: readonly TaskId[] }): { readonly file: string } | null => (tasks.length === 0 ? { file } : null),
+});
+
 /** A walk is recorded at its own commit, so it is not asked here. With the principal's yes the evidence is recorded as made at the head. */
 export const evidenceIsOfTheCommitItIsGivenFor = refuses({
   name: "evidence-is-of-the-commit-it-is-given-for",
@@ -1221,7 +1230,7 @@ const correctionConfirmedByAReview = chooses({
 
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
-  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
+  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
   earlierFailureFollowsAFullTestRun, earlierFailureFailedInTheFullTestRun, commitTheRunBeganFromIsKnown,
   earlierFailureWasThereAtTheStart, earlierFailureFailedAtTheStart,
   criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered, reasonIsGiven, measurementShowsItsCriterion,

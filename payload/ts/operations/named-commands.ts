@@ -77,9 +77,11 @@ async function commandsForTestFiles(under: RunUnderWay | null, folder: string, s
   const { plan: { tasks } } = await planUnderWay(under);
   const failed = latestFullTestRun(under.run)?.failed ?? [];
   const runsTheseAlone = await hasRunnerAt(folder);
-  return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [goingBy(test, BESIDE_THE_RUNNER)])].flatMap((files) =>
-    commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command ?? []);
+  return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [goingBy(test, BESIDE_THE_RUNNER)])].flatMap((files) => commandForFiles(files, settings, runsTheseAlone) ?? []);
 }
+/** The command that runs the tests among these files and no others, as the project's settings have it. Null where there is none. */
+export const commandForFiles = (files: readonly string[], settings: Typed["settings"], runsTheseAlone: boolean): string | null =>
+  commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command;
 /** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
 export async function hasRunnerAt(folder: string): Promise<boolean> {
   const at = known(resolved(folder));

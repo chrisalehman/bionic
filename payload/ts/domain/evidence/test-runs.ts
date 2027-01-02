@@ -117,12 +117,17 @@ export function testRunAt(named: NamedTestRun, commit: Id<"commit">, made: reado
   return there.findLast(({ shows }) => shows !== "nothing") ?? there.at(-1) ?? null;
 }
 
+interface AskedRuns extends Pick<NamedTestRun, "configuration"> {
+  /** Each as a tool names it. A run of any other command says nothing of what is asked. */
+  readonly commands: readonly string[];
+  readonly commit: Id<"commit">;
+}
 /**
- * The newest run at a commit, whatever its command: of those that showed something where one did, for a run that shows nothing takes
+ * The newest run of any of these commands at a commit: of those that showed something where one did, for a run that shows nothing takes
  * nothing back. One whose commit could not be read may have been made there. Null where there is none.
  */
-export function newestRunAt({ configuration, commit }: Pick<NamedTestRun, "configuration"> & { readonly commit: Id<"commit"> }, made: readonly MadeTestRun[]): MadeTestRun | null {
-  const there = made.filter(({ run: { intended } }) => intended.configuration === configuration && (intended.state === null || intended.state.commit === commit));
+export function newestRunAt({ commands, configuration, commit }: AskedRuns, made: readonly MadeTestRun[]): MadeTestRun | null {
+  const there = made.filter(({ run: { intended } }) => commands.includes(intended.command) && intended.configuration === configuration && (intended.state === null || intended.state.commit === commit));
   return there.findLast(({ run, shown }) => testRunEvidence(run, shown).shows !== "nothing") ?? there.at(-1) ?? null;
 }
 export type ShowsNothing = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];

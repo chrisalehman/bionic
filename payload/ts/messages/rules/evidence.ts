@@ -223,6 +223,8 @@ export const wordings: Wordings<Facts> = {
       : `${NOTHING} The working branch ${branch} has no commit in this repository, so there is none that the evidence could be of. Make its first commit, or name a branch that exists in the plan's header.`,
   "evidence-is-of-the-working-branch": ({ file, commit, head }) =>
     `${NOTHING} ${file} was made at ${short(commit)}, which is no commit of the working branch (now at ${short(head)}). Do it again on the working branch and give that record.`,
+  "evidence-of-a-task-is-a-file-it-names": ({ file }) =>
+    `${NOTHING} No task of the plan names ${file}, as its artifact or among its files, so it shows none of them. Give the file that the task's row names, or have that row name this one.`,
   "evidence-is-of-the-commit-it-is-given-for": ({ file, commit, head }) =>
     commit === ""
       ? `${NOTHING} ${file} does not say at which commit it was made, so it proves nothing of ${short(head)}, where the working branch is. Run it again there and give that run.`

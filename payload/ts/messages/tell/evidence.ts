@@ -17,8 +17,8 @@ export type Facts = {
     readonly confirmed: readonly string[]; readonly refuted: readonly string[]; readonly left: readonly string[]; readonly held: readonly string[];
   };
   /** `command` is empty where a review shows it. */
-  readonly "task-was-shown": { readonly file: string; readonly commit: string; readonly command: string };
-  readonly "task-has-no-run-at-the-head": { readonly head: string };
+  readonly "task-was-shown": { readonly tasks: readonly string[]; readonly file: string; readonly commit: string; readonly command: string };
+  readonly "task-has-no-run-at-the-head": { readonly task: string; /** That of its own tests, and that of a full test run. */ readonly commands: readonly string[]; readonly head: string };
   /** `left` are the other tests that failed in the same full test run and are not known to have failed before. */
   readonly "earlier-failure-was-recorded": { readonly test: string; readonly base: string; readonly commit: string; readonly left: readonly string[] };
   readonly "earlier-failure-is-to-be-run": { readonly base: string; readonly command: string };
@@ -53,9 +53,11 @@ export const wordings: Wordings<Facts> = {
     `bionic: the walk at ${short(commit)} is recorded (${file}): ${whole}. Met: ${listed(confirmed)}. Not met: ${listed(refuted)}. Left as they stood: ${listed(left)}.`,
     ...(held.length === 0 ? [] : [`A review holds ${held.join(", ")} refuted all the same, and ${held.length === 1 ? "it counts" : "they count"} as not met until a later review answers that.`]),
   ].join("\n"),
-  "task-was-shown": ({ file, commit, command }) => `bionic: recorded as evidence of a task at ${short(commit)}: ${file}, ${command === "" ? "a review of the work" : `and that “${command}” passed there`}.`,
-  "task-has-no-run-at-the-head": ({ head }) =>
-    `bionic: nothing was recorded. A task is shown by a test run that passed at the head of the working branch, ${short(head)}, or by a review that read up to it. No test run was made there since the configuration was changed last. Have a tool name the command, type it there through the shell tool in the foreground, and ask again.`,
+  "task-was-shown": ({ tasks, file, commit, command }) => `bionic: recorded as evidence of ${tasks.join(", ")} at ${short(commit)}: ${file}, ${command === "" ? "a review of the work" : `and that “${command}” passed there`}.`,
+  "task-has-no-run-at-the-head": ({ task, commands, head }) =>
+    `bionic: nothing was recorded. ${task} is shown by a run of its own tests or of them all that passed at the head of the working branch, ${short(head)}, or by a review that read up to it. No such run was made there since the configuration was changed last. ${commands.length === 0
+      ? "bionic can name no command for one: .bionic/config.yaml gives no regression-command, and none of the task's files is a test that runs by itself. Add the command, type it there"
+      : `Type there ${commands.map((one) => `“${one}”`).join(" or ")}`} through the shell tool in the foreground, and ask again.`,
   "earlier-failure-was-recorded": ({ test, base, commit, left }) =>
     `bionic: ${test} is recorded as failing already at ${short(base)}, where the run began, so its failure in the full test run at ${short(commit)} is not the run's.${left.length === 0 ? " No other test of that run is open." : ` Still open of that run: ${left.join(", ")}.`}`,
   "earlier-failure-is-to-be-run": ({ base, command }) => `Make a worktree at ${short(base)}, type there through the shell tool in the foreground “${command}”, and ask again.`,

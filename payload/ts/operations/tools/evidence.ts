@@ -10,14 +10,15 @@ import { type CriterionResult, criterionResultIn } from "../../domain/evidence/c
 import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
   commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, type CutLine, cutTestNamesWhatTakesItsPlace, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
-  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
+  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceFileIsThere, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
   type TestAtTheStart, testRunIsOfCommittedCode, testThatTakesItsPlaceWasSeenToFail, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
 } from "../../domain/evidence/rules.ts";
 import { failedFirstIn, failedTestsIn, headState, latestFullTestRun, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
 import type { EvidenceName } from "../../domain/evidence/types.ts";
-import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../../domain/landing/full-test-runs.ts";
+import { BESIDE_THE_RUNNER } from "../../domain/landing/full-test-runs.ts";
 import { namedTaskIsOfThePlan } from "../../domain/plan/drop-rules.ts";
-import type { ReviewQuestion } from "../../domain/plan/types.ts";
+import { filesNamedBy } from "../../domain/plan/files.ts";
+import type { ReviewQuestion, Task } from "../../domain/plan/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import { notKept } from "../../formats/change.ts";
@@ -29,13 +30,13 @@ import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { readAnyText } from "../../system/files.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
-import { resolved } from "../../system/paths.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
-import { commitCalled, commitNamed, evidenceFileAt, evidenceGiven, type FoundEvidence, type HeadOfBranch, isInHistory, judged, type Judging, type NamedCommit, textAt, workingHead } from "../evidence-files.ts";
+import { commitCalled, commitNamed, evidenceFileAt, evidenceGiven, type FoundEvidence, type HeadOfBranch, isInHistory, judged, type Judging, type NamedCommit, placeNamed, textAt, workingHead } from "../evidence-files.ts";
 import { toldByGit } from "../git-answers.ts";
+import { commandForFiles } from "../named-commands.ts";
 import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { documentsOf, pointedFrom } from "../plan-written.ts";
+import { documentsOf } from "../plan-written.ts";
 import { landedOf, reviewGiven } from "../reviews.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { criteriaOfRun, planUnderWay } from "../step-facts.ts";
@@ -174,26 +175,35 @@ async function walkAt(file: string, page: WalkLines, standing: Standing): Promis
 
 // ---- a task
 
+const IS_NAMED = [evidenceOfATaskIsAFileItNames] as const;
 const SHOWS_A_TASK = [evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed] as const;
-/** A page that says which commits were read is a review. Of any other file the test run it was kept of is what shows the task. */
+const placesNamedBy = (task: Task, project: Pick<Checkout, "main">): ReadonlySet<string> => new Set(filesNamedBy(task).map((named) => placeNamed(named, project)));
+/** A page that says which commits were read is a review. Of any other file a run of the tests of the task that names it is what shows that task. */
 async function shownTask(standing: Standing, files: readonly FoundEvidence[], _: readonly string[], called: Called): ReturnType<Kinds["task"]> {
-  const { head, under: { run } } = standing;
-  let ran: RunAtTheHead | null = null;
-  const shown: { readonly given: GivenEvidence; readonly command: string }[] = [];
-  for (const file of files) {
-    const review = await asAReview(file, standing);
-    if (review === null && ran === null) {
-      const at = await runAtTheHead(standing);
-      if (!at.ok) return at;
-      ran = at.value;
-    }
-    shown.push(review === null ? { given: { of: "task", file: file.at, head, commit: head, between: "no-code", uncommitted: ran?.uncommitted ?? false, passed: ran?.passed ?? null }, command: ran?.command ?? "" } : { given: review, command: "" });
-  }
+  const { head, main, all: { plan }, under: { run } } = standing;
+  const all = [...plan.tasks.values()].map((task) => ({ task, places: placesNamedBy(task, { main }) }));
+  const named = files.map((file) => ({ file, tasks: all.flatMap(({ task, places }) => (places.has(file.at) ? [task] : [])) }));
+  const unnamed = named.flatMap(({ file: { at: file }, tasks }) => consult(IS_NAMED, { file, tasks: tasks.map(({ id }) => id) }, openedIn(IS_NAMED, called), "never"));
+  if (unnamed.length > 0) return failed(not(...unnamed));
+
+  const read = await Promise.all(named.map(async (one) => ({ ...one, review: await asAReview(one.file, standing) })));
+  const runs = await runsAtTheHead(read.flatMap(({ review, tasks }) => (review === null ? tasks : [])), standing);
+  if (!runs.ok) return runs;
+  const shown = read.flatMap(({ file: { at: file }, tasks, review }): readonly { readonly given: GivenEvidence; readonly tasks: readonly TaskId[]; readonly command: string }[] => {
+    const ids = tasks.map(({ id }) => id);
+    if (review !== null) return [{ given: review, tasks: ids, command: "" }];
+    return [...Map.groupBy(runs.value.filter(({ task }) => ids.includes(task)), ({ made }) => made)].map(([made, of]) => {
+      const { shows } = testRunEvidence(made.run, made.shown);
+      const as = made.run.reported?.report.as;
+      const passed = as === "passed" ? true : as === "failed" ? false : null;
+      return { given: { of: "task", file, head, commit: head, between: "no-code", uncommitted: shows === "nothing", passed }, tasks: of.map(({ task }) => task), command: made.run.intended.command };
+    });
+  });
   const refused = shown.flatMap(({ given }) => consult(SHOWS_A_TASK, given, openedIn(SHOWS_A_TASK, called), "never"));
   if (refused.length > 0) return failed(not(...refused));
   const paths = files.map(({ at }) => at);
   return succeeded({
-    of: paths.join(", "), says: shown.map(({ given: { file }, command }) => ({ message: "task-was-shown", facts: { file, commit: head, command } })),
+    of: paths.join(", "), says: shown.map(({ given: { file }, tasks, command }) => ({ message: "task-was-shown", facts: { tasks, file, commit: head, command } })),
     entries: paths.map((file) => ({ kind: "evidence-recorded", step: run.step, name: "task", value: "passed", failed: [], commit: head, file })),
   });
 }
@@ -205,18 +215,30 @@ async function asAReview({ at: file, text }: FoundEvidence, standing: Standing):
   // A review that found something was made, and what it found is decided where it is recorded.
   return { of: "task", file, head: standing.head, commit, between, uncommitted: false, passed: REVIEW_RESULTS.some((result) => result === says) ? says !== "fail" : null };
 }
-interface RunAtTheHead extends Pick<GivenEvidence, "uncommitted" | "passed"> {
-  readonly command: string;
+interface RunOfATask {
+  readonly task: TaskId;
+  readonly made: MadeTestRun;
 }
-async function runAtTheHead({ under, head }: Standing): Judging<RunAtTheHead> {
-  const made = newestRunAt({ configuration: digestOf(under.configuration.bytes), commit: head }, await madeRunsOf(under, () => true));
-  if (made === null) return failed(not({ message: "task-has-no-run-at-the-head", facts: { head } }));
-  const showed = testRunEvidence(made.run, made.shown);
-  const uncommitted = showed.shows === "nothing" && showed.why === "uncommitted-change";
-  if (showed.shows === "nothing" && !uncommitted) return failed(not(...whyNothing(made)));
-  const as = made.run.reported?.report.as;
-  return succeeded({ command: made.run.intended.command, uncommitted, passed: as === "passed" ? true : as === "failed" ? false : null });
+/** The newest run at the head of each task's own tests, or of them all. One over changes that were not committed is given too, for a rule to refuse. */
+async function runsAtTheHead(tasks: readonly Task[], { under, all, main, head }: Standing): Judging<readonly RunOfATask[]> {
+  const { values, bytes } = under.configuration;
+  const asked = await Promise.all([...new Set(tasks)].map(async ({ id: task, files }) =>
+    ({ task, commands: [await commandAt(head, files.map(({ path }) => path), { main, values }), all.command].filter((one) => one !== null) })));
+  const made = await madeRunsOf(under, (typed) => asked.some(({ commands }) => commands.includes(typed)));
+  const found = asked.map((one) => ({ ...one, made: newestRunAt({ commands: one.commands, configuration: digestOf(bytes), commit: head }, made) }));
+  const lacking = [
+    ...found.flatMap(({ made: run, ...one }): readonly Said[] => (run === null ? [{ message: "task-has-no-run-at-the-head", facts: { ...one, head } }] : [])),
+    // One run may be that of several tasks.
+    ...[...new Set(found.map(({ made: run }) => run))].flatMap((run) => {
+      const showed = run === null ? null : testRunEvidence(run.run, run.shown);
+      return showed?.shows === "nothing" && showed.why !== "uncommitted-change" ? whyNothing(run) : [];
+    }),
+  ];
+  return lacking.length > 0 ? failed(not(...lacking)) : succeeded(found.flatMap(({ task, made: run }) => (run === null ? [] : [{ task, made: run }])));
 }
+/** The command that runs the tests among these files alone, where a checkout stands at this commit. Null where there is none. */
+const commandAt = async (commit: Commit, files: readonly string[], { main, values }: { readonly main: string; readonly values: RunUnderWay["configuration"]["values"] }): Promise<string | null> =>
+  commandForFiles(files, values, (await textAt(main, { commit, path: RUNNER }))?.includes(THESE_ALONE) === true);
 
 // ---- a test that failed before the run began
 
@@ -235,9 +257,8 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
   const refused = consult(FAILED_NOW, { test, fullTestRun, base: { written: header.base, commit: base } }, openedIn(FAILED_NOW, called), "at-first-refusal");
   if (refused.length > 0 || base === null || fullTestRun === null) return failed(not(...refused));
 
-  const [runner, file] = await Promise.all([RUNNER, path].map((one) => textAt(main, { commit: base, path: one })));
-  const { command } = commandOfATasksTestRun.decide({ files: [path], named: values["test-files"] ?? null, testCommand: values["test-command"] ?? null, runsTheseAlone: runner?.includes(THESE_ALONE) === true });
-  const there = file != null;
+  const [command, file] = await Promise.all([commandAt(base, [path], { main, values }), textAt(main, { commit: base, path })]);
+  const there = file !== null;
   if (there && command === null) return failed(not({ message: "earlier-failure-has-no-command", facts: { file: path } }));
   const made = there ? await madeRunsOf(under, (typed) => typed === command) : [];
   const first = made[0]?.run.intended.command;
@@ -246,7 +267,7 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
   const found: TestAtTheStart["found"] = !there ? "no-such-test" : showed === null || showed.shows === "nothing" ? "not-run" : showed.shows;
   const against = consult(FAILED_THEN, { test, base, found }, openedIn(FAILED_THEN, called), "never");
   if (against.length > 0) {
-    const why = found === "not-run" ? whyNothing(newestRunAt({ configuration, commit: base }, made)) : [];
+    const why = found === "not-run" ? whyNothing(newestRunAt({ commands: command === null ? [] : [command], configuration, commit: base }, made)) : [];
     return failed(not(...(why.length > 0 ? why : against), ...(found === "not-run" && why.length === 0 ? [{ message: "earlier-failure-is-to-be-run", facts: { base, command: command ?? "" } } as const] : [])));
   }
   return succeeded({
@@ -298,9 +319,9 @@ async function listOf({ commit: named, kind, task }: AskedList, called: Called):
   if (commit === null) return failed(not({ message: "evidence-of-an-unknown-commit", facts: { commit: named ?? "" } }));
 
   const own = task === null ? null : plan.tasks.get(task) ?? null;
-  const files = new Set(own === null ? [] : [...(own.artifact === null ? [] : [own.artifact]), ...own.files.map(({ path }) => path)].map((path) => known(resolved(pointedFrom(path, { main })))));
+  const files = own === null ? null : placesNamedBy(own, { main });
   const landed = task === null ? null : landedOf(run.tasks, task);
-  const all = everyOf(run).filter((one) => (kind === null || one.what === kind) && (own === null || files.has(one.file) || (one.what === "landing-check" && one.commit === landed)));
+  const all = everyOf(run).filter((one) => (kind === null || one.what === kind) && (files === null || files.has(one.file) || (one.what === "landing-check" && one.commit === landed)));
   return succeeded({ run: run.run, commit, here: all.filter((one) => one.commit === commit), elsewhere: [...new Set(all.flatMap((one) => (one.commit === null || one.commit === commit ? [] : [one.commit])))] });
 }
 /** The evidence of a run, which may be closed, at one commit. */

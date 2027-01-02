@@ -8,14 +8,17 @@ interface NamedTask {
   readonly task: string;
 }
 
+type NotOfThePlan = { readonly task: string; readonly tasks: readonly string[] };
+/** What is told of a task that a plan does not have: its name, and those the plan has. Null where it is one of them. */
+export function notOfThePlan(task: string, { tasks: all }: { readonly tasks: Pick<Plan["tasks"], "keys"> }): NotOfThePlan | null {
+  const tasks: readonly string[] = [...all.keys()];
+  return tasks.includes(task) ? null : { task, tasks };
+}
 export const namedTaskIsOfThePlan = refuses({
   name: "named-task-is-of-the-plan",
   decides: "A task that a call names is one of the plan's.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ task, plan }: NamedTask & { readonly plan: { readonly tasks: Pick<Plan["tasks"], "keys"> } }): { readonly task: string; readonly tasks: readonly string[] } | null => {
-    const tasks: readonly string[] = [...plan.tasks.keys()];
-    return tasks.includes(task) ? null : { task, tasks };
-  },
+  decide: ({ task, plan }: NamedTask & { readonly plan: Parameters<typeof notOfThePlan>[1] }): NotOfThePlan | null => notOfThePlan(task, plan),
 });
 
 export const dropFollowsTheApprovedPlan = refuses({
