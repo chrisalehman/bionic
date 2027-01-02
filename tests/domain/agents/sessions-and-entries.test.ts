@@ -4,7 +4,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
+import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, filesAdded, filesHeld, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
 import * as declared from "../../../payload/ts/domain/agents/rules.ts";
 import { isActive, type KeptOfSessions, recordsToRead, sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -193,6 +193,8 @@ describe("ENTRIES", () => {
     expect(entryOf(state, "one").moreTime).toEqual([{ at: at(3), agentCall: call("call-one"), minutes: 90, reason: "slow" }, { at: at(5), agentCall: call("call-one"), minutes: null, reason: "slow" }]);
     expect(filesAdded(entryOf(state, "one"))).toEqual(["a", "b", "c"]);
     expect(filesAdded(entryOf(state, "two"))).toEqual([]);
+    expect(filesHeld(entryOf(state, "one"), ["z", "b", "z"])).toEqual(["z", "b", "a", "c"]);
+    expect(filesHeld(entryOf(state, "two"), ["z"])).toEqual(["z"]);
   });
 
   const AFTER_THE_CLOSE: readonly (readonly [string, Told])[] = [
@@ -483,6 +485,10 @@ describe("the start of an agent", () => {
 describe("the work of an agent", () => {
   rule(declared.noChangeToUnlistedAgent, wordings["no-change-to-unlisted-agent"],
     [["a change to an agent that is not on the list", { given: "a9", entry: null }, { agent: "a9" }, ["a9", "take"]]], [["a change to one that is", { given: "a1", entry: joinedEntry }], ["a change to a closed one", { given: "a1", entry: closedEntry }]]);
+  const [waiting, waitingForTask] = [entryOf(stateOf({ own: [[1, started("one")]] }), "one"), entryOf(stateOf({ own: [[1, started("one", { task: task("T1") })]] }), "one")];
+  rule(declared.noRulingForAgentNotReached, wordings["no-ruling-for-agent-not-reached"],
+    [["a ruling for an agent of no task whose id is not known", { entry: waiting }, { agent: "one" }, ["one", "every agent"]]],
+    [["one for an agent whose id is known", { entry: joinedEntry }], ["one for an agent of a task, which is kept for the task", { entry: waitingForTask }], ["one for an agent not on the list", { entry: null }]]);
   rule(declared.noFilesForTaskNotStarted, wordings["no-files-for-task-not-started"],
     [["files for a task no agent was started for", { entry: null, task: task("T1") }, { task: "T1" }, ["T1", "plan"]]], [["files for an agent", { entry: joinedEntry, task: task("T1") }], ["what is no task of the plan", { entry: null, task: null }]]);
   rule(declared.noFilesForClosedEntry, wordings["no-files-for-closed-entry"],
@@ -496,7 +502,7 @@ describe("the work of an agent", () => {
 describe("open-agents-taken-over", () => {
   tried.add(declared.openAgentsTakenOver.name);
   const decide = (own: SessionState, others: readonly SessionState[], more: Partial<Parameters<typeof declared.openAgentsTakenOver.decide>[0]> = {}) => {
-    const { take, leave } = declared.openAgentsTakenOver.decide({ session: own, others, run: RUN, unregistered: new Set(), ...more });
+    const { take, leave } = declared.openAgentsTakenOver.decide({ session: own, others, run: RUN, unregistered: new Set(), notRead: new Set(), ...more });
     return { take: take.map(({ entry, holder }) => [entry.agentCall, holder]), leave: leave.map(({ entry, holder, because }) => [entry.agentCall, holder, because]) };
   };
   const first: Entries = [[1, started("one")], [2, started("two", { run: OTHER_RUN })], [3, started("three", { run: null })], [4, started("four")], [5, started("five")], [6, closed("five")]];
@@ -509,6 +515,14 @@ describe("open-agents-taken-over", () => {
   });
   test("a session with no run takes every open agent that has an id", () => {
     expect(decide(stateOf({}), [stateOf({ first, joined }, FIRST)], { run: null }).take).toEqual([[call("call-one"), FIRST], [call("call-two"), FIRST], [call("call-three"), FIRST]]);
+  });
+  test("no agent is taken from a session whose record could not be read whole, and each is named, as one of another run is", () => {
+    const readers: Made = { first: [[1, started("one")], [2, started("two", { run: OTHER_RUN })], [3, started("six", { role: "bionic:critic" })], [4, closed("six")]], middle: [[5, started("seven")]], joined: [["one", "a1", 7], ["two", "a2", 7], ["six", "a6", 7], ["seven", "a7", 7]] };
+    const others = [stateOf({ first: readers.first ?? [], joined: readers.joined ?? [] }, FIRST), stateOf({ middle: readers.middle ?? [], joined: readers.joined ?? [] }, MIDDLE)];
+    expect(decide(stateOf({}), others, { notRead: new Set([FIRST]), unregistered: new Set([call("call-six")]) })).toEqual({
+      take: [[call("call-seven"), MIDDLE]], leave: [[call("call-one"), FIRST, "record-not-read"], [call("call-two"), FIRST, "another-run"], [call("call-six"), FIRST, "record-not-read"]],
+    });
+    expect(decide(stateOf({}), others, { run: null, notRead: new Set([FIRST, MIDDLE]) }).take).toEqual([]);
   });
   test("a closed reader whose reading the run has not registered is taken too", () => {
     const record: Entries = [[1, started("one", { role: "bionic:critic" })], [2, closed("one")], [3, started("two")], [4, closed("two")]];
