@@ -20,7 +20,7 @@ import { parseArgs } from "node:util";
 import { inflateSync } from "node:zlib";
 import { removeOwned } from "../../payload/ts/system/files.ts";
 import { sandboxFolder } from "../../payload/ts/system/owned.ts";
-import { namedCommit, run } from "./recorded.ts";
+import { linesOf, namedCommit, run } from "./recorded.ts";
 import { REFUSED, ROOT, whyNoTest } from "./sandbox.ts";
 
 /** The pinned clock's start, 2027-01-15 17:00 UTC. It is later than the real time of a recording, which World.pm counts on. */
@@ -62,7 +62,6 @@ const perl = (repository: string, ...words: readonly string[]): Buffer => run(PE
 export const commonFolder = (repository: string): string => git("-C", repository, "rev-parse", "--path-format=absolute", "--git-common-dir");
 /** Where a commit's recordings are kept: beside the folder all worktrees share, so that each worktree finds the same ones. */
 export const recordingsOf = (repository: string, commit: string): string => join(commonFolder(repository), "../.bionic/recordings", commit);
-const linesOf = (text: string): readonly string[] => text.split("\n").filter((line) => line !== "");
 /** The rows of a list, without the lines that say what it is. */
 export const rowsOf = (path: string): readonly (readonly string[])[] => linesOf(readFileSync(path, "utf8")).filter((line) => !line.startsWith("#")).map((line) => line.split("\t"));
 const filesIn = (folder: string): readonly string[] => readdirSync(folder, { withFileTypes: true }).filter((one) => !one.isDirectory()).map((one) => one.name);
