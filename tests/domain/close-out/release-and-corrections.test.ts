@@ -44,7 +44,7 @@ const CAUSE: RecordedCause = {
   files: ["src/bill.ts"], refutes: [], restates: null, decidedOn: null, asked: null, fixes: [], waived: false,
 };
 const READING: Reading = {
-  at: at(10), question: "evidence", commit: B, reviewer: null, file: "/run/T9.md", digest: idOf("digest", "1".repeat(64)), result: "pass", findings: [], causes: [], from: { written: "aaaa", commit: A }, scope: "piece", verdicts: [],
+  at: at(10), question: "evidence", commit: B, reviewer: null, file: "/run/T9.md", digest: idOf("digest", "1".repeat(64)), result: "pass", findings: [], causes: [], from: { written: "aaaa", commit: A }, scope: "piece", criterionResults:[],
 };
 const reading = (other: Partial<Reading> = {}): ReviewLink => ({ is: "reading", reading: { ...READING, ...other } });
 type Waiver = Extract<ReviewLink, { readonly is: "waiver" }>;

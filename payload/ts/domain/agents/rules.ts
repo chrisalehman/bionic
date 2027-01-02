@@ -137,8 +137,8 @@ interface Start {
   readonly start: AgentStartCall;
 }
 type StartedByAgent = { readonly agent: string; readonly type: string; readonly mayStart: readonly string[] };
-export const noWriterStartedByAgent = refuses({
-  name: "no-writer-started-by-agent",
+export const noWritingAgentStartedByAgent = refuses({
+  name: "no-writing-agent-started-by-agent",
   decides: "An agent starts only agents that change no file; any other is the orchestrator's to start.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: ({ agent, start }: Start & { readonly agent: AgentId | null }): StartedByAgent | null =>
@@ -177,12 +177,12 @@ interface StartForTask extends StartBesideOthers {
   readonly run: RunName | null;
   readonly task: TaskId | null;
 }
-type WriterOfTask = { readonly task: string; readonly writer: string; readonly session: string; readonly ofThisSession: boolean };
-export const oneWriterForTask = refuses({
-  name: "one-writer-for-task",
+type WritingAgentOfTask = { readonly task: string; readonly writer: string; readonly session: string; readonly ofThisSession: boolean };
+export const oneWritingAgentForTask = refuses({
+  name: "one-writing-agent-for-task",
   decides: "No second writing agent is started on a task while the entry of one that may write is open on it, in this session or another.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
-  decide: ({ start, run, task, session, others }: StartForTask): WriterOfTask | null => {
+  decide: ({ start, run, task, session, others }: StartForTask): WritingAgentOfTask | null => {
     if (start.how !== "new" || task === null || isReadOnly(start.agentType)) return null;
     // An entry's role is the type its start gave.
     const isWriter = (entry: AgentEntry): boolean => entry.run === run && entry.task === task && isOpen(entry) && !isReadOnly(entry.role);
@@ -351,7 +351,7 @@ export const rules = [
   mainSkillActivates, noSkillWithoutActivation, noPageWithoutActivation, noActivationWithoutFolder, noWorkInInactiveSession,
   noToolWithAgentsNotToldApart, noWriteWithAgentsNotToldApart, noCommandWithAgentsNotToldApart,
   noToolWithoutRecordedStart, noWriteWithoutRecordedStart, noCommandWithoutRecordedStart, noWriteByReadOnlyAgent, noCommitByReadOnlyAgent,
-  noWriterStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWriterForTask, noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
+  noWritingAgentStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWritingAgentForTask,noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
   noChangeToUnlistedAgent, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
   openAgentsTakenOver, deadSessionsCleanedUp, noCleanupWithNothingDead, agentsOfEarlierSessions,
   ...briefRules, ...stopRules, ...worktreeRules, ...startRules,

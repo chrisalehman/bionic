@@ -71,7 +71,7 @@ export const wordings: Wordings<Facts> = {
     ...ifAny(outside, (names) => `what the plan waits for outside the run is there: ${names}. bionic cannot see that: take it out of the task's waits in the plan once it is so`),
   ].map((one) => `- ${one}`).join("\n")}`,
   "no-start-under-a-halt": ({ words, at }) => `bionic: no agent was started, because the principal halted the run: “${words}” (${at}). Start it once the principal ends the halt.`,
-  "no-more-writers-than-allowed": ({ atMost, by, atWork }) =>
+  "no-more-writing-agents-than-allowed": ({ atMost, by, atWork }) =>
     `bionic: no agent was started, because ${by === "principal" ? "the principal" : "the plan's scale"} allows ${counted(atMost, "writing agent")} at once, and these are at work: ${listed(atWork)}. Start it once one of them is done. Only the principal raises that number.`,
   "no-second-reader-of-an-unrecorded-review": ({ task, questions, files }) =>
     `bionic: no agent was started for ${task}, because a review of ${listed(questions)} is written and not recorded: ${listed(files)}. Record it first. It may leave nothing more to read.`,

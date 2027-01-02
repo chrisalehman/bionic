@@ -178,7 +178,7 @@ payload/scripts/lib/brief.sh	71	brief_contract	21f6035a39e1	refuses	no-rule it i
 payload/scripts/lib/dispatch.sh	40	_dispatch_brief	e4fc1a9987f0	refuses	no-rule it prints what the rules before it said
 payload/scripts/lib/dispatch.sh	114	dispatch_say	1b513f9d816a	refuses	difference 12
 payload/scripts/lib/dispatch.sh	186	dispatch_say	f74350eb26b6	refuses	no-start-under-name-of-several-tasks
-payload/scripts/lib/dispatch.sh	235	dispatch_say	bbe4ffa774e2	refuses	no-writer-started-by-agent
+payload/scripts/lib/dispatch.sh	235	dispatch_say	bbe4ffa774e2	refuses	no-writing-agent-started-by-agent
 payload/scripts/lib/dispatch.sh	245	dispatch_say	26b9d4905feb	refuses	no-agent-started-from-worktree
 payload/scripts/lib/dispatch.sh	290	dispatch_say	8fdc85a2d70c	refuses	no-name-in-use
 payload/scripts/lib/dispatch.sh	302	dispatch_say	0d512ea7d2e6	refuses	no-start-with-artifact-outside
@@ -197,9 +197,9 @@ payload/scripts/lib/dispatch.sh	396	dispatch_say	1ef9d42a22b0	refuses	no-start-w
 payload/scripts/lib/dispatch.sh	402	dispatch_say	bbd45cc0046a	refuses	no-start-with-files-not-understood
 payload/scripts/lib/dispatch.sh	410	dispatch_say	1e9440ba5957	refuses	no-start-for-unknown-task
 payload/scripts/lib/dispatch.sh	419	dispatch_say	adad5cf6b20b	refuses	no-start-under-name-of-another-task
-payload/scripts/lib/dispatch.sh	433	dispatch_say	ef842c1d6e6a	refuses	one-writer-for-task
-payload/scripts/lib/dispatch.sh	434	dispatch_say	2db4569713b6	refuses	one-writer-for-task
-payload/scripts/lib/dispatch.sh	435	dispatch_say	2a69513b2b73	refuses	one-writer-for-task
+payload/scripts/lib/dispatch.sh	433	dispatch_say	ef842c1d6e6a	refuses	one-writing-agent-for-task
+payload/scripts/lib/dispatch.sh	434	dispatch_say	2db4569713b6	refuses	one-writing-agent-for-task
+payload/scripts/lib/dispatch.sh	435	dispatch_say	2a69513b2b73	refuses	one-writing-agent-for-task
 payload/scripts/lib/dispatch.sh	447	dispatch_say	5c795067c448	refuses	no-rule it prints what the rules before it said
 payload/scripts/lib/dispatch.sh	449	dispatch_say	59ceb51e35bd	refuses	difference 12
 payload/scripts/lib/dispatch.sh	451	dispatch_say	d299c5d0da2c	refuses	no-start-without-its-brief

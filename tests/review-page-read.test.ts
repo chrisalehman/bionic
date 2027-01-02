@@ -49,7 +49,7 @@ causes: 0
 `;
 
 describe("READ", () => {
-  test("each line by its label, and the verdict on a criterion once", () => {
+  test("each line by its label, and what is said of a criterion once", () => {
     expect(readingsIn(`# A page\nresult: fail\n${PAGE}`)).toEqual([{
       range: { from: "aaaa111", to: "bbbb222" },
       head: [{ name: "question", says: "evidence" }, { name: "result", says: "flag" }, { name: "scope", says: "whole" }],
@@ -89,7 +89,7 @@ describe("READ", () => {
       tests: [{ file: "tests/a.test.ts", title: "DIG" }, { file: "tests/a.test.ts", title: "DIG-MORE" }],
     };
     const read = reviewAsRead("/docs/record/a.md", readingsIn(PAGE), names);
-    expect(read?.criteria.map(({ criterion, test }) => [criterion, test?.title ?? null])).toEqual([["AC-1.1", "DIG-MORE"], ["AC-1.2", "DIG"], ["AC-1.3", null]]);
+    expect(read?.criterionResults.map(({ criterion, test }) => [criterion, test?.title ?? null])).toEqual([["AC-1.1", "DIG-MORE"], ["AC-1.2", "DIG"], ["AC-1.3", null]]);
     expect(read?.parts.at(-1)).toEqual({ cause: "1", name: "restates", says: "/docs/record/wave-09/critic.md#3" });
     const both = reviewAsRead("/docs/record/a.md", readingsIn(PAGE + LATER), names);
     expect(both).toMatchObject({
@@ -181,15 +181,15 @@ describe("CAUSES", () => {
 describe("VERDICTS", () => {
   /** The shell reads the last table of the whole page, so only pages of one reading are compared. */
   const ofOneReading = [...made, ...ofThePast].filter((text) => readingsIn(text).length === 1);
-  const verdictsOf = (text: string): readonly string[] => pageOf(text).criteria.flatMap(({ criterion, says }) => {
+  const resultsOf = (text: string): readonly string[] => pageOf(text).criterionResults.flatMap(({ criterion, says }) => {
     const result = criterionResultIn(says);
     return result === null ? [] : [`${criterion}\t${result.toUpperCase()}`];
   }).toSorted();
   comparison<string, readonly string[]>({
     commit: FINAL_BUILD, load: [...LIBRARIES, "hooks/poker/proof.sh"], inputs: ofOneReading, given, ask: "proof_row_verdicts a.md",
     read: ({ out }) => out.split("\n").filter((line) => line !== "").toSorted(),
-    ours: verdictsOf,
-    fault: (text) => verdictsOf(text).slice(1),
+    ours: resultsOf,
+    fault: (text) => resultsOf(text).slice(1),
   });
   test("the pages reviewers wrote for the released tests are among them", () => {
     expect(ofThePast.length).toBeGreaterThan(20);

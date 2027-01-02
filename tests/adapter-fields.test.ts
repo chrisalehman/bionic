@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { writeAnswer } from "../payload/ts/claude-code/answers.ts";
 import { answerEntrance, readEvent, toolsOf } from "../payload/ts/claude-code/events-in.ts";
 import { HANDLERS } from "../payload/ts/events/handlers.ts";
-import { joined, NOTHING, type Outcome } from "../payload/ts/events/joining.ts";
+import { type EventResult, joined, NOTHING } from "../payload/ts/events/joining.ts";
 import { EVENT_NAMES, type EventInput, type EventName, TABLE } from "../payload/ts/events/table.ts";
 import { type Wording, wording } from "../payload/ts/messages/wording.ts";
 import { clock } from "../payload/ts/system/clock.ts";
@@ -287,7 +287,7 @@ describe("EDGE", () => {
 
 describe("ANSWERS", () => {
   const words = (...all: readonly string[]): readonly Wording[] => all.map((one) => wording(one));
-  const write = (name: EventName, outcome: Partial<Outcome>, changed: Sent = {}): unknown => JSON.parse(writeAnswer(name, { ...NOTHING, ...outcome }, handedOver(name, sample(name, changed)))) as unknown;
+  const write = (name: EventName, outcome: Partial<EventResult>,changed: Sent = {}): unknown => JSON.parse(writeAnswer(name, { ...NOTHING, ...outcome }, handedOver(name, sample(name, changed)))) as unknown;
   const own = (hookEventName: string, more: Sent): unknown => ({ hookSpecificOutput: { hookEventName, ...more } });
 
   test("an answer that says nothing is exactly the empty object, for every event", () => {

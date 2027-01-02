@@ -161,7 +161,7 @@ export const wordings: Wordings<Facts> = {
   "step-follows-an-approval": ({ step, of, why }) =>
     `${atStep(step)}: ${why === "absent" ? `the principal did not approve ${called(of)}` : `${called(of)} changed since the principal approved it`}. Put it to them as it stands now, and go on once they approve it.`,
   "work-begins-on-an-approved-plan": ({ step }) => `${atStep(step)}: nobody approved the plan. Put it to the principal, and begin the work once they approve it. Silence or a question is no approval.`,
-  "writer-starts-on-an-approved-plan": ({ agentType }) =>
+  "writing-agent-starts-on-an-approved-plan": ({ agentType }) =>
     `No agent was started: an agent of the type ${agentType} may change files, and the principal did not approve the plan. Put the plan to them first. Until then start only agents that read.`,
   "task-has-the-approvals-it-waits-for": ({ task, missing, declined }) =>
     said(`No agent was started: ${task} waits for the principal's approval of ${listed(missing)}.`, ifAny(declined, (names) => `The principal was asked and said no to ${names}: change what it is about, or drop the task.`), "Put to them what was not asked, and start the agent once they approve it."),

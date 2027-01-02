@@ -2,7 +2,7 @@
 import type { Json } from "../core/text/json.ts";
 import { jsonLine } from "../core/text/json.ts";
 import { paragraphs } from "../core/text/paragraphs.ts";
-import type { Outcome } from "../events/outcome.ts";
+import type { EventResult } from "../events/event-result.ts";
 import { type EventName, type Line, TABLE } from "../events/table.ts";
 import { isObject } from "../formats/shape.ts";
 import { readJson } from "./protocol.ts";
@@ -34,7 +34,7 @@ interface Written {
   readonly among?: Part;
 }
 
-function decision(event: ClaudeCodeEvent, { decision: is, reasons }: Outcome): Written {
+function decision(event: ClaudeCodeEvent, { decision: is, reasons }: EventResult): Written {
   if (is === "none") return {};
   if (event === "PreToolUse") {
     if (is === "asked") return { among: { permissionDecision: "ask", permissionDecisionReason: reasons.join(" ") } };
@@ -62,7 +62,7 @@ function withTimeLimit({ tool_name: tool, tool_input: input }: Readonly<Record<s
 }
 
 /** `given` is what the event's entrance was called with. An answer that says nothing is an empty object, which is "no objection". */
-export function writeAnswer(name: EventName, outcome: Outcome, given: Readonly<Record<string, unknown>>): string {
+export function writeAnswer(name: EventName, outcome: EventResult,given: Readonly<Record<string, unknown>>): string {
   const event = CLAUDE_CODE_EVENT[TABLE[name].on];
   const { beside = {}, among = {} } = decision(event, outcome);
   const own: Part = {

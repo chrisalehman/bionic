@@ -16,7 +16,7 @@ const isAnswer = ({ result }: GivenOpinionOnAText): boolean => result !== "no-an
 const isOf = (documents: readonly Digest[]) => (one: GivenOpinionOnAText): boolean => one.documents.length === documents.length && documents.every((each) => one.documents.includes(each));
 /**
  * What stands on the documents as they are now: the last answer, or, where nobody answered, the last failure to. A failure takes no
- * answer's place, so asking again never lifts an objection.
+ * answer's place, so asking again never ends an objection.
  */
 export function standingOpinion(given: readonly GivenOpinionOnAText[], documents: readonly Digest[]): GivenOpinionOnAText | null {
   const own = given.filter(isOf(documents));
@@ -41,7 +41,7 @@ export type OpinionToAsk =
 
 export function opinionToAsk({ given, documents, whole, isKept }: OpinionWanted): OpinionToAsk {
   const stands = standingOpinion(given, documents);
-  // A reading of the whole lifts no objection: the objection is answered first.
+  // A reading of the whole ends no objection: the objection is answered first.
   if (whole && !(stands !== null && isOpen(stands))) return { ask: "whole" };
   if (stands !== null && isAnswer(stands)) return { ask: "nothing", stands };
   const since = given.findLast(isAnswer);
