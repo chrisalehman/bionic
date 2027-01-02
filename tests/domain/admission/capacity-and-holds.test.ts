@@ -268,6 +268,7 @@ rule(heavyCommandGoesToAnAgent, wordings["heavy-command-goes-to-an-agent"],
     ["a test run on the orchestrator's thread", onTheMainThread("npm test"), { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["a test run", "test-runner", "120000"]],
     ["an install", onTheMainThread("npm install"), { kinds: ["install"], role: "implementor", shortMs: 120_000, inTheBackground: false }, ["an install", "implementor"]],
     ["two of them in one line", onTheMainThread("npm install && npm test"), { kinds: ["install", "test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["an install and a test run"]],
+    ["three of them", onTheMainThread("npm install && npm test && tsc -p ."), { kinds: ["install", "test-run", "check"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["an install, a test run and a check"]],
     ["one with a longer limit than a short one has", onTheMainThread("npm test", { timeLimitMs: 120_001 }), { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, []],
     ["a short one the shell sends to the background, where its limit ends nothing", onTheMainThread("npm install &", { timeLimitMs: 60_000 }), { kinds: ["install"], role: "implementor", shortMs: 120_000, inTheBackground: true }, ["foreground"]],
     ["each of them where no call is short", onTheMainThread("npm test", { timeLimitMs: 1 }, { settings: { ...SETTINGS, "farm-out-short-ms": 0 } }), { kinds: ["test-run"], role: "test-runner", shortMs: 0, inTheBackground: false }, ["test-runner"]],
@@ -280,6 +281,10 @@ rule(heavyCommandGoesToAnAgent, wordings["heavy-command-goes-to-an-agent"],
     ["one where the project only wants it said", onTheMainThread("npm test", {}, { settings: { ...SETTINGS, "farm-out-mode": "advisory" } })],
     ["one where the project wants nothing of it", onTheMainThread("npm test", {}, { settings: { ...SETTINGS, "farm-out-mode": "off" } })],
   ]);
+test("a wording says one core where there is one", () => {
+  expect(wordings["no-writing-agent-without-room"]({ why: "cores", needs: 1, free: 0, inUse: 1, cores: 1, keptBack: 0, promised: 0, memory: 5, share: 92, waited: 0, ran: 0, atWork: ["T1"] })).toContain("it needs 1 core and 0 are free: of 1 core 1 are in use");
+  expect(wordings["cores-kept-back-are-there"]({ keptBack: 2, cores: 1 })).toContain("the machine has 1 core, so 2");
+});
 test("a wording for a project where no call is short names no limit", () =>
   expect(wordings["heavy-command-goes-to-an-agent"]({ kinds: ["build"], role: "implementor", shortMs: 0, inTheBackground: false })).not.toContain("milliseconds"));
 

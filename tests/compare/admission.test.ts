@@ -6,6 +6,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
+import { valueAt } from "../../payload/ts/core/numbers.ts";
 import { coresForWork, freeCores, type MachineNow, roomNow, type WritingAgentsAsked, writingAgentsWithRoom } from "../../payload/ts/domain/admission/capacity.ts";
 import { coresOfCommand, coresOfWritingAgent } from "../../payload/ts/domain/admission/promised-cores.ts";
 import { requestAtItsPlace } from "../../payload/ts/domain/admission/slot-rules.ts";
@@ -163,6 +164,18 @@ describe("ADMISSION", () => {
     for (const count of [1, 2, 3]) expect(answers.filter((one) => one.count === count).length).toBeGreaterThan(5);
     expect(new Set(drawn.map((one) => roomOf(one).needs)).size).toBeGreaterThan(50);
     expect(drawn.filter((one) => one.keptBack === one.cores).length).toBeGreaterThan(15);
+  });
+
+  test("the middle of what was measured on each machine is the shell's to the last digit", () => {
+    const measured = drawn.map(({ costs }) => costs.flatMap(({ entry }) => ("cores" in entry && entry.cores !== null ? [entry.cores] : []))).filter((cores) => cores.length > 0);
+    /** As `median` of `lib/gate.sh` has it. */
+    const shells = (cores: readonly number[]): number => {
+      const [inOrder, half] = [cores.toSorted((a, b) => a - b), Math.floor(cores.length / 2)];
+      const [low = NaN, high = NaN] = inOrder.slice(cores.length % 2 === 0 ? half - 1 : half, half + 1);
+      return cores.length % 2 === 0 ? (low + high) / 2 : low;
+    };
+    expect(measured.filter((cores) => cores.length % 2 === 0).length).toBeGreaterThan(100);
+    expect(measured.map((cores) => valueAt(0.5, cores))).toEqual(measured.map(shells));
   });
 
   describe("whether one more writing agent fits, and what it and a command are promised", () => comparison<Drawn, Room>({

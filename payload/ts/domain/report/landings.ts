@@ -1,6 +1,7 @@
 // What the landings of a run came to: how each went, how long it took from ready to landed and what that time went into, and what was done
 // by hand beside the queue. All of it is worked out from entries that others added.
 import type { Id, TaskId } from "../../core/ids.ts";
+import { valueAt } from "../../core/numbers.ts";
 import { chooses, tells } from "../../core/rule.ts";
 import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
@@ -104,14 +105,6 @@ const landingsIn = (ways: readonly WayToLand[]): readonly TaskLanding[] =>
   ways.flatMap(({ landing }) => (landing === null ? [] : [landing])).toSorted((a, b) => secondsBetween(b.at, a.at));
 
 // ---- all of them
-
-/** The value that so large a share of them is not above, read between the two next to it. Null where there are none. */
-function valueAt(share: number, values: readonly number[]): number | null {
-  const sorted = values.toSorted((a, b) => a - b);
-  const place = share * (sorted.length - 1);
-  const below = sorted[Math.floor(place)];
-  return below === undefined ? null : below + ((sorted[Math.ceil(place)] ?? below) - below) * (place - Math.floor(place));
-}
 
 /** What the tests showed that were run on a merge while it waited to land. Another run on the same commit is no check of a landing. */
 function checksOf(merges: readonly TestedMerge[], made: readonly MadeTestRun[]): LandingChecks {

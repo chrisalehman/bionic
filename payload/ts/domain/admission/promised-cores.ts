@@ -1,5 +1,6 @@
 // The cores a piece of work is promised before it starts: what such work took before, raised by what earlier promises turned out to be.
 import type { Id } from "../../core/ids.ts";
+import { valueAt } from "../../core/numbers.ts";
 import type { MeasuredCost } from "../../formats/home-store/measured-costs.ts";
 import { entriesOfKind } from "../run/entries.ts";
 import { coresForWork, freeCores, type MachineNow } from "./capacity.ts";
@@ -12,13 +13,7 @@ const [RUNS, PROMISES, AGENTS] = [3, 60, 100] as const;
 /** A promise is raised no further than this. */
 const RAISED_AT_MOST = 3;
 
-const sorted = (values: readonly number[]): readonly number[] => values.toSorted((one, other) => one - other);
-/** The value in the middle, or halfway between the two that are. Null for none. */
-function median(values: readonly number[]): number | null {
-  const inOrder = sorted(values);
-  const [low, high] = [inOrder[Math.ceil(inOrder.length / 2) - 1], inOrder[Math.floor(inOrder.length / 2)]];
-  return low === undefined || high === undefined ? null : low === high ? low : (low + high) / 2;
-}
+const median = (values: readonly number[]): number | null => valueAt(0.5, values);
 /** The most of them. Of three or more, one over twice the median was measured beside something else and is left out. */
 function most(values: readonly number[]): number | null {
   const middle = median(values);
@@ -33,7 +28,7 @@ export function raisedBy(costs: readonly MeasuredCost[]): number {
   const ratios = entriesOfKind(costs, "promises-measured").flatMap(({ promised, inUse, withoutBionic, factor }) => (promised > 0 ? [Number((((inUse - withoutBionic) * factor) / promised).toPrecision(3))] : []));
   return Math.min(RAISED_AT_MOST, Math.max(1, median(ratios.slice(-PROMISES)) ?? 1));
 }
-const raised = (cores: number, by: number): number => Math.floor(cores * by * 100 + 0.5) / 100;
+const raised = (cores: number, by: number): number => Math.round(cores * by * 100) / 100;
 
 /** What stands for work of which nobody knows the cost: the median of what each command takes. */
 function ofAnyCommand(costs: readonly MeasuredCost[]): number {
