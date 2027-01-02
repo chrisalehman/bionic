@@ -251,7 +251,7 @@ async function heavyIn({ session, agent, folder, commands, background, timeLimit
     ? { ...one, toldBefore: entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : [])) } : one;
 }
 /** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
-async function hasRunnerAt(folder: string): Promise<boolean> {
+export async function hasRunnerAt(folder: string): Promise<boolean> {
   const at = known(resolved(folder));
   return known(await readAnyText(pathIn(known(repositoryOver(at)) ?? at, RUNNER)))?.includes(THESE_ALONE) === true;
 }
