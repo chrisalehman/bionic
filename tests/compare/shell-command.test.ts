@@ -45,12 +45,6 @@ const CAUSES: readonly { readonly why: string; readonly of: RegExp; readonly cha
   { why: "of a push that is forced, and to a protected branch, both are told", of: /push --force origin main/, changes: ["no-forced-push"], on: 2 },
   { why: "a test run in the background is refused on the main thread as well, for it is evidence of nothing", of: /^npm test &/, changes: ["heavy-command-runs-in-the-foreground"], on: 1 },
   { why: "the folder that git is told to go to is read, so a commit in another repository is none of this project's", of: /^git -C @O commit/, changes: ["no-commit-by-read-only-agent"], on: 1 },
-  { why: "a registry's program is not found behind a package runner that is given its version, or behind some of the runner's own words", of: /^(?:python3 -W error -Imtwine|pipx run twine==|uvx twine==|npx -c )/, changes: ["asks"], on: 4 },
-  { why: "a pattern that only test files match is not read as test files", of: /^bash tests\/\*/, changes: ["test-file-runs-through-the-runner"], on: 1 },
-  { why: "a project's whole run is not seen where its runner takes no single file", of: /^cd @O && tests\/run/, changes: ["no-full-test-run-by-an-agent"], on: 2 },
-  { why: "a file of bionic's folder whose name is not read may be the configuration, though the command only reads it", of: /^cat \.bionic\/\$f/, changes: ["command-is-read-whole-to-be-asked"], on: 1 },
-  { why: "the value of an option of twine that is not known is read as its subcommand", of: /^twine --config-file/, changes: ["asks"], on: 1 },
-  { why: "a test file outside the project is sent to the project's runner", of: /^bash \/elsewhere\//, changes: ["test-file-runs-through-the-runner"], on: 1 },
 ];
 const without = (answer: string, names: readonly string[]): string => answer.split(", ").filter((one) => one !== "none" && !names.includes(one)).join(", ");
 const shown = ({ typed: { by, unlimited, command }, shell, own }: Compared): string => `${by ?? "main"}${unlimited === true ? " (no limit)" : ""}: ${command}\n    shell: ${shell}\n    own:   ${own}`;
