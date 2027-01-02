@@ -5,7 +5,7 @@ import { gitCommandsIn } from "../shell-command/git-commands.ts";
 import { type DeclaredCommands, kindsIn, type TestScript, weightOf } from "../shell-command/kinds.ts";
 import { textOf } from "../shell-command/options.ts";
 import type { CommandKind, CommandsRun, RunCommand } from "../shell-command/types.ts";
-import { doer, prefixName } from "../shell-command/where.ts";
+import { compoundsAround, doer, prefixName } from "../shell-command/where.ts";
 import type { HeavyCommand } from "./types.ts";
 
 export interface TypedCommand {
@@ -59,11 +59,8 @@ function waitsAfter(sent: RunCommand, { commands }: CommandsRun): boolean {
 }
 /** Whether any of these commands goes on in the background, so that the call ends before it and its end is never told. */
 export function isInTheBackground({ run: text, background }: TypedCommand): boolean {
-  return background || text.commands.some((run) => {
-    const around: string[] = [];
-    for (let { inside } = run.command; inside !== null; { inside } = inside) around.push(inside.end);
-    return run.command.prefixes.some((prefix) => LEAVE_BEHIND.has(prefixName(prefix))) || around.includes("background") || (run.command.end === "background" && !waitsAfter(run, text));
-  });
+  return background || text.commands.some((run) =>
+    run.command.prefixes.some((prefix) => LEAVE_BEHIND.has(prefixName(prefix))) || compoundsAround(run.command).some(({ end }) => end === "background") || (run.command.end === "background" && !waitsAfter(run, text)));
 }
 
 /** What was typed of the programs that fetch much and are no command of the project: told of by these names. */
