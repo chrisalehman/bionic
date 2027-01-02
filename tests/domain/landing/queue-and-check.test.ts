@@ -118,10 +118,10 @@ rule(noWithdrawalOfTaskNotQueued, wordings["no-withdrawal-of-task-not-queued"],
 
 rule(landingNamesATaskOfThePlan, wordings["landing-names-a-task-of-the-plan"],
   [
-    ["a task the plan does not have", { named: "T9", tasks: ["T1", "T2"] }, { named: "T9", tasks: ["T1", "T2"] }, ["T9", "T1, T2"]],
-    ["a call that names none from a worktree of no task", { named: null, tasks: ["T1"] }, { named: "", tasks: ["T1"] }, ["no task", "T1"]],
+    ["a task the plan does not have", { named: "T9", plan: { tasks: new Set([T1, T2]) } }, { named: "T9", tasks: ["T1", "T2"] }, ["T9", "T1, T2"]],
+    ["a call that names none from a worktree of no task", { named: null, plan: { tasks: new Set([T1]) } }, { named: "", tasks: ["T1"] }, ["no task", "T1"]],
   ],
-  [["a task of the plan", { named: "T1", tasks: ["T1"] }]]);
+  [["a task of the plan", { named: "T1", plan: { tasks: new Set([T1]) } }]]);
 
 const AT_WORK = { task: T1, leaves: "commits" } as const;
 rule(noLandingOfTaskNotAtWork, wordings["no-landing-of-task-not-at-work"],

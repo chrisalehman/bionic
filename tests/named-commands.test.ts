@@ -5,6 +5,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { succeeded } from "../payload/ts/core/result.ts";
 import { commandOfALandingCheck } from "../payload/ts/domain/landing/check.ts";
+import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { checkoutOf } from "../payload/ts/operations/checkout.ts";
 import { checkOfALanding } from "../payload/ts/operations/landings.ts";
 import { namedTestRun, testRunsKeptUnder } from "../payload/ts/operations/named-commands.ts";
@@ -23,7 +24,7 @@ type Settings = Parameters<typeof namedTestRun>[0]["settings"];
 const head = (folder: string) => idOf("commit", git(folder, "rev-parse", "HEAD"));
 async function found(one: World, raw: string, settings: Settings, { folder = one.project, withRun = false }: { readonly folder?: string; readonly withRun?: boolean } = {}) {
   const checkout = checkoutOf({ folder: one.project, gitFolder: succeeded(one.git), claudeHome: one.claudeHome });
-  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? await underWay(one) : null) });
+  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? underWay(one) : null) });
 }
 async function underWay(one: World): Promise<RunUnderWay> {
   const store = await storeOf(one);
@@ -98,6 +99,25 @@ describe("NAMED", () => {
       expect(await found(one, command.replace("sh check.sh", "true"), {}, { folder, withRun: true })).toBeNull();
       expect(await found(one, command, {}, { folder })).toBeNull();
     }
+  }, LIMIT);
+  test("the tests of a task, and one that failed in the latest full test run, each alone and as the checkout runs it", async () => {
+    const one = repositoryWorld();
+    const settings = { "test-command": "bun test", "test-files": ["*.test.ts"] };
+    const full = (...failed: readonly string[]): RunEntry["entry"] => ({ kind: "evidence-recorded", step: 4, name: "full-test-run", value: "failed", failed, commit: head(one.project), file: null });
+    beginRun(one, at(0), ["---", 'canonical_sdlc_version: "15"', "scale: wave", "rigor: double", "---", "## Tasks", "", "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts, tests/p.test.sh, a.test.ts | - |", ""].join("\n"));
+    keepInRun(one, at(1), [full("old.test.sh"), full("q.test.sh", "src/r.test.sh")]);
+    const isFound = (typed: string, folder = one.project) => found(one, typed, settings, { withRun: true, folder });
+    for (const typed of ["bash tests/p.test.sh && sh -c 'bun test a.test.ts'", "bash tests/q.test.sh", "bash src/r.test.sh"]) {
+      expect([typed, await isFound(typed)]).toEqual([typed, { folder: one.project, worktree: idOf("worktree", "main-checkout"), commit: head(one.project) }]);
+      expect([typed, await found(one, typed, settings)]).toEqual([typed, null]);
+    }
+    for (const typed of ["bash tests/p.test.sh", "sh -c 'bun test a.test.ts'", "bash tests/old.test.sh", "bash q.test.sh", "bash tests/q.test.sh 2>&1", "bash fill.sh"]) expect([typed, await isFound(typed)]).toEqual([typed, null]);
+    const worktree = keepWorktree(one, "w1", null, at(0));
+    committed(worktree, { "tests/run.sh": "takes --only" });
+    expect(await isFound("tests/run.sh --only q.test.sh", worktree)).toMatchObject({ worktree: "w1" });
+    expect(await isFound("tests/run.sh --only q.test.sh")).toBeNull();
+    expect(await isFound("bash tests/q.test.sh", worktree)).toBeNull();
   }, LIMIT);
 });
 

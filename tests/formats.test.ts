@@ -177,6 +177,7 @@ describe("ADDED-LATER", () => {
   test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
     expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
       "run-record.entry<approval-given>.commit", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
+      "run-record.entry<criterion-test-changed>.why",
       "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction", "run-record.entry<landing-returned>.direction",
       "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",

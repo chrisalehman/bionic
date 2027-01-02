@@ -890,8 +890,8 @@ describe("SUBMIT A RECORD", () => {
   const CASES: Readonly<Record<string, Case>> = {
     "a task whose files are code and that was begun in no worktree": { kind: "doc", files: "a.ts", run: [started(T1, null)], says: () => ["record-task-has-no-worktree", { task: "T1", worktree: "" }] },
     "two records and none of them named": { kind: "doc", artifact: "-", files: "record/a.md, record/b.md", says: () => ["task-names-its-one-record", { task: "T1", records: ["record/a.md", "record/b.md"] }] },
-    "a record that is not there": { kind: "doc", artifact: "record/other.md", says: () => ["evidence-file-is-there", { file: "record/other.md" }], then: (one) => put(pageOf(one, "record/other.md"), "here\n") },
-    "a record in no record folder": { kind: "doc", page: "specs/pond.md", says: ({ project }) => ["evidence-file-stands-in-a-record-folder", { file: "specs/pond.md", recordFolders: join(project, ".bionic/docs/record") }] },
+    "a record that is not there": { kind: "doc", artifact: "record/other.md", says: (one) => ["evidence-file-is-there", { file: pageOf(one, "record/other.md") }], then: (one) => put(pageOf(one, "record/other.md"), "here\n") },
+    "a record in no record folder": { kind: "doc", page: "specs/pond.md", says: (one) => ["evidence-file-stands-in-a-record-folder", { file: pageOf(one, "specs/pond.md"), recordFolders: join(one.project, ".bionic/docs/record") }] },
     "a review that was not recorded": { kind: "review", says: () => ["review-task-has-its-review", { task: "T1", record: POND_PAGE }], then: (one) => keep(one, review(one, "evidence")) },
     "a walk that was not recorded": { kind: "walk", says: () => ["walk-task-has-its-walk", { task: "T1", record: POND_PAGE, isRecorded: false }], then: (one) => keep(one, walk(one)) },
     "a check of the whole with no full test run at the head": {
@@ -943,7 +943,7 @@ describe("SUBMIT A RECORD", () => {
     const linked = ofARecord("doc", { artifact: "record/link.md" });
     symlinkSync(pageOf(linked), pageOf(linked, "record/link.md"));
     await using other = open(linked);
-    expect((await call(other, SUBMIT, { task: "T1" })).result).toEqual(refused(["evidence-file-is-no-link", { file: "record/link.md" }]));
+    expect((await call(other, SUBMIT, { task: "T1" })).result).toEqual(refused(["evidence-file-is-no-link", { file: pageOf(linked, "record/link.md") }]));
   }, LIMIT);
 });
 

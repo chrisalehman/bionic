@@ -15,7 +15,7 @@ import { together } from "../payload/ts/core/text/lists.ts";
 import { endNumber } from "../payload/ts/core/text/numbers.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
-import { climbs, folderOf, isUnder, isWithin, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
+import { climbs, folderOf, goingBy, isUnder, isWithin, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { typedIn } from "../payload/ts/core/text/typed-command.ts";
@@ -541,6 +541,9 @@ describe("PATHS", () => {
   });
   test("a path lies in the folder before its last part, and the top in itself", () => {
     for (const [path, folder] of [["/a/b.ts", "/a"], ["/a", "/"], ["/", "/"], ["/a b/..", "/a b"]] as const) expect([path, folderOf(path)]).toEqual([path, folder]);
+  });
+  test("a file goes by its name alone in one folder, and elsewhere by its path", () => {
+    for (const [named, path] of [["a.sh", "t/a.sh"], ["./a.sh", "a.sh"], ["././a.sh", "a.sh"], ["s/b/a.sh", "s/b/a.sh"], ["t/a.sh", "t/a.sh"], [".a/b", ".a/b"]] as const) expect([named, goingBy(named, "t")]).toEqual([named, path]);
   });
   test("a path unfolded by its text goes up no more, and never over the top", () => {
     for (const [path, is] of [["/a/../b", "/b"], ["/a/b/../../c/./d", "/c/d"], ["/../../a", "/a"], ["/a//b/", "/a/b"], ["/a/..", "/"], ["/a/...", "/a/..."]] as const) expect([path, unfolded(path)]).toEqual([path, is]);

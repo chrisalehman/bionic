@@ -10,7 +10,7 @@ import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
-  commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
+  commandOfAFullTestRun, commandOfATasksTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
   workUnderWay,
 } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import {
@@ -258,6 +258,32 @@ describe(commandOfAFullTestRun.name, () => {
   test("is none where the project has none of these", () => expect(decide(NONE)).toBeNull());
   test("is none where no file is of those the project names, so that nothing is taken for a pass", () => expect(decide({ ...NONE, testCommand: "bun test", files: [], hasRunner: true })).toBeNull());
   test("takes a blank setting for none", () => expect(decide({ ...NONE, testCommand: " ", files: ["a"], regressionCommand: " ", hasRunner: true })).toEqual({ command: "tests/run.sh", by: "runner" }));
+});
+
+tried.add(commandOfATasksTestRun.name);
+describe(commandOfATasksTestRun.name, () => {
+  const { decide } = commandOfATasksTestRun;
+  const files = ["src/pond.ts", "tests/pond.test.sh", "tests/deep/well.test.sh", "src/pond.test.ts", "tests/edge.test.ts", "tests/*.test.sh"];
+  const NONE = { files, named: null, testCommand: null, runsTheseAlone: false };
+  test("takes the test files the task names and no other path, each once", () => {
+    expect(decide({ ...NONE, files: [...files, ...files], named: ["*.test.ts"], testCommand: "bun test" }).tests).toEqual(files.slice(1, 5));
+    expect(decide({ ...NONE, files: ["src/pond.ts"] })).toEqual({ command: null, tests: [] });
+  });
+  test("gives the runner all it takes in one call, by their names, and every other shell test a shell of its own", () =>
+    expect(decide({ ...NONE, files: ["tests/b.test.sh", "tests/deep/well.test.sh", "tests/a b.test.sh"], runsTheseAlone: true }).command).toBe("tests/run.sh --only b.test.sh 'a b.test.sh' && bash tests/deep/well.test.sh"));
+  test("is each shell test by itself where there is no such runner", () => expect(decide(NONE).command).toBe("bash tests/pond.test.sh && bash tests/deep/well.test.sh"));
+  test("runs the files the project names by its command for one file, beside the runner or without it", () => {
+    const named = { ...NONE, named: ["*.test.ts"], testCommand: "lint; bun test" };
+    expect(decide({ ...named, files: ["tests/edge.test.ts", "src/a b.test.ts"] }).command).toBe(`sh -c 'lint; bun test tests/edge.test.ts' && sh -c 'lint; bun test '\\''src/a b.test.ts'\\'''`);
+    expect(decide({ ...named, files: ["tests/edge.test.ts", "tests/pond.test.sh"], runsTheseAlone: true }).command).toBe("tests/run.sh --only pond.test.sh && sh -c 'lint; bun test tests/edge.test.ts'");
+  });
+  test("is none where one of the files has nothing that runs it, which is still named", () => {
+    const one = { ...NONE, files: ["src/pond.test.ts", "tests/pond.test.sh"], named: ["*.test.ts"] };
+    expect(decide(one)).toEqual({ command: null, tests: one.files });
+    expect(decide({ ...one, testCommand: " " }).command).toBeNull();
+    // With no command for one file, the runner is asked to run what lies beside it.
+    expect(decide({ ...one, files: ["tests/edge.test.ts"], runsTheseAlone: true }).command).toBe("tests/run.sh --only edge.test.ts");
+  });
 });
 
 // ---- the timed tests

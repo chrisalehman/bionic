@@ -20,7 +20,7 @@ import { type Agent, type Command, type Entry, headOf, heardOf, kept, open, PROM
 import { git } from "./support/host.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf, withNoCommit } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 
@@ -134,6 +134,10 @@ const CASES: Readonly<Record<string, Case>> = {
     then: (one) => { const at = keptAt(one, worktreeOwner.place, { worktree: "w1" }); writeFileSync(at, readFileSync(at, "utf8").replaceAll(`"run":"${RUN}"`, '"run":"other"')); },
   },
   "a commit in the main checkout at a step that owes more": { command: "git commit -m x", step: 5, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
+  // No commit is a fact of the repository: the first one is judged by the rules as any other, and nothing was shown of a version that is not there.
+  "the first commit of a repository": { command: "git commit -m x", then: withNoCommit },
+  "the first commit of a repository, under a plan nobody approved": { command: "git commit -m x", unapproved: true, then: withNoCommit, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
+  "the first commit of a repository at a step that owes more": { command: "git commit -m x", step: 5, then: withNoCommit, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
   "a commit in the worktree of a task at work, which the later step does not hold up": { command: "git -C .worktrees/w1 commit -m x", worktrees: OF_T1, run: AT_WORK, step: 5 },
 
   // what is heavy for the machine

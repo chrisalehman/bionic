@@ -6,25 +6,26 @@ import { nameIn, pathIn } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
 import type { Brought } from "../domain/agents/worktrees.ts";
 import { CHANGELOG, listedIn } from "../domain/close-out/list-of-changes.ts";
-import type { EvidenceFile } from "../domain/evidence/rules.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
 import { headState } from "../domain/evidence/test-runs.ts";
 import { taskRecordIn } from "../domain/landing/task-record.ts";
+import { filesNamedBy } from "../domain/plan/files.ts";
 import type { Goal, Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import type { Refusal } from "../domain/declared.ts";
 import { tasksOf } from "../domain/report/open-questions.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
-import { gitFolderOver, holds, isFile, resolved, standing } from "../system/paths.ts";
+import { gitFolderOver, holds, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import { lastOfWorktree } from "./asked.ts";
 import type { Called } from "./caller.ts";
 import { known, worktreeOf } from "./checkout.ts";
+import { evidenceGiven, textAt } from "./evidence-files.ts";
 import { ask, askInTime } from "./git-answers.ts";
-import { documentsOf, listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
+import { listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { type BranchFollowed, type RunUnderWay, runUnderWay } from "./run-read.ts";
-import { mergeOf, planUnderWay, stepFacts } from "./step-facts.ts";
+import { criteriaOfRun, mergeOf, planUnderWay } from "./step-facts.ts";
 
 /** The run a call lands in, and its plan as it was read. */
 export interface AtWork {
@@ -71,7 +72,7 @@ export const answersAFailedReview = (task: TaskId, run: RunState, { reviewed }: 
   reviewed.map(questionNow).some((state) => state.is === "failing" && state.by.causes.some((cause) => tasksOf(cause, state.by.file, run).includes(task)));
 /** Whether the branch the release goes into was seen to hold the head. */
 export const isMerged = async ({ under: { begun }, read: { plan } }: AtWork, head: Commit | null): Promise<boolean> =>
-  head !== null && (await mergeOf({ main: begun.project, head, integration: plan.header.integrationBranch })) === "seen";
+  (await mergeOf({ main: begun.project, head, integration: plan.header.integrationBranch })) === "seen";
 
 // ---- its record, and the plan
 
@@ -81,8 +82,8 @@ export async function recordOf(task: TaskId, { under: { begun } }: AtWork) {
   return { record, ...taskRecordIn(known(await readAnyText(record)) ?? "") };
 }
 /** The goals of the plan that are read from a file the task leaves, each with the result that file gives. */
-export async function goalsReadFrom({ artifact, files }: Pick<Task, "artifact" | "files">, at: AtWork): Promise<readonly { readonly goal: string; readonly record: string; readonly result: "reached" | "missed" | null }[]> {
-  const left = new Set([...artifact === null ? [] : [artifact], ...files.map(({ path }) => path)].map((path) => placeOf(path, at)));
+export async function goalsReadFrom(task: Pick<Task, "artifact" | "files">, at: AtWork): Promise<readonly { readonly goal: string; readonly record: string; readonly result: "reached" | "missed" | null }[]> {
+  const left = new Set(filesNamedBy(task).map((path) => placeOf(path, at)));
   const own = at.read.plan.header.goals.flatMap(({ theme, readFrom }: Goal) => (readFrom !== null && left.has(placeOf(readFrom, at)) ? [{ goal: theme, record: placeOf(readFrom, at) }] : []));
   return Promise.all(own.map(async (one) => ({ ...one, result: taskRecordIn(known(await readAnyText(one.record)) ?? "").result })));
 }
@@ -123,32 +124,21 @@ export async function broughtBy(project: string, { branch, commit, head }: { rea
 
 // ---- a task that leaves a record alone
 
-/** The folder that holds the record folder of each run. */
-const recordFolders = ({ under: { begun } }: AtWork): string => pathIn(documentsOf({ main: begun.project }), "record");
 /** A record as evidence of its task. */
-export function evidenceAt(named: string, at: AtWork): EvidenceFile & { readonly file: string } {
-  const [path, folders] = [placeOf(named, at), recordFolders(at)];
-  const isLink = known(standing(path))?.isSymbolicLink() === true;
-  const [end, records] = [resolved(path), resolved(folders)];
-  return { file: path, path: named, is: isLink ? "link" : isFile(path) ? "file" : "absent", inARecordFolder: end.ok && records.ok && holds(records.value, end.value), recordFolders: folders };
-}
+export const evidenceAt = (named: string, at: AtWork, called: Pick<Called, "opened">): ReturnType<typeof evidenceGiven> => evidenceGiven(placeOf(named, at), { main: at.under.begun.project }, called);
 /** How many criteria the run has, and of how many something was shown. */
 export async function criteriaShown({ under }: AtWork): Promise<{ readonly criteria: number; readonly shown: number }> {
-  const { judged } = await stepFacts({ ...under, step: under.run.step, before: "next-step", commit: null });
-  return { criteria: judged.length, shown: judged.filter(({ state }) => state !== "not-shown").length };
+  const { criteria } = await criteriaOfRun(under);
+  return { criteria: criteria.length, shown: criteria.filter(({ state }) => state.is !== "not-shown").length };
 }
 /** Those of a review's questions that are not answered for the head. */
 export const notCoveredOf = (questions: readonly ReviewQuestion[], { atStart }: BranchFollowed): readonly ReviewQuestion[] => questions.filter((one) => atStart.questions.get(one)?.is !== "covered");
 export const stateOfTheHead = ({ followed }: BranchFollowed): ReturnType<typeof headState> => headState(followed.said);
 
 /** How many of the run's reviews and waivers the entry of its release leaves out, as the head holds that entry. Where there is no entry yet, nothing waits for one. */
-export async function reviewsLeftOut({ under: { run, begun: { project } }, read: { plan: { header: { release } } } }: AtWork, head: Commit): Promise<Result<{ readonly release: string; readonly missing: number }, NotAnswered>> {
-  const files = await askInTime(COMMANDS.filesAt(project, { commit: head }));
-  if (!files.ok) return files;
-  const text = files.value.includes(CHANGELOG) ? await askInTime(COMMANDS.fileAt(project, { commit: head, path: CHANGELOG })) : succeeded(null);
-  if (!text.ok) return text;
-  const listed = listedIn({ changelog: text.value?.raw ?? null, version: release, part: "reviews" });
-  return succeeded({ release: release ?? "", missing: listed === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - listed) });
+export async function reviewsLeftOut({ under: { run, begun: { project } }, read: { plan: { header: { release } } } }: AtWork, head: Commit): Promise<{ readonly release: string; readonly missing: number }> {
+  const listed = listedIn({ changelog: await textAt(project, { commit: head, path: CHANGELOG }), version: release, part: "reviews" });
+  return { release: release ?? "", missing: listed === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - listed) };
 }
 
 /** The task of the plan with this id. */

@@ -7,6 +7,7 @@ import { byBytes } from "../../core/text/order.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { isSameTest, type NamedTest } from "../evidence/criterion.ts";
 import type { CutLine, WorkingBranch } from "../evidence/rules.ts";
+import { testInWords } from "../plan/criteria.ts";
 
 type Commit = Id<"commit">;
 interface OfTask {
@@ -112,7 +113,6 @@ export const changeIsNotOfWhatStandsAlready = refuses({
 
 // ---- the tests it takes out
 
-const inWords = ({ file, title }: NamedTest): string => `${file} § ${title}`;
 const count = (tests: readonly NamedTest[], is: (test: NamedTest) => boolean): number => tests.filter(is).length;
 
 /**
@@ -124,7 +124,7 @@ export function cutTestsOf(base: readonly NamedTest[], merged: readonly NamedTes
     base.findIndex((other) => isSameTest(one, other)) === index
     && count(merged, (other) => isSameTest(one, other)) < count(base, (other) => isSameTest(one, other))
     && count(merged, ({ title }) => title === one.title) < count(base, ({ title }) => title === one.title));
-  return cut.toSorted((a, b) => byBytes(inWords(a), inWords(b)));
+  return cut.toSorted((a, b) => byBytes(testInWords(a), testInWords(b)));
 }
 
 interface CutTest {
@@ -165,7 +165,7 @@ export const cutTestHoldsInTheChange = refuses({
       return found?.inBase === true ? null : fault("code-was-not-there", goneWith);
     }
     if (caughtBy !== null && tests.some((one) => isSameTest(one, caughtBy))) return null;
-    return fault("catching-test-is-missing", caughtBy === null ? "" : inWords(caughtBy));
+    return fault("catching-test-is-missing", caughtBy === null ? "" : testInWords(caughtBy));
   },
 });
 
