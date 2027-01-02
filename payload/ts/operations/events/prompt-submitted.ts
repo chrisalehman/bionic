@@ -1,0 +1,181 @@
+// What the event at a submitted prompt does. A prompt starts a turn, so the turn request is taken away and the turn is noted. What was
+// typed is then held against the questions that wait and the pages that take a run up, and last what stands in the run is read anew and
+// told. Each part is made for itself: one that fails is told of and keeps nothing from the others.
+import { consult, type SaidIn } from "../../core/consult.ts";
+import type { AgentId, SessionId } from "../../core/ids.ts";
+import type { Timestamp } from "../../core/time.ts";
+import { isActive } from "../../domain/agents/session-state.ts";
+import type { SessionState } from "../../domain/agents/types.ts";
+import { actionIsToldAtAPrompt, type FoundMessage, newsAndActions, promptIsToldWhatStands } from "../../domain/monitor/news-and-actions.ts";
+import { runCanBeRead } from "../../domain/run/rules.ts";
+import type { RunState } from "../../domain/run/types.ts";
+import { personSitsAtTheProcess, promptIsReadAsAReply, replyToAQuestionNotShown } from "../../domain/steps/decision-rules.ts";
+import type { TypedReply } from "../../domain/steps/types.ts";
+import { clearValue, notKept } from "../../formats/change.ts";
+import { turnRequest } from "../../formats/home-store/turn-request.ts";
+import { sessionRecord } from "../../formats/records/session-record.ts";
+import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
+import type { Said } from "../../messages/said.ts";
+import { readEnvironment } from "../../system/environment.ts";
+import { sessionFound } from "../activation.ts";
+import { apply, type Means, type Working } from "../apply.ts";
+import { failsOnUnread, idsKept, recordAt, tried, valueAt } from "../kept.ts";
+import { openingText } from "../opening-text.ts";
+import { addToRun, openRunOfCall } from "../runs.ts";
+import { readingOf, whatIsSeen } from "../seen.ts";
+import { addToSession } from "../sessions.ts";
+import { PAGES_THAT_TAKE_A_RUN_UP, takeUpTyped } from "../tools/run-course.ts";
+
+/** In the order they speak: first what came of the prompt itself. */
+const RULES = [replyToAQuestionNotShown, promptIsToldWhatStands] as const;
+
+/** A prompt as the harness reports it. */
+export interface Submitted {
+  readonly session: SessionId;
+  /** Null where no agent of the session sent it. */
+  readonly agent: AgentId | null;
+  readonly folder: string;
+  readonly text: string;
+}
+/** What is said, in its order. */
+export async function atPrompt(prompt: Submitted, working: Working): Promise<readonly Said[]> {
+  // An agent's prompt starts no turn of the session, and nobody types it.
+  if (prompt.agent !== null) return [];
+  const { session } = prompt;
+  const request = await requestTakenAway(session, working);
+  const { found: own, active } = await sessionFound(session, working.store);
+  const turn = await turnNoted(session, own.ok ? own.value : null, working);
+  const typed = !active ? NOTHING_TYPED : own.ok ? await whatWasTyped(prompt, { own: own.value, requestedAt: request.at }, working) : notRead(own.error);
+  // What was typed may have taken a run up, so what stands is read after it.
+  const [opening, stands] = await Promise.all([
+    turn.isFirst ? openingText(session, working) : { context: [], messages: [] },
+    active || typed.reply.fits === "typed-command" ? tried(whatStands(session, working)) : NOTHING_STANDS,
+  ]);
+  const faults = [request.fault, turn.fault, stands.ok ? null : stands.error].flatMap((fault) => (fault === null ? [] : [fault]));
+  const before: readonly Said[] = [...opening.context, ...opening.messages, ...typed.says, ...(faults.length === 0 ? [] : [{ message: "prompt-not-whole", facts: { faults } } as const])];
+  const { says, told } = asMuchAsFits(before, typed.reply, stands.ok ? stands.value : []);
+  // One that is not noted stands all the same, and the next prompt brings it again.
+  await Promise.all(told.map((one) => one.note()));
+  return says;
+}
+
+// ---- the turn it starts
+
+interface Request {
+  /** When the turn request that stood was made. Null where none stood. */
+  readonly at: Timestamp | null;
+  readonly fault: string | null;
+}
+/** One that cannot be read counts as made just now: whose prompt this is is then not known, so it is not taken for the principal's. */
+async function requestTakenAway(session: SessionId, working: Working): Promise<Request> {
+  const request = await tried(valueAt(turnRequest, { session }, working.store, failsOnUnread));
+  if (request.ok && request.value === null) return { at: null, fault: null };
+  const fault = notKept(await apply(clearValue(turnRequest, { session }), working));
+  return { at: request.ok && request.value !== null ? request.value.at : working.clock.now(), fault: fault === null ? null : `the request for this turn was not taken away: ${fault}` };
+}
+
+interface Turn {
+  /** Whether it is the first of a session in this core, which then has still to be told what a session hears as it opens. */
+  readonly isFirst: boolean;
+  readonly fault: string | null;
+}
+/** Every turn is noted, in a session in which bionic is not active too: it may become active in a later one, and turns are told apart by their numbers. */
+async function turnNoted(session: SessionId, own: SessionState | null, working: Working): Promise<Turn> {
+  // Without its record the number of the turn is not known. What is told of the opening says why it was not read.
+  if (own === null) return { isFirst: true, fault: null };
+  const fault = notKept(await addToSession(session, { kind: "turn-started", turn: (own.turn ?? own.endedTurn ?? 0) + 1 }, working));
+  if (fault !== null) return { isFirst: true, fault: `the start of this turn was not recorded: ${fault}` };
+  const first = await tried(isFirstOfThisCore(session, working));
+  return first.ok ? { isFirst: first.value, fault: null } : { isFirst: true, fault: first.error };
+}
+/**
+ * Whether no turn before the one just noted was started in this core. After a clear the same core serves a session of another id, which
+ * has heard what it hears as it starts again, so the other sessions' turns count too. They are looked for only where the session has none.
+ */
+async function isFirstOfThisCore(session: SessionId, { store }: Means): Promise<boolean> {
+  const turnsOf = async (one: SessionId) => (await recordAt(sessionRecord, { session: one }, store, () => {})).flatMap(({ core, entry }) => (entry.kind === "turn-started" ? [core] : []));
+  const own = await turnsOf(session);
+  const core = own.at(-1);
+  const isOfIt = (one: typeof core): boolean => one?.pid === core?.pid && one?.startedAt === core?.startedAt;
+  if (own.slice(0, -1).some(isOfIt)) return false;
+  const others = await Promise.all((await idsKept(sessionRecord.place, store)).filter((id) => id !== session).map(turnsOf));
+  return !others.flat().some(isOfIt);
+}
+
+// ---- what was typed
+
+interface Typed {
+  readonly reply: TypedReply;
+  /** What came of it. */
+  readonly says: readonly Said[];
+}
+const NOTHING_TYPED: Typed = { reply: { fits: "nothing" }, says: [] };
+const notRead = (fault: string): Typed => ({ ...NOTHING_TYPED, says: [{ message: "prompt-not-read", facts: { fault } }] });
+
+interface BeforeIt {
+  /** The session as it stood before this prompt. */
+  readonly own: SessionState;
+  readonly requestedAt: Timestamp | null;
+}
+async function whatWasTyped(prompt: Submitted, before: BeforeIt, working: Working): Promise<Typed> {
+  const typed = await tried(takenUp(prompt, before, working));
+  return typed.ok ? typed.value : notRead(typed.error);
+}
+async function takenUp({ session, agent, folder, text }: Submitted, { own, requestedAt }: BeforeIt, working: Working): Promise<Typed> {
+  const run = await openRunOfCall(own, null, working.store);
+  const reply = promptIsReadAsAReply.decide({
+    prompt: { text, session, agent, isAttended: personSitsAtTheProcess.decide(readEnvironment()), turnRequestedAt: requestedAt, now: working.clock.now() },
+    orchestrator: run?.orchestrator ?? null, endedTurn: own.endedTurn, waiting: [...run?.replies.values() ?? []],
+    otherQuestions: otherQuestionsOf(run, own), pages: PAGES_THAT_TAKE_A_RUN_UP,
+  });
+  if (reply.fits !== "typed-command") return { reply, says: [] };
+  const answer = await takeUpTyped({ session, folder, typed: reply }, working);
+  return { reply, says: answer?.says ?? [] };
+}
+/** Every open question beside the waiting replies, those that wait for somebody else too: one too many only keeps a short form from being read. */
+const otherQuestionsOf = (run: RunState | null, own: SessionState): number => (run?.questions.length ?? 0) + own.questions.length;
+
+// ---- what stands in the run
+
+/** One thing that is found, with how it is noted once it was told. */
+interface ToTell {
+  readonly is: "action" | "news";
+  readonly message: FoundMessage;
+  readonly note: () => Promise<unknown>;
+}
+const NOTHING_STANDS = { ok: true, value: [] } as const;
+
+/** The actions whose moment it is, and after them the news. */
+async function whatStands(session: SessionId, working: Working): Promise<readonly ToTell[]> {
+  const { session: own, of } = await whatIsSeen({ session, running: null }, working);
+  if (!isActive(own) || of.is === "none" || of.is === "several") return [];
+  const { run, seen } = of;
+  // With what began the run unread there is no run to note anything in, so this is told at every prompt until it can be read.
+  if (seen === null) return consult([runCanBeRead] as const, readingOf(of), [], "never").map(({ rule, facts }) => ({ is: "action", message: { message: rule, facts }, note: async () => {} }));
+  if (seen.run.closed !== null) return [];
+  const { actions, news } = newsAndActions(seen);
+  return [
+    ...actions.filter((action) => actionIsToldAtAPrompt.decide({ now: seen.now, action, told: seen.run.pendingActionsTold })).map(({ message, about }): ToTell => ({
+      is: "action", message, note: () => addToRun(run, session, { kind: "pending-action-told", action: message.message, about }, working),
+    })),
+    ...news.map(({ message, about }): ToTell => ({ is: "news", message, note: () => addToSession(session, { kind: "told", what: message.message, about }, working) })),
+  ];
+}
+
+// ---- its length
+
+interface Text {
+  readonly says: readonly Said[];
+  readonly told: readonly ToTell[];
+}
+/** The harness hands on a part of a text that is too long, so as many things are told as fit beside what was said before, and the rest is counted. */
+function asMuchAsFits(before: readonly Said[], reply: TypedReply, all: readonly ToTell[]): Text {
+  const withFirst = (count: number): Text => {
+    const told = all.slice(0, count);
+    const [actions, news] = [told.filter(({ is }) => is === "action").length, told.filter(({ is }) => is === "news").length];
+    const rules: readonly SaidIn<typeof RULES>[] = consult(RULES, { ...reply, actions, news, left: all.length - count }, [], "never");
+    return { says: [...before, ...rules, ...told.map(({ message }) => ({ found: message }))], told };
+  };
+  const texts = all.map((_, at) => at + 1);
+  return withFirst(texts.findLast((count) => lengthOfMessages(withFirst(count).says) <= LONGEST_TEXT) ?? 0);
+}
