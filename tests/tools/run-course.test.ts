@@ -1,7 +1,7 @@
 // The tools that begin a run and take it through its course, each called as Claude calls it and read back from what it recorded.
 import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
@@ -516,6 +516,46 @@ describe("run advance", () => {
     expect(await advance({ steps: [6], isOnlyTried: false }, { ...called, opened })).toMatchObject({ did: false });
     expect(await advance({ steps: [5], isOnlyTried: false }, { ...called, opened })).toMatchObject({ did: true, says: [{ message: "step-was-taken" }] });
   }, LIMIT);
+});
+
+// ---- what cannot be recorded
+
+/** The answer to a call while one file or folder of the store takes no change. */
+async function whileShut(path: string, act: () => Promise<Result>): Promise<Result> {
+  const mode = statSync(path).mode;
+  chmodSync(path, 0o500);
+  try { return await act(); } finally { chmodSync(path, mode); }
+}
+describe("what cannot be recorded", () => {
+  test("a run that could be taken up in part is said to be, with the part that is missing, and the same call then does the rest", async () => {
+    const { where } = setOut();
+    await using claude = inSession(where, ALONE);
+    const kept = (part: "beginning" | "session"): string => String(wordingOfMessage({ message: "run-not-taken-up", facts: { run: NEW, part, fault: "|" } })).split("|")[0] ?? "";
+    const bind = (): Promise<Result> => call(claude, "run_bind", { plan: NEW_PLAN });
+    const none = await whileShut(join(where.git, "bionic-3/runs"), bind);
+    expect([none.failed, none.text.startsWith(kept("beginning")), begunOf(where, NEW)]).toEqual([true, true, null]);
+    const half = await whileShut(keptAt(where, sessionRecord.place, { session: ALONE }), bind);
+    expect([half.failed, half.text.startsWith(kept("session")), entries(where, NEW).length]).toEqual([true, true, 1]);
+    expect(await bind()).toEqual(takenUp(where, NEW, NEW_PLAN));
+    expect(entries(where, NEW)).toHaveLength(1);
+
+    const other = twoRuns().where;
+    await using resuming = inSession(other, ALONE);
+    const shut = (part: "activation" | "orchestrator"): string => String(wordingOfMessage({ message: "run-not-taken-up", facts: { run: PAYMENTS, part, fault: "|" } })).split("|")[0] ?? "";
+    const resume = (): Promise<Result> => call(resuming, "run_resume", { handoff: PAGE });
+    expect((await whileShut(join(other.git, "bionic-3/sessions"), resume)).text).toStartWith(shut("activation"));
+    expect((await whileShut(keptAt(other, runRecord.place, { run: PAYMENTS }), resume)).text).toStartWith(shut("orchestrator"));
+    expect((await resume()).failed).toBe(false);
+  });
+
+  test("a word of the principal's that could not be recorded is not said to be", async () => {
+    const { where } = setOut();
+    await using claude = inSession(where, OF_PAYMENTS);
+    const halted = (): Promise<Result> => call(claude, "run_halt", { text: "stop" });
+    const { text, failed } = await whileShut(keptAt(where, runRecord.place, { run: PAYMENTS }), halted);
+    expect([failed, text.startsWith(String(wordingOfMessage({ message: "entry-not-recorded", facts: { run: PAYMENTS, fault: "|" } })).split("|")[0] ?? "?")]).toEqual([true, true]);
+    expect((await halted()).failed).toBe(false);
+  });
 });
 
 // ---- who calls, and where
