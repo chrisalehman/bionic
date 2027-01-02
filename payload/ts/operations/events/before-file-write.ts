@@ -3,47 +3,33 @@
 import type { FileWriteCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
-import { parseId } from "../../core/ids.ts";
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
-import { byBytes } from "../../core/text/order.ts";
-import { folderOf, isRooted, nameIn, pathIn, unfolded } from "../../core/text/paths.ts";
+import { folderOf, nameIn, pathIn } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
 import { noWriteByReadOnlyAgent, noWriteWithAgentsNotToldApart, noWriteWithoutRecordedStart } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
-import type { ActiveSession, TaskWorktree } from "../../domain/agents/types.ts";
+import type { ActiveSession } from "../../domain/agents/types.ts";
 import { noWriteInAnothersWorktree } from "../../domain/agents/worktrees.ts";
 import type { Question, Refusal } from "../../domain/declared.ts";
 import { noMisstatedAskedCommandWritten, settingsChangeAsked, settingsChangeIsNoAgents } from "../../domain/permissions/action-rules.ts";
 import { noWriteIntoMemoryStore, noWriteIntoProtectedStore } from "../../domain/permissions/places.ts";
 import {
-  decisionRecordsAreThere, designIsStated, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, planHoldsNoState,
-  planIsWrittenInTheMainCheckout, requirementsStandUnderThemes, settingChoiceIsRecorded,
+  decisionRecordsAreThere, designIsStated, documentOpensOnItsGoal, documentStandsInItsFolder, planIsWrittenInTheMainCheckout, requirementsStandUnderThemes,
 } from "../../domain/plan/document-rules.ts";
-import { readHeader } from "../../domain/plan/header.ts";
-import { readPlan } from "../../domain/plan/reader.ts";
-import {
-  correctionFollowsTheMerge, criterionNamesATaskOfThePlan, filePatternHasNoBracket, noCircleOfWaits, questionsAreAReviews, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep, taskRowFitsItsColumns,
-  tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsForWhatIsThere,
-} from "../../domain/plan/task-rules.ts";
-import type { Progress } from "../../domain/plan/waits.ts";
-import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
-import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
-import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
-import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
+import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { bytesOf, readBytes } from "../../system/files.ts";
+import { readAnyText } from "../../system/files.ts";
 import { askGit, COMMANDS } from "../../system/git.ts";
-import { holds, resolved, standing } from "../../system/paths.ts";
+import { holds, namedFrom, resolved, standing } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
-import { failsOnUnread, recordAt } from "../kept.ts";
-import { documentsOf, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
-import { runOfPlan } from "../runs.ts";
+import { askedBy, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
+import { checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
+import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -70,12 +56,8 @@ export async function beforeWrite(write: ReportedWrite, working: Working): Promi
 // ---- the rules, in their order
 
 type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
-interface PlanWritten extends InputOf<typeof planHoldsNoState>, InputOf<typeof tasksKeepTheirOrder> {
-  readonly criteria: InputOf<typeof criterionNamesATaskOfThePlan>;
-  readonly choices: InputOf<typeof settingChoiceIsRecorded>;
-}
 /** A document of a run as the write would leave it. */
-interface Judged extends InputOf<typeof documentHasContent>, InputOf<typeof headIsUnderstood> {
+interface Judged extends DocumentWritten {
   readonly from: InputOf<typeof planIsWrittenInTheMainCheckout> | null;
   /** Null where it is no plan, or where the change does not fit it and so will not be made. */
   readonly plan: PlanWritten | null;
@@ -103,16 +85,7 @@ const MEMORY = [noWriteIntoMemoryStore] as const;
 const SETTINGS = [settingsChangeIsNoAgents, settingsChangeAsked, noMisstatedAskedCommandWritten] as const;
 const STORE = [noWriteIntoProtectedStore] as const;
 const PLACE = [documentStandsInItsFolder] as const;
-const HEAD = [documentHasContent, documentHasAHead, headHasItsSettings, headIsUnderstood] as const;
 const FROM = [planIsWrittenInTheMainCheckout] as const;
-const SETTINGS_OF_A_PLAN = [headHasItsSettings] as const;
-const STATE = [planHoldsNoState] as const;
-const CRITERIA = [criterionNamesATaskOfThePlan] as const;
-const TASKS = [
-  tasksTableHasItsColumns, taskRowFitsItsColumns, taskHasAnIdOfItsOwn, taskHasAStep, taskHasAKind, correctionFollowsTheMerge, questionsAreAReviews, taskWaitsForWhatIsThere, filePatternHasNoBracket,
-  tasksKeepTheirOrder, noCircleOfWaits,
-] as const;
-const CHOICES = [settingChoiceIsRecorded] as const;
 const DESIGN = [designIsStated, decisionRecordsAreThere] as const;
 const GOAL = [documentOpensOnItsGoal] as const;
 const THEMES = [requirementsStandUnderThemes] as const;
@@ -135,21 +108,14 @@ const listsOnPlaces = ({ who, memory }: NonNullable<Found["active"]>): readonly 
 const listsOnDocument = (judged: Judged): readonly Asked[] => {
   const { from, plan, whole } = judged;
   return [
-    () => consult(HEAD, { ...judged, isPlan: false }, [], "at-first-refusal"),
-    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal"), () => consult(SETTINGS_OF_A_PLAN, { ...judged, isPlan: true }, [], "at-first-refusal")]),
-    ...(plan === null ? [] : [
-      () => consult(STATE, plan, [], "at-first-refusal"), () => consult(CRITERIA, plan.criteria, [], "at-first-refusal"),
-      ...(owesSoundTasks(plan.document) ? [() => consult(TASKS, plan, [], "at-first-refusal")] : []),
-      () => consult(CHOICES, plan.choices, [], "at-first-refusal"),
-    ]),
+    () => onItsHead(judged, "at-first-refusal"),
+    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal"), () => onItsSettings(judged, "at-first-refusal")]),
+    ...(plan === null ? [] : listsOnPlan(plan, "at-first-refusal")),
     ...(whole?.design == null ? [] : [whole.design].map((design) => () => consult(DESIGN, design, [], "at-first-refusal"))),
     ...(whole?.owesItsGoal === true ? [() => consult(GOAL, judged, [], "at-first-refusal")] : []),
     ...(whole?.isRequirements === true ? [() => consult(THEMES, judged, [], "at-first-refusal")] : []),
   ];
 };
-
-/** At the smallest scale the table of tasks is asked about only where several agents work by it, each part twice reviewed. */
-const owesSoundTasks = ({ head: { values: { scale, rigor, multi_agent: several } } }: WrittenDocument): boolean => scale !== "task" || (rigor === "double" && several === true);
 
 // ---- what the disk and the store say
 
@@ -158,59 +124,15 @@ async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
   const environment = readEnvironment();
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  const named = namedPath(write, environment.home);
+  const named = namedPath(write.fileWrite.path, { folder: write.folder, home: environment.home });
   const ofStore: Found["store"] = { touched: [{ access: "write", path: named, lies: whereLies({ access: "write", path: named }, project.value).lies }], store: store.protected.path };
   if (!isActive(session)) return { store: ofStore, active: null };
 
   const at = placeOf(named, checkoutOf(project.value));
   const [who, settings, document] = await Promise.all([whoWrites(write, at, session, store), settingsWritten(write, at), documentWritten(write, at, store)]);
-  return { store: ofStore, active: { who, memory: memoryWritten(at, project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
+  return { store: ofStore, active: { who, memory: memoryWritten([at], project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
-/** The path as the call means it, whole. What goes up in it stays, since behind a link the disk may take it to another place. */
-function namedPath({ folder, fileWrite: { path } }: ReportedWrite, home: ReturnType<typeof readEnvironment>["home"]): string {
-  if (path.startsWith("~/") && home.ok) return `${home.value}/${path.slice(2)}`;
-  return isRooted(path) ? path : `${folder}/${path}`;
-}
-
-interface Place {
-  /** With nothing in it that goes up, as the harness writes it. */
-  readonly path: string;
-  /** Where that leads on the disk, and where the disk leads what the call gave, which goes up from the end of a link and not from where it stands. */
-  readonly spots: readonly [string, string];
-  readonly checkout: Checkout;
-  readonly worktree: string | null;
-}
-function placeOf(named: string, checkout: Checkout): Place {
-  const path = unfolded(named);
-  const [real, other] = [ledTo(path), ledTo(named)];
-  return { path, spots: [real, other], checkout, worktree: worktreeOf(real, checkout) ?? worktreeOf(other, checkout) };
-}
-const ledTo = (path: string): string => known(resolved(path));
-/**
- * A resolved path as it is named from a folder it lies in, or null where it does not lie there. The disk may take two cases of a name for
- * one, and what is not there yet still has the name it was given: each name below the folder that is one of `names` for the disk is given as that one.
- */
-function namedFrom(folder: string, path: string, names: readonly string[] = []): string | null {
-  if (!holds(folder, path)) return null;
-  const above = folderOf(path);
-  const from = above === path ? null : namedFrom(folder, above, names);
-  return from === null ? folder : pathIn(from, names.find((name) => holds(pathIn(above, name), path)) ?? nameIn(path));
-}
-/** What is asked about Claude Code's memory folders. One of them may itself be a link, so the text of the path counts beside where it leads. */
-function memoryWritten({ path, spots }: Place, claudeHome: string): NonNullable<Found["active"]>["memory"] {
-  const projects = pathIn(claudeHome, "projects");
-  const real = ledTo(projects);
-  return [{ written: [path], projects }, { written: spots.flatMap((spot) => namedFrom(real, spot, ["memory"]) ?? []), projects: real }];
-}
-
-/** What a file says, and null where no file is. A letter that cannot be read stands for itself, so that one of them hides nothing of the rest. */
-async function textAt(path: string): Promise<string | null> {
-  const real = ledTo(path);
-  if (known(standing(real))?.isFile() !== true) return null;
-  const bytes = known(await readBytes(real));
-  return bytes === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
-}
 /** What the change would make of a text, and null where it does not fit it. The harness then makes no change at all. */
 function changed(change: FileWriteCall["change"], text: string): string | null {
   if (change.how === "whole") return change.content.raw;
@@ -229,20 +151,12 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
   const isHeld = entry !== null && roleOf(agentType) !== null;
   return { agent, agentType, agents, guarded: true, entry, needsEntry: worktree !== null, worktree: worktree === null || !isHeld ? null : await ownerOf(worktree, store) };
 }
-/** A worktree is known by its folder's name, and is whose its record says last. One that bionic did not make has no record. */
-async function ownerOf(path: string, store: Store): Promise<Pick<TaskWorktree, "id" | "path" | "agentName">> {
-  const id = parseId("worktree", nameIn(path));
-  if (!id.ok) throw new Error(`the worktree ${path} has a name that is no id`);
-  const last = (await recordAt(worktreeOwner, { worktree: id.value }, store, failsOnUnread)).at(-1);
-  return { id: id.value, path, agentName: last?.agentName ?? null };
-}
-
 // ---- what the principal is asked about
 
 async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
-  const file = ledTo(pathIn(main, ".bionic/config.yaml"));
+  const file = known(resolved(pathIn(main, ".bionic/config.yaml")));
   if (!spots.some((spot) => holds(file, spot))) return null;
-  const text = (await textAt(file)) ?? "";
+  const text = known(await readAnyText(file)) ?? "";
   const then = changed(change, text);
   if (then === null) return null;
   const [before, after] = [askedBy(text), askedBy(then)];
@@ -252,15 +166,6 @@ async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, 
   return saidBy(holdsNow) === saidBy(after) ? null : { before: holdsNow, after, faults: after.faults, isAgent, prompt: before.asks ? "on" : "off-unconfirmed" };
 }
 const saidBy = ({ asks, commands, faults }: ReturnType<typeof askedBy>): Digest => digestOfValue({ asks, commands: commands.map((one) => ({ ...one })), faults: faults.map((one) => ({ ...one })) });
-/** What a configuration says of the question, with what is wrong in its list whatever line that stands on. */
-function askedBy(text: string): { readonly asks: boolean; readonly commands: NonNullable<Configuration["values"]["screen-commands"]>; readonly faults: Configuration["faults"] } {
-  const read = readConfiguration<never>({ ok: true, value: bytesOf(text) });
-  if (!read.ok) throw new Error(`the configuration was not read: ${read.error.why}`);
-  if (!read.value.found) return { asks: true, commands: [], faults: [] };
-  const { values, faults } = read.value.value;
-  return { asks: values["permission-screen"] !== "off", commands: values["screen-commands"] ?? [], faults: faults.flatMap((one) => ("key" in one && one.key === "screen-commands" ? [{ ...one, line: 0 }] : [])) };
-}
-
 // ---- the documents of a run
 
 const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
@@ -274,7 +179,7 @@ type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPla
  */
 async function documentWritten(write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
   const { path, spots: [real] } = at;
-  for (const spot of new Set([pathIn(ledTo(folderOf(path)), nameIn(path)), real])) {
+  for (const spot of new Set([pathIn(known(resolved(folderOf(path))), nameIn(path)), real])) {
     const found = await documentIn(namedFrom("/", spot, [".bionic"]) ?? spot, write, at, store);
     if (found !== null && (found.document !== null || found.place?.stands !== "there")) return found;
   }
@@ -284,14 +189,14 @@ async function documentIn(spot: string, write: ReportedWrite, at: Place, store: 
   const { path, checkout: { main }, worktree } = at;
   const { path: file, change } = write.fileWrite;
   const folder = documentsOf({ main });
-  const [place, name, docs] = [folderOf(spot), nameIn(spot), ledTo(folder)];
+  const [place, name, docs] = [folderOf(spot), nameIn(spot), known(resolved(folder))];
   if (worktree === null && !isOfProject(place, main)) return null;
 
   const [kind = "", ...below] = namedFrom(docs, spot, RUN_FOLDERS)?.slice(docs.length + 1).split("/") ?? [];
   const isUnder = kind !== "";
   if (isUnder && !(RUN_FOLDERS.includes(`${kind}/`) && isRuns(name))) return null;
 
-  const present = await textAt(path);
+  const present = known(await readAnyText(path));
   const then = present === null && change.how !== "whole" ? null : changed(change, present ?? "");
   const text = then ?? present;
   if (!isUnder) {
@@ -324,16 +229,6 @@ async function isTrackedByGit(folder: string, file: string): Promise<boolean> {
   return answer.ok && answer.value;
 }
 
-function documentOf(text: string): WrittenDocument {
-  const read = readWrittenDocument({ ok: true, value: bytesOf(text) });
-  if (!read.ok || !read.value.found) throw new Error("a text was not read as a document");
-  return read.value.value;
-}
-async function documentAt(path: string): Promise<WrittenDocument | null> {
-  const text = await textAt(path);
-  return text === null ? null : documentOf(text);
-}
-
 interface Texts {
   readonly name: string;
   /** What the file would say, or says where the change does not fit it. Null where no file is and the change makes none. */
@@ -346,53 +241,20 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
   const { main } = checkout;
   const document = documentOf(text ?? "");
   // A session that was started as an agent of some type gives the type in its main thread too, and may write a plan from where it works.
-  const from = isPlan(name) ? { file, byAgent: agent !== null || agentType !== null, worktree: worktreeOf(ledTo(folder), checkout), main } : null;
+  const from = isPlan(name) ? { file, byAgent: agent !== null || agentType !== null, worktree: worktreeOf(known(resolved(folder)), checkout), main } : null;
   const pointsTo = (pointer: string): string => pointedFrom(pointer, checkout);
   const design = async (): Promise<NonNullable<Judged["whole"]>["design"]> => {
     const { design: pointer, adrs } = document.head.values;
     const at = pointer === null ? null : pointsTo(pointer);
     const pointed = at === null ? null : { file: at, document: await documentAt(at) };
-    const found = await Promise.all((adrs ?? []).map(async (stated) => ({ stated, file: pointsTo(stated), isThere: (await textAt(pointsTo(stated))) !== null })));
+    const found = await Promise.all((adrs ?? []).map(async (stated) => ({ stated, file: pointsTo(stated), isThere: known(await readAnyText(pointsTo(stated))) !== null })));
     return { file, document, pointed, found };
   };
   return {
     file, text, document, from,
-    plan: isPlan(name) && then !== null ? await planWritten({ file, document, present, at: ledTo(path), pointsTo }, store) : null,
+    plan: isPlan(name) && then !== null ? await planWritten({ file, document, present, at: known(resolved(path)), pointsTo }, store) : null,
     whole: change.how !== "whole" ? null : { design: name.endsWith(".spec.md") ? await design() : null, owesItsGoal: isRuns(name) && !isRecord(name) && !name.startsWith("continuation"), isRequirements: name.endsWith(".requirements.md") },
   };
-}
-
-interface PlanText {
-  readonly file: string;
-  readonly document: WrittenDocument;
-  readonly present: string | null;
-  readonly at: string;
-  readonly pointsTo: (pointer: string) => string;
-}
-async function planWritten({ file, document, present, at, pointsTo }: PlanText, store: Store): Promise<PlanWritten> {
-  const found = await runOfPlan(at, store);
-  const run = found.is === "read" ? found.run : null;
-  // The design is read by the plan that stands: a waiver is recorded in a run, and a run begins with a plan that is written already.
-  const design = present === null ? null : await designOf(documentOf(present), at, pointsTo);
-  return {
-    file, document, reading: readPlan(document), progress: found.is === "not-read" ? null : progressOf(run),
-    criteria: { plan: document, design: null },
-    choices: { plan: document, design, chosen: (run?.settings ?? []).map(({ setting, value, at: when }) => ({ setting, value, by: "the principal", day: when.slice(0, "2026-01-01".length) })) },
-  };
-}
-
-/** The page a plan names as its design, and where none is there the one that stands for it among the designs, in the same folder and by the same name. */
-async function designOf(document: WrittenDocument, plan: string, pointsTo: PlanText["pointsTo"]): Promise<WrittenDocument | null> {
-  const { header: { design } } = readHeader(document);
-  const [folder, name] = [folderOf(plan), nameIn(plan).slice(0, -".plan.md".length)];
-  return (design === null ? null : await documentAt(pointsTo(design))) ?? documentAt(pathIn(folderOf(folderOf(folder)), `specs/${nameIn(folder)}/${name}.spec.md`));
-}
-
-function progressOf(run: RunState | null): Progress {
-  const tasks = [...(run?.tasks ?? [])];
-  const landed = tasks.flatMap(([task, state]) => (state.is === "landed" ? [{ task, at: state.landed.at }] : [])).toSorted((one, other) => byBytes(one.at, other.at)).map(({ task }) => task);
-  const among = (...states: readonly (typeof tasks)[number][1]["is"][]): Progress["begun"] => tasks.filter(([, { is }]) => states.includes(is)).map(([task]) => task);
-  return { begun: among("working", "ready", "returned"), landed, dropped: among("dropped") };
 }
 
 // ---- what is recorded

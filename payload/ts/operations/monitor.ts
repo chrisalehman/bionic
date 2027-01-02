@@ -17,8 +17,9 @@ import { admissionEntries, endSlots } from "./admission.ts";
 import { apply, type Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
 import { failsOnUnread, tried, valueAt } from "./kept.ts";
+import { changeOf } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
-import { changeOf, type WhatIsSeen, whatIsSeen } from "./seen.ts";
+import { type WhatIsSeen, whatIsSeen } from "./seen.ts";
 
 /** The session the core serves, as an event named it. */
 export interface NamedSession {

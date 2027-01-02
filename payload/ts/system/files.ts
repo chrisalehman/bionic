@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import type { OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
-import { codeOf, holdsGit, isSame, repositoryOver, standing, type Unread, whereThere } from "./paths.ts";
+import { codeOf, holdsGit, isSame, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- reading
 
@@ -27,6 +27,20 @@ export async function readText(path: string): Promise<Result<string | null, Unre
   } catch {
     return failed({ path, code: "not-text" });
   }
+}
+
+/**
+ * What the file says that a path leads to, and null where no file is. A letter that cannot be read stands for itself, so that one of them
+ * hides nothing of the rest: this is for a text that is judged, and never for one that is written back.
+ */
+export async function readAnyText(path: string): Promise<Result<string | null, Unread>> {
+  const real = resolved(path);
+  if (!real.ok) return real;
+  const there = standing(real.value);
+  if (!there.ok) return there;
+  if (there.value?.isFile() !== true) return succeeded(null);
+  const bytes = await readBytes(real.value);
+  return !bytes.ok ? bytes : succeeded(bytes.value === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.value));
 }
 
 // ---- writing
