@@ -111,6 +111,15 @@ describe("NAMED", () => {
     expect(await why(PAGE)).toEqual(["refused", [wordingOfRule({ rule: "run-can-be-read", facts: { run: PAYMENTS, record: "not-read", plan: "read" } })], "refusal"]);
   });
 
+  test("a call with arguments its tool does not take is the tool's to refuse: nobody is asked, and no page is looked for", async () => {
+    const { where } = twoRuns();
+    await using claude = inSession(where, ALONE);
+    for (const [tool, given] of [["run_bind", bind], ["run_resume", resume], ["run_resume", { handoff: "none.md" }]] as const) {
+      const { heard } = await before(claude, tool, { ...given, invented: "zzz" });
+      expect([given, heard.decision, heard.reasons]).toEqual([given, "none", []]);
+    }
+  });
+
   test("a plan is looked for from the folder the call is made in, by where its path leads", async () => {
     const { where } = twoRuns();
     mkdirSync(join(where.project, "docs/plans"), { recursive: true });

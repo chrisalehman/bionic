@@ -124,9 +124,12 @@ interface TakenUp {
   readonly run: RunState | null;
   readonly refusals: readonly Refusal[];
 }
-/** The run that the main thread is to take up in its session by this call: the one of the plan, or of the handoff page, that it was given. */
-async function takenUpBy({ folder, bionicTool: { mayCall, arguments: given } }: BeforeTool, store: Store): Promise<TakenUp> {
-  const [plan, handoff] = mayCall === "main-thread" ? [textOf(given["plan"]), textOf(given["handoff"])] : [null, null];
+/**
+ * The run that the session is to take up by this call: the one of the plan, or of the handoff page, that it was given. A call that does
+ * not direct takes none up, one whose arguments cannot be read among them.
+ */
+async function takenUpBy({ folder, bionicTool: { directs, arguments: given } }: BeforeTool, store: Store): Promise<TakenUp> {
+  const [plan, handoff] = directs ? [textOf(given["plan"]), textOf(given["handoff"])] : [null, null];
   if (handoff !== null) {
     const handed = await handedPage(pathIn(folder, handoff), store);
     return "unread" in handed
