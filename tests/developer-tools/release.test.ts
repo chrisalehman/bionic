@@ -206,11 +206,11 @@ describe("RELEASE", () => {
 
   test("a find names the commit that brought it, and how it is taken out of the files or of the history", async () => {
     const made = version({}, { "a.md": `\n\n\n${KEPT}${KEPT}` });
-    commit(made, { "b \"é.ts": `\n\n\n${KEPT}\n${KEPT}` });
-    const [brought, name] = [shortHead(made), '"b \\"\\303\\251.ts"'];
+    commit(made, { "b\t\"é.ts": `\n\n\n${KEPT}\n${KEPT}` });
+    const [brought, name] = [shortHead(made), '"b\\011\\"\\303\\251.ts"'];
     expect((await refusalsOf(made)).slice(1)).toEqual(["HIT entry=2 at blob <id> line 4", "HIT entry=2 at blob <id> line 6"]);
     expect(await toldUnder(made)).toEqual([`  in commit ${brought} path ${name}`, `  fix: take it out of ${name}, commit, and search again`]);
-    commit(made, { "b \"é.ts": "\n" });
+    commit(made, { "b\t\"é.ts": "\n" });
     expect(await toldUnder(made)).toEqual([`  in commit ${brought} path ${name}`, outOfHistory(name, `${brought}^..main`, brought)]);
     git(made.folder, "checkout", "-q", "--detach");
     expect((await toldUnder(made))[1]).toBe(outOfHistory(name, `${brought}^..<branch>`, brought));

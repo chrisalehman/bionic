@@ -54,8 +54,9 @@ describe("COST", () => {
     expect(Number(/^count: \d+ seconds, (\d+) programs started, ended with 3; a count is of every program started on the machine /.exec(counted)?.[1])).toBeGreaterThanOrEqual(STARTS);
     const one = spawnSync(process.execPath, [join(ROOT, "tools/ts/test.ts"), "--count", "/usr/bin/false"], { cwd: folder, encoding: "utf8" });
     expect([one.status, one.stdout.startsWith("count: 0 seconds, ")]).toEqual([1, true]);
+    const began = performance.now();
     const killed = await costOf(["/bin/sh", "-c", "kill -9 $$"], folder);
-    expect([killed.code, killed.seconds < 30]).toEqual([137, true]);
+    expect([killed.code, killed.seconds * 1_000 <= performance.now() - began]).toEqual([137, true]);
     await expect(costOf([join(folder, "no-such-program")], folder)).rejects.toThrow("ENOENT");
   });
 });
