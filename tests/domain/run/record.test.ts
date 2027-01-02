@@ -45,7 +45,7 @@ const EMPTY: RunState = {
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
-  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
 // ---- what an entry is made of
@@ -301,6 +301,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the last for an action and what it is about stands, with its facts", entries: [acknowledged("T4", PLAN), acknowledged("T5", PLAN), acknowledged("T4", DESIGN)], gives: (_, other, last) => ({ pendingActionsAcknowledged: [last, other] }) },
   ],
   "notification-sent": [{ does: "each one is held", entries: [{ kind: "notification-sent", about: "the run", failure: "no answer" }], gives: (...all) => ({ notifications: all }) }],
+  "handoff-written": [{ does: "each page is held, the last one last", entries: ["/w/a.md", "/w/b.md"].map((page) => ({ kind: "handoff-written", page }) as const), gives: (...all) => ({ handoffs: all }) }],
   "close-out-part-done": [{ does: "each part is held", entries: [{ kind: "close-out-part-done", part: "worktrees" }], gives: (...all) => ({ closeOutParts: all }) }],
   "close-out-call-ended": [{ does: "each ending is held", entries: [{ kind: "close-out-call-ended", closeOut: idOf("close-out", "1") }], gives: (...all) => ({ closeOutCallsEnded: all }) }],
   "run-closed": [{ does: "the run is closed, and what stood on it stays", entries: [halt("stop"), starts(), closes], gives: (stands, started, closed) => ({ ...task("working", { started }), halt: stands, closed }) }],
