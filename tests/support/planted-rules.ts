@@ -64,4 +64,4 @@ export const questions = (...words: readonly string[]): readonly Question[] => J
 export const context = (...words: readonly string[]): readonly AddedContext[] => JSON.parse(said("planted-context", "tell", words)) as readonly AddedContext[];
 
 /** An answer that says nothing, to add to. */
-export const SILENT = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
+export const SILENT = { refusals: [], questions: [], context: [], found: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;

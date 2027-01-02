@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { fixedName, type OwnedPath } from "../payload/ts/core/ids.ts";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
-import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind } from "../payload/ts/system/git.ts";
+import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind, type Setting } from "../payload/ts/system/git.ts";
 import { protectedStore, worktreesFolder } from "../payload/ts/system/owned.ts";
 import { gitFolderOver } from "../payload/ts/system/paths.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
@@ -74,18 +74,29 @@ function repository(links?: { readonly first: string; readonly later: string }):
 
 /** git's refusal of a merge it could not finish. */
 const STOPPED = Symbol("stopped");
+/** The settings of a repository as git prints them in lines, with those of the file that one of this machine may ship with, which has no scope: a test's own git is told to leave that file out. */
+const settingsOf = (folder: string): readonly Setting[] =>
+  spawnSync("env", ["-u", "GIT_CONFIG_NOSYSTEM", "git", "config", "--list", "--show-scope", "--show-origin"], { cwd: folder, encoding: "utf8" }).stdout.split("\n").flatMap((line) => {
+    const [, scope, file = "", name = "", value = ""] = /^(local|unknown)\tfile:([^\t]+)\t([^=]+)=(.*)$/.exec(line) ?? [];
+    return scope === undefined ? [] : [{ name, value, file, scope: scope === "unknown" ? "unknown" : "repository" }];
+  });
+
 /** One of each command of the list, and what it does where nothing stops it. They follow on from each other. */
 type Sample = readonly [command: GitCommand<unknown>, gives: unknown, before?: () => void];
 function samples({ clone, bare, place, folder, first, main, task, clash }: Repository): Readonly<Record<keyof typeof COMMANDS, readonly Sample[]>> {
   const landing = folder("landing");
   return {
     top: [[COMMANDS.top(folder("behind")), folder("behind")]],
-    settings: [[COMMANDS.settings(clone), git(clone, "config", "--local", "--list").split("\n").map((line) => ({ name: line.slice(0, line.indexOf("=")), value: line.slice(line.indexOf("=") + 1), file: ".git/config" }))]],
+    settings: [[COMMANDS.settings(clone), settingsOf(clone)]],
     nested: [[COMMANDS.nested(clone), []]],
     status: [[COMMANDS.status(clone), []]],
     tracks: [[COMMANDS.tracks(clone, { file: "a.txt" }), true], [COMMANDS.tracks(clone, { file: "none.txt" }), false], [COMMANDS.tracks(clone, { file: "*.txt" }), false]],
     commitAt: [[COMMANDS.commitAt(clone, { name: "HEAD" }), main], [COMMANDS.commitAt(clone, { name: "refs/heads/task" }), task], [COMMANDS.commitAt(clone, { name: "none" }), null], [COMMANDS.commitAt(clone, { name: "--help" }), null]],
     commitsSince: [[COMMANDS.commitsSince(clone, { branch: "main", since: first }), [main]], [COMMANDS.commitsSince(clone, { branch: "main", since: main }), []]],
+    changesSince: [[COMMANDS.changesSince(clone, { branch: "main", since: first }), [{ commit: main, paths: ["a.txt"] }]], [COMMANDS.changesSince(clone, { branch: "main", since: main }), []]],
+    commitsAhead: [[COMMANDS.commitsAhead(folder("behind"), { of: main }), 0], [COMMANDS.commitsAhead(clone, { of: first }), 1]],
+    filesAhead: [[COMMANDS.filesAhead(folder("behind"), { of: main }), []], [COMMANDS.filesAhead(clone, { of: task }), ["a.txt"]]],
+    filesAt: [[COMMANDS.filesAt(folder("behind"), { commit: task }), [".gitattributes", "a.txt", "b.txt"]]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     lineage: [[COMMANDS.lineage(clone, { from: main, since: first }), [{ commit: main, tree: git(clone, "rev-parse", `${main}^{tree}`), parents: [first] }]], [COMMANDS.lineage(clone, { from: main, since: main }), []]],
     mergedTree: [[COMMANDS.mergedTree(clone, { into: first, commit: task }), git(clone, "rev-parse", `${task}^{tree}`)], [COMMANDS.mergedTree(clone, { into: task, commit: clash }), git(clone, "merge-tree", "--write-tree", task, clash)], [COMMANDS.mergedTree(clone, { into: main, commit: clash }), null]],
@@ -321,6 +332,8 @@ describe("GIT-CHILD", () => {
     const other: Readonly<Record<string, unknown>> = {
       status: failed({ why: "names-a-program", settings }),
       nested: succeeded(["x"]),
+      // It is listed by its path alone, as the commit holds it.
+      filesAt: succeeded([".gitattributes", "a.txt", "b.txt", "x"]),
     };
     planted.forget();
     for (const { asked, gives, gave } of await walk(one, (asked) => { if (asked === "addWorktree") fill(one.folder("landing"), "moved"); })) {
@@ -419,7 +432,8 @@ describe("GIT-CHILD", () => {
           appendFileSync(join(one.clone, ".git/objects/info/alternates"), `${join(other, ".git/objects")}\n`);
           if (isOld) beforeLazyFetches();
           for (const command of [
-            COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }),
+            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
             COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
           ] as const) {
             await ask<unknown>(command);
@@ -540,6 +554,50 @@ describe("LIST", () => {
     expect(await ask(COMMANDS.status(join(clone, "deep")))).toEqual(succeeded([{ path: "a.txt", state: "changed" }]));
   }, LIMIT);
 
+  test("the changes of a branch are one for each commit on it, the oldest first, with what a merge brought under the merge", async () => {
+    const { clone, main, task } = repository();
+    git(clone, "merge", "-q", "--no-ff", "-m", "a landing", "task");
+    const merged = at(clone, "main");
+    git(clone, "commit", "-q", "--allow-empty", "-m", "nothing");
+    mkdirSync(join(clone, "deep"));
+    writeFileSync(join(clone, "deep", "\nünusual "), "");
+    git(clone, "mv", "a.txt", "deep/moved.txt");
+    git(clone, "add", "deep");
+    git(clone, "commit", "-q", "-m", "a move");
+    // Settings that change how git lists a change: none of them may change what is read.
+    for (const [name, value] of [["log.diffMerges", "separate"], ["diff.renames", "copies"], ["diff.relative", "true"], ["log.showSignature", "true"], ["core.quotePath", "true"]] as const) git(clone, "config", name, value);
+    expect(await ask(COMMANDS.changesSince(join(clone, "deep"), { branch: "main", since: main }))).toEqual(succeeded([
+      { commit: merged, paths: ["b.txt"] }, { commit: at(clone, "main^"), paths: [] }, { commit: at(clone, "main"), paths: ["a.txt", "deep/\nünusual ", "deep/moved.txt"] },
+    ]));
+    expect(await ask(COMMANDS.filesAt(join(clone, "deep"), { commit: at(clone, "main") }))).toEqual(succeeded([".gitattributes", "b.txt", "deep/\nünusual ", "deep/moved.txt"]));
+    expect(await ask(COMMANDS.commitsAhead(clone, { of: main }))).toEqual(succeeded(4));
+    expect(await ask(COMMANDS.commitsAhead(clone, { of: task }))).toMatchObject(succeeded(4));
+  }, LIMIT);
+
+  test("the files a worktree's commits change are told from the commit it has in common with another, each as it stands now", async () => {
+    const { clone, main, task } = repository();
+    git(clone, "checkout", "-q", "task");
+    const change = (folder: string, name: string, text: string): void => { mkdirSync(join(clone, folder), { recursive: true }); writeFileSync(join(clone, folder, name), text); git(clone, "add", "."); git(clone, "commit", "-q", "-m", "a change"); };
+    const LONG = Array.from({ length: 20 }, (_, line) => `line ${line}\n`).join("");
+    change("deep", "moved.txt", LONG);
+    const before = at(clone, "HEAD");
+    change("deep", "\nünusual ", "1\n");
+    change(".", "back.txt", "1\n");
+    unlinkSync(join(clone, "back.txt"));
+    git(clone, "add", "back.txt");
+    git(clone, "mv", "deep/moved.txt", "deep/now.txt");
+    git(clone, "commit", "-q", "-m", "a move");
+    writeFileSync(join(clone, "not-committed.txt"), "");
+    for (const [name, value] of [["diff.renames", "false"], ["diff.relative", "true"], ["core.quotePath", "true"], ["diff.noprefix", "true"]] as const) git(clone, "config", name, value);
+    expect(await ask(COMMANDS.filesAhead(join(clone, "deep"), { of: before }))).toEqual(succeeded(["deep/\nünusual ", "deep/now.txt"]));
+    expect(await ask(COMMANDS.filesAhead(clone, { of: task }))).toEqual(succeeded(["deep/\nünusual ", "deep/now.txt"]));
+    // What the other one changed since is not this worktree's.
+    expect(await ask(COMMANDS.filesAhead(clone, { of: main }))).toEqual(succeeded(["b.txt", "deep/\nünusual ", "deep/now.txt"]));
+    git(clone, "checkout", "-q", "--orphan", "apart");
+    git(clone, "commit", "-q", "--allow-empty", "-m", "nothing in common");
+    expect(await ask(COMMANDS.filesAhead(clone, { of: main }))).toMatchObject({ ok: false });
+  }, LIMIT);
+
   test("a branch moves from the commit it is expected at, and stays where it is when it stands elsewhere", async () => {
     const { clone, first, main, task } = repository();
     expect(await ask(COMMANDS.moveBranch(clone, { branch: "side", from: task, to: main }))).toMatchObject(failed({ why: "refused" }));
@@ -620,7 +678,7 @@ describe("EDGE", () => {
   const READS: Readonly<Record<keyof typeof COMMANDS, null | { readonly usual: string; readonly odd: readonly (readonly [text: string, line: string])[] }>> = {
     top: { usual: "/a b/c\n", odd: [["a/b\n", "a/b"], ["/a\uFFFD\n", "/a\uFFFD"], ["/a", "/a"], ["/a\n/b\n", "/a\n/b\n"], ["", ""]] },
     settings: {
-      usual: "system\0file:/etc/gitconfig\0a.b\nc\0local\0file:.git/config\0filter.a\nb\0worktree\0file:/w\0x.Y z.v\0",
+      usual: "unknown\0file:/Library/git-core/gitconfig\0credential.helper\nosxkeychain\0system\0file:/etc/gitconfig\0a.b\nc\0local\0file:.git/config\0filter.a\nb\0worktree\0file:/w\0x.Y z.v\0",
       odd: [
         ["local\0file:.git/config\0a.b\nc\0elsewhere\0file:a\0a.b\nc\0", "elsewhere"], ["local\0.git/config\0a.b\nc\0", ".git/config"],
         ["local\0file:.git/config\0no name\nc\0", "no name\nc"], ["local\0file:.git/config\0", ""], ["local\0file:.git/config\0a.b\nc", "a.b\nc"],
@@ -645,6 +703,13 @@ describe("EDGE", () => {
       odd: [[`${ID} ${ID}\n`, `${ID} ${ID}`], [`${ID} ${ID} ${ID} \n`, `${ID} ${ID} ${ID} `], [`${ID} tree ${ID}\n`, `${ID} tree ${ID}`], [`${ID} ${ID} ${ID} HEAD\n`, `${ID} ${ID} ${ID} HEAD`], [`${ID} ${ID} ${ID}`, `${ID} ${ID} ${ID}`]],
     },
     mergedTree: { usual: `${ID}\n`, odd: [[`${ID}\nCONFLICT\n`, "CONFLICT"], [`${ID.slice(1)}\n`, ID.slice(1)], [ID, ID], ["", ""]] },
+    changesSince: {
+      usual: `\0${ID}\0\na b.txt\0d/\uFFFD\0\0${ID}\0\0${ID}\0\n\nc\0`,
+      odd: [[`${ID}\0\na\0`, ID], [`\0${ID.slice(1)}\0\na\0`, ID.slice(1)], [`\0${ID}\0a\0`, "a"], [`\0${ID}\0\na`, "\na"], ["\0", ""], [`\0${ID}\0\n\0`, "\n"], [`\0${ID}\0\0`, ""]],
+    },
+    commitsAhead: { usual: "12\n", odd: [["-1\n", "-1"], ["1.5\n", "1.5"], ["3", "3"], ["", ""], ["1\n2\n", "1\n2\n"]] },
+    filesAhead: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
+    filesAt: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     worktrees: {
       usual: `worktree /a\0HEAD ${ID}\0branch refs/heads/b/c\0\0worktree /d\0HEAD ${ID}\0detached\0locked for a reason\0prunable\0\0worktree /e\0bare\0\0`,
@@ -661,7 +726,7 @@ describe("EDGE", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
-      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
@@ -692,6 +757,60 @@ describe("EDGE", () => {
     const nested = odd("ls-files", "odd\0");
     expect(await ask(COMMANDS.status(clone))).toEqual(failed({ why: "not-understood", said: { raw: "odd" } }));
     expect(nested.asked().some((words) => words.includes(" status "))).toBe(false);
+  });
+
+  describe("a setting whose scope git cannot name", () => {
+    /** What Apple's git prints first in every folder: two settings of the file it ships with. */
+    const FILE = "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig";
+    const setting = (origin: string, text: string): string => `unknown\0${origin}\0${text}\0`;
+    const shipped = (file: string): string => setting(`file:${file}`, "credential.helper\nosxkeychain") + setting(`file:${file}`, "init.defaultbranch\nmain");
+    const LOCAL = "local\0file:.git/config\0core.bare\nfalse\0";
+
+    test("stops nothing where its file lies outside the repository", async () => {
+      const { clone, folder, main } = repository();
+      const beside = join(fresh(), "gitconfig");
+      for (const file of [FILE, "/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig", beside, `${clone}-beside/gitconfig`]) {
+        odd("config", shipped(file) + setting(`file:${file}`, "includeif.onbranch:new.path\nmore") + LOCAL);
+        for (const from of [clone, folder("behind")]) expect(await ask(COMMANDS.status(from))).toEqual(succeeded([]));
+        // No worktree stands here, though the repository does.
+        expect(await ask(COMMANDS.commitAt(join(clone, ".git"), { name: "refs/heads/main" }))).toEqual(succeeded(main));
+      }
+      const outside = await ask(COMMANDS.commitAt(fresh(), { name: "HEAD" }));
+      expect(outside).toMatchObject(failed({ why: "refused", code: 128 }));
+    }, LIMIT);
+
+    test("is judged as one of the repository's where its file lies inside it, by whatever name, or is not a whole path", async () => {
+      const one = repository();
+      const { clone } = one;
+      const outside = fresh();
+      // A link out of the repository is the repository's word, and a link into it leads to the repository's file.
+      symlinkSync(join(outside, "gitconfig"), join(clone, "leads-out"));
+      symlinkSync(clone, join(outside, "leads-in"));
+      // One worktree lies in the checkout it was made from, and one beside it.
+      const [behind, apart] = [one.folder("behind"), join(outside, "apart")];
+      git(clone, "worktree", "add", "-q", "--detach", apart, one.first);
+      const inside: readonly (readonly [from: string, file: string, named?: string])[] = [
+        [clone, join(clone, ".git/config")], [clone, join(clone, "deep/gitconfig")], [clone, join(clone, "leads-out")], [clone, join(outside, "leads-in/gitconfig")],
+        [clone, ".git/config", join(clone, ".git/config")], [behind, join(behind, "gitconfig")], [behind, join(clone, ".git/gitconfig")], [behind, join(clone, "gitconfig")],
+        [apart, join(apart, "gitconfig")], [apart, join(clone, "gitconfig")],
+      ];
+      for (const [from, file, named = file] of inside) {
+        odd("config", shipped(FILE) + setting(`file:${file}`, "filter.a.clean\nplanted") + LOCAL);
+        expect(await ask(COMMANDS.status(from))).toEqual(failed({ why: "names-a-program", settings: [{ name: "filter.a.clean", file: named }] }));
+        odd("config", shipped(FILE) + setting(`file:${file}`, "includeif.onbranch:new.path\nmore") + LOCAL);
+        expect(await ask(COMMANDS.addWorktree(from, { at: one.place("landing"), branch: null, commit: one.main }))).toEqual(failed({ why: "on-a-condition", settings: [{ name: "includeif.onbranch:new.path", file: named }] }));
+      }
+    }, LIMIT);
+
+    test("is a line git never prints where no file is named, as it is for one of the repository's", async () => {
+      const { clone } = repository();
+      for (const scope of ["unknown", "local"]) {
+        for (const origin of ["", "command line:", "blob:HEAD:.gitmodules", "standard input:"]) {
+          odd("config", `${scope}\0${origin}\0credential.helper\nosxkeychain\0`);
+          expect(await ask(COMMANDS.status(clone))).toEqual(failed({ why: "not-understood", said: { raw: origin } }));
+        }
+      }
+    }, LIMIT);
   });
 
   test("git is started in the folder it is for, by a list of arguments, and with no name of git's own from the environment of the call", async () => {

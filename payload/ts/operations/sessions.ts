@@ -1,12 +1,15 @@
-// What the store holds of sessions, gathered for whoever handles an event or a tool call. It reads the files; what the entries
-// add up to is the domain's to say.
-import type { SessionId } from "../core/ids.ts";
+// What the store holds of sessions, gathered for whoever handles an event or a tool call, and the one way an entry is added to it. It
+// reads the files; what the entries add up to is the domain's to say.
+import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { agentCallsOf, recordsToRead, sessionState, stopRequestsOf } from "../domain/agents/session-state.ts";
 import type { SessionState } from "../domain/agents/types.ts";
 import { agentJoin } from "../formats/claims/agent-join.ts";
+import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
-import { sessionRecord } from "../formats/records/session-record.ts";
+import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
 import type { Store } from "../system/store.ts";
+import type { Working } from "./apply.ts";
+import { byThisCore } from "./caller.ts";
 import { failsOnUnread, idsKept, type OnUnread, recordAt, valueAt, valuesOf } from "./kept.ts";
 
 /** The state of a session, for a rule to rest on. A damaged line may be the very one the rule would rest on, so with one there is none. */
@@ -35,3 +38,7 @@ async function stateOf(session: SessionId, store: Store, unread: OnUnread): Prom
   ]);
   return sessionState(session, { records, joins, used });
 }
+
+/** Adds an entry to the session's record, by the tool call that led to it where there is one. */
+export const addToSession = (session: SessionId, entry: SessionEntry["entry"], working: Working, call: ToolCallId | null = null): Promise<ChangeResult> =>
+  byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call, override: null, entry }));
