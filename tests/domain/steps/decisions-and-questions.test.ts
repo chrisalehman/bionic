@@ -501,6 +501,8 @@ describe("what-an-open-question-waits-on", () => {
   test("an approval given after the question settles it, one from before does not, and neither does a task still waiting", () => {
     expect(approval({ given: approved(11) })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ given: approved(10) })).toEqual(principal);
+    // One given in advance is a yes to what comes after it.
+    expect(approval({ given: { ...approved(9), early: true } })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ tasks: ["landed", "pending"] })).toEqual(principal);
     expect(approval({})).toEqual(principal);
   });
