@@ -288,6 +288,10 @@ describe("MESSAGE", () => {
     expect(reached({ own: others, joined: all }, "writer")).toBe("a2");
     expect([reached({ own: others, joined: all }, "a5"), reached({ own: others, joined: all }, "a5", OTHER_RUN)]).toEqual([null, "a5"]);
   });
+  test("the harness's reference after a name or an id takes nothing from it, and a name that is written with one is that name", () => {
+    expect([reached({ own, joined }, "writer [3fa9c1]"), reached({ own, joined }, "a1 [3fa9c1]"), reached({ own, joined }, "nobody [3fa9c1]")]).toEqual(["a2", "a1", null]);
+    expect(reached({ own: [...own, [5, started("five", { name: "writer [3fa9c1]" })]], joined: [...joined, ["five", "a5", 1]] }, "writer [3fa9c1]")).toBe("a5");
+  });
   test("an id goes before a name that is written like it", () => {
     expect(reached({ own: [...own, [5, started("five", { name: "a1" })]], joined: [...joined, ["five", "a5", 30]] }, "a1")).toBe("a1");
   });

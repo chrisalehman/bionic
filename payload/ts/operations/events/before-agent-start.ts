@@ -1,6 +1,7 @@
 // What the event before an agent's start does: it gathers what the brief, the plan, the disk, git and the store say of the start, asks the
 // rules in their order, and where none refuses asks for the machine's room and makes the agent's entry. Every rule is asked, so that one
-// answer says all that is to be mended. What the answer rests on and cannot be read refuses the start.
+// answer says all that is to be mended. A message sets an agent to work that is on the list already, so of it only the room is asked.
+// What the answer rests on and cannot be read refuses the start, and the message.
 import type { AgentStartCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import { type AgentId, type Id, parseId, type SessionId, type TaskId, type ToolCallId, type WorktreeId } from "../../core/ids.ts";
@@ -9,8 +10,10 @@ import { type Digest, digestOf } from "../../core/text/digest.ts";
 import { folderOf, isUnder, isWithin, nameIn, pathIn } from "../../core/text/paths.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { coresForAWritingAgent, noWritingAgentWithoutRoom, roomOfTheMachine } from "../../domain/admission/load-rules.ts";
+import { messageTakesASlot } from "../../domain/admission/slot-rules.ts";
 import { timesOfCommands } from "../../domain/admission/slots.ts";
 import { noMoreWritingAgentsThanAllowed, noStartUnderAHalt, writingAgentsAllowed } from "../../domain/admission/start-rules.ts";
+import type { SlotRequest } from "../../domain/admission/types.ts";
 import { placesTaken, takesAPlace } from "../../domain/admission/who-starts.ts";
 import { briefNamedIn, readBrief } from "../../domain/agents/brief-reader.ts";
 import {
@@ -18,11 +21,11 @@ import {
   noStartWithArtifactOutside, noStartWithBriefOfAnother, noStartWithChangedBrief, noStartWithFilesNotUnderstood, noStartWithoutArtifact, noStartWithoutDuration, noStartWithoutItsBrief,
   noStartWithoutSearchForReuse, taskOfStart,
 } from "../../domain/agents/briefs.ts";
-import { agentsHeld, beforeTheStart, entryOfAgent } from "../../domain/agents/entries.ts";
+import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, isOpen } from "../../domain/agents/entries.ts";
 import { isReadOnly } from "../../domain/agents/roles.ts";
 import { agentListNotRead, noAgentStartedFromWorktree, noAgentWorkWithoutEntry, noForegroundStartOfRoleAgent, noNameInUse, noWritingAgentStartedByAgent, oneWritingAgentForTask } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
-import type { ActiveSession, AgentEntry, Brief, SessionState } from "../../domain/agents/types.ts";
+import type { ActiveSession, AgentEntry, Brief, JoinedAgentEntry, SessionState } from "../../domain/agents/types.ts";
 import type { AddedContext, Refusal } from "../../domain/declared.ts";
 import { noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue } from "../../domain/landing/full-test-runs.ts";
 import type { Plan, Task } from "../../domain/plan/types.ts";
@@ -31,6 +34,7 @@ import { stateOfTask } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { runOfCall } from "../../domain/run/session.ts";
+import type { RunState } from "../../domain/run/types.ts";
 import { approvalIn, PLAN } from "../../domain/steps/approvals.ts";
 import { taskHasTheApprovalsItWaitsFor, writingAgentStartsOnAnApprovedPlan } from "../../domain/steps/condition-rules.ts";
 import { addEntry, type ChangeResult, notKept, writeDocument } from "../../formats/change.ts";
@@ -226,8 +230,7 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
   const others = await otherSessionsOf(id, store, (one) => unread.add(one));
   const open = await openRunOfCall(session, agent === null ? null : entryOfAgent(agent, session.agents.entries.values()), store);
   const run = open === null ? null : await runUnderWay(open, id, store);
-  const underWay = run === null ? null : await tried(planUnderWay(run));
-  const read = underWay?.ok === true && underWay.value.text !== null ? underWay.value : null;
+  const { read, reading } = run === null ? { read: null, reading: null } : await planOf(run);
   const plan = read?.plan ?? null;
 
   const { text, named, file } = await textOf(start, where, run, store);
@@ -244,12 +247,11 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
   const approvals = run === null || plan === null ? [] : await approvalsOf(run, plan.header);
   const followed = run === null || plan === null ? null : await followedBranchOf(run, plan, agentsIn(asked));
   const runs = followed?.runs ?? null;
-  const takesOne = agent === null && (task === null ? writes : takesAPlace(task)) && runs !== null && noStartWhileAFullTestRunIsDue.decide(runs) === null;
+  const takesOne = agent === null && isInAPlace(start.agentType, task) && runs !== null && noStartWhileAFullTestRunIsDue.decide(runs) === null;
   const artifact = brief.artifact !== null && "path" in brief.artifact ? ledTo(brief.artifact.path, where) : null;
   const { main } = where.checkout;
   return {
-    ...asked, runs,
-    reading: run === null || underWay === null ? null : { run: run.run.run, record: "read", plan: !underWay.ok ? "not-read" : read === null ? "absent" : "read" },
+    ...asked, runs, reading,
     approved: plan === null ? null : { agentType: start.agentType ?? "", writes, isPrototype: brief.isPrototype, plan: approvalIn(approvals, PLAN) },
     unbound: run === null && writes ? await unboundIn(session, store) : null,
     // No entry holds an approval the principal was asked for and did not give.
@@ -260,6 +262,14 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
     prototype: { brief, name: start.name, worktree: own, ...prototype },
   };
 }
+/** The plan of a run, null where there is none to go by, and what the rule on a run that cannot be read is asked of it. */
+async function planOf(run: RunUnderWay): Promise<{ readonly read: Awaited<ReturnType<typeof planUnderWay>> | null; readonly reading: InputOf<typeof runCanBeRead> }> {
+  const found = await tried(planUnderWay(run));
+  const read = found.ok && found.value.text !== null ? found.value : null;
+  return { read, reading: { run: run.run.run, record: "read", plan: !found.ok ? "not-read" : read === null ? "absent" : "read" } };
+}
+/** Whether an agent takes a place among those that write: by its task, and where it has none by its role. */
+const isInAPlace = (role: string | null, task: Task | null): boolean => (task === null ? !isReadOnly(role) : takesAPlace(task));
 const agentsIn = ({ session, others }: Sessions): readonly AgentEntry[] => agentsHeld([session, ...others]).map(({ entry }) => entry);
 
 /** The runs of the project, where the session directs none and one of them is open. It may be meant to be this session's, and a session whose own run is closed is not taken to mean it. */
@@ -322,14 +332,16 @@ async function trackedIn(main: string): Promise<readonly string[]> {
 
 // ---- the places of agents that write, and the machine's room
 
-interface Room {
+interface MachineRoom {
   /** The tasks that were begun, are not over and take a place among those that write. */
   readonly open: readonly TaskId[];
+  readonly asked: InputOf<typeof noWritingAgentWithoutRoom>;
+  readonly capacity: WorkAsking["room"];
+}
+interface Room extends MachineRoom {
   /** Null where no task of the plan is started. */
   readonly places: InputOf<typeof noStartPastTheNextFullTestRun> | null;
-  readonly asked: InputOf<typeof noWritingAgentWithoutRoom>;
   readonly allowed: InputOf<typeof noMoreWritingAgentsThanAllowed>["allowed"];
-  readonly capacity: WorkAsking["room"];
 }
 type OfARun = Asked & { readonly run: RunUnderWay };
 interface Limits {
@@ -338,24 +350,30 @@ interface Limits {
   readonly followed: BranchFollowed;
   readonly askedAt: Timestamp;
 }
-async function roomFor(asked: OfARun & { readonly plan: Plan }, { set, followed: { followed, begunTasks }, askedAt }: Limits, working: Working): Promise<Room> {
+async function roomFor(asked: OfARun & { readonly plan: Plan }, { set, followed, askedAt }: Limits, working: Working): Promise<Room> {
   const { run, plan, task } = asked;
-  const open = begunTasks.filter(takesAPlace).map(({ id }) => id);
-  const [entries, costs] = await Promise.all([settledEntries(working.clock.now(), working.store), costsMeasured(working.store)]);
-  const atWork = atWorkBeside(asked, { open, entries, session: asked.session, others: asked.others });
-  const one = { needs: coresForAWritingAgent.decide({ costs, plan: run.begun.plan }), ...timesOfCommands(entries, working.clock.now()), atWork };
-  const machine = await machineNow({ entries, costs, askedAt, isShortOfCores: (now) => noWritingAgentWithoutRoom.decide({ ...one, machine: now })?.why === "cores" }, working);
-  return {
-    open, places: task === null ? null : { branch: followed, task: task.id, open }, asked: { ...one, machine },
-    allowed: writingAgentsAllowed.decide({ set, scale: plan.header.scale }), capacity: roomOfTheMachine.decide(machine),
-  };
+  const entries = await settledEntries(working.clock.now(), working.store);
+  const room = await machineRoomFor({ run, task, agents: agentsIn(asked), entries }, { followed, askedAt }, working);
+  return { ...room, places: task === null ? null : { branch: followed.followed, task: task.id, open: room.open }, allowed: writingAgentsAllowed.decide({ set, scale: plan.header.scale }) };
 }
-interface AtWork extends Pick<Room, "open">, Sessions {
+/** An agent that is to be set to work, by its task, and who else there is. */
+interface ToSetToWork extends Pick<OfARun, "run" | "task"> {
+  /** Every other agent, each once. */
+  readonly agents: readonly AgentEntry[];
+  /** Admission control's record. */
   readonly entries: Awaited<ReturnType<typeof admissionEntries>>;
 }
-/** Who takes a place in the run beside this start. Its own task, which may be begun, takes none from it. */
-const atWorkBeside = ({ run: { run }, task }: OfARun, { open, entries, ...sessions }: AtWork): readonly string[] =>
-  placesTaken({ run: run.run, agents: agentsIn(sessions), begun: open.filter((one) => one !== task?.id), entries });
+async function machineRoomFor(one: ToSetToWork, { followed: { begunTasks }, askedAt }: Omit<Limits, "set">, working: Working): Promise<MachineRoom> {
+  const { run, entries } = one;
+  const open = begunTasks.filter(takesAPlace).map(({ id }) => id);
+  const costs = await costsMeasured(working.store);
+  const agent = { needs: coresForAWritingAgent.decide({ costs, plan: run.begun.plan }), ...timesOfCommands(entries, working.clock.now()), atWork: atWorkBeside(one, open) };
+  const machine = await machineNow({ entries, costs, askedAt, isShortOfCores: (now) => noWritingAgentWithoutRoom.decide({ ...agent, machine: now })?.why === "cores" }, working);
+  return { open, asked: { ...agent, machine }, capacity: roomOfTheMachine.decide(machine) };
+}
+/** Who takes a place in the run beside this agent. Its own task, which may be begun, takes none from it. */
+const atWorkBeside = ({ run: { run }, task, agents, entries }: ToSetToWork, open: MachineRoom["open"]): readonly string[] =>
+  placesTaken({ run: run.run, agents, begun: open.filter((one) => one !== task?.id), entries });
 
 // ---- a start that no rule refuses
 
@@ -399,7 +417,7 @@ async function lostToAnother(found: Admitting, { store }: Working): Promise<read
   const [session, others, entries] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store), admissionEntries(store)]);
   const before: Sessions = { session: beforeTheStart(toolCall, session), others };
   const beside = besideOthers(found, before);
-  const atWork = room === null || run === null ? null : atWorkBeside({ ...found, run }, { open: room.open, entries, ...before });
+  const atWork = room === null || run === null ? null : atWorkBeside({ run, task: found.task, agents: agentsIn(before), entries }, room.open);
   return [...consult(NAME, beside, [], "never"), ...consult(WRITER, beside, [], "never"), ...(atWork === null || room === null ? [] : consult(ALLOWED, { writes: true, allowed: room.allowed, atWork }, [], "never"))];
 }
 
@@ -408,4 +426,64 @@ async function worktreeHandedOver({ session: { session }, toolCall, start: { nam
   const last = worktree === null || name === null || isReadOnly(agentType) ? undefined : (await recordAt(worktreeOwner, { worktree }, working.store, failsOnUnread)).at(-1);
   if (worktree === null || last === undefined || last.agentName === name) return { gave: "done" };
   return byThisCore(working, (by) => addEntry(worktreeOwner, { worktree }, { ...last, ...by, session, call: toolCall, override: null, agentName: name }));
+}
+
+// ---- a message to an agent
+
+export interface ReportedMessage extends Omit<ReportedAgentStart, "folder" | "start"> {
+  readonly start: Extract<AgentStartCall, { readonly how: "message" }>;
+}
+/**
+ * A message that reaches a joined agent of the run sets it to work, though it had ended. So where the agent holds no slot, the message is
+ * let in as its start was, and where its entry is closed, the message opens it. Any other message takes nothing and is not refused.
+ */
+export async function beforeMessage({ session: id, agent, toolCall, start: { recipient } }: ReportedMessage, working: Working): Promise<Answer> {
+  const askedAt = working.clock.now();
+  const session = await sessionOf(id, working.store);
+  if (!isActive(session) || recipient === null) return NOTHING_SAID;
+  const agents = [...session.agents.entries.values()];
+  const run = await openRunOfCall(session, agent === null ? null : entryOfAgent(agent, agents), working.store);
+  const entry = run === null ? null : agentOfMessage(recipient, run.run, agents);
+  if (run === null || entry === null) return NOTHING_SAID;
+
+  const { refusals, context, slot } = await slotForMessage({ session, run, entry, toolCall, askedAt }, working);
+  if (refusals.length > 0) return { refusals, context };
+  const unkept = isOpen(entry) ? [] : consult(KEPT, { kept: await addToSession(id, { kind: "agent-entry-opened-again", agentCall: entry.agentCall }, working, toolCall) }, [], "never");
+  if (unkept.length > 0 && slot !== null) await endSlots([{ kind: "slot-given-back", request: slot }], working);
+  return { refusals: unkept, context };
+}
+const NOTHING_SAID: Answer = { refusals: [], context: [] };
+
+interface Reached {
+  readonly session: ActiveSession;
+  readonly run: RunState;
+  /** The entry of the agent the message reaches. */
+  readonly entry: JoinedAgentEntry;
+  readonly toolCall: ToolCallId;
+  readonly askedAt: Timestamp;
+}
+/** Asks for a slot for the agent a message reaches, as its start would. The slot is null where it asked for none, and where it was not let in. */
+async function slotForMessage({ session, run: open, entry, toolCall, askedAt }: Reached, working: Working): Promise<Answer & { readonly slot: SlotRequest["request"] | null }> {
+  const { store } = working;
+  const none = { ...NOTHING_SAID, slot: null };
+  const entries = await settledEntries(working.clock.now(), store);
+  const agent = messageTakesASlot.decide({ entries, recipient: entry });
+  // For an agent without a task its role decides, and no plan is read.
+  if (agent === null || (entry.task === null && !isInAPlace(entry.role, null))) return none;
+
+  const run = await runUnderWay(open, session.session, store);
+  const { read, reading } = await planOf(run);
+  if (read === null) return { ...none, refusals: consult(READ, reading, [], "never") };
+  const task = (entry.task === null ? undefined : read.plan.tasks.get(entry.task)) ?? null;
+  if (!isInAPlace(entry.role, task)) return none;
+
+  const unread = new Set<SessionId>();
+  const agents = agentsIn({ session, others: await otherSessionsOf(session.session, store, (one) => unread.add(one)) });
+  const followed = await followedBranchOf(run, read.plan, agents);
+  const { asked, capacity } = await machineRoomFor({ run, task, agents: agents.filter(({ agentCall }) => agentCall !== entry.agentCall), entries }, { followed, askedAt }, working);
+  const context = consult(TELLING, { unread: [...unread] }, [], "never");
+  const full = consult(ROOM, asked, [], "never");
+  if (full.length > 0) return { refusals: full, context, slot: null };
+  const { request, refusals } = await requestForAgent({ work: { kind: "agent-message", session: session.session, call: toolCall, agent }, cores: asked.needs, room: capacity, lone: asked.atWork.length === 0 }, working);
+  return { refusals, context, slot: refusals.length > 0 ? null : request };
 }
