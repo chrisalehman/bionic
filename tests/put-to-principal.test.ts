@@ -57,3 +57,9 @@ test("where the record cannot be added to, it says why and nothing is to be show
   gone.abort();
   expect(await putToPrincipal(FIRST, RUN, { ...called, over: gone.signal })).toEqual({ ok: false, error: "no longer wanted" });
 });
+
+test("the question of an approval is known by its name, and two names no id admits are two questions still", () => {
+  const names = ["deploy", "deploy.db", "deploy-db", "deploy_db", "x".repeat(200)];
+  expect(new Set(names.map(questionOfApproval)).size).toBe(names.length);
+  expect(String(questionOfApproval("deploy"))).toBe("approval-deploy");
+});

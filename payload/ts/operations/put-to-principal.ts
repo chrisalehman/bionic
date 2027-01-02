@@ -2,7 +2,7 @@
 // for the reply counts only once both stood in front of them: so the record and the answer of the tool have them from one value here.
 import { type Id, parseId, type RunName } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { type Digest, digestOfValue } from "../core/text/digest.ts";
+import { type Digest, digestOf, digestOfValue } from "../core/text/digest.ts";
 import type { RunQuestion } from "../domain/run/types.ts";
 import { notKept } from "../formats/change.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
@@ -27,8 +27,11 @@ export interface ToPut {
   readonly replyLine: string;
 }
 
-/** The name of the question for an approval. */
-export const questionOfApproval = (of: string): RunQuestion["question"] => named("open-question", `approval-${of.replace(/[^A-Za-z0-9._-]/g, "-")}`);
+/** The name of the question for an approval. A plan may give an approval a name that no id admits, and that one goes by its digest. */
+export function questionOfApproval(of: string): RunQuestion["question"] {
+  const own = parseId("open-question", `approval-${of}`);
+  return own.ok ? own.value : named("open-question", `approval-${digestOf(of)}`);
+}
 /** What is bound to one commit has this digest. */
 export const digestOfCommit = (commit: Id<"commit">): Digest => digestOfValue({ commit });
 
