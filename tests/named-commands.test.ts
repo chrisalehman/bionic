@@ -57,7 +57,7 @@ describe("NAMED", () => {
     beginRun(one, at(0), "");
     keepInRun(one, at(1), [
       { kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }, { kind: "task-ready", task: idOf("task", "T1"), commit: next },
-      { kind: "landing-prepared", task: idOf("task", "T1"), commit: next, base },
+      { kind: "landing-prepared", how: "queue", task: idOf("task", "T1"), commit: next, base },
     ]);
     expect(await found(one, check({ base, commit: next }), settings, { withRun: true })).toMatchObject({ commit: next });
     expect(await found(one, check({ base: next, commit: base }), settings, { withRun: true })).toBeNull();

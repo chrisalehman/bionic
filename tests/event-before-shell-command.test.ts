@@ -9,120 +9,19 @@ import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import type { FactsByRule, Question, Refusal } from "../payload/ts/domain/declared.ts";
 import { overrideUse } from "../payload/ts/formats/claims/override-use.ts";
-import { read, write } from "../payload/ts/formats/format.ts";
-import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
-import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
-import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
-import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
+import { runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { idOf } from "./formats/samples.ts";
-import { session as sessionWith, SHIPPED, type World } from "./start/planted.ts";
+import type { World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
+import { type Agent, type Command, type Entry, headOf, heardOf, kept, open, PROMPT, saidOf, type Setting, TESTS, testEntries, type Typed, worldOf } from "./support/guarded-command.ts";
 import { git } from "./support/host.ts";
-import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
+import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { approvalOfPlan, beginRun, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
-import { valueOf } from "./support/value-of.ts";
+import { keepInRun, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
-type Entry = RunEntry["entry"];
-
-// ---- the world of a case
-
-interface Agent {
-  readonly type: string;
-  /** What its start was for. None where no entry was made for it. */
-  readonly joined?: { readonly worktree?: string; readonly task?: string };
-}
-interface Setting {
-  /** No run is begun. */
-  readonly noRun?: true;
-  readonly head?: readonly string[];
-  readonly tasks?: readonly string[];
-  readonly run?: readonly Entry[];
-  readonly step?: number;
-  readonly configuration?: string;
-  readonly unapproved?: true;
-  readonly entries?: readonly SessionEntry["entry"][];
-  readonly inactive?: true;
-  readonly by?: Agent;
-  /** The branch checked out. */
-  readonly branch?: string;
-  /** The worktrees there are, each with the agent and the task it is of. */
-  readonly worktrees?: Readonly<Record<string, { readonly agent?: string; readonly task?: string }>>;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly then?: (one: World) => void;
-}
-const TASKS = ["| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |", "| T2 | 5 | verify | Walk round it | T1 | 30 | - | b.ts | - |"];
-const planText = (base: string, { head = [], tasks = TASKS }: Setting): string => [
-  "---", "canonical_sdlc_version: 15", "scale: wave", "rigor: double", "working-branch: work", "integration-branch: trunk", `base-sha: ${base}`, ...head, "---", "## Tasks", "",
-  "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |", ...tasks, "",
-].join("\n");
-const PROMPT = { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } as const;
-const TESTS = "sh all-tests.sh";
-const headOf = (folder: string) => idOf("commit", git(folder, "rev-parse", "HEAD"));
-
-function worldOf(setting: Setting): World {
-  const one = repositoryWorld();
-  const { project } = one;
-  git(project, "checkout", "-q", "-b", "work");
-  put(join(project, ".bionic/config.yaml"), setting.configuration ?? `regression-command: ${TESTS}\n`);
-  if (setting.noRun !== true) {
-    beginRun(one, at(0), planText(headOf(project), setting));
-    keepInRun(one, at(1), [...(setting.unapproved === true ? [] : approvalOfPlan(one)), { kind: "step-taken", step: setting.step ?? 4 }, ...(setting.run ?? [])]);
-  }
-  for (const [name, { agent = null, task = null }] of Object.entries(setting.worktrees ?? {})) {
-    const path = keepWorktree(one, name, agent, at(1));
-    if (task !== null) put(keptAt(one, worktreeOwner.place, { worktree: name }), write(worktreeOwner, {
-      at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", RUN), task: idOf("task", task), agentName: agent, path, branch: `wt/${name}`, base: headOf(path),
-    }));
-  }
-  const { by } = setting;
-  const run = setting.noRun === true ? null : idOf("run", RUN);
-  keepLines(one, [
-    ...(setting.inactive === true ? [] : [lineOf(at(0), { kind: "session-activated", page: "canonical-sdlc" })]),
-    ...(run === null ? [] : [lineOf(at(0), { kind: "session-plan-set", plan: planAt(one), run })]),
-    ...(by?.joined === undefined ? [] : [lineOf(at(1), {
-      kind: "agent-started", agentCall: idOf("tool-call", "toolu_start"), name: "digger", role: by.type, run, brief: null,
-      task: by.joined.task === undefined ? null : idOf("task", by.joined.task), worktree: by.joined.worktree === undefined ? null : idOf("worktree", by.joined.worktree),
-    })]),
-    ...(setting.entries ?? []).map((entry) => lineOf(at(2), entry)),
-  ]);
-  if (by?.joined !== undefined) keepJoin(one, "toolu_start", "a1", at(1));
-  if (setting.branch !== undefined) git(project, "checkout", "-q", "-B", setting.branch);
-  setting.then?.(one);
-  return one;
-}
-interface Typed {
-  readonly folder?: string;
-  readonly background?: boolean;
-  readonly timeout?: number;
-  readonly tool?: "Bash" | "Monitor";
-  readonly call?: string;
-}
-const open = (one: World, { env = {} }: Setting = {}): ClaudeCode => sessionWith(SHIPPED, { session: SESSION, env }, one);
-/** What the guardrail says of a command, which nothing then runs. */
-const heardOf = (claude: ClaudeCode, one: World, command: string, { by }: Setting = {}, { folder = one.project, background, timeout, tool = "Bash", call = "toolu_1" }: Typed = {}): Promise<Heard> =>
-  claude.happened("PreToolUse", tool, {
-    cwd: folder, tool_use_id: call, tool_input: { command, ...(background === undefined ? {} : { run_in_background: background }), ...(timeout === undefined ? {} : { timeout }) },
-    ...(by === undefined ? {} : { agent_id: "a1", agent_type: by.type }),
-  });
-type Command = string | ((one: World) => string);
-async function saidOf(command: Command, setting: Setting = {}, typed: Typed | ((one: World) => Typed) = {}): Promise<{ readonly one: World; readonly heard: Heard }> {
-  const one = worldOf(setting);
-  await using claude = open(one, setting);
-  return { one, heard: await heardOf(claude, one, typeof command === "string" ? command : command(one), setting, typeof typed === "function" ? typed(one) : typed) };
-}
-
-function kept<const Kind extends SessionEntry["entry"]["kind"]>(one: World, kind: Kind): readonly Extract<SessionEntry["entry"], { readonly kind: Kind }>[] {
-  const { entries } = valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, sessionRecord.place, { session: SESSION }))) }));
-  const isOfKind = (entry: SessionEntry["entry"]): entry is Extract<SessionEntry["entry"], { readonly kind: Kind }> => entry.kind === kind;
-  return entries.map(({ entry }) => entry).filter(isOfKind);
-}
-function testEntries(one: World, worktree: string): readonly TestRunEntry[] {
-  const path = keptAt(one, testRuns.place, { worktree });
-  return existsSync(path) ? valueOf(read(testRuns, { ok: true, value: new Uint8Array(readFileSync(path)) })).entries : [];
-}
 
 // ---- each rule, on a command it stops and on one it does not
 
@@ -130,6 +29,7 @@ function testEntries(one: World, worktree: string): readonly TestRunEntry[] {
 type Said<Spoken extends { readonly rule: string }> = { readonly [Name in Spoken["rule"] & keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[Spoken["rule"] & keyof FactsByRule];
 interface Case extends Setting {
   readonly command: Command;
+  readonly typed?: Typed;
   /** All of them, in the order they are told. */
   readonly refused?: readonly Said<Refusal>[];
   readonly asked?: readonly Said<Question>[];
@@ -149,6 +49,10 @@ const AT_WORK: readonly Entry[] = [{ kind: "task-started", task: idOf("task", "T
 const DEEPER: Entry = { kind: "instruction-given", instruction: idOf("instruction", "1"), words: "dig deeper", task: null, direction: PROMPT };
 const anotherRepository = ({ claudeHome }: World): void => { git(claudeHome, "init", "-q"); };
 const MERGE = `gh pr merge 7 --merge --match-head-commit ${"a".repeat(40)}`;
+
+const forAnAgent = (more: Partial<FactsByRule["heavy-command-goes-to-an-agent"]> = {}): Said<Refusal> => ["heavy-command-goes-to-an-agent", { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false, ...more }];
+const withRunner = (text: string) => ({ project }: World): void => put(join(project, "tests/run.sh"), text);
+const TAKES_FILES = withRunner("case $1 in --only) shift ;; esac\n");
 
 const CASES: Readonly<Record<string, Case>> = {
   "a command that only reads": { command: "ls -la" },
@@ -209,6 +113,21 @@ const CASES: Readonly<Record<string, Case>> = {
   "a commit in the main checkout at a step that owes more": { command: "git commit -m x", step: 5, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
   "a commit in the worktree of a task at work, which the later step does not hold up": { command: "git -C .worktrees/w1 commit -m x", worktrees: OF_T1, run: AT_WORK, step: 5 },
 
+  // what is heavy for the machine
+  "tests on the main thread": { command: "npm test", refused: [forAnAgent()] },
+  "tests on the main thread, with a limit that is short": { command: "npm test", typed: { timeout: 120_000 } },
+  "tests on the main thread, with a limit longer than the project calls short": { command: "npm test", typed: { timeout: 60_000 }, configuration: "farm-out-short-ms: 30000\n", refused: [forAnAgent({ shortMs: 30_000 })] },
+  "tests on the main thread of a project that wants nothing said": { command: "npm test", configuration: "farm-out-mode: off\n" },
+  "a check the project names, on the main thread": { command: "weigh all", configuration: "heavy-commands: weigh all\n", refused: [forAnAgent({ kinds: ["check"], role: "implementor" })] },
+  "tests that are watched": { command: "npm test", typed: { tool: "Monitor" }, refused: [forAnAgent(), ["heavy-command-runs-in-the-foreground", { kinds: ["test-run"] }]] },
+  "tests of an agent": { command: "npm test", by: ownsW1, worktrees: OF_T1 },
+  "tests of an agent in the background": { command: "npm test &", by: ownsW1, worktrees: OF_T1, refused: [["heavy-command-runs-in-the-foreground", { kinds: ["test-run"] }]] },
+  "every test, by an agent": { command: "tests/run.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
+  "a file of tests, by an agent": { command: "cd .worktrees/w1/../.. && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
+  "a file of tests, by an agent, where the runner takes none": { command: "bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: withRunner("make all\n") },
+  "a file of tests, by an agent, in a worktree with no runner": { command: "cd .worktrees/w1 && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
+  "a commit and then tests": { command: "git commit -m x; npm test", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }], forAnAgent()] },
+
   // places, and the stash
   "a memory file is written": { command: ({ claudeHome }) => `echo x > ${claudeHome}/projects/-work/memory/a.md`, refused: [["no-command-into-memory-store", { path: "<top>/claude/projects/-work/memory/a.md" }]] },
   "a memory file is written by a path that goes up": { command: ({ claudeHome }) => `echo x > ${claudeHome}/skills/../projects/-work/memory/a.md`, refused: [["no-command-into-memory-store", { path: "<top>/claude/projects/-work/memory/a.md" }]] },
@@ -235,13 +154,32 @@ const inWords = (said: readonly Said<Refusal | Question>[], { project }: World):
 describe("RULES", () => {
   for (const [what, one] of Object.entries(CASES)) {
     test(what, async () => {
-      const { one: there, heard } = await saidOf(one.command, one);
+      const { one: there, heard } = await saidOf(one.command, one, one.typed);
       const { refused = [], asked = [] } = one;
       expect(heard.reasons).toEqual(inWords([...refused, ...asked], there));
       expect([heard.decision, heard.input]).toEqual([refused.length > 0 ? "refused" : asked.length > 0 ? "asked" : "none", null]);
       expect(heard.entries).toEqual([{ tool: "before-shell-command", came: "answer" }]);
     }, LIMIT);
   }
+});
+
+describe("TOLD", () => {
+  const toldOf = (what: readonly string[], once: boolean): string => wordingOfRule({ rule: "heavy-command-is-more-for-an-agent", facts: { what, role: once ? "implementor" : "test-runner", once } });
+  test("what fetches much is told of once in a session, and the command runs", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    expect(await heardOf(claude, one, "git clone ../a b")).toMatchObject({ decision: "none", context: [toldOf(["git clone"], true)] });
+    expect(kept(one, "told")).toEqual([{ kind: "told", what: "heavy-command-is-more-for-an-agent", about: "git clone" }]);
+    expect(await heardOf(claude, one, "git clone ../a c; docker run d")).toMatchObject({ decision: "none", context: [toldOf(["docker run"], true)] });
+    expect((await heardOf(claude, one, "git clone ../a d")).context).toEqual([]);
+  }, LIMIT);
+  test("where the project only wants it said, tests on the main thread run and it is said each time", async () => {
+    const setting = { configuration: "farm-out-mode: advisory\n" };
+    const one = worldOf(setting);
+    await using claude = open(one);
+    for (const _ of [1, 2]) expect(await heardOf(claude, one, "npm test")).toMatchObject({ decision: "none", context: [toldOf(["test-run"], false)] });
+    expect(kept(one, "told")).toEqual([]);
+  }, LIMIT);
 });
 
 // ---- what is recorded
@@ -398,6 +336,11 @@ describe("TESTS", () => {
     expect(entry).toMatchObject({
       call: "toolu_1", session: SESSION, entry: { kind: "test-run-intended", command: TESTS, configuration: digestOf(CONFIGURATION), state: { commit: headOf(one.project), clean } },
     });
+  }, LIMIT);
+  test("one the main thread was named goes on there, though tests are an agent's", async () => {
+    const { one, heard } = await saidOf("npm test", { configuration: "regression-command: npm test\n" });
+    expect(heard).toMatchObject({ decision: "none", reasons: [], context: [], input: { command: "npm test", timeout: LONGEST } });
+    expect(testEntries(one, "main-checkout")).toHaveLength(1);
   }, LIMIT);
   test("one that is typed in a worktree is kept under it", async () => {
     const { one } = await saidOf(TESTS, { worktrees: OF_T1 }, ({ project }) => ({ folder: join(project, ".worktrees/w1") }));

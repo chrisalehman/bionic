@@ -212,7 +212,7 @@ function keepTestRun(one: World, commit: string, seconds: number, as: "passed" |
   ].map((text) => `\n${text}`).join(""));
 }
 const NAMED = `\`${SUITE} § POND\``;
-const landed = (one: World, task: string): Entry => ({ kind: "landed", task: idOf("task", task), commit: head(one) });
+const landed = (one: World, task: string): Entry => ({ kind: "landed", how: "queue", task: idOf("task", task), commit: head(one) });
 
 describe("CRITERIA", () => {
   test("a full test run shows a criterion whose test its commit holds, for as long as only prose follows", async () => {

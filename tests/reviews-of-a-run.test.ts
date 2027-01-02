@@ -101,7 +101,7 @@ const cause = (number: number, title: string): readonly string[] => [
 ];
 const resolved = ({ digest: review }: Extract<Entry, { kind: "review-recorded" }>, other: Partial<Extract<Entry, { kind: "cause-resolved" }>> = {}): Entry =>
   ({ kind: "cause-resolved", review, cause: 1, resolution: "fix", reason: "it is wrong", task: null, direction: null, ...other });
-const landed = (of: Commit, task = "T1"): Entry => ({ kind: "landed", task: idOf("task", task), commit: of });
+const landed = (of: Commit, task = "T1"): Entry => ({ kind: "landed", how: "queue", task: idOf("task", task), commit: of });
 const waived = (of: string, commit: Commit): Entry => ({ kind: "waiver-given", of, commit, reason: "not this year", direction: PROMPT });
 const checked = (commit: Commit, value = "passed"): Entry => ({ kind: "evidence-recorded", step: 8, name: "release-check", value, failed: [], commit, file: null });
 

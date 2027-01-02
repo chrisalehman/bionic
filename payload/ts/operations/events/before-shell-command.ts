@@ -7,6 +7,7 @@ import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { maskCommand } from "../../core/mask.ts";
 import { digestOf, digestOfValue } from "../../core/text/digest.ts";
 import { pathIn, unfolded } from "../../core/text/paths.ts";
+import { heavyCommandGoesToAnAgent, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFileRunsThroughTheRunner } from "../../domain/admission/load-rules.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
 import { noCommandWithAgentsNotToldApart, noCommandWithoutRecordedStart, noCommitByReadOnlyAgent } from "../../domain/agents/rules.ts";
@@ -23,8 +24,10 @@ import { noCommandIntoMemoryStore, noCommandIntoProtectedStore, noForcedPush, no
 import { permittedActionIsRecordedFirst, standingPermissionCovers } from "../../domain/permissions/standing.ts";
 import type { Override, OverrideKey, StandingPermission } from "../../domain/permissions/types.ts";
 import { readCommand } from "../../domain/shell-command/command-text.ts";
+import { entriesOfKind } from "../../domain/run/entries.ts";
 import { filesTouched } from "../../domain/shell-command/files-touched.ts";
 import { commitsIn, gitCommandsIn } from "../../domain/shell-command/git-commands.ts";
+import { kindsIn, RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
@@ -38,7 +41,7 @@ import { wordingOfRule } from "../../messages/rule.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { COMMANDS } from "../../system/git.ts";
-import { holds, resolved } from "../../system/paths.ts";
+import { holds, repositoryOver, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
@@ -47,8 +50,8 @@ import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
-import { namedTestRun } from "../named-commands.ts";
-import { ask, configurationOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
+import { ask, configurationOf, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -79,7 +82,7 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
 
   const found = await gathered(typed, session, working.store);
   const refusals = [...ofStore, ...refusalsOf(found)];
-  const { context } = found.judged;
+  const context = [...found.judged.context, ...(await toldOfHeavyWork(found, working))];
   if (refusals.length === 0) return goesOn(found, { opened: [], context }, working);
   const { key, opened, standing: left } = await overridden(refusals, found, working);
   if (opened.length > 0) return goesOn(found, { opened, context }, working);
@@ -91,21 +94,28 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
 type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 const STORE = [noCommandIntoProtectedStore] as const;
-const WHO = [noCommandWithAgentsNotToldApart, noCommandWithoutRecordedStart, noCommitByReadOnlyAgent, noCommandInAnothersWorktree] as const;
+const WHO = [noCommandWithAgentsNotToldApart, noCommandWithoutRecordedStart] as const;
 const ACTIONS = [commandIsReadWholeToBeAsked, agentLeavesItToTheOrchestrator, mergeNamesItsCommit, noMisstatedAskedCommand] as const;
 const PUSHES = [noPushToProtectedBranch, noForcedPush, pushIsWrittenOut, pushRunsOnItsOwnBranch] as const;
 const DATABASE = [noDestructiveDatabaseStatement] as const;
+const ON_THE_MAIN_THREAD = [heavyCommandGoesToAnAgent] as const;
+const OF_AN_AGENT = [noCommitByReadOnlyAgent, noCommandInAnothersWorktree] as const;
+const HEAVY = [heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFileRunsThroughTheRunner] as const;
 const MEMORY = [noCommandIntoMemoryStore] as const;
 const STASH = [noStashOfAgents] as const;
 const INSTRUCTIONS = [noCommitUnderUnreadInstructions] as const;
 /** What an override is known by rests on each of them. */
-const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMIT_RULES, ...MEMORY, ...STASH, ...INSTRUCTIONS];
+const REFUSING = [...STORE, ...WHO, ...ACTIONS, ...PUSHES, ...DATABASE, ...COMMIT_RULES, ...ON_THE_MAIN_THREAD, ...OF_AN_AGENT, ...HEAVY, ...MEMORY, ...STASH, ...INSTRUCTIONS];
 
 interface Found extends Typed {
   readonly who: InputOf<typeof noCommandWithAgentsNotToldApart> & InputOf<typeof noCommandWithoutRecordedStart> & InputOf<typeof noCommitByReadOnlyAgent> & InputOf<typeof noCommandInAnothersWorktree>;
   readonly actions: InputOf<typeof actionsAsked> & InputOf<typeof commandIsReadWholeToBeAsked> & InputOf<typeof mergeNamesItsCommit> & InputOf<typeof noMisstatedAskedCommand>;
   readonly pushes: InputOf<typeof noForcedPush>;
   readonly judged: JudgedCommits;
+  readonly heavy: InputOf<typeof heavyCommandGoesToAnAgent> & InputOf<typeof noFullTestRunByAnAgent>;
+  readonly configuration: ReadConfiguration;
+  /** Where the tests run that it was named for. Null where no tool named it. */
+  readonly testRun: PlaceOfARun | null;
   /** By the text of each path, and by where it leads. */
   readonly memory: readonly InputOf<typeof noCommandIntoMemoryStore>[];
   /** Null where no agent commits, or no run is open. */
@@ -113,8 +123,9 @@ interface Found extends Typed {
   /** The open run the call is made in. It is read where something turns on it, and throws where it is not known. */
   readonly run: () => Promise<RunUnderWay | null>;
 }
-const refusalsOf = ({ who, actions, pushes, command, judged, memory, agent, commands, instructed }: Found): readonly Refusal[] => [
+const refusalsOf = ({ who, actions, pushes, command, judged, heavy, memory, agent, commands, instructed }: Found): readonly Refusal[] => [
   ...consult(WHO, who, [], "never"), ...consult(ACTIONS, actions, [], "never"), ...consult(PUSHES, pushes, [], "never"), ...consult(DATABASE, command, [], "never"), ...judged.refusals,
+  ...consult(ON_THE_MAIN_THREAD, heavy, [], "never"), ...consult(OF_AN_AGENT, who, [], "never"), ...consult(HEAVY, heavy, [], "never"),
   ...memory.flatMap((one) => consult(MEMORY, one, [], "never")).slice(0, 1), ...consult(STASH, { isAgent: agent !== null, commands: gitCommandsIn(commands) }, [], "never"),
   ...(instructed === null ? [] : consult(INSTRUCTIONS, instructed, [], "never")),
 ];
@@ -148,7 +159,7 @@ const storeTouched = ({ files, project }: Typed, store: Store): InputOf<typeof n
 
 type Changed = Changing & { readonly at: Place };
 async function gathered(typed: Typed, session: ActiveSession, store: Store): Promise<Found> {
-  const { agent, checkout, commands, files, project } = typed;
+  const { agent, checkout, command, commands, files, folder, project } = typed;
   const entry = agent === null ? null : entryOfAgent(agent, session.agents.entries.values());
   const run = once(async () => {
     const open = await openRunOfCall(session, entry, store);
@@ -160,8 +171,10 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
   const who = await whoRuns(typed, changed.map(({ at }) => at), { entry, agents: session.agents }, store);
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
+  const configuration = await configurationOf(checkout.main);
+  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
   return {
-    ...typed, ...actions, who, run, memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
+    ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
     instructed: open === null || agent === null ? null : { task: entry?.task ?? null, agent, instructions: open.run.instructions },
   };
@@ -220,6 +233,34 @@ async function integrationBranchOf(run: RunUnderWay | null): Promise<string | nu
   const { text, plan } = await planUnderWay(run);
   if (text === null) throw new Error("the plan of the run is not there, so it is not known which branch its release goes to");
   return plan.header.integrationBranch;
+}
+
+// ---- what of it is heavy for the machine
+
+async function heavyIn({ session, agent, folder, commands, background, timeLimitMs }: Typed, { settings, namedByATool }: { readonly settings: ReadConfiguration["values"]; readonly namedByATool: boolean }, store: Store): Promise<Found["heavy"]> {
+  const declared = { "test-command": settings["test-command"] ?? null, "heavy-commands": settings["heavy-commands"] ?? null };
+  const byAgent = agent !== null;
+  const one = {
+    typed: { run: commands, declared, background, timeLimitMs }, byAgent, namedByATool, toldBefore: [],
+    settings: { "farm-out-mode": settings["farm-out-mode"] ?? null, "farm-out-short-ms": settings["farm-out-short-ms"] ?? null },
+    hasRunner: byAgent && (await Promise.all(kindsIn(commands, declared).flatMap(({ script, command: { where } }) => (script === null ? [] : [hasRunnerAt(where.meant ?? folder)])))).includes(true),
+  };
+  // What the session was told is read only where it can change what is told.
+  return heavyCommandIsMoreForAnAgent.decide(one)?.once === true
+    ? { ...one, toldBefore: entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : [])) } : one;
+}
+/** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
+async function hasRunnerAt(folder: string): Promise<boolean> {
+  const at = known(resolved(folder));
+  return known(await readAnyText(pathIn(known(repositoryOver(at)) ?? at, RUNNER)))?.includes(THESE_ALONE) === true;
+}
+
+const TELLING = [heavyCommandIsMoreForAnAgent] as const;
+/** What is told once in a session is recorded as told. Where that cannot be done it is told once more. */
+async function toldOfHeavyWork({ session, heavy }: Found, working: Working): Promise<readonly AddedContext[]> {
+  const told = consult(TELLING, heavy, [], "never");
+  for (const { rule, facts } of told) if (facts.once) for (const about of facts.what) await addToSession(session, { kind: "told", what: rule, about }, working);
+  return told;
 }
 
 // ---- a command that is refused
@@ -323,11 +364,9 @@ const permitted = ({ run, action, object, direction }: NonNullable<Awaited<Retur
 
 /** Records a test run, or the one command that must fail, before it goes on. In the background neither shows how it ended. It gives whether tests are run. */
 async function testIntended(found: Found, working: Working): Promise<boolean> {
-  const { session, toolCall, command, background, folder, checkout, run } = found;
+  const { session, toolCall, command, background, testRun: place, configuration: { bytes } } = found;
   if (background) return false;
   if (command.raw === FAILING_COMMAND) await recordedFirst(found, { kind: "failing-command-intended", shellCall: toolCall }, working);
-  const { values: settings, bytes } = await configurationOf(checkout.main);
-  const place = await namedTestRun({ command, folder, checkout, settings, run: async () => (await run())?.run ?? null });
   if (place === null) return false;
   const changes = await ask(COMMANDS.status(place.folder));
   const state = changes === null ? null : { commit: place.commit, clean: changes.length === 0 };

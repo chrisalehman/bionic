@@ -51,7 +51,7 @@ test("how far a run has come is what its record says of its tasks, the landed on
   const commit = idOf("commit", "3ed8c0d2aa07f1b16d0a8a2f0e5f6a4d1c2b3a49");
   const started = (task: typeof T1) => ({ kind: "task-started", task, worktree: null }) as const;
   keepRun(one, "a", { ...RUN_OF_IT, entries: [
-    ...RUN_OF_IT.entries, started(T1), started(T2), started(T3), [at(5), { kind: "landed", task: T2, commit }], [at(6), { kind: "landed", task: T1, commit }], [at(7), { kind: "task-dropped", task: T4, reason: "no need", direction: null }],
+    ...RUN_OF_IT.entries, started(T1), started(T2), started(T3), [at(5), { kind: "landed", how: "queue", task: T2, commit }], [at(6), { kind: "landed", how: "queue", task: T1, commit }], [at(7), { kind: "task-dropped", task: T4, reason: "no need", direction: null }],
   ] });
   const run = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
   expect(progressOf(run)).toEqual({ begun: [T3], landed: [T2, T1], dropped: [T4] });

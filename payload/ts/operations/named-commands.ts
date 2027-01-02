@@ -6,7 +6,7 @@ import { nameIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { commandOfALandingCheck } from "../domain/landing/check.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
-import { RUNNER } from "../domain/landing/timed-tests.ts";
+import { RUNNER } from "../domain/shell-command/kinds.ts";
 import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";

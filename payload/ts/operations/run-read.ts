@@ -11,7 +11,7 @@ import type { SessionState } from "../domain/agents/types.ts";
 import { type CommitsSince, fullTestRunsOf, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun } from "../domain/landing/full-test-runs.ts";
-import { RUNNER } from "../domain/landing/timed-tests.ts";
+import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { matching } from "../domain/plan/files.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";

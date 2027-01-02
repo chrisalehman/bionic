@@ -294,7 +294,7 @@ const started = (agentCall: string, task: string | null, brief: string | null = 
   task: task === null ? null : idOf("task", task), worktree: null, brief: brief === null ? null : idOf("document", brief),
 });
 const taskStarted = (task: string, worktree: string | null = null): Told => ({ kind: "task-started", task: idOf("task", task), worktree: worktree === null ? null : idOf("worktree", worktree) });
-const landed = (task: string, commit: string): Told => ({ kind: "landed", task: idOf("task", task), commit: idOf("commit", commit) });
+const landed = (task: string, commit: string): Told => ({ kind: "landed", how: "queue", task: idOf("task", task), commit: idOf("commit", commit) });
 
 describe("WORK", () => {
   const ENTRY = { run: idOf("run", RUN), brief: idOf("document", "b1") };
