@@ -17,7 +17,8 @@ const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}(?:[-+][\w.+-]{1,40})?$/;
 /** The rest of the program: what it offers, and how it answers or what it needs and does not have. */
 export interface Program {
   readonly offered: Service["offered"];
-  readonly answer: Result<Service["answer"], CannotRun>;
+  /** It is told the version of itself that Claude Code sent, beside each call. */
+  readonly answer: Result<(...call: [...Parameters<Service["answer"]>, version: string | null]) => ReturnType<Service["answer"]>, CannotRun>;
 }
 
 /** The entrances alone, for a core whose program did not load: an event can be refused in words only where its entrance is there. */
@@ -59,7 +60,7 @@ export async function serveClaudeCode(load: () => Promise<Program>): Promise<voi
       },
       answer: async (call, unwanted) => {
         const answer = await ready();
-        return answer.ok ? answer.value(call, unwanted) : refused(call, answer.error);
+        return answer.ok ? answer.value(call, unwanted, harness) : refused(call, answer.error);
       },
     });
   } catch (fault) {

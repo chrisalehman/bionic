@@ -4,7 +4,7 @@ import { isBlank } from "../../core/text/blanks.ts";
 import { together } from "../../core/text/lists.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/steps/rules.ts";
-import { FIRST_PRINCIPLES } from "../phrases.ts";
+import { FIRST_PRINCIPLES, RECORDED_BY_ITS_TOOL } from "../phrases.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
@@ -211,7 +211,7 @@ export const wordings: Wordings<Facts> = {
   // ---- decisions
 
   "reply-to-a-question-not-shown": ({ answer }) =>
-    `The question that “${answer}” answers was put, and it did not reach the screen whole, so this reply was not read and nothing was recorded. Make the call of the tool that records the answer: it asks the principal at the approval prompt.`,
+    `The question that “${answer}” answers was put, and it did not reach the screen whole, so this reply was not read and nothing was recorded. ${RECORDED_BY_ITS_TOOL}`,
   "decision-has-a-number": ({ given }) => `${NOTHING} “${given}” is no number of a decision. Name it D and its number, as in D7, or “next” for a new one.`,
   "words-of-a-decision-fit-its-frame": (facts) => `${NOT_PUT} Of the words of ${facts.decision}, this part does not fit its place: ${placeOf(facts)}. It ${NO_FIT[facts.why](facts)}.`,
   "decision-has-its-principle": ({ decision }) =>
@@ -258,7 +258,7 @@ export const wordings: Wordings<Facts> = {
   "decision-is-ruled-and-not-closed": ({ decision }) => `Nothing was closed. This question asks for ${decision}, and closing it would rule nothing. Record the ruling on ${decision}.`,
   "only-an-open-question-is-closed": ({ given, open }) => `Nothing was closed. No question “${given}” is open. ${open.length === 0 ? "None is." : `These are: ${listed(open)}.`}`,
   "early-approval-is-of-what-a-task-waits-for": ({ of, waitedFor }) =>
-    `Nothing was asked. No task of the plan waits for an approval named “${of}”, so a yes to it in advance would cover nothing. ${waitedFor.length === 0 ? "No task waits for an approval." : `Tasks wait for these: ${waitedFor.join(", ")}.`}`,
+    `Nothing was asked. No task of the plan waits for an approval named “${of}”, so a yes to it in advance would cover nothing. ${waitedFor.length === 0 ? "No task waits for an approval." : `Tasks wait for these: ${listed(waitedFor)}.`}`,
   "early-approval-leaves-out-what-is-asked-each-time": ({ of }) => `Nothing was asked. The principal is asked about “${of}” each time, when it is there to be seen, so no yes to it is taken in advance. Leave it out.`,
   "instruction-is-told-to-its-agent": ({ instructions }) => `The orchestrator instructs you, and this binds you:\n${instructions.join("\n")}`,
   "no-commit-under-unread-instructions": ({ instructions }) => `No commit was made. You had not read these instructions, which bind you:\n${instructions.join("\n")}\nFollow them, then commit again.`,

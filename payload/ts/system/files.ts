@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import type { OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { liesInProtectedStore, locate, type NotOwned } from "./owned.ts";
-import { codeOf, holdsGit, isSame, namedFrom, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
+import { codeOf, holds, holdsGit, isSame, namedFrom, repositoryOver, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- reading
 
@@ -133,6 +133,14 @@ export async function makeDocumentFolder(path: string, project: string): Promise
   if (named === null) return failed({ path, code: "not-in-the-project" });
   if (named.slice(top.value.length).split("/").includes(".git") || liesInProtectedStore(at.value)) return failed({ path, code: "protected-place" });
   return madeFolder(at.value);
+}
+
+/** Makes the folders above a file of the principal's that are not there, and gives the path they lead to. None is made outside the home that file lies in. */
+export async function makeFoldersAbove(path: string, home: string): Promise<Result<string, Unwritten>> {
+  const [top, at] = [resolved(home), resolved(dirname(path))];
+  if (!top.ok) return top;
+  if (!at.ok) return at;
+  return holds(top.value, at.value) ? madeFolder(at.value) : failed({ path, code: "not-in-the-home" });
 }
 
 // ---- the removal

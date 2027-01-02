@@ -86,7 +86,7 @@ describe("STATE", () => {
   test("a session with no entry is no active one and has nothing in it", () => {
     const none = sessionState(OWN, { records: new Map(), joins: new Map(), used: new Map() });
     expect(none).toEqual({
-      session: OWN, activated: null, plan: null, turn: null, agents: { entries: new Map(), notToldApart: [], startedWithoutId: null },
+      session: OWN, activated: null, plan: null, turn: null, endedTurn: null, agents: { entries: new Map(), notToldApart: [], startedWithoutId: null },
       stopRequests: [], questions: [], failureShown: null, failingCommandReported: null, failingCommandsUnreported: [],
     });
     expect(isActive(none)).toBe(false);
@@ -110,6 +110,15 @@ describe("STATE", () => {
     expect(stateOf({ own: [...own, [11, { kind: "turn-ended", turn: 2 }]] }).turn).toBeNull();
     // The end of an earlier turn that is written late ends no later one.
     expect(stateOf({ own: [...own, [11, { kind: "turn-ended", turn: 1 }]] }).turn).toBe(2);
+  });
+
+  test("the turn that started last is the one that ended, and while it goes on or where it was broken off there is none", () => {
+    const own: Entries = [[1, { kind: "turn-started", turn: 1 }], [2, { kind: "turn-ended", turn: 1 }]];
+    const ended = (...more: Entries): readonly (number | null)[] => { const { turn, endedTurn } = stateOf({ own: [...own, ...more] }); return [turn, endedTurn]; };
+    expect(ended()).toEqual([null, 1]);
+    expect(ended([3, { kind: "turn-started", turn: 2 }])).toEqual([2, null]);
+    expect(ended([3, { kind: "turn-started", turn: 2 }], [4, { kind: "turn-ended", turn: 2 }])).toEqual([null, 2]);
+    expect(ended([3, { kind: "turn-started", turn: 2 }], [4, { kind: "turn-started", turn: 3 }], [5, { kind: "turn-ended", turn: 3 }])).toEqual([null, 3]);
   });
 
   test("the latest failure and the latest report of the command that must fail are kept, and a stop request with its use", () => {

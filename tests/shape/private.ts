@@ -1,37 +1,21 @@
 // What may stand in nothing that is published: a line of the private list, which is kept outside every checkout, and a path of this
 // machine. Both are looked for by the release check's own search, which reads all that a push would send and not the files of the head
 // alone. It names a find by numbers and ids, and no entry is ever shown.
-import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { accessSync, constants, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
-import { ROOT } from "../../tools/ts/sandbox.ts";
+import { entriesIn, rangeOf, readPrivateList, search } from "../../tools/ts/name-scan.ts";
 import { configurationOf } from "../formats/documents/reading.ts";
 import { git } from "../support/host.ts";
 import { PROGRAM } from "./program.ts";
 import { mainCheckout } from "./repository.ts";
 
-const SCAN = join(ROOT, "tests/lib/name-scan.sh");
-
-interface Ran {
-  readonly code: number | null;
-  readonly out: string;
-}
-function run(cwd: string, program: string, ...args: readonly string[]): Ran {
-  // The range is the scan's own to choose: one that is handed down is that of some other check.
-  const { BIONIC_CHECK_BASE: _base, BIONIC_CHECK_HEAD: _head, ...env } = process.env;
-  const ran = spawnSync(program, args, { cwd, encoding: "utf8", env, maxBuffer: 1 << 26 });
-  return { code: ran.status, out: ran.stdout };
-}
-
 /** The list a tree that is in no repository brings with it. */
 const BROUGHT = "private.list";
 /** What the planting of a tree adds to it, which names this repository's own folder. */
 const ADDED = `${PROGRAM}tsconfig.json`;
-/** How a project's release check is run, with its list behind it. */
-const CHECK = "bash tests/lib/release-check.sh";
-const GIVEN = new RegExp(`^${RegExp.escape(CHECK)} (\\S+)$`);
+/** How a project's release check is run, with its list behind it: the program's, by a Bun on the path or anywhere else, or the shell's. */
+const GIVEN = /^(?:(?:\S*\/)?bun tools\/ts\/release-check\.ts|bash tests\/lib\/release-check\.sh) (\S+)$/;
 const SETTINGS = ".bionic/config.yaml";
 function isReadable(path: string): boolean {
   try {
@@ -55,7 +39,7 @@ export function privateList(root: string): { readonly at: string } | { readonly 
   if (wrong.some((one) => "key" in one && one.key === "release-check" && one.how !== "no-value")) return fault("is stated twice, or wrong");
   if (check === null || check === "") return { none: "the project has no release check, which would name a private list" };
   const named = GIVEN.exec(check)?.[1];
-  if (named === undefined) return fault(`names no private list in the form \`${CHECK} <list>\``);
+  if (named === undefined) return fault(`names no private list in the form \`bun tools/ts/release-check.ts <list>\``);
   const at = resolve(project, named);
   return isReadable(at) ? { at } : fault("the private list it names is missing or cannot be read");
 }
@@ -73,32 +57,16 @@ function published(root: string): string {
   return made;
 }
 
-/** Where the lines of a list stand in what is published, each place as `say` words it from the number of the line and the place. */
-function placesOf(list: string, repository: string, say: (entry: string, place: string) => string): readonly string[] {
-  const { code, out } = run(repository, "bash", SCAN, list);
-  // One that could not look everywhere, or for nothing at all, has found out nothing.
-  const [, entries, hits] = /^entries=([1-9]\d*) hits=(\d+) /m.exec(out) ?? [];
-  const found = [...out.matchAll(/^HIT entry=(\d+) at (.+)$/gm)].map(([, entry = "", place = ""]) => say(entry, place));
-  if (entries === undefined || (code === 0) !== (found.length === 0) || Number(hits) !== found.length) throw new Error(`the scan for private text ended with ${code} and gave no answer`);
-  return found;
-}
-/**
- * The same of the home of this machine's person. The search takes what it looks for from a file alone, and from none in a checkout, so the
- * home stands in one of its own for that long. It is never put beside the lines of the private list, which are written nowhere.
- */
-function placesOfHome(home: string, repository: string): readonly string[] {
-  const list = join(tmpdir(), `home-${randomUUID()}.list`);
-  try {
-    writeFileSync(list, `${home}\n`, { flag: "wx", mode: 0o600 });
-    return placesOf(list, repository, (_entry, place) => `a path of this machine: at ${place}`);
-  } finally {
-    if (existsSync(list)) unlinkSync(list);
-  }
-}
-
+/** Where a path of this machine and each line of the private list stand in all that is published since the last release. */
 export function faults(root: string, home = userInfo().homedir): Promise<readonly string[]> {
   const repository = published(root);
   const list = privateList(root);
-  const listed = "at" in list ? placesOf(list.at, repository, (entry, place) => `a line of the private list: entry=${entry} at ${place}`) : "fault" in list ? [list.fault] : [];
-  return Promise.resolve([...placesOfHome(home, repository), ...listed]);
+  const named = "at" in list ? readPrivateList(list.at) : [];
+  // A search for nothing at all has found out nothing.
+  if ("at" in list && named.length === 0) throw new Error("the private list holds nothing to look for");
+  const homes = entriesIn(home).map((entry) => ({ ...entry, line: 0 }));
+  const { hits } = search([...homes, ...named], rangeOf(repository, {}));
+  const ofHome = hits.filter(({ entry }) => entry === 0).map(({ where }) => `a path of this machine: at ${where}`);
+  const ofList = hits.filter(({ entry }) => entry !== 0).map(({ entry, where }) => `a line of the private list: entry=${entry} at ${where}`);
+  return Promise.resolve([...ofHome, ...ofList, ...("fault" in list ? [list.fault] : [])]);
 }

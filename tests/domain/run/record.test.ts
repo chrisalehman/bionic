@@ -459,6 +459,7 @@ describe("the places of the shell", () => {
     "run-name-is-free": "AC-2.4",
     "no-run-beside-an-open-earlier-one": "AC-5.1",
     "several-steps-are-only-tried": "AC-2.1",
+    "session-hears-its-opening": "AC-2.1",
     "earlier-runs-are-told": "AC-5.1",
   };
   test("each rule carries a place or comes from a criterion", () => {

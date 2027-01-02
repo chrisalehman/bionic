@@ -33,6 +33,7 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 import { EVENTS, isEventKind, matches } from "../stub/events.ts";
 import { isList, isObject, isText, type Members, parsed } from "../stub/json.ts";
 import { handedOver } from "../support/listed-event.ts";
+import { LISTED_AS } from "../support/shell-actions.ts";
 
 /** A line of a recording's `calls/`, as far as it is read here. */
 export interface RecordedCall {
@@ -290,8 +291,8 @@ function toolCall({ forms }: Jobs, script: string, words: readonly string[]): { 
       }
     }
   }
-  const allowance = given["allowance"];
-  const called = { ...given, ...(typeof allowance === "string" ? { allowance: allowanceNamed(allowance) } : {}), ...(isList(given["each"]) ? { each: given["each"].map(rulingIn) } : {}) };
+  const [allowance, action] = [given["allowance"], given["action"]];
+  const called = { ...given, ...(typeof allowance === "string" ? { allowance: allowanceNamed(allowance) } : {}), ...(typeof action === "string" ? { action: actionNamed(action) } : {}), ...(isList(given["each"]) ? { each: given["each"].map(rulingIn) } : {}) };
   return { tool: best.form.tool, given: withNumbers(best.form.tool, called) };
 }
 /** One of several rulings that 2.x took in one word, such as `D2.3=1`. */
@@ -410,6 +411,8 @@ const NOT_KEPT = "not-kept-by-2x";
 /** The allowances that have another name in 2.x. Those of the growth limits are theirs with `overrun-` in front. */
 const LIMITS: Readonly<Record<string, string>> = { passes: "review-passes", "size-room": "landing-size" };
 const allowanceNamed = (allowance: string): string => LIMITS[allowance] ?? allowance.replace(/^overrun-/, "");
+/** An action by its name in the program's list. What is not listed, as a command of the project's own, keeps its name. */
+const actionNamed = (act: string): string => LISTED_AS[act] ?? act;
 /** The words by which 2.x closes a question whose cause is gone, and not because somebody answered. */
 const CAUSE_GONE = /^(?:withdrawn|drawn again|passing reading|witness|no longer failing|control|asks close|close-out refused|put |finding-move fixed)/;
 const STAGES: Readonly<Record<string, string>> = { regression: "full-test-run", check: "release-check", inherited: "earlier-failure", timed: "timed-test-run", task: "task" };
@@ -452,7 +455,7 @@ function homeOf(line: Line): Extract<RunSays, { readonly kind: "instruction-ende
     default: return null;
   }
 }
-const letThrough = (line: Line): SessionSays => ({ kind: "action-let-through", action: line.need("act"), object: line.get("object") ?? "" });
+const letThrough = (line: Line): SessionSays => ({ kind: "action-let-through", action: actionNamed(line.need("act")), object: line.get("object") ?? "" });
 const callIn = (line: Line): ToolCallId | null => {
   const use = line.get("use");
   return use === null ? null : idOf(parseId("tool-call", use), NO_ID);
@@ -480,7 +483,7 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   const early = /^approval:([^,*]+)$/.exec(scope)?.[1];
   const kind = act !== null ? "standing-permission-given" : scope === "ruling" ? "standing-ruling-given" : "approval-given";
   run.so.standing.set(number, kind);
-  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", words: line.get("said"), direction });
+  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: actionNamed(act[1] ?? ""), object: act[2] ?? "", words: line.get("said"), direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
   run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, number: idOf(parseId("early-approval", `standing-${number}`), NO_ID), direction });
 }
