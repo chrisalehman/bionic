@@ -125,6 +125,9 @@ function command<Gives>(folder: string, words: readonly string[] | ((at: string)
   return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, codes: new Map(), entersNested: false, fillsNew: false, ...particular };
 }
 
+/** The remote a project's code host goes by, which is the name git gives it where a repository is cloned. */
+export const REMOTE = "origin";
+
 export const COMMANDS = {
   /** The top of the worktree a folder lies in. */
   top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"], (out) => only(out, (line) => (isAbsolute(line) && isWhole(line) ? line : undefined))),

@@ -1,7 +1,7 @@
 // What git answers whoever gathers what a rule is asked about, and how long it is waited for.
 import { maskCommand } from "../core/mask.ts";
 import { faultInWords, type FaultOfGit } from "../messages/fault-of-git.ts";
-import { askGit, type Commit, COMMANDS, type GitCommand, type NotAnswered } from "../system/git.ts";
+import { askGit, type Commit, COMMANDS, type GitCommand, type NotAnswered, REMOTE } from "../system/git.ts";
 import { deadlineIn } from "../system/signals.ts";
 
 /** The longest one command of git's is waited for. */
@@ -50,8 +50,8 @@ interface Integration {
 /** The commit at which the branch stands that a release goes to, as it was last fetched. A project without an `origin` has the local one alone. Null where git does not say. */
 export async function tipOfIntegration(main: string, { branch, neverFetched }: Integration): Promise<Commit | null> {
   const at = (start: string): Promise<Commit | null> => ask(COMMANDS.commitAt(main, { name: `${start}/${branch}` }));
-  const fetched = await at("refs/remotes/origin");
+  const fetched = await at(`refs/remotes/${REMOTE}`);
   if (neverFetched === "the-local-branch") return fetched ?? at("refs/heads");
-  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
+  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: REMOTE }));
   return !remote.ok ? null : remote.value === null ? at("refs/heads") : fetched;
 }
