@@ -9,7 +9,7 @@ import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../../system/
 import type { Store } from "../../system/store.ts";
 import { costsMeasured, machineNow, settledEntries } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
-import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { projectOf } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 
@@ -37,15 +37,15 @@ const SHARE = [coresKeptBackAreThere] as const;
 export async function shareOfTheMachine({ share, keptBack }: Share, called: Called): Promise<ToolAnswer> {
   const cores = await coresOfTheMachine();
   const refusals = consult(SHARE, { keptBack, cores }, openedIn(SHARE, called), "never");
-  if (refusals.length > 0) return { did: false, says: refusals };
+  if (refusals.length > 0) return not(...refusals);
   const isSet = share !== null || keptBack !== null;
   if (isSet) {
     const kept = await tried(keepSettings({ ...(share === null ? {} : { sharePercent: share }), ...(keptBack === null ? {} : { coresKeptBack: keptBack }) }, called));
     const fault = kept.ok ? notKept(kept.value) : kept.error;
-    if (fault !== null) return { did: false, says: [{ message: "machine-share-not-set", facts: { fault } }] };
+    if (fault !== null) return not({ message: "machine-share-not-set", facts: { fault } });
   }
   const now: Machine = { cores, settings: await settingsKept(called.store) };
-  return { did: true, says: [{ message: "machine-share", facts: { isSet, share: shareOf(now), keptBack: keptBackOf(now), cores, forWork: counted(coresForWork(now)) } }] };
+  return did({ message: "machine-share", facts: { isSet, share: shareOf(now), keptBack: keptBackOf(now), cores, forWork: counted(coresForWork(now)) } });
 }
 
 // ---- what is free
@@ -59,16 +59,13 @@ export async function freeNow(working: Called): Promise<ToolAnswer> {
   const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
   const { cores, load } = now;
   const free = freeCores(now);
-  return {
-    did: true,
-    says: [{
-      message: "machine-free",
-      facts: {
-        cores, coresInUse: asRead(load.cores?.cores), coresPromised: now.promised, freeForWork: asRead(free),
-        memoryKb: memoryOfTheMachine(), memoryUsedPercent: asRead(load.memoryUsedPercent), share: shareOf(now), freeDiskKb: asRead(freeDiskKb),
-      },
-    }],
-  };
+  return did({
+    message: "machine-free",
+    facts: {
+      cores, coresInUse: asRead(load.cores?.cores), coresPromised: now.promised, freeForWork: asRead(free),
+      memoryKb: memoryOfTheMachine(), memoryUsedPercent: asRead(load.memoryUsedPercent), share: shareOf(now), freeDiskKb: asRead(freeDiskKb),
+    },
+  });
 }
 /** A figure that is not there could not be read, and is never given as none. */
 export const asRead = (figure: number | null | undefined): number | "not-read" => (figure === null || figure === undefined ? "not-read" : counted(figure));

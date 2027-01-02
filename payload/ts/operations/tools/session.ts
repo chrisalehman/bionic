@@ -17,7 +17,7 @@ import { gitFolderOver, holds, resolved, standing } from "../../system/paths.ts"
 import type { Store } from "../../system/store.ts";
 import { opening } from "../activation.ts";
 import { apply, type Working } from "../apply.ts";
-import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectOf } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, tried } from "../kept.ts";
 import { addToRun, runAskedAbout, runsOf } from "../runs.ts";
@@ -25,8 +25,6 @@ import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession, livenessOfSessions, sessionOf } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
-const did = (...says: Says): ToolAnswer => ({ did: true, says });
-const didNot = (...says: Says): ToolAnswer => ({ did: false, says });
 
 // ---- the sessions of a run
 
@@ -53,16 +51,16 @@ const RUN_IS_READ = [runCanBeRead] as const;
 /** What stands in the run the session directs, or what is answered where nothing can be said of it. */
 async function standingIn(called: Called): Promise<Standing | ToolAnswer> {
   const read = await tried(whatIsSeen({ session: called.caller.session, running: null }, called));
-  if (!read.ok) return didNot({ message: "session-not-read", facts: { fault: read.error } });
+  if (!read.ok) return not({ message: "session-not-read", facts: { fault: read.error } });
   const { of } = read.value;
   if (of.is === "none") {
     // One that cannot be read may be this session's.
     const { unread } = await runsOf(called.store);
     return did({ message: "session-without-run", facts: {} }, ...(unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const]));
   }
-  if (of.is === "several") return didNot(...consult(OF_ONE_RUN, { of: { found: "several", runs: of.runs }, runs: [] }, openedIn(OF_ONE_RUN, called), "never"));
+  if (of.is === "several") return not(...consult(OF_ONE_RUN, { of: { found: "several", runs: of.runs }, runs: [] }, openedIn(OF_ONE_RUN, called), "never"));
   const cannot = consult(RUN_IS_READ, readingOf(of), openedIn(RUN_IS_READ, called), "never");
-  if (cannot.length > 0 || of.seen === null) return didNot(...cannot);
+  if (cannot.length > 0 || of.seen === null) return not(...cannot);
   return { run: of.run, seen: of.seen, ...newsAndActions(of.seen) };
 }
 
@@ -112,16 +110,16 @@ const LEFT_UNDONE = [actionStandsToBeAcknowledged] as const;
 /** All of it stands, or nothing is recorded: whoever acknowledges several together means what they were shown together. */
 export async function acknowledge({ action, subjects, why }: Left, called: Called): Promise<ToolAnswer> {
   const now = await standingIn(called);
-  if ("says" in now) return now.did ? didNot(...now.says) : now;
+  if ("says" in now) return now.did ? not(...now.says) : now;
   const { run, standing } = now;
   const all = subjects.length === 0 ? [""] : [...new Set(subjects)];
   const refusals = all.flatMap((about) => consult(LEFT_UNDONE, { action, about, standing }, openedIn(LEFT_UNDONE, called), "never"));
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
   const says: Says[number][] = [];
   for (const one of standing.filter(({ message, about }) => message.message === action && all.includes(about))) {
     const { about } = one;
     const fault = notKept(await addToRun(run, called.caller.session, { kind: "pending-action-acknowledged", action, about, facts: factsOf(one), reason: why }, called, called.call));
-    if (fault !== null) return didNot(...says, { message: "action-not-acknowledged", facts: { action, about, fault } });
+    if (fault !== null) return not(...says, { message: "action-not-acknowledged", facts: { action, about, fault } });
     says.push({ message: "action-acknowledged", facts: { action, about, why } });
   }
   return did(...says);
@@ -143,14 +141,14 @@ export async function activateByHand(root: string | null, called: Called): Promi
   const found = known(standing(folder))?.isDirectory() === true;
   const isOfProject = found && known(gitFolderOver(folder)) === gitFolder && (gitFolder !== null || holds(main, folder));
   const refusals = consult(ACTIVATION, { folder, found, project: main, isOfProject }, openedIn(ACTIVATION, called), "at-first-refusal");
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
 
   const state = await tried(sessionOf(session, called.store));
-  if (!state.ok) return didNot({ message: "session-not-activated", facts: { session, fault: state.error } });
+  if (!state.ok) return not({ message: "session-not-activated", facts: { session, fault: state.error } });
   if (isActive(state.value)) return did({ message: "session-is-active", facts: { session, project: main } });
   const kept = await addToSession(session, { kind: "session-activated", page: BY_HAND }, called, called.call);
   const fault = notKept(kept);
-  if (fault !== null) return didNot({ message: "session-not-activated", facts: { session, fault } });
+  if (fault !== null) return not({ message: "session-not-activated", facts: { session, fault } });
   const { context = [], messages = [] } = await opening(session, { kept, isNew: true }, called);
   return did({ message: "session-was-activated", facts: { session, project: main } }, ...context, ...messages);
 }
@@ -171,7 +169,7 @@ export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAn
   const liveness = await livenessOfSessions(ids, store);
   const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, tookFrom: await tookFrom(one, ids, store) })));
   const refusals = consult(CLEANUP, { session, found }, openedIn(CLEANUP, called), "never");
-  if (refusals.length > 0) return didNot(...refusals);
+  if (refusals.length > 0) return not(...refusals);
 
   const removable = deadSessionsCleanedUp.decide({ session, found });
   const faults: Says[number][] = [];
