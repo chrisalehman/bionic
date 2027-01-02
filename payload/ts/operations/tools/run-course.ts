@@ -28,7 +28,7 @@ import { readBytes } from "../../system/files.ts";
 import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
 import type { Working } from "../apply.ts";
-import { type Asked, byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, valueAt } from "../kept.ts";
 import { documentsOf, RUN_FOLDERS } from "../plan-written.ts";
 import { runUnderWay } from "../run-read.ts";
@@ -54,10 +54,8 @@ interface TakingUp extends Working {
   /** Whether taking the run up makes the session active, as the page of the main skill does. */
   readonly activates: boolean;
 }
-/** A tool that takes a run up is asked about at each call, so one that comes with no direction was let through by a fault of bionic's. */
 function takingUp({ call, folder, caller: { session }, direction, asked, ...working }: Called, activates: boolean): TakingUp {
-  if (direction === null) throw new Error("a run is to be taken up and the principal was not asked");
-  return { ...working, session, folder, call, direction, put: asked?.moves ?? null, activates };
+  return { ...working, session, folder, call, direction: directed({ direction }), put: asked?.moves ?? null, activates };
 }
 
 const TAKEN_UP = [abandonedRunIsNotResumed, sessionDirectsOneOpenRun, yesCoversTheMove] as const;
@@ -248,10 +246,6 @@ async function judged(step: Step, run: RunState, called: Called): Promise<Judged
 async function notRecorded(run: RunName, entry: RunEntry["entry"], { caller: { session }, call, ...working }: Called): Promise<ToolAnswer | null> {
   const fault = notKept(await addToRun(run, session, entry, working, call));
   return fault === null ? null : not({ message: "entry-not-recorded", facts: { run, fault } });
-}
-function directed({ direction }: Called): Way<"permission-prompt"> {
-  if (direction === null) throw new Error("something is to be recorded under the principal's name and they were not asked");
-  return direction;
 }
 
 const HALT = [directionHasWords] as const;

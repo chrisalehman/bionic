@@ -44,21 +44,21 @@ export const wordings: Wordings<Facts> = {
   "run-taken-up": ({ run, plan, step, isFinished, halt, instructions, waiting, page }) => paragraphs([
     `bionic: this session directs the run ${run}, and no other session does. It stands at step ${step}. Its plan is ${plan}.`,
     ...(isFinished ? ["The run is finished. What is still done in it is a correction of what it released, and nothing else."] : []),
-    ...(halt === "" ? [] : [`The principal halted it, so no task and no test run starts: “${halt}”. It goes on once they say so, by \`run continue\`.`]),
+    ...(halt === "" ? [] : [`The principal halted it, so no task and no test run starts: “${halt}”. It goes on once they say so, through the tool run continue.`]),
     ...some(instructions, "These instructions stand for it:"),
     ...some(waiting, "This waits for the principal's answer:"),
     ...(page === "" ? [] : [`Read the page ${page} whole, then do what its section Next says first.`]),
-    "`report status` says in full where the run stands.",
+    "The tool report status says in full where the run stands.",
   ]),
   "run-not-taken-up": ({ run, part, fault }) => `bionic: the run ${run} was not taken up, because it could not be recorded ${PART[part]}: ${fault}. Mend that, then call the tool again: what was recorded before it stands.`,
 
   "setting-recorded": ({ run, setting, value, document, lines }) =>
     `bionic: recorded for the run ${run} that the principal chose ${setting}: ${value}. ${lines.length === 0
       ? `Nothing in ${HEAD[document]} has to say so. Take out a line that says another choice.`
-      : `Write ${quoted(lines)} into ${HEAD[document]}, in the place of what it says of ${setting} now.`} \`run set\` takes the choice back.`,
+      : `Write ${quoted(lines)} into ${HEAD[document]}, in the place of what it says of ${setting} now.`} The tool run set takes the choice back.`,
   "setting-taken-back": ({ run, setting, document, lines }) =>
     `bionic: the principal's choice of ${setting} is taken back for the run ${run}.${lines.length === 0 ? "" : ` Take ${quoted(lines)} out of ${HEAD[document]}: with no choice behind it the line is refused.`}`,
-  "halt-recorded": ({ run, words }) => `bionic: the run ${run} is halted: “${words}”. No task and no test run starts until the principal says that it goes on, which \`run continue\` records.`,
+  "halt-recorded": ({ run, words }) => `bionic: the run ${run} is halted: “${words}”. No task and no test run starts until the principal says that it goes on, which the tool run continue records.`,
   "halt-was-ended": ({ run }) => `bionic: the halt of the run ${run} is ended. Tasks and test runs start again.`,
   "manual-action-recorded": ({ run, action, why }) => `bionic: recorded for the run ${run} that this was done outside bionic's tools: ${action}. The reason given: ${why}. It counts as evidence of nothing.`,
   "entry-not-recorded": ({ run, fault }) => `bionic: nothing was recorded for the run ${run}: ${fault}. Mend that, then call the tool again.`,
