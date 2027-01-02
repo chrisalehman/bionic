@@ -224,7 +224,7 @@ export async function propose(called: Called & { readonly given: { readonly dryR
   const release = approvalIn(shown.approvals, RELEASE);
   const isApproved = release.is === "standing" && (await unapprovedOf({ under, shown, header, head }, called)).length === 0;
   const asked = askedWithARelease.decide({
-    questions: shown.released, criteria: shown.judged, approvals: approvalsPutWith(shown, isApproved), isProven: early.length + unproven.length === 0, against, kept: limitsLetStand(await entriesOf(shown)),
+    questions: shown.released, criteria: shown.judged, approvals: approvalsPutWith(shown, isApproved), isProven: [...early, ...unproven].length === 0, against, kept: limitsLetStand(await entriesOf(shown)),
   });
   const refused = [
     ...consult(SAYS_WHAT, { causes: shown.causes, asked }, openedIn(SAYS_WHAT, called), "never"),
