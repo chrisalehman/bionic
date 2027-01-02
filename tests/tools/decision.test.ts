@@ -114,8 +114,9 @@ describe("decision put", () => {
     const [words] = await putOf(claude, { decision: "D2", again: true });
     expect(words).toContain("Round 2: its ruling is undone.");
   }, LIMIT);
-  test("one that holds no work is put again as one that holds none", async () => {
+  test("one that holds no work is put again as one that holds none, also while an agent is at work", async () => {
     const where = runToApprove();
+    keepAgent(where, SESSION, { name: "digger", type: "bionic:implementor", run: RUN, task: "T1" });
     await using claude = session(where);
     expect([(await putOf(claude, ofYesOrNo()))[1], (await putOf(claude, { decision: "D2", again: true }))[1]]).toEqual([false, false]);
     expect(inRun(where, "decision-put").map((one) => one.whole?.holds)).toEqual([[], []]);
