@@ -3,13 +3,15 @@
 import { consult } from "../core/consult.ts";
 import type { ProcessIdentity, ToolCallId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import type { Question, Refusal } from "../domain/declared.ts";
+import type { AddedContext, Question, Refusal } from "../domain/declared.ts";
+import type { FoundMessage } from "../domain/monitor/news-and-actions.ts";
 import { noToolWithoutCaller } from "../domain/permissions/rules.ts";
 import { directionFoundIn } from "../domain/steps/direction.ts";
 import { type Change, type ChangeResult, claimName } from "../formats/change.ts";
 import { toolCallClaim } from "../formats/claims/tool-call-claim.ts";
 import { pathOf, read } from "../formats/format.ts";
 import { toolCall, type ToolCallFile } from "../formats/records/tool-call.ts";
+import type { DeclaredMessage } from "../messages/message.ts";
 import { wordingOfQuestions } from "../messages/rule.ts";
 import { ownIdentity } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
@@ -19,15 +21,31 @@ import { apply, type Working } from "./apply.ts";
 /** Whose call it is, as the event before it kept it. A tool knows its caller from here and from nowhere else. */
 export type KeptCaller = Pick<ToolCallFile, "session" | "agent" | "run">;
 /** What the event before a call knows of it, and what it answers. */
-export interface Announced extends KeptCaller, Pick<ToolCallFile, "tool"> {
+export interface Announced extends KeptCaller, Pick<ToolCallFile, "tool" | "folder"> {
   readonly refusals: readonly Refusal[];
   readonly questions: readonly Question[];
+  /** The move of a run that is asked about among the questions. */
+  readonly moves: Asked["moves"];
 }
+/** What the principal was asked before a call, in the words they were shown, and the move of a run it spoke of. */
+export type Asked = Omit<Extract<ToolCallFile["answer"], { readonly is: "question" }>, "is">;
 /** What a call finds when it takes up what was kept of it. */
-export interface TakenCall {
+export interface TakenCall extends Pick<ToolCallFile, "folder"> {
+  readonly call: ToolCallId;
   readonly caller: KeptCaller;
+  /** Null where they were asked nothing. */
+  readonly asked: Asked | null;
   /** The principal's yes to this very call. Null where they were not asked, and then nothing of it stands under their name. */
   readonly direction: ReturnType<typeof directionFoundIn>;
+}
+/** What a call is worked with, who makes it, and the principal's direction where they were asked. */
+export interface Called extends Working, TakenCall {}
+/** One thing a tool says: a message of its own, what a rule said, or what a pass over the run found, which is marked, for it is told from a message by nothing else. */
+export type Said = DeclaredMessage | Refusal | AddedContext | { readonly found: FoundMessage };
+/** What a tool did, or why it did not, in the order it is to be read. */
+export interface ToolAnswer {
+  readonly did: boolean;
+  readonly says: readonly Said[];
 }
 
 const RULES = [noToolWithoutCaller] as const;
@@ -46,11 +64,11 @@ export async function byThisCore(working: Working, change: (by: { readonly at: T
  * Keeps who makes a call and what was answered, before the call comes. What it gives back is why the call may not come, and is empty
  * where it may. A refusal stands whether or not it could be kept, for with no file the call does nothing either.
  */
-export async function keepCaller(id: ToolCallId, { refusals, questions, ...caller }: Announced, working: Working): Promise<readonly Refusal[]> {
+export async function keepCaller(id: ToolCallId, { refusals, questions, moves, ...caller }: Announced, working: Working): Promise<readonly Refusal[]> {
   const is = refusals.length > 0 ? "refusal" : questions.length > 0 ? "question" : "no-objection";
   const change = await byThisCore(working, (by) => claimName(toolCall, { "tool-call": id }, {
     ...by, ...caller,
-    answer: is === "refusal" ? { is, rules: refusals.map(({ rule }) => rule) } : is === "question" ? { is, question: wordingOfQuestions(questions) } : { is },
+    answer: is === "refusal" ? { is, rules: refusals.map(({ rule }) => rule) } : is === "question" ? { is, question: wordingOfQuestions(questions), moves } : { is },
   }));
   return is === "refusal" ? [] : refusalsOf({ tool: caller.tool, file: { tool: caller.tool, answer: { is } }, change });
 }
@@ -63,8 +81,11 @@ export async function takeCaller(id: ToolCallId | null, tool: string, working: W
   const before = refusalsOf({ tool, file, change: null });
   if (before.length > 0 || ids === null || file === null || file === "unread") return failed(before);
 
-  const { session, agent, run, answer } = file;
+  const { session, agent, run, folder, answer } = file;
   const change = await byThisCore(working, (by) => claimName(toolCallClaim, ids, { ...by, session }));
   const after = refusalsOf({ tool, file, change });
-  return after.length > 0 ? failed(after) : succeeded({ caller: { session, agent, run }, direction: directionFoundIn({ how: "permission-prompt", call: ids["tool-call"], answer }) });
+  if (after.length > 0) return failed(after);
+  const call = ids["tool-call"];
+  const asked = answer.is === "question" ? { question: answer.question, moves: answer.moves } : null;
+  return succeeded({ call, folder, caller: { session, agent, run }, asked, direction: directionFoundIn({ how: "permission-prompt", call, answer }) });
 }
