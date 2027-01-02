@@ -1,5 +1,5 @@
-// Which agent an argument of a tool means, and which agents a session holds.
-import type { SessionId } from "../core/ids.ts";
+// Which agent an argument of a tool means, and which agents a session holds or a run has.
+import type { RunName, SessionId } from "../core/ids.ts";
 import { agentName, agentsHeld, isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import type { Store } from "../system/store.ts";
@@ -14,6 +14,19 @@ export function agentNamed(given: string, agents: readonly AgentEntry[]): AgentE
   return agents.find(({ joined }) => joined?.agent === given) ?? named.findLast(isOpen) ?? named.at(-1) ?? null;
 }
 
+export interface AllSessions {
+  readonly session: SessionState;
+  readonly others: readonly SessionState[];
+  /** Those of the others of which not every entry could be read. An agent of theirs may be missing. */
+  readonly notRead: ReadonlySet<SessionId>;
+}
+/** A session with every other one of its project. It throws where the session's own record cannot be read. */
+export async function allSessions(id: SessionId, store: Store): Promise<AllSessions> {
+  const notRead = new Set<SessionId>();
+  const [session, others] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store, (one) => notRead.add(one))]);
+  return { session, others, notRead };
+}
+
 export interface Holding {
   readonly session: SessionState;
   /** Those no other session took over from it, in the order of its record. */
@@ -21,6 +34,15 @@ export interface Holding {
 }
 /** The agents a session holds. A record of another session that cannot be read takes none of them from it. */
 export async function agentsHeldBy(id: SessionId, store: Store): Promise<Holding> {
-  const [session, others] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store)]);
+  const { session, others } = await allSessions(id, store);
   return { session, agents: agentsHeld([session, ...others]).filter(({ holder }) => holder === id).map(({ entry }) => entry) };
+}
+
+export interface AgentsOfRun extends Pick<AllSessions, "notRead"> {
+  readonly agents: readonly AgentEntry[];
+}
+/** The agents that were started for a run, each once, whichever session holds it. It is asked in a session, whose own record must be whole. */
+export async function agentsOfRun(run: RunName, asking: SessionId, store: Store): Promise<AgentsOfRun> {
+  const { session, others, notRead } = await allSessions(asking, store);
+  return { agents: agentsHeld([session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run), notRead };
 }
