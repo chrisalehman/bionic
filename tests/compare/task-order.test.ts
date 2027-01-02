@@ -143,11 +143,14 @@ function momentsOf(text: string, one: Draws["pick"], below: Draws["below"], phas
   if (!reading.valid || reading.plan.tasks.size === 0 || circlesIn(reading.plan, { begun: [], landed: [], dropped: [] }).length > 0) return [];
   return [momentOf(text, reading.plan, one, below, phases)];
 }
+/** The same moment where every question was read and nobody can tell what that came to, which the shell says of them all at once. */
+const ofNothingKnown = ({ at: now, ...rest }: Moment): Moment => ({ ...rest, at: { ...now, questions: new Map(REVIEW_QUESTIONS.map((question) => [question, { is: "not-known" }])) } });
 const moments: readonly Moment[] = [
   ...some(41, 1, (one, below) => plans.flatMap((text) => momentsOf(text, one, below))).flat(),
   ...some(42, 140, (one, below) => momentsOf(planOf(one, below, "mixed"), one, below)).flat(),
   ...some(43, 130, (one, below) => momentsOf(planOf(one, below, "wide"), one, below, PHASES.slice(0, 1))).flat(),
   ...some(44, 180, (one, below) => momentsOf(planOf(one, below, "ends-on-a-merge"), one, below, PHASES.slice(1))).flat(),
+  ...some(45, 120, (one, below) => momentsOf(planOf(one, below, one(["mixed", "ends-on-a-merge"])), one, below, PHASES.slice(1)).map(ofNothingKnown)).flat(),
 ];
 
 // ---- what the shell is handed
@@ -159,6 +162,7 @@ function judgedAs(question: ReviewQuestion, now: QuestionNow): string | null {
   switch (now.is) {
     case "not-read": return line("absent");
     case "covered": return null;
+    case "not-known": return "its page was not read";
     case "failing": return now.waits === "confirming-reading" ? line("failing", "r.md", "unconfirmed") : line("failing", "r.md#1");
     case "not-covered": return now.owes === "reading" ? line("uncovered") : null;
   }
@@ -168,7 +172,7 @@ function logOf({ plan, run, approved, questions, head, decisions, withAnAgent }:
   // A review of every question at once is offered by the shell only where code landed past the newest reading, whatever question that was
   // of. So the newest is one of a question that owes another, and where a question was never read code has landed past them all.
   const isUnread = REVIEW_QUESTIONS.some((question) => (questions.get(question)?.is ?? "not-read") === "not-read");
-  const readings = [...questions].flatMap(([question, { is }]) => (is === "not-read" ? [] : [{ question, is, head: is === "not-covered" || isUnread ? EARLIER : HEAD }]));
+  const readings = [...questions].flatMap(([question, { is }]) => (is === "not-read" ? [] : [{ question, is, head: is === "not-covered" || is === "not-known" || isUnread ? EARLIER : HEAD }]));
   const started = (id: TaskId): string => `dispatch|row=${id}|name=w-${id}|brief=b|sum=s`;
   const events = [
     `step|n=${run.step}`, ...[...approved].map((name) => `approval|key=${name === "plan" ? "step3" : name}|by=me`),

@@ -13,8 +13,9 @@ import { isReadOnly } from "../agents/roles.ts";
 import { doneAgentsStandDown, noStopConfirmedWithItsProcess } from "../agents/stops.ts";
 import type { AgentEntry, Brief, Delivery, Liveness } from "../agents/types.ts";
 import type { NextForAReview } from "../evidence/reviews.ts";
-import type { HeadState } from "../evidence/test-runs.ts";
-import type { Goal, Step } from "../plan/types.ts";
+import { failedTestsAt, type HeadState } from "../evidence/test-runs.ts";
+import type { Goal, Step, Task } from "../plan/types.ts";
+import { stateOfTask } from "../report/work.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
 
 type Commit = Id<"commit">;
@@ -250,6 +251,13 @@ interface FailedRun {
   readonly failed: readonly string[];
   /** Those that a task made since mends. A dropped task mends none. */
   readonly mended: readonly string[];
+}
+/** The tests of the full test run that failed last which a task names, in its words or its files. One that landed before that run did not mend them. */
+export function mendedSince(state: HeadState, run: Pick<RunState, "tasks" | "evidence">, tasks: readonly Pick<Task, "id" | "does" | "files">[]): readonly string[] {
+  if (state.is !== "failed") return [];
+  const { commit, at } = state.run;
+  const mends = tasks.filter(({ id }) => { const its = stateOfTask(run, id); return its.is !== "dropped" && !(its.is === "landed" && its.landed.at < at); });
+  return failedTestsAt(commit, run).filter((test) => mends.some(({ does, files }) => does.includes(test) || files.some(({ path }) => path === test)));
 }
 export const failedTestRunIsMended = tells({
   name: "failed-test-run-is-mended",

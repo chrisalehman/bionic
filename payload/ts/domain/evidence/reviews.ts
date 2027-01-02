@@ -6,7 +6,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { Rigor, ReviewQuestion, Scale, Step } from "../plan/types.ts";
 import { type Reader, readersAt } from "../plan/readers.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
-import type { EntryOf } from "../run/types.ts";
+import type { EntryOf, RunState } from "../run/types.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { type CriterionResult, isSameTest, type NamedTest } from "./criterion.ts";
@@ -257,6 +257,22 @@ export function questionState({ links: recorded, wholeToo, branch }: ReviewedQue
   const unread = between(branch, after)?.filter((commit) => !needsNoReading(commit, newest.is)) ?? null;
   if (unread?.length === 0) return { is: "covered" };
   return { is: "not-covered", after, owes: unread?.every(({ changes }) => changes === "release-documents") === true ? "release-check" : "reading" };
+}
+
+/** What the run's record alone holds of a question. */
+export interface RecordedQuestion extends Pick<ReviewedQuestion, "question" | "branch"> {
+  readonly run: Pick<RunState, "reviews" | "waivers">;
+}
+/**
+ * Where a question stands while no page of its readings was read. The principal's waiver answers every page before it, so a question whose
+ * newest link is one stands as that waiver leaves it. What a reading came to is said by its page with the decisions on its causes, so after
+ * one it is not known, whatever result the record gives it. Of a reading and a waiver of one second the reading counts as the newer.
+ */
+export function questionByTheRecord({ question, run: { reviews, waivers }, branch }: RecordedQuestion): QuestionState | { readonly is: "not-known" } {
+  const reading = reviews.findLast((one) => one.question === question);
+  const waiver = waivers.findLast(({ of }) => of === question);
+  if (waiver !== undefined && (reading === undefined || waiver.at > reading.at)) return questionState({ question, links: [{ is: "waiver", by: waiver }], wholeToo: false, branch });
+  return { is: reading === undefined ? "not-read" : "not-known" };
 }
 
 /** A cause of a question that still counts. Each stands once. */

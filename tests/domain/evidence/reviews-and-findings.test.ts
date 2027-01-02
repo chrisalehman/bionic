@@ -7,7 +7,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { criterionState, type SaidOfCriterion } from "../../../payload/ts/domain/evidence/criterion.ts";
 import { type AskedReview, type ReviewAsRead, reviewPage, type WrittenCause, type WrittenCommit } from "../../../payload/ts/domain/evidence/review-page.ts";
 import {
-  type Branch, type BranchCommit, causeState, type Diagnosis, dealtQuestions, decisionOn, fullReadings, type JudgedCriterion, type LandedFix, nextForAReview, type NextForAReview, questionState,
+  type Branch, type BranchCommit, causeState, type Diagnosis, dealtQuestions, decisionOn, fullReadings, type JudgedCriterion, type LandedFix, nextForAReview, type NextForAReview, questionByTheRecord, questionState,
   type QuestionState, type Reading, type RecordedCause, resultNow, type ReviewLink, reviewLoop, type StandingCause, standingCauses, standingRefutations, type WaitingReview,
   withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "../../../payload/ts/domain/evidence/reviews.ts";
@@ -497,6 +497,30 @@ const QUESTIONS: readonly (readonly [string, Asked, QuestionState])[] = [
 describe("where a question stands", () => {
   test.each(QUESTIONS)("%s", (_, one, state) => {
     expect(questionState({ question: "evidence", ...one })).toEqual(state);
+  });
+});
+
+describe("where a question stands by the record alone", () => {
+  const ofOne = { question: "evidence", branch: upTo(B) } as const;
+  const read = (second: number, result: Reading["result"], question: Reading["question"] = "evidence") => ({ at: at(second), question, commit: B, reviewer: null, file: "/run/T9.md", digest: READING.digest, result });
+  const waived = (second: number, of = "evidence") => ({ ...waiver(B, of).by, at: at(second) });
+  test("it was not read where nothing of it is recorded, whatever is of another question", () => {
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [], waivers: [] } })).toEqual({ is: "not-read" });
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "pass", "structure")], waivers: [waived(20, "structure"), waived(20, "full-test-run")] } })).toEqual({ is: "not-read" });
+  });
+  test("after a reading it is not known, and is never said to have failed or passed", () => {
+    for (const result of ["pass", "flag", "fail"] as const) expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, result)], waivers: [] } })).toEqual({ is: "not-known" });
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail"), read(20, "pass")], waivers: [] } })).toEqual({ is: "not-known" });
+  });
+  test("a waiver answers each reading before it, until another is recorded, and in one second the reading counts as the newer", () => {
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail")], waivers: [waived(11)] } })).toEqual({ is: "covered" });
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail"), read(20, "fail")], waivers: [waived(11)] } })).toEqual({ is: "not-known" });
+    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail")], waivers: [waived(10)] } })).toEqual({ is: "not-known" });
+  });
+  test("a waiver covers the code up to its commit, and where the branch could not be read a reading is owed", () => {
+    const run = { reviews: [read(10, "fail")], waivers: [waived(11)] };
+    expect(questionByTheRecord({ ...ofOne, run, branch: BRANCH })).toEqual({ is: "not-covered", after: B, owes: "reading" });
+    expect(questionByTheRecord({ ...ofOne, run, branch: [] })).toEqual({ is: "not-covered", after: B, owes: "reading" });
   });
 });
 
