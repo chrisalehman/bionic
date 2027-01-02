@@ -3,6 +3,7 @@
 import { type Dirent, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { isWithin } from "../core/text/paths.ts";
 import { type Timestamp, timestampAt } from "../core/time.ts";
 
 export interface Unread {
@@ -151,7 +152,7 @@ export function isSame(a: Stats, b: Stats): boolean {
  * not there would hold what lies behind the same names in the same folder. Both are resolved paths.
  */
 export function holds(folder: string, path: string): boolean {
-  if (path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)) return true;
+  if (isWithin(folder, path)) return true;
   const known = standing(folder);
   if (!known.ok) return false;
   if (known.value === null) return wouldHold(folder, path);

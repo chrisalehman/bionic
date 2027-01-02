@@ -4,6 +4,7 @@ import type { TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { isWithin } from "../../core/text/paths.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
 import { buildsAPart, saysWhatWasReused } from "../plan/reuse.ts";
 import type { Plan, TaskKind } from "../plan/types.ts";
@@ -329,7 +330,7 @@ export const noTurnEndBeforeDelivery = refuses({
 
 const plain = (path: string): string => trimmed(path).replace(/^\.\//, "").replace(/\/$/, "");
 /** A folder that is named stands for all that is in it. Git gives each path in one form alone, from the project's folder. */
-const isAmong = (file: string, named: readonly string[]): boolean => named.map(plain).some((one) => one !== "" && (file === one || file.startsWith(`${one}/`)));
+const isAmong = (file: string, named: readonly string[]): boolean => named.map(plain).some((one) => one !== "" && isWithin(one, file));
 interface Changed extends TurnEnd {
   readonly brief: Brief;
   /** The files the worktree's branch changed since the commit it began at, from the project's folder. Null where git could not be asked. */

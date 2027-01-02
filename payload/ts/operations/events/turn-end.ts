@@ -53,7 +53,7 @@ async function heldFor({ session, heldBefore, stillRunning }: EndOfTurn, working
 
   const { run, seen } = of;
   const actions = seen === null ? [] : newsAndActions(seen).actions;
-  const refusals = consult(RULES, { ...readingOf(of), now: working.clock.now(), actions, heldBefore }, new Set(), "at-first-refusal");
+  const refusals = consult(RULES, { ...readingOf(of), now: working.clock.now(), actions, heldBefore }, [], "at-first-refusal");
   const covered = refusals.flatMap(({ rule, facts }) => (rule === runCanBeRead.name ? [runCanBeRead.name] : facts.actions));
   const due = actions.filter((action) => covered.includes(action.message.message) || covered.includes(entryOfAction(action)));
   // One that is not noted stands all the same, and the next turn is held for it again.

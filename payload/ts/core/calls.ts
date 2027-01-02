@@ -75,3 +75,26 @@ export interface SkillStartCall {
 }
 
 export type Call = ShellCommandCall | FileWriteCall | AgentStartCall | TaskStopCall | SkillStartCall;
+
+// ---- what is asked for a permission
+
+/** A call of one of bionic's own tools. */
+export interface BionicToolCall {
+  /** Its name in the table of tools. */
+  readonly tool: string;
+  /** Unread: the tool's line says what each may be. The object has no prototype. */
+  readonly arguments: Readonly<Record<string, unknown>>;
+}
+
+/** What the harness is about to ask the principal to permit. */
+export type Requested =
+  | { readonly of: "call"; readonly call: Call }
+  | { readonly of: "bionic-tool"; readonly call: BionicToolCall }
+  | { readonly of: "file-read"; readonly path: string }
+  /** The tool puts something to the principal itself, so only they can answer. */
+  | { readonly of: "question" }
+  /** The name is the harness's, and is only ever shown. */
+  | { readonly of: "other"; readonly tool: string };
+
+/** Whether the harness answers permission questions by itself: by its own judgment, by never asking, or not. */
+export type PermissionMode = "judged" | "never-asked" | "asked";

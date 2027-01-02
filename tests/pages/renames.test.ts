@@ -75,9 +75,9 @@ describe("RENAMES", () => {
       const on = pages.filter((text) => text.includes(line.was));
       expect({ line: line.was, on: on.length }).not.toEqual({ line: line.was, on: 0 });
       const left = RENAMES.filter((one) => one !== line);
-      // Only a sentence that runs nothing leaves no place open, and an entry of the record of differences is then its whole reason.
+      // Only a sentence that names no command leaves no place open, and it is changed for an entry of the record of differences.
       const open = on.flatMap((text) => coverFaults(text, left)).length > 0;
-      expect({ line: line.was, known: open || line.by.every(namesDifference) }).toEqual({ line: line.was, known: true });
+      expect({ line: line.was, known: open || line.by.some(namesDifference) }).toEqual({ line: line.was, known: true });
     }
   });
 
@@ -183,13 +183,10 @@ describe("RENAMES", () => {
       expect(found[0]).toMatch(/^agents-src\/blocks\/ending\.md:\d+: differs at "/);
     });
 
-    test("nothing in the list of tools a role's page gains, and a difference where such a line stands in the text", () => {
-      const role = (front: string, text = ""): string => `---\nname: critic\n${front}---\n\n${PAGE}${text}`;
-      const line = "tools: Read, mcp__plugin_bionic_core__run_show\n";
-      expect(differencesOf(role(""), role(line), TABLE)).toEqual([]);
-      expect(differencesOf(role(""), role("tools: Read\n"), TABLE)).toHaveLength(1);
-      expect(differencesOf(role(""), role("", line), TABLE)).toHaveLength(1);
-      expect(differencesOf(role(""), role(line + line), TABLE)).toHaveLength(1);
+    test("a list of tools that a role's page gains, whatever it names", () => {
+      const role = (front: string): string => `---\nname: critic\n${front}---\n\n${PAGE}`;
+      expect(differencesOf(role(""), role(""), TABLE)).toEqual([]);
+      for (const line of ["tools: Read, mcp__plugin_bionic_core__run_show\n", "tools: Read\n", "disallowedTools: mcp__plugin_bionic_core__run_end\n"]) expect(differencesOf(role(""), role(line), TABLE)).toHaveLength(1);
     });
 
     test("a page that is missing and a page the release does not have", () => {
@@ -222,6 +219,7 @@ describe("RENAMES", () => {
       expect(coverFaults(PAGE, [...TABLE, row("by\n`session-poker.sh end`,", "by it,")])).toEqual(["4: 2 lines of the table for session-poker.sh end"]);
       expect(coverFaults(PAGE, [...TABLE, row("read it whole", "read it")])).toEqual(["4: no place at read it whole"]);
       expect(coverFaults(PAGE, [...TABLE, row("read it whole", "read it", "difference 20")])).toEqual([]);
+      expect(coverFaults(PAGE, [...TABLE, { was: "read it whole", now: "call `mcp__plugin_bionic_core__run_end`", by: ["J20", "difference 20"] }])).toEqual([]);
     });
 
     test("a line with a column too few, one with none to change and one with no reason", () => {
