@@ -16,7 +16,7 @@ import { toolCall, type ToolCallFile } from "../../payload/ts/formats/records/to
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
-import { openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
+import { did, not, openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
@@ -176,6 +176,13 @@ describe("CALLER", () => {
     const { ran, before, result } = await claude.call(VERSION, {});
     expect([ran, before.decision, before.reasons.length, result.failed]).toEqual([false, "refused", 1, true]);
     expect(before.reasons[0]).toStartWith(`bionic: ${TOOL} did nothing, because who calls it could not be kept (not-a-folder, at ${join(one.git, "bionic-3/calls")})`);
+  });
+
+  test("what a tool did and what it did not do are told apart, and an answer without a word is the tool's fault", () => {
+    const said = { message: "tool-not-built", facts: { tool: TOOL } } as const;
+    const says = [wordingOfMessage(said)];
+    expect([worded(did(said)), worded(not(said))]).toEqual([{ says, failed: false }, { says, failed: true }]);
+    for (const answer of [did(), not()]) expect(() => worded(answer)).toThrow("a tool answered nothing");
   });
 
   test("an id whose caller was kept already is refused at the event, and the first caller stands", async () => {
