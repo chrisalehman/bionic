@@ -63,7 +63,7 @@ export const approvedTextIsKept = refuses({
 
 export const runOfACall = chooses({
   name: "run-of-a-call",
-  decides: "A call of a session's main thread belongs to the run that names the session as its orchestrator, and an agent's call to the run of the entry the agent is joined to.",
+  decides: "A call of a session's main thread belongs to the run that names the session as its orchestrator, and an agent's call to the run of the entry the agent is joined to, or where it is joined to none to its session's.",
   appliesTo: "tool",
   decide: runOfCall,
 });

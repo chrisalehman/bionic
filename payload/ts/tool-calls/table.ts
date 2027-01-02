@@ -13,7 +13,7 @@ import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { absolutePath, flag, id, listOf, members, oneOf, type Shape, timestamp, variants, wholeNumber, wordedText } from "../formats/shape.ts";
 import { MAY_CALL } from "../messages/rules/permissions.ts";
 import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, spanOfTime, step, type Unread, webAddress, YES_OR_NO } from "./arguments.ts";
-import { atOnce, directs, gives, type Line, type ProjectCommand, reads, writes } from "./line.ts";
+import { atOnce, canDirect, directs, gives, type Line, onlyWith, type ProjectCommand, reads, unlessWith, writes } from "./line.ts";
 
 // ---- arguments that more than one tool takes
 
@@ -224,25 +224,25 @@ export const TABLE = {
     },
     { decision: ofDecision, again: needed(mark, "Put it again as it was put before.") },
   ),
-  decision_rule: directs("orchestrator", ["decision-ruled", "approval-given", "allowance-raised", "waiver-given", "cause-resolved"], "Records the ruling on a decision.",
+  decision_rule: unlessWith(directs("orchestrator", ["decision-ruled", "approval-given", "allowance-raised", "waiver-given", "cause-resolved"], "Records the ruling on a decision.",
     { decision: ofDecision, option: needed(numberFromOne, "The principal chose this option, by its number.") },
     { decision: ofDecision, yes: needed(mark, "The principal said yes.") },
     { decision: ofDecision, no: needed(mark, "The principal said no.") },
     { decision: ofDecision, reframe: needed(wordedText, "The principal wants it put differently: what they said of it.") },
     { decision: ofDecision, own: needed(wordedText, "The orchestrator rules alone, by this rule."), ...ownDecision },
     { each: needed(listOf(members({ decision, round: numberFromOne, answer: decisionAnswer })), "The principal's answers to several decisions at once: for each, its number, how often it had been put, and the option's number, or yes or no.") },
-  ),
+  ), "own"),
 
   question_list: reads("Lists what waits for an answer of the principal's.", { run, holding: maybe(mark, "Only what the run cannot go on without.") }),
   question_close: directs("orchestrator", [], "Closes a question that no longer needs an answer.", { question: needed(wordedText, "The question, by the name the list gives it."), why }),
 
-  instruction_add: directs("orchestrator", ["instruction-given"], "Gives every agent of the run an instruction, until it is withdrawn or settled.", { text: needed(wordedText, "The instruction."), byPrincipal }),
-  instruction_withdraw: directs("orchestrator", [], "Withdraws an instruction.", { instruction, byPrincipal }),
-  instruction_settle: directs("orchestrator", [], "Says where an instruction lives on after the run, which settles it.",
+  instruction_add: onlyWith(directs("orchestrator", ["instruction-given"], "Gives every agent of the run an instruction, until it is withdrawn or settled.", { text: needed(wordedText, "The instruction."), byPrincipal }), "byPrincipal"),
+  instruction_withdraw: onlyWith(directs("orchestrator", [], "Withdraws an instruction.", { instruction, byPrincipal }), "byPrincipal"),
+  instruction_settle: onlyWith(directs("orchestrator", [], "Says where an instruction lives on after the run, which settles it.",
     { instruction, home: needed(oneOf("task"), home), ref: needed(task, ref), byPrincipal },
     { instruction, home: needed(oneOf("requirement", "carried"), home), ref: needed(wordedText, ref), byPrincipal },
     { instruction, home: needed(oneOf("file"), home), byPrincipal },
-  ),
+  ), "byPrincipal"),
   instruction_list: reads("Lists the instructions of a run.",
     { run },
     { run, unsettled: needed(mark, "Only those with no home yet.") },
@@ -292,7 +292,7 @@ export const TABLE = {
     task: maybe(task, "The task, by its id in the plan. Left out, it is the one of the worktree the call is made in."),
   }),
   landing_withdraw: directs("orchestrator", [], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
-  landing_manual: directs("orchestrator", [], "Lands a worktree's work by hand, without the landing queue.",
+  landing_manual: onlyWith(directs("orchestrator", [], "Lands a worktree's work by hand, without the landing queue.",
     { path: worktreePath, why, byPrincipal },
     {
       path: worktreePath, why, byPrincipal,
@@ -300,7 +300,7 @@ export const TABLE = {
       greenAt: needed(nameForGit, "The commit they passed at."),
       log: needed(wordedText, "The file with what they printed, by its path."),
     },
-  ),
+  ), "byPrincipal"),
   "landing_set-check": directs("orchestrator", [], "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
 
   "agent_check-readiness": writes("anyone", "Looks whether the machine is ready for an agent to be started, and records what it found.", { dryRun }),
@@ -310,7 +310,7 @@ export const TABLE = {
     to: maybe(spanOfTime, "The time expected from now on. Left out, the time it had begins again."),
   }),
   "agent_add-files": writes("orchestrator-or-own-agent", "Lets an agent write more files than its brief names.", { agent: ofAgent, files: needed(listOf(wordedText), "The files, by their paths in the repository."), why }),
-  agent_rule: directs("orchestrator", ["instruction-given"], "Records a ruling for an agent at work, which it is told with its next tool call.", { agent: ofAgent, text: needed(wordedText, "The ruling."), ...ownDecision, byPrincipal }),
+  agent_rule: onlyWith(directs("orchestrator", ["instruction-given"], "Records a ruling for an agent at work, which it is told with its next tool call.", { agent: ofAgent, text: needed(wordedText, "The ruling."), ...ownDecision, byPrincipal }), "byPrincipal"),
   agent_rulings: reads("Lists the rulings for an agent, and which of them it has been told.", { run, agent: ofAgent }),
   "agent_check-delivery": reads("Says whether an agent has delivered what its brief asks.", { run, agent: maybe(wordedText, "The agent, by the name it was started with. Left out, it is every one.") }),
   agent_close: writes("orchestrator", "Closes the entries of agents that are done.", { agents: needed(listOf(wordedText), "The agents, by the names they were started with."), why: maybe(wordedText, "The reason, which is recorded.") }),
@@ -352,10 +352,10 @@ export const TABLE = {
   }),
   review_list: reads("Lists the reviews of a run.", { run, commit: maybe(nameForGit, "Only those made at this commit.") }),
 
-  finding_resolve: directs("orchestrator", ["cause-resolved"], "Records what becomes of a finding.",
+  finding_resolve: onlyWith(directs("orchestrator", ["cause-resolved"], "Records what becomes of a finding.",
     { finding: ofFinding, resolution: needed(oneOf("fix"), resolution), why, byPrincipal },
     { finding: ofFinding, resolution: needed(oneOf("defer"), resolution), why, sentence: maybe(wordedText, sentence), byPrincipal },
-  ),
+  ), "byPrincipal"),
   finding_link: writes("orchestrator", "Records which task a finding ends with.",
     { finding: ofFinding, fixedBy: needed(task, "The task that fixed it.") },
     { finding: ofFinding, carriedBy: needed(task, "The task whose landing will end it.") },
@@ -393,20 +393,20 @@ export const TABLE = {
     { run, part: needed(oneOf("release-check"), part) },
   ), "release-check"),
 
-  setup_run: directs("anyone", [], "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
+  setup_run: onlyWith(directs("anyone", [], "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
     {},
     { item: needed(wordedText, item), word: maybe(wordedText, "The word the test notification carried, for the item that sets notifications up.") },
     { all: needed(mark, "Every item, asked about once.") },
-  ),
+  ), "item", "all"),
   setup_list: reads("Lists the items of setup.", {}),
   setup_doctor: reads("Reports whether everything bionic needs is there and works.", { updates: maybe(mark, "Look for newer versions too.") }),
   setup_version: reads("Says which version of bionic runs in this session, and the folder it runs from.", {}),
-  setup_dependency: directs("anyone", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }),
-  setup_remove: directs("anyone", [], "Takes off this machine what bionic put there.",
+  setup_dependency: onlyWith(directs("anyone", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }), "install"),
+  setup_remove: unlessWith(directs("anyone", [], "Takes off this machine what bionic put there.",
     { dryRun: needed(mark, "Only list what there is to remove.") },
     { item: needed(wordedText, item) },
     { all: needed(mark, "Every item, asked about once.") },
-  ),
+  ), "dryRun"),
 } as const satisfies { readonly [name: `${Group}_${string}`]: Line };
 
 // ---- what follows from the table
@@ -441,14 +441,15 @@ export const COMMAND_NAMES: Readonly<Record<ProjectCommand, string>> = {
   "task-test-run": "the task's own test run", "landing-check": "the landing check", "full-test-run": "the full test run", "release-check": "the release check",
 };
 /** What Claude reads to choose the tool: what it does, and then what its line says of it. */
-function descriptionOf({ says, forms, mayCall, onlyReads, carriesDirection, gives: commands }: Line): string {
+function descriptionOf(line: Line): string {
+  const { says, forms, mayCall, onlyReads, gives: commands } = line;
   return [
     says,
     ...(forms.length > 1 ? [`It is called in one of these ways, where what stands in brackets may be left out: ${formsText(forms)}.`] : []),
     ...(commands.length > 0 ? [`It gives the exact command for ${commands.map((command) => COMMAND_NAMES[command]).join(" and ")}.`] : []),
     ...(onlyReads ? ["It changes nothing."] : []),
     ...(mayCall === "anyone" ? [] : [`Only ${MAY_CALL[mayCall]} may call it.`]),
-    ...(carriesDirection ? ["What it records can stand under the principal's name, and then they are asked first."] : []),
+    ...(canDirect(line) ? ["What it records can stand under the principal's name, and then they are asked first."] : []),
   ].join(" ");
 }
 

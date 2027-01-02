@@ -1,4 +1,5 @@
 // What an action needs from the principal: nothing, a yes at the permission prompt, or it cannot be done.
+import type { BionicToolCall } from "../../core/calls.ts";
 import type { AgentId, OwningFolder, RunName, SessionId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { OverrideUse } from "../../formats/claims/override-use.ts";
@@ -77,3 +78,17 @@ export type Caller =
  * could come to direct one if only its orchestrator might.
  */
 export type MayCall = "anyone" | "orchestrator" | "orchestrator-or-own-agent" | "orchestrator-or-any-agent" | "main-thread";
+
+/** A call of one of bionic's own tools, with what the tool's line in the table says of it. */
+export interface CalledTool extends BionicToolCall {
+  /** What the tool does, in the words Claude is offered it in. */
+  readonly does: string;
+  /** Each argument by its name and its value, on one line whatever stands in it. No secret is covered in it yet. */
+  readonly shown: readonly string[];
+  readonly mayCall: MayCall;
+  readonly onlyReads: boolean;
+  /** It would put something under the principal's name, or change the machine on their word. */
+  readonly directs: boolean;
+  /** What the principal types to say the same, each as a whole prompt. Empty where it is read from nothing they type. */
+  readonly typed: readonly string[];
+}

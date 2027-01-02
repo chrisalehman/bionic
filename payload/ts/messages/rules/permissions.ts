@@ -33,7 +33,7 @@ const CALLED_BY: { readonly [By in Facts["tool-is-for-its-caller"]["by"]]: strin
   "agent": "this call is an agent's",
   "agent-not-recorded": "this call is of an agent whose start is not recorded",
   "another-session": "this session directs no open run",
-  "not-known": "it was not looked up who calls",
+  "not-known": "it cannot be told who calls",
 };
 
 /** What the principal is asked, by the action. The command that does it comes after the question. */
@@ -151,6 +151,11 @@ const cutHere = (text: string, cut: number): string => (cut === 0 ? text : `${te
 export const wordings: Wordings<Facts> = {
   "no-tool-without-caller": (facts) => `bionic: ${facts.tool} did nothing, because ${withoutCaller(facts)}`,
   "tool-is-for-its-caller": ({ tool, only, by }) => `bionic: ${tool} did nothing, because only ${MAY_CALL[only]} may call it, and ${CALLED_BY[by]}.`,
+  "no-yes-at-the-prompt-in-auto-mode": ({ tool, typed }) =>
+    `bionic: ${tool} did nothing. It needs the user's yes, and in auto mode a yes at the permission prompt does not count: it is not known that the prompt reaches them. ${typed.length === 0
+      ? "Ask the user to leave auto mode for it, and then call it again."
+      : `Put the question to them again, and ask them to type exactly ${typed.length === 1 ? "this, with nothing else in the message" : "these, each as a message of its own with nothing else in it"}: ${typed.join("; ")}`}`,
+  "directing-call-asks": ({ does, given }) => `bionic: Do this on your word? ${[does, ...given].join("\n")}\nIt is done once if you approve, and not at all if you decline.`,
 
   "actions-asked": ({ actions, commands, notes, questions, thenReleases, isOffUnconfirmed }) =>
     `bionic: ${actions.map((action, at) => question(action, commands[at] ?? "", notes[at] ?? "", questions[at] ?? "")).join(" ")}${thenReleases === "" ? "" : ` The run's close-out then ${thenReleases}.`} It runs once if you approve, and not at all if you decline.${isOffUnconfirmed ? UNCONFIRMED : ""}`,

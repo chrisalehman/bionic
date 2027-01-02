@@ -11,7 +11,7 @@ import type { Refusal } from "../../domain/declared.ts";
 import { claimName } from "../../formats/change.ts";
 import { stopRequestUse } from "../../formats/claims/stop-request-use.ts";
 import { readBytes } from "../../system/files.ts";
-import { standing } from "../../system/paths.ts";
+import { isFile } from "../../system/paths.ts";
 import type { Working } from "../apply.ts";
 import { byThisCore } from "../caller.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
@@ -49,9 +49,7 @@ export async function beforeStop({ session, toolCall, transcript, taskStop: { ta
  */
 async function shellCommandNamed(target: string | null, transcript: string | null): Promise<ReadonlySet<string>> {
   const none: ReadonlySet<string> = new Set();
-  if (target === null || transcript === null) return none;
-  const there = standing(transcript);
-  if (!there.ok || there.value?.isFile() !== true) return none;
+  if (target === null || transcript === null || !isFile(transcript)) return none;
   const bytes = await readBytes(transcript);
   if (!bytes.ok || bytes.value === null) return none;
   return new TextDecoder().decode(bytes.value).includes(`"backgroundTaskId":${JSON.stringify(target)}`) ? new Set([target]) : none;
