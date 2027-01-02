@@ -28,7 +28,6 @@ import { readWrittenDocument, type WrittenDocument } from "../formats/documents/
 import { pathOf, read } from "../formats/format.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readBytes } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
@@ -37,6 +36,7 @@ import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { settledEntries } from "./admission.ts";
 import type { Means } from "./apply.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { ask } from "./git-answers.ts";
 import { failsOnUnread, recordAt, valueAt } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
@@ -281,7 +281,7 @@ async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entrie
   };
 }
 async function seenWorktree(worktree: WorktreeId, head: Commit, store: Store): Promise<SeenWorktree | null> {
-  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  const made = await lastOfWorktree(worktree, store);
   if (made === undefined) return null;
   const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(made.path, { name: "HEAD" })), ask(COMMANDS.status(made.path)), ask(COMMANDS.commitsAhead(made.path, { of: head }))]);
   return own === null || changes === null || ahead === null ? null : { head: own, isClean: changes.every(({ state }) => state === "untracked"), ahead };

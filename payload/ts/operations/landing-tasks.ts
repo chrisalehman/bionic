@@ -13,15 +13,14 @@ import { taskRecordIn } from "../domain/landing/task-record.ts";
 import type { Goal, Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import type { Refusal } from "../domain/declared.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
 import { gitFolderOver, holds, isFile, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
+import { lastOfWorktree } from "./asked.ts";
 import type { Called } from "./caller.ts";
 import { known, worktreeOf } from "./checkout.ts";
 import { ask, askInTime } from "./git-answers.ts";
-import { failsOnUnread, recordAt } from "./kept.ts";
 import { documentsOf, listsOnPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { otherSessionsOf } from "./sessions.ts";
@@ -45,7 +44,7 @@ const placeOf = (pointer: string, { under: { begun } }: AtWork): string => point
 export type OwnWorktree = Pick<TaskWorktree, "id" | "run" | "task" | "path" | "branch" | "base">;
 /** Null where bionic has no record of it. */
 export async function worktreeOfRecord(id: WorktreeId, store: Store): Promise<OwnWorktree | null> {
-  const last = (await recordAt(worktreeOwner, { worktree: id }, store, failsOnUnread)).at(-1);
+  const last = await lastOfWorktree(id, store);
   return last === undefined ? null : { ...last, id };
 }
 /** That of a task that was started in one, which cannot be without a record. */
