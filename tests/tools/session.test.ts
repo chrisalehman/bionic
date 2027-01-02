@@ -484,3 +484,11 @@ describe("session cleanup", () => {
     expect(stands(one, DEAD)).toEqual([false, false, false]);
   }, LIMIT);
 });
+
+// ---- the project a call is for
+
+test("no operation says in words of its own that the project is not known", async () => {
+  const operations = join(import.meta.dir, "../../payload/ts/operations");
+  const names = await Array.fromAsync(new Bun.Glob("**/*.ts").scan(operations));
+  expect(names.filter((name) => readFileSync(join(operations, name), "utf8").includes("projectOf("))).toEqual(["checkout.ts"]);
+});
