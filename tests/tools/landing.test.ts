@@ -251,6 +251,20 @@ describe("SUBMIT", () => {
     expect(readFileSync(join(one.project, ".bionic/notes.md"), "utf8")).toBe("2\n");
   }, LIMIT);
 
+  test("a landing's folder that holds a commit of somebody's beside the merge is made again", async () => {
+    const one = atWork();
+    const { project } = one;
+    const [base, ready] = [headOf(project), headOf(treeOf(one))];
+    const folder = madeAt(one, base, ready);
+    git(project, "worktree", "add", "-q", "--detach", folder, base);
+    committed(folder, { "d.ts": "1\n" });
+    git(folder, "merge", "-q", "--no-ff", "-m", "with more", ready);
+    await using claude = open(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(headOf(project))));
+    expect(git(project, "log", "-1", "--format=%P")).toBe(`${base} ${ready}`);
+    expect(existsSync(join(project, "d.ts"))).toBe(false);
+  }, LIMIT);
+
   test("a check is named to the letter and waited for, by every call alike, and once it passed the task lands", async () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
     const { project } = one;
