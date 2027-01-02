@@ -28,6 +28,10 @@ export interface Instruction extends EntryOf<RunEntry, "instruction-given"> {
   /** Where what it asks was done. It binds all the same. */
   readonly settled: EntryOf<RunEntry, "instruction-ended"> | null;
 }
+/** One that binds nobody any more. */
+export interface InstructionTakenBack extends Instruction {
+  readonly withdrawn: EntryOf<RunEntry, "instruction-ended">;
+}
 
 /** A limit of the plan as the principal raised it. */
 export interface Allowance extends EntryOf<RunEntry, "allowance-raised"> {
@@ -80,7 +84,7 @@ export interface NotCounted {
   /**
    * `names-nothing`: it ends, answers or goes on with something the record does not hold. `not-known`: no step or no limit has that
    * name. `reply-not-shown`: its direction is a reply that the record does not hold to have waited in front of the principal.
-   * `stands-already`: the decision is ruled, or the task has landed.
+   * `stands-already`: the decision is ruled, the task has landed, or the instruction has its home, or its number is another's.
    */
   readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "stands-already";
 }
@@ -100,6 +104,7 @@ export interface RunState {
   readonly halt: Halt | null;
   /** Those not taken back, settled ones among them. */
   readonly instructions: readonly Instruction[];
+  readonly instructionsTakenBack: readonly InstructionTakenBack[];
   /** The principal's rulings on what no decision asked, those not taken back. They stand while the run is open. */
   readonly standingRulings: readonly EntryOf<RunEntry, "standing-ruling-given">[];
   readonly allowances: readonly Allowance[];
