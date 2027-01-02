@@ -93,13 +93,15 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
   const [activated] = entriesOfKind(record, "session-activated");
   const closedQuestions = new Set(entriesOfKind(record, "open-question-closed").map(({ question }) => question));
   const started = entriesOfKind(record, "turn-started").at(-1)?.turn ?? null;
+  const isOver = entriesOfKind(record, "turn-ended").some(({ turn }) => turn === started);
   // Another core knows its own agents' starts, so what an earlier one could not tell apart ends with it.
   const sinceCore = record.slice(record.findLastIndex(({ entry }) => entry.kind === "core-started") + 1);
   return {
     session,
     activated: activated ?? null,
     plan: entriesOfKind(record, "session-plan-set").at(-1) ?? null,
-    turn: entriesOfKind(record, "turn-ended").some(({ turn }) => turn === started) ? null : started,
+    turn: isOver ? null : started,
+    endedTurn: isOver ? started : null,
     agents: {
       entries: entriesOf(session, kept),
       notToldApart: entriesOfKind(record, "agents-not-told-apart"),

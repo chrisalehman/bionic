@@ -112,6 +112,8 @@ export interface SessionState {
   readonly plan: EntryOf<SessionEntry, "session-plan-set"> | null;
   /** The turn under way. Null between turns. */
   readonly turn: number | null;
+  /** The turn that started last, once it has ended. Null while it goes on, where it was broken off, and before the first. */
+  readonly endedTurn: number | null;
   readonly agents: AgentList;
   readonly stopRequests: readonly StopRequest[];
   readonly questions: readonly OpenQuestion[];

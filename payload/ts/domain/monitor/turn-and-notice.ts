@@ -59,7 +59,7 @@ export const repeatGap = (first: number, longest: number, times: number): number
 
 type Standing = Pick<PendingAction<AnyMessage>, "message" | "about" | "since">;
 /** When a turn was told of the action, since it stands. */
-const tellingsOf = ({ message, about, since }: Standing, told: RunState["pendingActionsTold"]): readonly Timestamp[] =>
+export const tellingsOf = ({ message, about, since }: Standing, told: RunState["pendingActionsTold"]): readonly Timestamp[] =>
   told.filter((one) => one.action === message.message && one.about === about && one.at >= since).map(({ at }) => at);
 
 export const pendingActionHasItsMoment = chooses({
