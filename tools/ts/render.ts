@@ -49,7 +49,7 @@ export function onDisk(root: string): Tree {
 
 const TEMPLATES = "agents-src/templates";
 const TEMPLATE = ".md.tmpl";
-const PLUGIN = "payload/.claude-plugin/plugin.json";
+export const PLUGIN = "payload/.claude-plugin/plugin.json";
 
 /** This file, as the pages name it. */
 const NAMED = "tools/ts/render.ts";
@@ -100,10 +100,20 @@ const PHRASES: ReadonlyMap<string, (from: Tree) => string> = new Map([
   ["FIRST_PRINCIPLES", () => FIRST_PRINCIPLES],
   ["CORE_NOT_STARTED", () => CORE_NOT_STARTED],
 ]);
-function versionOf(from: Tree): string {
-  const stated = JSON.parse(from.read(PLUGIN) ?? "null") as unknown;
+/** The version the plugin's declaration states, or null where it states none. */
+export function statedVersion(from: Tree): string | null {
+  let stated: unknown = null;
+  try {
+    stated = JSON.parse(from.read(PLUGIN) ?? "null") as unknown;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
   const version = typeof stated === "object" && stated !== null && "version" in stated ? stated.version : null;
-  if (typeof version !== "string" || version === "") throw new NotMade(`${PLUGIN} states no version`);
+  return typeof version === "string" && version !== "" ? version : null;
+}
+function versionOf(from: Tree): string {
+  const version = statedVersion(from);
+  if (version === null) throw new NotMade(`${PLUGIN} states no version`);
   return version;
 }
 

@@ -26,9 +26,9 @@ export function writeTree(commit: string, folder: string): void {
 }
 
 const git = (...args: readonly string[]): string => run("git", args).toString();
-/** What a program started in the repository's folder prints. One that fails is an error with what it says. */
-export function run(program: string, args: readonly string[], input?: Buffer): Buffer {
-  const ran = spawnSync(program, args, { cwd: ROOT, maxBuffer: 1 << 28, ...(input === undefined ? {} : { input }) });
+/** What a program prints that is started in the repository's folder, or in the one given. One that fails is an error with what it says. */
+export function run(program: string, args: readonly string[], input?: Buffer, at: { readonly cwd: string; readonly env?: NodeJS.ProcessEnv } = { cwd: ROOT }): Buffer {
+  const ran = spawnSync(program, args, { ...at, maxBuffer: 1 << 30, ...(input === undefined ? {} : { input }) });
   if (ran.status !== 0) throw new Error(`${program} ${args.join(" ")}: ${ran.error?.message ?? ran.stderr.toString()}`);
   return ran.stdout;
 }
