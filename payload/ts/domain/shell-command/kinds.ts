@@ -1,11 +1,10 @@
 // What kind of command each one is: a start of the project's tests, an install, a build, or work that is heavy for the machine.
-import type { Word } from "../../core/command-words.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
-import { pathsOf } from "../../core/text/paths.ts";
+import { nameIn, pathsOf } from "../../core/text/paths.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { textOf } from "./options.ts";
 import { type ShellWords, shellWords } from "./shell-words.ts";
-import type { CommandKind, CommandsRun, RunCommand } from "./types.ts";
+import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 
 /** The commands the project names in its configuration. */
@@ -33,7 +32,7 @@ const CHECKS: ReadonlySet<string> = new Set(["typecheck", "type-check", "lint"])
 const inTable = (program: string, word: string): CommandKind | null | undefined =>
   KINDS.find(([, programs, first]) => programs.split(" ").includes(program) && (first === "" || first === word || (first === "*" && !/^(?:-h|--version|--help)$/.test(word))))?.[0];
 
-export const isTestFile = (path: string): boolean => /(?:^|\/)(?:[^/]*\.)?test\.sh$/i.test(path);
+const isTestFile = (path: string): boolean => /(?:^|\/)(?:[^/]*\.)?test\.sh$/i.test(path);
 /** The runner of a project's test files, by its path in the project. A project that names no command for its tests may have this one. */
 export const RUNNER = "tests/run.sh";
 /** What the runner is told before the files it is to run, and no others. */
@@ -45,28 +44,40 @@ const runsNone = (words: readonly string[]): boolean => {
   return words.some((word) => /^(?:--dry-run|-h|--help|--list)$/.test(word)) || (only !== -1 && (words[only + 1] ?? "-").startsWith("-"));
 };
 
-/** A script that is run by its path, from a folder it may run in: the one that is meant, where there is one. Where none is known, `run.sh` may be the runner. */
-function ofScript(path: string, words: readonly string[], { where }: RunCommand): CommandKind | null {
-  if (isTestFile(path)) return "test-run";
-  const runner = pathsOf(where.meant === null ? where.folders : [where.meant], path)?.some(isRunner) ?? (isRunner(`/${path}`) || /^(?:\.\/)?run\.sh$/i.test(path));
-  return runner && !runsNone(words) ? "test-run" : null;
+/** The file a command runs as a script, with the words behind it: what a shell is given, or a program that is typed as a path. */
+function startedBy({ command }: RunCommand): ShellWords["script"] {
+  const { name, words } = doer(command);
+  const told = shellWords(name, words);
+  if (told !== undefined) return told.script;
+  return command.program !== null && textOf(command.program).includes("/") ? { file: command.program, words } : null;
 }
 
-/** Whether a script may be a test, as far as the end of its name is typed. */
-function mayBeTest({ read: { text, places }, holds }: Word): boolean {
+/** The script by which a command runs tests: the project's runner, which is told its files or runs them all, or one file of tests by its name. */
+export type TestScript = { readonly is: "runner"; readonly namesFiles: boolean } | { readonly is: "file"; readonly name: string };
+/**
+ * The script by which a command runs tests, by its path from the folder that is meant, or from any it may run in. Where no folder is known,
+ * `run.sh` may be the runner. Null where it is neither the runner nor a file of tests, whatever the project names for its tests, and where
+ * it runs none.
+ */
+function testScriptOf(run: RunCommand): TestScript | null {
+  const started = startedBy(run);
+  if (started?.file.is !== "given") return null;
+  const { where } = run;
+  const path = started.file.value;
+  const words = started.words.map(textOf);
+  if (isTestFile(path)) return { is: "file", name: nameIn(path) };
+  const runner = pathsOf(where.meant === null ? where.folders : [where.meant], path)?.some(isRunner) ?? (isRunner(`/${path}`) || /^(?:\.\/)?run\.sh$/i.test(path));
+  return runner && !runsNone(words) ? { is: "runner", namesFiles: words.includes(THESE_ALONE) } : null;
+}
+
+/** Whether what a shell is given to run may be a test, where only the shell knows its name: as far as the end of that is typed. */
+function mayBeTest(file: Argument, { command }: RunCommand): boolean {
+  const { read: { text, places }, holds } = file.word;
+  // What a command prints in the place of a file has been read, and each command in that has a kind of its own.
+  if (file.is === "given" || (command.runs !== null && holds.some(({ by }) => by === "<("))) return false;
   const filled = Math.max(0, ...holds.map(({ to }) => to));
   const typed = text.slice([...places.slice(0, text.length), Infinity].findIndex((place) => place >= filled));
   return typed.includes("/") ? isTestFile(typed) || /\/run\.sh$/i.test(typed) : typed === "" || /\.sh$/i.test(typed);
-}
-
-/** What a shell is given to run, where that is a file. */
-function ofShell({ script }: ShellWords, run: RunCommand): CommandKind | null {
-  if (script === null) return null;
-  const { file, words } = script;
-  if (file.is === "given") return ofScript(file.value, words.map(textOf), run);
-  // What a command prints in the place of a file has been read, and each command in that has a kind of its own.
-  const isRead = run.command.runs !== null && file.word.holds.some(({ by }) => by === "<(");
-  return !isRead && mayBeTest(file.word) ? "perhaps-test-run" : null;
 }
 
 /** The kind of one command of a text. Null for one that only reads, writes or does what nobody here knows. */
@@ -80,7 +91,7 @@ export function kindOf(run: RunCommand, { "test-command": tests, "heavy-commands
     const words = trimmed(named).split(/[ \t]+/);
     return !isBlank(named) && ways.some((way) => words.every((word, at) => way[at] === word));
   };
-  if (tests !== null && opensOn(tests)) return "test-run";
+  if ((tests !== null && opensOn(tests)) || testScriptOf(run) !== null) return "test-run";
   const kind = ofProgram(run);
   return kind ?? (heavy?.some(opensOn) === true ? "check" : null);
 }
@@ -89,11 +100,8 @@ function ofProgram(run: RunCommand): CommandKind | null {
   const { command } = run;
   const { name, words } = doer(command);
   const told = shellWords(name, words);
-  if (told !== undefined) return ofShell(told, run);
-  const path = textOf(command.program ?? undefined);
+  if (told !== undefined) return told.script !== null && mayBeTest(told.script.file, run) ? "perhaps-test-run" : null;
   const [first = "", second = ""] = words.map(textOf);
-  const script = path.includes("/") ? ofScript(path, words.map(textOf), run) : null;
-  if (script !== null) return script;
   const kind = inTable(name, first);
   if (kind !== undefined) return kind;
   if (!/^(?:npm|pnpm|yarn|bun)$/.test(name)) return null;
@@ -103,9 +111,9 @@ function ofProgram(run: RunCommand): CommandKind | null {
   return name === "pnpm" || name === "yarn" ? (inTable(first, second) ?? null) : null;
 }
 
-/** Every command of a text that is of a kind, in the order they stand. */
-export const kindsIn = (run: CommandsRun, declared: DeclaredCommands): readonly { readonly command: RunCommand; readonly kind: CommandKind }[] =>
+/** Every command of a text that is of a kind, in the order they stand, each with the script it runs tests by. */
+export const kindsIn = (run: CommandsRun, declared: DeclaredCommands): readonly { readonly command: RunCommand; readonly kind: CommandKind; readonly script: TestScript | null }[] =>
   run.commands.flatMap((command) => {
     const kind = kindOf(command, declared);
-    return kind === null ? [] : [{ command, kind }];
+    return kind === null ? [] : [{ command, kind, script: testScriptOf(command) }];
   });

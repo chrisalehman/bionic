@@ -228,8 +228,13 @@ describe("the heavy commands of a text", () => {
     ["cd tests && bash run.sh --only a.test.sh", [{ key: "bash run.sh --only a.test.sh", kind: "test-run", whole: false }]],
     ["scripts/run.sh", [{ key: "scripts/run.sh", kind: "check", whole: false }], { ...NONE, "heavy-commands": ["scripts/run.sh"] }],
     ["shellcheck tests/a.test.sh", [{ key: "shellcheck tests/a.test.sh", kind: "check", whole: false }], { ...NONE, "heavy-commands": ["shellcheck"] }],
-    ["CI=1 npm test", [{ key: "npm test", kind: "test-run", whole: true }], { ...NONE, "test-command": "npm  test" }],
+    ["CI=1 npm test", [{ key: "npm test", kind: "test-run", whole: false }], { ...NONE, "test-command": "npm  test" }],
     ["npm test -- a", [{ key: "npm test -- a", kind: "test-run", whole: false }], { ...NONE, "test-command": "npm test" }],
+    ["scripts/run.sh one-file", [{ key: "scripts/run.sh one-file", kind: "test-run", whole: false }], { ...NONE, "test-command": "scripts/run.sh" }],
+    ["scripts/run.sh", [{ key: "scripts/run.sh", kind: "test-run", whole: false }], { ...NONE, "test-command": "scripts/run.sh" }],
+    ["tests/run.sh", [{ key: "tests/run.sh", kind: "test-run", whole: true }], { ...NONE, "test-command": "tests/run.sh" }],
+    ["tests/run.sh --only a.test.sh", [{ key: "tests/run.sh --only a.test.sh", kind: "test-run", whole: false }], { ...NONE, "test-command": "tests/run.sh" }],
+    ["tests/run.sh --list", [{ key: "tests/run.sh --list", kind: "test-run", whole: false }], { ...NONE, "test-command": "tests/run.sh" }],
     ["cd x; npx playwright test", [{ key: "playwright test", kind: "browser", whole: false }]],
     ["for f in *; do bash \"$f\"; done", [{ key: "bash ?", kind: "perhaps-test-run", whole: false }]],
     [`eslint ${"src/a ".repeat(20)}`, [{ key: `eslint ${"src/a ".repeat(20)}`.slice(0, 60), kind: "check", whole: false }]],
@@ -308,17 +313,22 @@ rule(heavyCommandRunsInTheForeground, wordings["heavy-command-runs-in-the-foregr
   ]);
 
 const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, ...other });
+const whereTestsAre = (command: string, raw: string): object => ({ typed: typed(raw, { declared: { ...NONE, "test-command": command } }) });
 rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
   [
     ["the runner with no file named", ofAnAgent("bash tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, ["tests/run.sh --only <file> <file>"]],
     ["the runner from its own folder", ofAnAgent("cd tests && ./run.sh"), { instead: "tests/run.sh --only <file> <file>" }, []],
+    ["the runner where the configuration names it", ofAnAgent("", whereTestsAre("tests/run.sh", "tests/run.sh")), { instead: "tests/run.sh --only <file> <file>" }, []],
   ],
   [
     ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
     ["the runner with a file, from its own folder", ofAnAgent("cd tests && bash run.sh --only a.test.sh")],
     ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
     ["a runner that takes no single files", ofAnAgent("bash tests/run.sh", { hasRunner: false })],
-    ["the whole test command of a project without a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
+    ["the whole test command of a project without a runner", ofAnAgent("", { ...whereTestsAre("npm test", "npm test"), hasRunner: false })],
+    ["a file by the project's own command, a script of the runner's name in another folder", ofAnAgent("", whereTestsAre("scripts/run.sh", "scripts/run.sh one-file"))],
+    ["that command and no file", ofAnAgent("", whereTestsAre("scripts/run.sh", "scripts/run.sh"))],
+    ["the list of the runner's files where the configuration names the runner", ofAnAgent("", whereTestsAre("tests/run.sh", "tests/run.sh --list"))],
   ]);
 rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"],
   [["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { instead: "tests/run.sh --only a.test.sh b.test.sh" }, ["tests/run.sh --only a.test.sh b.test.sh"]]],
