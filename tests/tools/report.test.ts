@@ -208,6 +208,20 @@ test("every entry under the principal's name is told with its moment, how it was
   expect(lines.at(-1)).toBe(`  - ${inWords(at(200))}, by a reply that was waited for: approval of plan. It counts for nothing, because its question never stood whole in front of the principal.`);
 }, LIMIT);
 
+test("an approval in advance is told apart from the approval itself, and so are the ways each is taken back", async () => {
+  const one = atWork();
+  const given = (of: string, early: boolean): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+  const withdrawn = (of: string, early: boolean): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
+  keepDirected(one, [given("deploy", true), given("design", false), withdrawn("deploy", true), withdrawn("design", false)]);
+  const how = (i: number): string => `  - ${inWords(at(60 + i))}, by a yes at the permission prompt: `;
+  expect(told(await statusOf(one), "Recorded under the principal's name").slice(-4)).toEqual([
+    `${how(0)}approval of deploy in advance. Undone by bionic's tool standing_withdraw.`,
+    `${how(1)}approval of design. Undone by bionic's tool approval_record, with undo.`,
+    `${how(2)}the approval of deploy in advance is taken back. Undone by giving again what it took back.`,
+    `${how(3)}the approval of design is taken back. Undone by giving again what it took back.`,
+  ]);
+}, LIMIT);
+
 // ---- who the agents are
 
 const startOf = (call: string, name: string): SessionEntry["entry"] =>
