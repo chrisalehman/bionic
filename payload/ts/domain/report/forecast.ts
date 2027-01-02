@@ -10,7 +10,7 @@ import type { RunState, TaskState } from "../run/types.ts";
 import { isAtWork } from "../steps/asked.ts";
 import type { WaitingWork } from "./held.ts";
 import type { ExpectedEnd, HeldQuestion, LongestLine, RunSheet, TimeTaken } from "./types.ts";
-import { amountOf, stateOfTask, timeTakenBy, type WorkedTime } from "./work.ts";
+import { amountOf, hasLanded, stateOfTask, timeTakenBy, type WorkedTime } from "./work.ts";
 
 // ---- what the plan said
 
@@ -74,7 +74,7 @@ interface LeftOver extends WaitingWork {
 }
 /** What the landed build tasks took. Null where that is nothing to measure by. */
 export function measuredBy({ plan, run, worked }: Pick<LeftOver, "plan" | "run" | "worked">): TimeTaken | null {
-  const taken = timeTakenBy([...plan.tasks.values()].filter(({ id, kind }) => kind === "build" && stateOfTask(run, id).is === "landed"), worked);
+  const taken = timeTakenBy([...plan.tasks.values()].filter(({ id, kind }) => kind === "build" && hasLanded(run, id)), worked);
   return taken.tasks >= ENOUGH_TO_MEASURE_BY && taken.planned > 0 ? taken : null;
 }
 /**

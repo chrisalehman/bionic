@@ -3,7 +3,7 @@
 // call after the core was ended.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -228,6 +228,18 @@ describe("the forms a page has", () => {
     expect(state[0]).toMatch(/^- Status: not known, for not all of the run can be read: .*w2/);
     expect(state[2]).toBe("  - How deep is the pond to be?");
     expect(state.find((line) => line.startsWith("- Full test run"))).toMatch(/^- Full test run: whether one goes on is not known: .*w2/);
+  }, LIMIT);
+
+  test("where the project's settings cannot be read the page is written, and neither its status nor whether a full test run goes on is told by the usual ones", async () => {
+    const one = atWork();
+    const settings = join(one.project, ".bionic/config.yaml");
+    put(settings, "regression-command: make test\n");
+    chmodSync(settings, 0o000);
+    await using claude = claudeIn(one);
+    expect(await handedOn(claude)).toMatchObject({ result: { failed: false } });
+    const state = under(pageOf(one).text, "State").filter((line) => /^- (?:Status|Full test run)/.test(line));
+    const why = "the configuration of the project cannot be read, so what it asks is not known";
+    expect(state).toEqual([`- Status: not known, for not all of the run can be read: ${why}`, `- Full test run: whether one goes on is not known: ${why}`]);
   }, LIMIT);
 
   test("a worktree whose record is damaged is named by its id beside the task that is at work there, as one that cannot be read", async () => {

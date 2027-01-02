@@ -12,7 +12,7 @@ import type { RunState } from "../run/types.ts";
 import { landingReportOf } from "./landings.ts";
 import { approvedAt, type RecordedRun } from "./run-of-a-report.ts";
 import type { ReturnedLanding, TimeAccount, TimeTaken } from "./types.ts";
-import { stateOfTask, tasksOfCauses, timeAtWork, timeTakenBy, togetherIn } from "./work.ts";
+import { hasLanded, stateOfTask, tasksOfCauses, timeAtWork, timeTakenBy, togetherIn } from "./work.ts";
 
 // ---- spans of time between two entries
 
@@ -100,7 +100,7 @@ export const accountOfTheTime = chooses({
     const approved = approvedAt(run, PLAN);
     const halts = haltsOf(entries);
     const { madeReady, returns } = landingReportOf({ run, among: null });
-    const landed = planned.filter(({ id, minutes }) => minutes !== null && stateOfTask(state, id).is === "landed");
+    const landed = planned.filter(({ id, minutes }) => minutes !== null && hasLanded(state, id));
     const full = fullTestRun === null ? [] : timedFullTestRuns(fullTestRun, run.testRuns);
     const endsOfTurns = run.ofSessions.map(({ entry }) => entry);
     return {

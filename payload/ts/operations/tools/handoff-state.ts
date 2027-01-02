@@ -8,6 +8,7 @@ import { agentName, agentsHeld, type HeldAgent, isOpen } from "../../domain/agen
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import { isPutOff } from "../../domain/close-out/put-off.ts";
 import { readHeader } from "../../domain/plan/header.ts";
+import type { Plan } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { isOver } from "../../domain/steps/questions.ts";
@@ -25,7 +26,7 @@ import type { Checkout } from "../checkout.ts";
 import { askInTime, tipOfIntegration } from "../git-answers.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { recordedRun } from "../recorded-run.ts";
-import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
+import { followedBranchOf, mustBeRead, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
 import { mergeOf, planUnderWay } from "../step-facts.ts";
@@ -108,11 +109,11 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
   const { run, begun, store } = under;
   const { plan } = await planUnderWay(under);
   const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const tested = await tried(followedBranchOf(under, plan, agents));
+  const tested = await tried(isBeingTested(under, plan, agents));
   const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);
   const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
   return {
-    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value.followed.underWay : { unread: tested.error },
+    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value : { unread: tested.error },
     working: await branchToHand(main, plan.header.workingBranch), integration: await integrationToHand(main, plan.header.integrationBranch),
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
@@ -120,6 +121,12 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
       return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: worktree === null ? null : await worktreeToHand(worktree, main, store) };
     })),
   };
+}
+
+/** Whether a full test run goes on. Settings nobody can read may name another command than the usual one, so without them it is not known. */
+async function isBeingTested(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<boolean> {
+  mustBeRead(under.configuration);
+  return (await followedBranchOf(under, plan, agents)).followed.underWay;
 }
 
 async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promise<HandedTask["worktree"]> {

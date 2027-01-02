@@ -27,9 +27,9 @@ import { testRuns } from "../formats/records/test-runs.ts";
 import { COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { type Called, not, type ToolAnswer } from "./caller.ts";
-import { ask } from "./git-answers.ts";
+import { askOrThrow } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
-import { commandOf, configurationOf, withChoices } from "./run-read.ts";
+import { commandOf, configurationOf, mustBeRead, withChoices } from "./run-read.ts";
 import { factsOf, runAskedAbout, runsOf, toldOfUnread } from "./runs.ts";
 import { keptOf } from "./sessions.ts";
 
@@ -102,7 +102,7 @@ export function planReportedOn({ recorded: { state }, plan }: ReportedOn): Plan 
 
 /**
  * The account of the run's time. Without a plan no task has minutes to be held against. How long tasks waited for room on the machine is
- * recorded nowhere. It throws where test runs were made and git does not say which of them were of all the tests.
+ * recorded nowhere. It throws where test runs were made and it is not known which of them were of all the tests, for the settings cannot be read or git does not say.
  */
 export async function timeOf(recorded: RecordedRun, plan: Plan | null, store: Store): Promise<TimeAccount> {
   const fullTestRun = recorded.testRuns.length === 0 ? null : await fullTestRunOf(recorded, plan, store);
@@ -117,11 +117,11 @@ async function fullTestRunOf({ state: { run, tasks } }: RecordedRun, plan: Plan 
   const newest = [...tasks.values()].flatMap((task) => (task.is === "landed" ? [task.landed] : [])).toSorted((one, other) => byBytes(one.at, other.at)).at(-1)?.commit ?? null;
   const branch = plan?.header.workingBranch ?? null;
   const [configuration, commits] = await Promise.all([
-    configurationOf(project),
-    Promise.all([branch === null ? null : `refs/heads/${branch}`, newest, plan?.header.base ?? null].map((name) => (name === null ? null : ask(COMMANDS.commitAt(project, { name }))))),
+    configurationOf(project).then(mustBeRead),
+    Promise.all([branch === null ? null : `refs/heads/${branch}`, newest, plan?.header.base ?? null].map((name) => (name === null ? null : askOrThrow(COMMANDS.commitAt(project, { name }))))),
   ]);
   const commit = commits.find((one) => one !== null) ?? null;
-  const files = commit === null ? null : await ask(COMMANDS.filesAt(project, { commit }));
+  const files = commit === null ? null : await askOrThrow(COMMANDS.filesAt(project, { commit }));
   if (commit === null || files === null) throw new Error("git does not say which files the run's commits hold, so which test runs were of all the tests is not known");
   const command = await commandOf(project, commit, configuration.values);
   return command === null ? null : { command: maskCommand({ raw: command }), configuration: digestOf(configuration.bytes) };

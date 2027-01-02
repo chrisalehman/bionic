@@ -6,21 +6,21 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
-import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
-import { read, write } from "../../payload/ts/formats/format.ts";
+import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
-import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { inWords } from "../../payload/ts/operations/tools/report.ts";
 import { TABLE } from "../../payload/ts/tool-calls/table.ts";
 import { idOf, samplesOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
-import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepTestRun } from "../support/recorded-run.ts";
 import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN } from "../support/run-on-disk.ts";
 import { ALONE, inSession, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
@@ -248,15 +248,9 @@ test("each tool the report sends its reader to is one of bionic's", async () => 
 
 // ---- the tests
 
-/** One run of the whole test command in a worktree of the project, and how it was reported. */
-function keepTestRun(one: World, minute: number, as: "passed" | "failed", { of = SESSION, worktree = "w1" } = {}): void {
-  const state = { commit: headOf(one), clean: true };
-  const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(minute), core: CORE, session: idOf("session", of), call: idOf("tool-call", "t1"), override: null, entry });
-  put(keptAt(one, testRuns.place, { worktree }), [
-    line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
-    line({ kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state }),
-  ].map((text) => `\n${text}`).join(""));
-}
+/** One run of the whole test command at the head, by the settings as they are, and how it was reported. */
+const keepFullTestRun = (one: World, minute: number, as: "passed" | "failed", { of = SESSION, worktree = "w1" } = {}): void =>
+  keepTestRun(one, worktree, { session: of, from: at(minute), to: at(minute), commit: headOf(one), configuration: readFileSync(join(one.project, ".bionic/config.yaml"), "utf8"), command: TESTS, hasFailed: as === "failed" });
 describe("the full test run", () => {
   const SENTENCE = "type `false` through the shell tool in the foreground, and the run counts with no second one";
   test("one that is due is told with its commit and the exact command, and is none once a run there gave a result", async () => {
@@ -264,7 +258,7 @@ describe("the full test run", () => {
     await using claude = claudeIn(one);
     const head = headOf(one).slice(0, 12);
     expect(await statusIn(claude)).toContain(`\nFull test run: due now, on the commit ${head}, 1 commit after the one the run began on, for as much has landed as the plan lets land between two. Check that commit out and type this command, to the letter:\n${TESTS}\n`);
-    keepTestRun(one, 55, "failed");
+    keepFullTestRun(one, 55, "failed");
     const after = await statusIn(claude);
     expect(told(after, "Full test run:")).toEqual(["Full test run: not due, for the head of the working branch has a result"]);
     expect(told(after, "Last full test run")).toEqual([`Last full test run: it failed on the commit ${head}, ${inWords(at(55))}`]);
@@ -273,7 +267,7 @@ describe("the full test run", () => {
 
   test("one that passed where the session has shown no failure is answered with the one sentence, and counts with no second run once one was shown", async () => {
     const one = atWork({ head: ["regression: 1"] });
-    keepTestRun(one, 55, "passed");
+    keepFullTestRun(one, 55, "passed");
     await using claude = claudeIn(one);
     const before = await statusIn(claude);
     expect(before.split(SENTENCE)).toHaveLength(2);
@@ -288,10 +282,10 @@ describe("the full test run", () => {
 
   test("one that passed and does not count is not asked about where another session's run of the same commit shows what it would show", async () => {
     const one = atWork({ head: ["regression: 1"] });
-    keepTestRun(one, 55, "passed");
+    keepFullTestRun(one, 55, "passed");
     await using claude = claudeIn(one);
     expect(await statusIn(claude)).toContain(SENTENCE);
-    keepTestRun(one, 57, "passed", { of: ALONE, worktree: "w2" });
+    keepFullTestRun(one, 57, "passed", { of: ALONE, worktree: "w2" });
     expect((await statusIn(claude)).split(SENTENCE)).toHaveLength(3);
     keepLines(one, [lineOf(at(58), { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_false"), exitLine: "Exit code 1" }, ALONE)], ALONE);
     expect(await statusIn(claude)).not.toContain(SENTENCE);

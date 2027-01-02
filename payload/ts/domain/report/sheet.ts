@@ -12,7 +12,7 @@ import { type GoalSources, goalReadings, themeReadings, type ThemesToRead } from
 import { type AskedQuestion, heldQuestions, type WaitingWork } from "./held.ts";
 import { openCausesOf } from "./status.ts";
 import type { RunSheet, TimeAccount } from "./types.ts";
-import { atWorkAtOnce, type PlannedWork, shareOf, stateOfTask, timeAtWork, timeTakenBy, workAdded, workDone } from "./work.ts";
+import { atWorkAtOnce, hasLanded, type PlannedWork, shareOf, stateOfTask, timeAtWork, timeTakenBy, workAdded, workDone } from "./work.ts";
 
 export interface SheetFacts extends WaitingWork, PlannedWork {
   readonly run: RunState;
@@ -57,7 +57,7 @@ export function runSheet(facts: SheetFacts): RunSheet {
   const { plan, run, entries, now, approvedAt, readings, causes, goals, time } = facts;
   const worked = timeAtWork(entries);
   const tasks = [...plan.tasks.values()];
-  const landed = tasks.filter(({ id }) => stateOfTask(run, id).is === "landed");
+  const landed = tasks.filter(({ id }) => hasLanded(run, id));
   const timeTaken = timeTakenBy(landed, worked);
   const questions = heldQuestions(facts.questions, facts);
   const byHand = entries.filter(({ entry }) => entry.kind === "manual-action");

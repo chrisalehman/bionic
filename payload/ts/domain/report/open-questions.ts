@@ -13,7 +13,7 @@ import { whatAnOpenQuestionWaitsOn } from "../steps/question-rules.ts";
 import { isOver, type QuestionAbout } from "../steps/questions.ts";
 import type { QuestionWait } from "../steps/types.ts";
 import type { AskedFor, AskedQuestion } from "./held.ts";
-import { stateOfTask } from "./work.ts";
+import { hasLanded, stateOfTask } from "./work.ts";
 
 /** An open run, and what was read of its plan, its reviews and the order of its tasks. */
 export interface RunWithQuestions {
@@ -34,7 +34,7 @@ export function waitingReviewOf(reviewed: QuestionAsRead, { run, plan, order }: 
   const { question } = reviewed;
   const loop = reviewLoop(reviewed, run.diagnoses.flatMap((one) => (one.question === question ? [{ question, at: one.at }] : [])), passesGranted(plan, run));
   const causes = standingCauses(reviewed).filter(({ reading }) => resultNow(reading) !== "pass").map((one) => ({
-    ...one, tasks: tasksOf(one.cause, one.reading.file, run).map((task) => ({ task, landed: stateOfTask(run, task).is === "landed" })),
+    ...one, tasks: tasksOf(one.cause, one.reading.file, run).map((task) => ({ task, landed: hasLanded(run, task) })),
   }));
   const readings = new Set([...plan.tasks.values()].flatMap((task) => (task.kind === "review" && questionsOf(task).includes(question) ? [task.id] : [])));
   return { question, loop, unrecorded: null, causes, heldBy: decisionBefore(order.filter(({ task }) => readings.has(task))), fullTestRuns: (plan.header.fullTestRuns ?? USUAL_FULL_TEST_RUNS).when !== "never" };
