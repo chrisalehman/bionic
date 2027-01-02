@@ -5,10 +5,10 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { ReadinessProbe } from "../../../payload/ts/domain/agents/types.ts";
 import type { ShownFailure } from "../../../payload/ts/domain/evidence/types.ts";
 import { type SessionEntry, sessionRecord } from "../../../payload/ts/formats/records/session-record.ts";
-import { idOf, objectOf } from "../samples.ts";
-import { lostAt, sampleOf, withHead, withMember } from "./changed.ts";
+import { bytesOf, idOf, objectOf, textOf } from "../samples.ts";
+import { held, lostAt, sampleOf, withHead, withMember } from "./changed.ts";
 
-const { entries, without } = sampleOf(sessionRecord);
+const { bytes, entries, without } = sampleOf(sessionRecord);
 type Kind = SessionEntry["entry"]["kind"];
 type Of<K extends Kind> = Extract<SessionEntry["entry"], { readonly kind: K }>;
 interface Found<K extends Kind> {
@@ -54,6 +54,21 @@ describe("SHOWN-FAILURE", () => {
     // The shell's two ways of showing a failure are two kinds of entry, and a rule that says which it was has the call of either.
     expectTypeOf<Of<"failure-shown">["shellCall"]>().toEqualTypeOf<Extract<ShownFailure, { readonly shown: true }>["call"]>();
     expectTypeOf<Of<"failing-command-reported">["shellCall"]>().toEqualTypeOf<Extract<ShownFailure, { readonly shown: true }>["call"]>();
+  });
+});
+
+describe("REFUSED", () => {
+  test("one from before the action and the words were kept reads with neither, and one that holds a value of another sort is damaged", () => {
+    const [first, second] = allOf("refused");
+    if (first === undefined || second === undefined) throw new Error("the sample has no two refusals");
+    expect([first.entry.action?.toString(), first.entry.said.length, second.entry.action, second.entry.said]).toEqual(["git push --force origin main", first.entry.rules.length, null, []]);
+    const older = held(sessionRecord, bytesOf(textOf(bytes).replace(/,"action":(?:"[^"]*"|null),"said":\[[^\]]*\]/g, "")));
+    expect(older.damaged).toEqual([]);
+    const isRefused = ({ entry }: SessionEntry): boolean => entry.kind === "refused";
+    expect(older.entries.filter(isRefused)).toEqual([first, second].map(({ whole, entry }) => ({ ...whole, entry: { ...entry, action: null, said: [] } })));
+    for (const wrong of [7, ["git push"]]) expect(without(first.index, withMember("action", wrong))).toEqual(lostAt(first.index, first.whole, "entry.action"));
+    expect(without(first.index, withMember("said", "no"))).toEqual(lostAt(first.index, first.whole, "entry.said"));
+    expect(without(first.index, withMember("said", [7]))).toEqual(lostAt(first.index, first.whole, "entry.said[0]"));
   });
 });
 
