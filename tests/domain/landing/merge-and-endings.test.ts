@@ -17,7 +17,10 @@ import {
   endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, landingPastTheReleaseHasItsNumbers, lostLandingIsDecidedAgain, mergeRules, moveOfTheWorkingBranch, noMoveUnderATestRun,
 } from "../../../payload/ts/domain/landing/merge.ts";
 import { landingQueueOf } from "../../../payload/ts/domain/landing/queue.ts";
-import { type MeasuredPair, missedTimeLimitIsCleared, releaseWaitsForTheTimedTests, stateOfTheTimedTests, timedTestRules, type TimedTests, type TimedVersion } from "../../../payload/ts/domain/landing/timed-tests.ts";
+import {
+  isNamedForTheTimedTests, isOfTheTimedTests, limitsMeasured, type MeasuredPair, missedLimitsAreThereToMeasure, missedTimeLimitIsCleared, outputOfTheTimedTests, releaseWaitsForTheTimedTests, resultOfTheTimedTests, stateOfTheTimedTests, timedTestRules, timedTestsHaveAResult,
+  timedTestRunsOf, type TimedTests, type TimedVersion,
+} from "../../../payload/ts/domain/landing/timed-tests.ts";
 import type { BranchMove, FullTestRunDue, QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
 import { STEP_OF_THE_PLAN, STEP_OF_THE_WORK } from "../../../payload/ts/domain/plan/steps.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
@@ -285,25 +288,27 @@ describe(commandOfATasksTestRun.name, () => {
 
 // ---- the timed tests
 
-const TIMED: TimedVersion = { head: C, state: { is: "passed", run: { ...last, commit: B } }, hasTimedTests: true, underWay: null, runs: [], lastRelease: D, isQuiet: true };
+const TIMED: TimedVersion = { head: C, state: { is: "passed", run: { ...last, commit: B } }, hasTimedTests: true, underWay: null, runs: [], reported: new Set(), lastRelease: D, outputs: "/p/.bionic/state", isQuiet: true };
+const FIRST_COMMAND = `tests/run.sh --timed >| /p/.bionic/state/timed-tests-first-${short(B)}.log 2>&1`;
+const AGAIN_COMMAND = `tests/run.sh --timed --pairs ${short(D)} start land >| /p/.bionic/state/timed-tests-again-${short(B)}.log 2>&1`;
 const missedRun = { commit: B, passed: false, missed: ["start", "land"], isAgain: false } as const;
 tried.add(stateOfTheTimedTests.name);
 describe(stateOfTheTimedTests.name, () => {
   const { decide } = stateOfTheTimedTests;
   const cases: readonly (readonly [string, TimedVersion, TimedTests])[] = [
-    ["are to run at the commit the full test run passed on", TIMED, { is: "first", commit: B, command: "tests/run.sh --timed", now: true }],
-    ["wait while work is under way", { ...TIMED, isQuiet: false }, { is: "first", commit: B, command: "tests/run.sh --timed", now: false }],
+    ["are to run at the commit the full test run passed on", TIMED, { is: "first", commit: B, command: FIRST_COMMAND, now: true }],
+    ["wait while work is under way", { ...TIMED, isQuiet: false }, { is: "first", commit: B, command: FIRST_COMMAND, now: false }],
     ["are not owed where the full test run did not pass", { ...TIMED, state: { is: "never-run" } }, { is: "none" }],
     ["are not owed where the full test run failed", { ...TIMED, state: { is: "failed", run: { ...last, commit: B, passed: false } } }, { is: "none" }],
     ["are not owed where code landed since the pass", { ...TIMED, state: { is: "changed-since", run: { ...last, commit: B }, changed: C } }, { is: "none" }],
-    ["are owed by a version whose failed full test run the principal releases over", { ...TIMED, state: { is: "released-over", commit: B } }, { is: "first", commit: B, command: "tests/run.sh --timed", now: true }],
+    ["are owed by a version whose failed full test run the principal releases over", { ...TIMED, state: { is: "released-over", commit: B } }, { is: "first", commit: B, command: FIRST_COMMAND, now: true }],
     ["are judged at the commit the principal released, where that run failed", { ...TIMED, state: { is: "released-over", commit: B }, runs: [missedRun, { ...missedRun, isAgain: true }] }, { is: "failed", commit: B, why: "measured-again" }],
     ["are not owed where no test is timed", { ...TIMED, hasTimedTests: false }, { is: "none" }],
     ["passed at that commit", { ...TIMED, runs: [{ commit: B, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
     ["passed at the head itself", { ...TIMED, runs: [{ commit: C, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
-    ["do not pass by a run of another commit", { ...TIMED, runs: [{ commit: A, passed: true, missed: [], isAgain: false }] }, { is: "first", commit: B, command: "tests/run.sh --timed", now: true }],
+    ["do not pass by a run of another commit", { ...TIMED, runs: [{ commit: A, passed: true, missed: [], isAgain: false }] }, { is: "first", commit: B, command: FIRST_COMMAND, now: true }],
     ["are measured again where they only missed time limits", { ...TIMED, runs: [missedRun] },
-      { is: "again", commit: B, command: `tests/run.sh --timed --pairs ${D} start land`, now: true, missed: ["start", "land"], release: D }],
+      { is: "again", commit: B, command: AGAIN_COMMAND, now: true, missed: ["start", "land"], release: D }],
     ["are measured again once", { ...TIMED, runs: [missedRun, { ...missedRun, isAgain: true }] }, { is: "failed", commit: B, why: "measured-again" }],
     ["pass where the second measure cleared every limit", { ...TIMED, runs: [missedRun, { commit: B, passed: true, missed: [], isAgain: true }] }, { is: "passed" }],
     ["failed where a test failed that is no time limit", { ...TIMED, runs: [{ ...missedRun, missed: null }] }, { is: "failed", commit: B, why: "not-a-limit" }],
@@ -312,6 +317,13 @@ describe(stateOfTheTimedTests.name, () => {
     ["failed where no limit is named", { ...TIMED, runs: [{ ...missedRun, missed: [] }] }, { is: "failed", commit: B, why: "not-a-limit" }],
     ["have not failed where there is no last release to measure beside", { ...TIMED, runs: [missedRun], lastRelease: null }, { is: "no-release", commit: B, missed: ["start", "land"] }],
     ["have not failed where the last release is that very commit", { ...TIMED, runs: [missedRun], lastRelease: B }, { is: "no-release", commit: B, missed: ["start", "land"] }],
+    ["are still to be read once a run of them was reported", { ...TIMED, reported: new Set([FIRST_COMMAND]) }, { is: "not-read", commit: B, command: FIRST_COMMAND, again: null }],
+    ["are still to be read once the second measure was reported", { ...TIMED, runs: [missedRun], reported: new Set([FIRST_COMMAND, AGAIN_COMMAND]) }, { is: "not-read", commit: B, command: AGAIN_COMMAND, again: ["start", "land"] }],
+    ["are found reported under a name that holds what is masked", { ...TIMED, outputs: `/p/${A}`, reported: new Set([`tests/run.sh --timed >| /p/[masked]/timed-tests-first-${short(B)}.log 2>&1`]) }, { is: "not-read", commit: B, command: FIRST_COMMAND.replace("/p/.bionic/state", `/p/${A}`), again: null }],
+    ["are measured again by no run that measured other limits", { ...TIMED, runs: [missedRun], reported: new Set([AGAIN_COMMAND.replace(" land", "")]) }, { is: "again", commit: B, command: AGAIN_COMMAND, now: true, missed: ["start", "land"], release: D }],
+    ["are not known to be owed where git does not say whether a test is timed", { ...TIMED, hasTimedTests: null }, { is: "not-known", commit: B }],
+    ["passed, whatever git says now", { ...TIMED, hasTimedTests: null, runs: [{ commit: B, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
+    ["are not known to have a last release where git does not say", { ...TIMED, runs: [missedRun], lastRelease: "not-read" }, { is: "not-known", commit: B }],
     ["are under way", { ...TIMED, underWay: B }, { is: "under-way", commit: B }],
     ["are under way still where code landed since they were begun", { ...TIMED, underWay: B, state: { is: "changed-since", run: { ...last, commit: B }, changed: C } }, { is: "under-way", commit: B }],
   ];
@@ -320,6 +332,8 @@ describe(stateOfTheTimedTests.name, () => {
 
 const AGAIN = { is: "again", commit: B, command: "tests/run.sh --timed --pairs x start", now: true, missed: ["start"], release: D } as const;
 const FIRST = { is: "first", commit: B, command: "tests/run.sh --timed", now: true } as const;
+const UNREAD_RUN = { is: "not-read", commit: B, command: FIRST_COMMAND, again: null } as const;
+const NOT_KNOWN = { is: "not-known", commit: B } as const;
 const NO_RELEASE = { is: "no-release", commit: B, missed: ["start"] } as const;
 const NOT_OWED = { missed: [], release: "", why: "" } as const;
 rule(releaseWaitsForTheTimedTests, wordings["release-waits-for-the-timed-tests"],
@@ -331,6 +345,8 @@ rule(releaseWaitsForTheTimedTests, wordings["release-waits-for-the-timed-tests"]
     ["a timed test that failed otherwise", { timed: { is: "failed", commit: B, why: "not-a-limit" }, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "failed", why: "not-a-limit" }, ["no time limit"]],
     ["limits with nothing to measure them beside", { timed: NO_RELEASE, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "no-release", missed: ["start"] }, ["start", "no last release"]],
     // The principal's word is on a result, so it frees no version that has none yet.
+    ["a run that nobody has read, whatever the principal releases over", { timed: UNREAD_RUN, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "not-read" }, [short(B), "not been read", "measure-again"]],
+    ["timed tests of which git does not say, whatever the principal releases over", { timed: NOT_KNOWN, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "not-known" }, ["git"]],
     ["timed tests that did not run, whatever the principal releases over", { timed: FIRST, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "first" }, ["have not run"]],
     ["timed tests that are running, whatever the principal releases over", { timed: { is: "under-way", commit: B }, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "under-way" }, ["running"]],
     ["limits that are to be measured again, whatever the principal releases over", { timed: AGAIN, isReleasedOver: true }, { commit: B, is: "again", missed: ["start"], release: D, why: "" }, ["once more"]],
@@ -343,7 +359,140 @@ rule(releaseWaitsForTheTimedTests, wordings["release-waits-for-the-timed-tests"]
     ["a failure that is no time limit, which the principal releases over", { timed: { is: "failed", commit: B, why: "not-a-limit" }, isReleasedOver: true }],
   ]);
 
+const END = { when: "end" } as const;
+rule(missedLimitsAreThereToMeasure, wordings["missed-limits-are-there-to-measure"],
+  [
+    ["a plan that has no full test run made, whatever was missed", { timed: AGAIN, setting: { when: "never" } }, { ...NOT_OWED, commit: "", is: "never" }, ["no full test run"]],
+    ["a version that owes no timed tests", { timed: { is: "none" }, setting: END }, { ...NOT_OWED, commit: "", is: "none" }, ["no timed tests"]],
+    ["timed tests that passed", { timed: { is: "passed" }, setting: END }, { ...NOT_OWED, commit: "", is: "passed" }, ["passed"]],
+    ["timed tests that did not run", { timed: FIRST, setting: END }, { ...NOT_OWED, commit: B, is: "first" }, [short(B), "have not run"]],
+    ["timed tests that are running", { timed: { is: "under-way", commit: B }, setting: END }, { ...NOT_OWED, commit: B, is: "under-way" }, ["running"]],
+    ["missed limits while a task is at work", { timed: { ...AGAIN, now: false }, setting: END }, { commit: B, is: "again", missed: ["start"], release: D, why: "" }, ["start", "no task is at work"]],
+    ["limits with nothing to measure them beside", { timed: NO_RELEASE, setting: END }, { ...NOT_OWED, commit: B, is: "no-release", missed: ["start"] }, ["no last release"]],
+    ["limits that were measured again", { timed: { is: "failed", commit: B, why: "measured-again" }, setting: END }, { ...NOT_OWED, commit: B, is: "failed", why: "measured-again" }, ["only once"]],
+    ["a failure that is no time limit", { timed: { is: "failed", commit: B, why: "not-a-limit" }, setting: END }, { ...NOT_OWED, commit: B, is: "failed", why: "not-a-limit" }, ["no time limit"]],
+    ["timed tests of which git does not say", { timed: NOT_KNOWN, setting: END }, { ...NOT_OWED, commit: B, is: "not-known" }, ["git"]],
+  ],
+  [["missed limits with no task at work", { timed: AGAIN, setting: END }], ["a run that is still to be read", { timed: UNREAD_RUN, setting: END }], ["a second measure that is still to be read", { timed: { ...UNREAD_RUN, again: ["start"] }, setting: END }]]);
+
+describe("the commands of the timed tests", () => {
+  const isNamed = (typed: string): boolean => isNamedForTheTimedTests(typed, { outputs: "/p/.bionic/state", commit: B });
+  test("are those a tool names, to the letter, and each is kept as it is typed", () => {
+    for (const typed of [FIRST_COMMAND, AGAIN_COMMAND]) expect([isNamed(typed), isOfTheTimedTests(typed), String(maskCommand({ raw: typed }))]).toEqual([true, true, typed]);
+  });
+  const others: Readonly<Record<string, string>> = {
+    "one that writes its output nowhere": "tests/run.sh --timed", "one of another commit": FIRST_COMMAND.replace(short(B), short(C)), "one that writes elsewhere": FIRST_COMMAND.replace("/p/", "/q/"), "one with a command behind it": `${FIRST_COMMAND}; true`,
+    "a measure with no limit": AGAIN_COMMAND.replace(" start land", ""), "a measure of a limit whose name does more": AGAIN_COMMAND.replace("start", "$(touch y)"), "a measure with an option": AGAIN_COMMAND.replace("start", "--all"),
+    "a measure that writes over the first run's output": AGAIN_COMMAND.replace("again", "first"), "a measure of more spaces": AGAIN_COMMAND.replace(" start", "  start"),
+  };
+  for (const [what, typed] of Object.entries(others)) test(`are not ${what}`, () => expect(isNamed(typed)).toBe(false));
+  test("name a folder with a space so that the shell reads it as one", () => {
+    const outputs = "/my p/state";
+    const made = stateOfTheTimedTests.decide({ ...TIMED, outputs });
+    const command = made.is === "first" ? made.command : "";
+    expect(command).toContain(`'${outputOfTheTimedTests(outputs, B, false)}'`);
+    expect(isNamedForTheTimedTests(command, { outputs, commit: B })).toBe(true);
+  });
+});
+
+describe("the runs of the timed tests that were read", () => {
+  type Read = RunState["evidence"][number];
+  const said: Omit<Read, "value"> = { step: 4, name: "timed-test-run", commit: B, file: null, failed: [], at: at(1) };
+  const readOfThem = (...evidence: readonly Partial<Read>[]): readonly unknown[] => timedTestRunsOf({ evidence: evidence.map((one): Read => ({ ...said, value: "passed", ...one })) });
+  test("are what the record says of each", () => {
+    expect(readOfThem({}, { value: "limits-missed", failed: ["start"] }, { value: "other-failure" }, { value: "cleared" }, { value: "not-cleared", failed: ["start"] })).toEqual([
+      { commit: B, passed: true, missed: [], isAgain: false }, { commit: B, passed: false, missed: ["start"], isAgain: false }, { commit: B, passed: false, missed: null, isAgain: false },
+      { commit: B, passed: true, missed: [], isAgain: true }, { commit: B, passed: false, missed: ["start"], isAgain: true },
+    ]);
+  });
+  test("are none of another test run, of no commit, or with a word nobody writes", () => expect(readOfThem({ name: "full-test-run" }, { commit: null }, { value: "fine" }, {})).toHaveLength(1));
+});
+
+// ---- what a run of the timed tests printed
+
+/** One file of timed tests: its times, then what it says of its checks. */
+const fileOf = (name: string, failed: number, ...times: readonly string[]): string => [...times.map((time) => `timed: ${time}`), `${name}: ${9 - failed}/9 passed, ${failed} failed  sections=2 setup=1`].join("\n");
+const printedBy = (files: readonly string[], failed: number): string => `Gating suites:\n${files.join("\n")}\n──\nGating: ${files.length - failed} passed, ${failed} failed\nbionic test env: here\n`;
+const WELL_OUTPUT = printedBy([fileOf("a.test.sh", 0, "start 9 10")], 0);
+const REPORTED = { passed: false, failedBefore: false, again: null, printed: "" } as const;
+/** What tests/run.sh prints where it starts no test: while an order of the user's stands, and on a commit whose proof is settled. */
+const REFUSED = {
+  order: "tests/run.sh: refused — the user's order stands: \"no tests today\" (given 2026-12-31). Nothing was run.\ntests/run.sh: only the user lifts it, in their own words; ask the user.\n",
+  settled: "tests/run.sh: refused — the proof of 0123abcd is settled (green); a run nothing owes is the person's: session-poker.sh decisions put, by its parts.\ntests/run.sh: owed, and run: the follower's whole run, any run in a row's own tree. Nothing was run.\n",
+} as const;
+/** One that began, and ended with no count: a file's own line is all there is of it. */
+const CUT_SHORT = fileOf("a.test.sh", 1, "start 11 10");
+tried.add(resultOfTheTimedTests.name);
+describe(resultOfTheTimedTests.name, () => {
+  const { decide } = resultOfTheTimedTests;
+  type Cases = Readonly<Record<string, readonly [Partial<Parameters<typeof decide>[0]>, ReturnType<typeof decide>]>>;
+  const OTHER = { result: "other-failure", limits: [] } as const;
+  const missed = (...limits: readonly string[]) => ({ result: "limits-missed", limits }) as const;
+  const cases: Cases = {
+    "a run that passed": [{ passed: true, printed: WELL_OUTPUT }, { result: "passed", limits: [] }],
+    "a run that passed and judged some files only": [{ passed: true, printed: printedBy([fileOf("a.test.sh", 0, "start 9 10"), "b.test.sh"], 1) }, null],
+    "a run that passed and judged none": [{ passed: true, printed: "Gating: 0 passed, 0 failed\n" }, null],
+    "a run that passed and does not say how many it judged": [{ passed: true, printed: "tests/run.sh: not admitted\n" }, null],
+    "a run that passed after one that failed there": [{ passed: true, failedBefore: true, printed: WELL_OUTPUT }, OTHER],
+    "one limit that was missed": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 10.47 10.4", "land 2 5")], 1) }, missed("start")],
+    "limits missed in two files": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 11 10"), fileOf("b.test.sh", 2, "land 5 <5", "walk 3.5 3")], 2) }, missed("start", "land", "walk")],
+    "a limit met to the letter beside one that was missed": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 10 10", "land 6 5")], 1) }, missed("land")],
+    "a time that is no number, which meets no limit": [{ printed: printedBy([fileOf("a.test.sh", 1, "start none 10")], 1) }, missed("start")],
+    "a check that failed beside a limit that was missed": [{ printed: printedBy([fileOf("a.test.sh", 2, "start 11 10")], 1) }, OTHER],
+    "a check that failed and no limit": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 9 10")], 1) }, OTHER],
+    "a file that was cut short beside a limit that was missed": [{ printed: printedBy([fileOf("a.test.sh", 1, "start 11 10"), "timed: land 1 2"], 2) }, OTHER],
+    "a limit that was not measured": [{ printed: `not measured: the machine was busy\n${printedBy([fileOf("a.test.sh", 1, "start 11 10")], 1)}` }, OTHER],
+    "a limit whose name no command can take": [{ printed: printedBy([fileOf("a.test.sh", 1, "$(x) 11 10")], 1) }, OTHER],
+    "a run that was ended before it counted its files": [{ printed: CUT_SHORT }, null],
+    "a run that printed nothing": [{ printed: "" }, null],
+    "a run the runner refused under an order of the user's": [{ printed: REFUSED.order }, null],
+    "a run the runner refused on a settled commit": [{ printed: REFUSED.settled }, null],
+  };
+  for (const [what, [one, is]] of Object.entries(cases)) test(what, () => expect(decide({ ...REPORTED, ...one })).toEqual(is));
+
+  const pairs = (limit: string, release: string, version: string, count = 5): readonly string[] => Array.from({ length: count }, (_, at) => [`${limit} ${release} last ${at + 1}`, `${limit} ${version} this ${at + 1}`]).flat();
+  const both = printedBy([fileOf("a.test.sh", 0, ...pairs("start", "9 10", "9.5 10"), ...pairs("land", "4 <5", "4 <5"))], 0);
+  const slow = printedBy([fileOf("a.test.sh", 0, ...pairs("start", "9 10", "9.5 10"), ...pairs("land", "4 <5", "5 <5"))], 0);
+  const again = ["start", "land"];
+  const measures: Cases = {
+    "a second measure that meets every limit": [{ passed: true, again, printed: both }, { result: "cleared", limits: [] }],
+    "one that misses a limit still": [{ passed: true, again, printed: slow }, { result: "not-cleared", limits: ["land"] }],
+    "one that failed itself": [{ passed: false, again, printed: both }, { result: "not-cleared", limits: again }],
+    "one that passed after one that failed": [{ passed: true, failedBefore: true, again, printed: both }, { result: "not-cleared", limits: again }],
+    "one that left a limit out": [{ passed: true, again: [...again, "walk"], printed: both }, { result: "not-cleared", limits: ["walk"] }],
+    "one of four pairs": [{ passed: true, again: ["start"], printed: printedBy([fileOf("a.test.sh", 0, ...pairs("start", "9 10", "9.5 10", 4))], 0) }, { result: "not-cleared", limits: ["start"] }],
+    "one that gave no time in one pair": [{ passed: true, again, printed: both.replace("start 9.5 10 this 3", "start none 10 this 3") }, { result: "not-cleared", limits: ["start"] }],
+    "one that judged nothing": [{ passed: true, again, printed: printedBy(["a.test.sh"], 1) }, null],
+    "one the runner refused under an order of the user's": [{ again, printed: REFUSED.order }, null],
+    "one the runner refused on a settled commit": [{ again, printed: REFUSED.settled }, null],
+    "one that was ended before it counted its files": [{ again, printed: both.slice(0, both.indexOf("Gating: ")) }, null],
+  };
+  for (const [what, [one, is]] of Object.entries(measures)) test(what, () => expect(decide({ ...REPORTED, ...one })).toEqual(is));
+  test("each limit of a second measure is judged by its own pairs", () => {
+    expect(limitsMeasured({ passed: true, failedBefore: false, printed: slow, again }, again).map((one) => missedTimeLimitIsCleared.decide(one)?.least ?? null)).toEqual([null, 5]);
+  });
+});
+
 const LIMIT = { bound: "at most", figure: 10, unit: "s" } as const;
+const FOUND = { commit: B, command: FIRST_COMMAND, file: "/p/a.log", begunAt: at(10), endedAt: at(20), ran: { passed: true, failedBefore: false, again: null }, output: { at: at(20), printed: WELL_OUTPUT } } as const;
+const LOST = { commit: B, command: FIRST_COMMAND, file: "/p/a.log", said: "" } as const;
+const FAILED = { passed: false, failedBefore: false, again: null } as const;
+rule(timedTestsHaveAResult, wordings["timed-tests-have-a-result"],
+  [
+    ["a run that wrote no file", { ...FOUND, output: null }, { ...LOST, why: "absent" }, [short(B), "/p/a.log", "not known", FIRST_COMMAND]],
+    ["a file nobody can read", { ...FOUND, output: "not-read" }, { ...LOST, why: "not-read" }, ["cannot be read"]],
+    ["a file written before the run", { ...FOUND, output: { ...FOUND.output, at: at(9) } }, { ...LOST, why: "other-time" }, ["while that run went on"]],
+    ["a file changed after the run", { ...FOUND, output: { ...FOUND.output, at: at(21) } }, { ...LOST, why: "other-time" }, ["not known"]],
+    ["a run that judged nothing", { ...FOUND, output: { at: at(20), printed: "" } }, { ...LOST, why: "not-counted" }, ["before it counted", "/p/a.log"]],
+    ["a run that passed on a busy machine and judged nothing", { ...FOUND, output: { at: at(20), printed: printedBy(["a.test.sh"], 1) } }, { ...LOST, why: "judged-nothing" }, ["judged"]],
+    ["a run the runner refused under an order of the user's", { ...FOUND, ran: FAILED, output: { at: at(20), printed: REFUSED.order } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: REFUSED.order.trimEnd() }) }, ["nothing was run", "the user's order stands", "ask the user", FIRST_COMMAND]],
+    ["a run the runner refused on a settled commit", { ...FOUND, ran: FAILED, output: { at: at(20), printed: REFUSED.settled } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: REFUSED.settled.trimEnd() }) }, ["nothing was run", "is settled"]],
+    ["a refusal that holds a secret", { ...FOUND, ran: FAILED, output: { at: at(20), printed: "tests/run.sh: Nothing was run. token=hunter2" } }, { ...LOST, why: "nothing-run", said: maskCommand({ raw: "tests/run.sh: Nothing was run. token=hunter2" }) }, ["[masked]"]],
+    ["a run that was ended before it counted its files", { ...FOUND, ran: FAILED, output: { at: at(20), printed: CUT_SHORT } }, { ...LOST, why: "not-counted" }, ["before it counted"]],
+    ["a run whose test says that nothing was run", { ...FOUND, ran: FAILED, output: { at: at(20), printed: `a check: Nothing was run.\n${CUT_SHORT}` } }, { ...LOST, why: "not-counted" }, ["before it counted"]],
+  ],
+  [["a file written as the run began", { ...FOUND, output: { ...FOUND.output, at: at(10) } }], ["a file written as it ended", FOUND], ["a run that failed and counted its files", { ...FOUND, ran: FAILED, output: { at: at(15), printed: printedBy(["a.test.sh"], 1) } }]]);
+
 const pairsOf = (release: readonly number[], version: readonly number[], limit: MeasuredPair["limit"] = LIMIT): readonly MeasuredPair[] =>
   [...release.map((seconds, index) => ({ pair: index + 1, of: "last-release" as const, seconds, limit })), ...version.map((seconds, index) => ({ pair: index + 1, of: "this-version" as const, seconds, limit }))];
 const FIVE = [9, 9, 9, 9, 9] as const;

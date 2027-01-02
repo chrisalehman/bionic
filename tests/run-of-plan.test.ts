@@ -4,13 +4,11 @@ import "./preload.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { failed, succeeded } from "../payload/ts/core/result.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
-import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan, runsOf, toldOfUnread } from "../payload/ts/operations/runs.ts";
-import { projectHere } from "../payload/ts/operations/checkout.ts";
+import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan } from "../payload/ts/operations/runs.ts";
 import { worded } from "../payload/ts/tool-calls/answering.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
 import { idOf } from "./formats/samples.ts";
@@ -58,23 +56,6 @@ test("a run that its beginning names and that cannot be read is no missing one: 
   expect(await found(where, "refunds.plan.md")).toEqual({ is: "not-read", reading: { run: "refunds", record: "read", plan: "not-read" } });
 });
 
-test("each run that cannot be read is told of, and where every one is read nothing is said", async () => {
-  const where = world();
-  keepRun(where, "payments", { at: at(0), entries: [directedBy("s-1")] });
-  const store = await storeOf(where);
-  expect(toldOfUnread((await runsOf(store)).unread)).toEqual([]);
-  writeFileSync(keptAt(where, runBegun.place, { run: "payments" }), "{ damaged");
-  const { unread } = await runsOf(store);
-  expect(unread).toHaveLength(1);
-  expect(toldOfUnread(unread)).toEqual([{ message: "runs-not-read", facts: { runs: unread } }]);
-});
-
-test("the project is where Claude Code was started, and where that is not said nothing goes on without it", () => {
-  const { project, claudeHome } = world();
-  expect(projectHere({ project: succeeded(project), claudeHome: succeeded(claudeHome) })).toMatchObject({ folder: project, claudeHome });
-  expect(() => projectHere({ project: failed({ name: "CLAUDE_PROJECT_DIR", why: "absent" }), claudeHome: succeeded(claudeHome) })).toThrow("the project's folder is not known: CLAUDE_PROJECT_DIR is absent");
-});
-
 test("where it cannot be listed which runs there are, no plan is said to have none", async () => {
   const where = world();
   keepRun(where, "payments", { at: at(0), plan: "one.plan.md", entries: [directedBy("s-1")] });
@@ -86,32 +67,6 @@ test("where it cannot be listed which runs there are, no plan is said to have no
   } finally {
     chmodSync(runs, 0o700);
   }
-});
-
-test("a plan has its run by whatever name of its folder the run was begun under", async () => {
-  const where = world();
-  symlinkSync(where.project, join(where.project, "again"));
-  keepRun(where, "payments", { at: at(0), plan: "again/one.plan.md", entries: [directedBy("s-1")] });
-  writeFileSync(join(where.project, "one.plan.md"), "---\n---\n");
-  expect(await found(where, "one.plan.md")).toEqual(["payments", "s-1", null]);
-});
-
-test("a call is made in the open run its agent was started for, and otherwise in the one its session directs", async () => {
-  const where = world();
-  const closed = { kind: "run-closed", how: "abandoned", reason: "no longer needed" } as const;
-  keepRun(where, "payments", { at: at(0), entries: [directedBy("s-1")] });
-  keepRun(where, "refunds", { at: at(0), entries: [directedBy("s-2")] });
-  keepRun(where, "old", { at: at(0), entries: [directedBy("s-3"), closed] });
-  const store = await storeOf(where);
-  const of = async (session: string, run?: string | null): Promise<unknown> =>
-    (await openRunOfCall({ session: idOf("session", session), plan: null }, run === undefined ? null : { run: run === null ? null : idOf("run", run) }, store))?.run ?? null;
-  expect([await of("s-1"), await of("s-1", null), await of("s-1", "refunds")]).toEqual(["payments", "payments", "refunds"]);
-  // A run that was closed is none that a call is made in, whoever names it.
-  expect([await of("s-3"), await of("s-1", "old"), await of("s-9")]).toEqual([null, null, null]);
-  writeFileSync(keptAt(where, runBegun.place, { run: "refunds" }), "{ damaged");
-  expect(await of("s-1")).toBe("payments");
-  await expect(of("s-2")).rejects.toThrow("is not known");
-  await expect(of("s-1", "refunds")).rejects.toThrow();
 });
 
 test("a tool is given the open run its call is for, with its plan, and otherwise what it answers: that there is none, that it is closed, or what of it cannot be read", async () => {
@@ -156,4 +111,30 @@ test("a tool that only reads is given the run its call is about, a closed one to
   writeFileSync(keptAt(where, runRecord.place, { run: "orders" }), "\n{ damaged\n");
   expect(await answer("orders")).toEqual({ failed: true, says: [wordingOfRule({ rule: "run-can-be-read", facts: { run: "orders", record: "not-read", plan: "absent" } })] });
   expect(await answer(null)).toEqual({ failed: true, says: [notNamed("payments"), wordingOfMessage({ message: "runs-not-read", facts: { runs: ["runs/orders/record.jsonl is damaged at line 2"] } })] });
+});
+
+test("a plan has its run by whatever name of its folder the run was begun under", async () => {
+  const where = world();
+  symlinkSync(where.project, join(where.project, "again"));
+  keepRun(where, "payments", { at: at(0), plan: "again/one.plan.md", entries: [directedBy("s-1")] });
+  writeFileSync(join(where.project, "one.plan.md"), "---\n---\n");
+  expect(await found(where, "one.plan.md")).toEqual(["payments", "s-1", null]);
+});
+
+test("a call is made in the open run its agent was started for, and otherwise in the one its session directs", async () => {
+  const where = world();
+  const closed = { kind: "run-closed", how: "abandoned", reason: "no longer needed" } as const;
+  keepRun(where, "payments", { at: at(0), entries: [directedBy("s-1")] });
+  keepRun(where, "refunds", { at: at(0), entries: [directedBy("s-2")] });
+  keepRun(where, "old", { at: at(0), entries: [directedBy("s-3"), closed] });
+  const store = await storeOf(where);
+  const of = async (session: string, run?: string | null): Promise<unknown> =>
+    (await openRunOfCall({ session: idOf("session", session), plan: null }, run === undefined ? null : { run: run === null ? null : idOf("run", run) }, store))?.run ?? null;
+  expect([await of("s-1"), await of("s-1", null), await of("s-1", "refunds")]).toEqual(["payments", "payments", "refunds"]);
+  // A run that was closed is none that a call is made in, whoever names it.
+  expect([await of("s-3"), await of("s-1", "old"), await of("s-9")]).toEqual([null, null, null]);
+  writeFileSync(keptAt(where, runBegun.place, { run: "refunds" }), "{ damaged");
+  expect(await of("s-1")).toBe("payments");
+  await expect(of("s-2")).rejects.toThrow("is not known");
+  await expect(of("s-1", "refunds")).rejects.toThrow();
 });

@@ -125,6 +125,13 @@ export function newestRunAt({ configuration, commit }: Pick<NamedTestRun, "confi
   const there = made.filter(({ run: { intended } }) => intended.configuration === configuration && (intended.state === null || intended.state.commit === commit));
   return there.findLast(({ run, shown }) => testRunEvidence(run, shown).shows !== "nothing") ?? there.at(-1) ?? null;
 }
+export type ShowsNothing = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];
+/** Why the newest of these runs is evidence of nothing, whichever command it was of. Null where it shows something, or none was made. */
+export function newestShowsNothing({ configuration }: Pick<NamedTestRun, "configuration">, made: readonly MadeTestRun[]): ShowsNothing | null {
+  const last = made.at(-1);
+  const [newest] = last === undefined ? [] : shownByRunsOf({ command: last.run.intended.command, configuration }, [last]);
+  return newest?.showed.shows === "nothing" ? newest.showed.why : null;
+}
 
 /** What the project's whole test command showed, at each commit it showed something of, in the order of the results. */
 export const fullTestRunsOf = (named: NamedTestRun, made: readonly MadeTestRun[]): readonly FullTestRun[] =>

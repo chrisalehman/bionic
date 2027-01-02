@@ -46,13 +46,20 @@ describe("NAMED", () => {
     expect(await found(one, first, settings)).toBeNull();
     expect(await found(one, `${first} && sh -c 'sh one.sh tests/c.sh'`, settings)).toMatchObject({ commit: head(one.project) });
   }, LIMIT);
-  test("the project's own runner, and its timed tests, where the commit holds it", async () => {
+  test("the project's own runner, where the commit holds it", async () => {
     const one = repositoryWorld();
-    for (const typed of ["tests/run.sh", "tests/run.sh --timed"]) expect(await found(one, typed, {})).toBeNull();
+    expect(await found(one, "tests/run.sh", {})).toBeNull();
     committed(one.project, { "tests/run.sh": "" });
-    for (const typed of ["tests/run.sh", "tests/run.sh --timed"]) expect(await found(one, typed, {})).toMatchObject({ worktree: "main-checkout" });
+    expect(await found(one, "tests/run.sh", {})).toMatchObject({ worktree: "main-checkout" });
     expect(await found(one, "tests/run.sh --only a", {})).toBeNull();
     expect(await found(one, "tests/run.sh", { "regression-command": "sh all.sh" })).toBeNull();
+  }, LIMIT);
+  test("the timed tests, and their second measure, at the commit they are named for, with the file their output goes to", async () => {
+    const one = repositoryWorld();
+    const [first, next] = [head(one.project), idOf("commit", committed(one.project, { "tests/run.sh": "" }))];
+    const timed = (commit: string, more = "", file = "first"): string => `tests/run.sh --timed${more} >| ${join(one.project, ".bionic/state", `timed-tests-${file}-${commit.slice(0, 12)}.log`)} 2>&1`;
+    for (const typed of [timed(next), timed(next, ` --pairs ${first.slice(0, 12)} start land`, "again")]) expect(await found(one, typed, {})).toMatchObject({ commit: next, worktree: "main-checkout" });
+    for (const typed of ["tests/run.sh --timed", timed(first), timed(next, ` --pairs ${first.slice(0, 12)}`, "again"), `${timed(next)}; true`]) expect(await found(one, typed, {})).toBeNull();
   }, LIMIT);
   test("the landing check of a landing that was prepared, by its two ends", async () => {
     const one = repositoryWorld();

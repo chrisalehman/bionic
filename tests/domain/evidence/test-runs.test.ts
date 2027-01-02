@@ -10,7 +10,7 @@ import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts
 import type { FactsIn } from "../../../payload/ts/domain/declared.ts";
 import { rules } from "../../../payload/ts/domain/evidence/rules.ts";
 import {
-  type CommitsSince, type EndOfShellCall, failedBefore, failedFirstIn, failedTestsAt, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, latestFullTestRun, type MadeTestRun, type NamedTestRun, newestRunAt, resultOf, type SaidOfHead,
+  type CommitsSince, type EndOfShellCall, failedBefore, failedFirstIn, failedTestsAt, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, latestFullTestRun, type MadeTestRun, type NamedTestRun, newestRunAt, newestShowsNothing, resultOf, type SaidOfHead,
   shownFailure, showsAFailure, testRunAt, testRunEvidence, testRunsOf,
 } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import type { FullTestRun, ShownFailure, TestRun, TestRunEvidence } from "../../../payload/ts/domain/evidence/types.ts";
@@ -209,6 +209,11 @@ describe("test-run-of-a-commit", () => {
   test("a full test run is each of them that showed something, at its own commit", () => {
     const runs = made([...passedAt(A, "one", 1), ...failedAt(B, "two", 5), intend("three", 8), ...passedAt(C, "four", 9, { command: maskCommand({ raw: "true" }) })]);
     expect(fullTestRunsOf(NAMED, runs)).toEqual([{ commit: A, at: at(2), passed: true }, { commit: B, at: at(6), passed: false }]);
+  });
+  test("why the newest run counts for nothing, whichever command it was of", () => {
+    const [passed, other, old] = [passedAt(A, "one", 1), { command: maskCommand({ raw: "true" }) }, { configuration: idOf("digest", "2".repeat(64)) }];
+    expect([[], passed, [...passed, intend("two", 5, CLEAN, other)], [...passed, ...passedAt(B, "two", 5, old)], [intend("zero", 0), ...passed]].map((record) => newestShowsNothing(NAMED, made(record))))
+      .toEqual([null, null, "not-reported", "other-configuration", null]);
   });
 });
 

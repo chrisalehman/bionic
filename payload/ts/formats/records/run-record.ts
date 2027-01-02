@@ -144,6 +144,8 @@ const shape = members({
     /** The failure is null where it was sent. */
     "notification-sent": { about: text, failure: orNull(text) },
     "document-rendered": { document: id("document"), digest },
+    /** The page another session goes on from. A later one of the same day stands at the same path. */
+    "handoff-written": { page: absolutePath },
     "close-out-part-done": { part: text },
     /** Every ending of a call of the close-out adds it, so that the next call may begin. */
     "close-out-call-ended": { closeOut: id("close-out") },

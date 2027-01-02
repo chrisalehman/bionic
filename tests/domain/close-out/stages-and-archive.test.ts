@@ -638,6 +638,7 @@ rule(handoffLeadsToARun, wordings["handoff-leads-to-a-run"],
   [
     ["no such file", { ...PAGE, page: "no-file" }, { file: "handoffs/a.md", why: "no-file" }, ["handoffs/a.md", "Have bionic write one"]],
     ["a file that is no page of this version's", { ...PAGE, page: "other-form" }, { file: "handoffs/a.md", why: "other-form" }, ["3.0"]],
+    ["a page that cannot be read", { ...PAGE, page: { cause: "it cannot be told what stands at handoffs/a.md: EACCES" } }, { file: "handoffs/a.md", why: "not-read", cause: "it cannot be told what stands at handoffs/a.md: EACCES" }, ["what stands at handoffs/a.md: EACCES", "ask again"]],
     ["a run whose plan is not there", { ...PAGE, page: { ...PAGE.page, isPlanThere: false } }, { file: "handoffs/a.md", why: "no-plan" }, ["plan"]],
   ],
   [["the page of an open run", PAGE], ["one of no run", { ...PAGE, page: { ...PAGE.page, run: null, isPlanThere: false } }], ["one of a closed run, of which nothing is resumed", { ...PAGE, page: { ...PAGE.page, closed: "finished", isPlanThere: false } }]]);
@@ -647,7 +648,7 @@ rule(handoffResumesNothing, wordings["handoff-resumes-nothing"],
     ["a run that is delivered", { ...PAGE, page: { ...PAGE.page, closed: "finished" } }, { file: "handoffs/a.md", why: "finished", run: "wave-03-shop" }, ["wave-03-shop", "delivered"]],
     ["a run that was put off", { ...PAGE, page: { ...PAGE.page, closed: "finished", isParked: true } }, { file: "handoffs/a.md", why: "parked", run: "wave-03-shop" }, ["put off", "Wake Note"]],
   ],
-  [["the page of an open run", PAGE], ["what is no page", { ...PAGE, page: "no-file" }], ["a run that was ended before it was finished, which a rule of its own refuses", { ...PAGE, page: { ...PAGE.page, closed: "abandoned" } }]]);
+  [["the page of an open run", PAGE], ["what is no page", { ...PAGE, page: "no-file" }], ["a page that cannot be read", { ...PAGE, page: { cause: "EACCES" } }], ["a run that was ended before it was finished, which a rule of its own refuses", { ...PAGE, page: { ...PAGE.page, closed: "abandoned" } }]]);
 
 // ---- an ended run opened again
 

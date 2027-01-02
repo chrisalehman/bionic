@@ -8,7 +8,7 @@ import { latestFullTestRun } from "../domain/evidence/test-runs.ts";
 import { commandOfALandingCheck, OF_A_LANDING } from "../domain/landing/check.ts";
 import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
-import { TIMED } from "../domain/landing/timed-tests.ts";
+import { isNamedForTheTimedTests, isOfTheTimedTests } from "../domain/landing/timed-tests.ts";
 import { RUNNER, THESE_ALONE } from "../domain/shell-command/kinds.ts";
 import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
@@ -19,6 +19,7 @@ import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
 import { commandOf, type RunUnderWay } from "./run-read.ts";
 import { planUnderWay } from "./step-facts.ts";
+import { folderOfOutputs } from "./timed-tests.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {
@@ -57,17 +58,16 @@ interface Typed {
  * the top of a checkout. Where git does not say, it is none: it runs, how it ended is kept nowhere, and no condition is met by it. git is asked only about a text that could be one, since this is asked before each shell call.
  */
 export async function namedTestRun({ command: { raw }, folder, checkout, settings, run }: Typed): Promise<PlaceOfARun | null> {
-  if (raw !== RUNNER && raw !== TIMED && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start)) && !isOfTestFiles(raw)) return null;
+  if (raw !== RUNNER && !isOfTheTimedTests(raw) && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start)) && !isOfTestFiles(raw)) return null;
   const at = known(resolved(folder));
   const worktree = worktreeOf(at, checkout);
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks((await run())?.run ?? null, settings).includes(raw)) ||
-    (isOfTestFiles(raw) && (await commandsForTestFiles(await run(), at, settings)).includes(raw)) || (raw === TIMED ? await hasRunner(at, commit) : raw === (await commandOf(at, commit, settings)));
+  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks((await run())?.run ?? null, settings).includes(raw)) || (isOfTestFiles(raw) && (await commandsForTestFiles(await run(), at, settings)).includes(raw)) ||
+    isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
 }
-const hasRunner = async (folder: string, commit: Commit): Promise<boolean> => (await ask(COMMANDS.filesAt(folder, { commit })))?.includes(RUNNER) === true;
 
 /** Whether a command could be one for some test files alone. */
 const isOfTestFiles = (raw: string): boolean => raw.startsWith("sh -c ") || raw.startsWith(`${RUNNER} ${THESE_ALONE} `) || /^bash \S+\.test\.sh(?= |$)/.test(raw);
