@@ -33,7 +33,7 @@ import { ask, tipOfIntegration } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
-import { approvalsOf, branchOf, commandOf, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
+import { approvalsOf, branchOf, commandOf, committedAfter, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
 
 export interface AskedFacts extends RunUnderWay, AskedStep {
   /** What only a commit brings with it. Null where the run is to take the step. */
@@ -77,7 +77,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   return {
     step, before, header, approvals,
     faults: reading.valid ? faults : Math.max(faults, 1),
-    shownBy: criteria.flatMap(({ criterion, cell }) => tasksNamed(cell("task"), plan).map((task) => ({ criterion: criterion.id, task }))),
+    shownBy: criteria.flatMap(({ criterion, tasks: named }) => tasksNamed(named, plan).map((task) => ({ criterion: criterion.id, task }))),
     grown: commit?.grown ?? { bytes: 0, files: [] }, task: commit === null ? null : committingTask(commit.task, plan, run),
     scale: header.scale, rigor: header.rigor, isMultiAgent: values.multi_agent === true,
     requirements: header.requirements === null ? null : { file: header.requirements, isThere: isThere(pointsTo(header.requirements)) },
@@ -92,7 +92,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
     standing: await standingWorktrees(asked, plan),
     evidence: run.evidence.flatMap((one) => evidenceIn(one) ?? []), deployTarget: header.deployTarget,
     evident: judged, judged,
-    approvedAt, head, since: approvedAt === null ? [] : branch.since(approvedAt),
+    approvedAt, head, since: approvedAt === null ? [] : committedAfter(approvedAt, branch),
   };
 }
 
@@ -170,7 +170,9 @@ async function mergeOf({ main, head, integration }: { readonly main: string; rea
 // ---- the criteria
 
 /** A criterion of a run: what its documents say of it, and where it stands by everything that was said of it since. */
-export interface CriterionOfRun extends Pick<PlannedCriterion, "cell"> {
+export interface CriterionOfRun {
+  /** The tasks that build it, in the words of the plan. */
+  readonly tasks: string;
   /** As the design gives it now. */
   readonly criterion: Criterion;
   /** Whether the test the design names was ever corrected. */
@@ -197,7 +199,7 @@ export async function criteriaOfRun(under: RunUnderWay) {
   const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
   if (head === null) throw new Error("git did not say at which commit the project stands");
   const command = await commandOf(main, head, configuration.values);
-  const { said } = await fullTestRunsIn(under, command, branch.since);
+  const { said } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
 
   const all = criteriaOf({ plan: document, design });
   const named = all.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
@@ -225,7 +227,7 @@ async function standingCriteria({ under: { run, begun }, all, questions, said, c
   const tested = testedLike(head, branch.sinceTheBase, branch.base);
   const shown = all.map(({ id, cell }) => {
     const criterion: Criterion = { id, tier: testTypeIn(cell("test-type")) ?? "live", shows: cell("test"), test: testNamedIn(cell("test")) };
-    return { cell, criterion, ...testOf(criterion, run, readings, isOfTheDesign) };
+    return { tasks: cell("task"), criterion, ...testOf(criterion, run, readings, isOfTheDesign) };
   });
   const isHeld = await heldAt(head, begun.project, shown.flatMap(({ test }) => (test.from === "nowhere" ? [] : test.test ?? [])));
   const inTheRecord: readonly SaidOfCriterion[] = [
@@ -251,9 +253,9 @@ interface JudgedCriteria {
   readonly isSeen: (criterion: string) => boolean;
 }
 type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
-const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, cell, state, word }) => ({
+const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, tasks, state, word }) => ({
   criterion: id, tier, state: state.is, isSeen: isSeen(id),
-  isDue: isDue({ step, state: state.is, task: owingTask(cell("task"), plan, run), isDelivered: run.evidence.some(({ name }) => name === "delivered") }),
+  isDue: isDue({ step, state: state.is, task: owingTask(tasks, plan, run), isDelivered: run.evidence.some(({ name }) => name === "delivered") }),
   isFileThere: "by" in state && "file" in state.by && state.by.file !== null ? isThere(state.by.file) : null,
   owes: wordOwed({ step, rigor: plan.header.rigor ?? "double", tier, state: state.is, word, seenByThePrincipal: isSeen(id) }),
 }));
