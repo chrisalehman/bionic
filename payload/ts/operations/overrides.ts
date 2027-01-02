@@ -50,8 +50,15 @@ export async function commitOfOverrides(under: RunUnderWay): Promise<Id<"commit"
   return workingBranch === null ? null : ask(COMMANDS.commitAt(under.begun.project, { name: `refs/heads/${workingBranch}` }));
 }
 
+/** What some refusals are known by, and the override that stands for them. */
+interface StandingOverride {
+  /** Null where one of the refusals may not be passed. */
+  readonly key: Key | null;
+  /** Null where none stands. */
+  readonly override: Override | null;
+}
 /** The override that stands for these refusals and was not used yet. `rules` are the ones they came from. */
-export async function overrideFor(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], { action, session, run: under }: Pick<RefusedAction, "action" | "session" | "run">, store: Store): Promise<{ readonly key: Key | null; readonly override: Override | null }> {
+export async function overrideFor(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], { action, session, run: under }: Pick<RefusedAction, "action" | "session" | "run">, store: Store): Promise<StandingOverride> {
   const key = keyOf(refusals, rules, action);
   if (key === null || under === null || under.run.overrides.length === 0) return { key, override: null };
   const commit = await commitOfOverrides(under);
@@ -62,8 +69,7 @@ export async function overrideFor(refusals: readonly Refusal[], rules: Parameter
 
 const USE = [overrideWaitsForItsUseToBeKept] as const;
 /** Uses up the override that stands for these refusals, where one does. Without its use kept it opens nothing. */
-export async function passedBy(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], of: RefusedAction, working: Working): Promise<PastRefusals> {
-  const { key, override } = await overrideFor(refusals, rules, of, working.store);
+export async function passedBy(refusals: readonly Refusal[], { key, override }: StandingOverride, of: RefusedAction, working: Working): Promise<PastRefusals> {
   if (key === null || override === null) return { key, opened: [], standing: refusals };
   const { session, call, shown } = of;
   const claimed = await byThisCore(working, (by) => claimName(overrideUse, { "tool-call": override.direction.call }, { ...by, session, call, key }));
@@ -122,7 +128,7 @@ export async function answeredPast(tool: Pick<CalledTool, "tool" | "shown">, cal
   const refused = first.did ? [] : first.says.filter(isRefusal);
   if (refused.length === 0) return first;
   const of = await callToPass(tool, call);
-  const { key, opened, standing } = await passedBy(refused, REFUSING, of, call);
+  const { key, opened, standing } = await passedBy(refused, await overrideFor(refused, REFUSING, of, call.store), of, call);
   if (opened.length === 0) return { did: false, says: [...first.says, ...standing.slice(refused.length), ...await offered(refused, key, of, call)] };
   const second = await answer(opened);
   const left = second.did ? [] : second.says.filter(isRefusal);

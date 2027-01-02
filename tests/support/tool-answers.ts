@@ -28,7 +28,8 @@ export const not = (...words: readonly string[]): Answer => [words.join("\n\n"),
 
 /** A call, and the answer to the question before it where one is asked. */
 export const call = (claude: Caller, tool: ToolName, given: Arguments = {}, answers: "person-yes" | "person-no" = "person-yes"): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers });
-export const answerOf = ({ result: { text, failed } }: Called): Answer => [text, failed];
+/** A tool may refuse its call before the principal is asked about it, and then that is its answer, in the same words. */
+export const answerOf = ({ before: { decision, reasons }, result: { text, failed } }: Called): Answer => (decision === "refused" ? not(...reasons) : [text, failed]);
 export const answer = async (claude: Caller, tool: ToolName, given: Arguments = {}): Promise<Answer> => answerOf(await call(claude, tool, given));
 /** The offer to have a refusal let through once, which comes after its words. */
 const OFFER = /\n\nTo have it let through once, ask the user with bionic's tool override_request, key ([a-z-]+)\.[0-9a-f]{12}\.$/;

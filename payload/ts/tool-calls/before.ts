@@ -3,6 +3,7 @@
 import type { BeforeAsking, CallToCome, ToolToCome } from "../operations/caller.ts";
 import { beforeRaise, beforeRecord } from "../operations/tools/approval.ts";
 import { beforeOverride } from "../operations/tools/override.ts";
+import { refusalsOfPermit, refusalsOfRuling, refusalsOfWithdrawal } from "../operations/tools/standing.ts";
 import { type GivenTo, isToolName, readCall, type ToolName } from "./table.ts";
 
 type Before<Given> = (given: Given, call: CallToCome) => Promise<BeforeAsking>;
@@ -10,6 +11,9 @@ export const BEFORE: { readonly [Name in ToolName]?: Before<GivenTo[Name]> } = {
   approval_record: async ({ name, undo }, call) => ({ refusals: await beforeRecord(name, undo === true, call), shows: [] }),
   approval_raise: async (given, call) => ({ refusals: await beforeRaise({ ...given, adds: null }, call), shows: [] }),
   override_request: ({ key }, call) => beforeOverride(key, call),
+  standing_rule: async (given, call) => ({ refusals: await refusalsOfRuling(given, call), shows: [] }),
+  standing_permit: async (given, call) => ({ refusals: await refusalsOfPermit(given, call), shows: [] }),
+  standing_withdraw: async (given, call) => ({ refusals: await refusalsOfWithdrawal(given, call), shows: [] }),
 };
 const NOTHING: BeforeAsking = { refusals: [], shows: [] };
 

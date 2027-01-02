@@ -3,7 +3,7 @@
 // put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
@@ -24,6 +24,8 @@ import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { slotsOf } from "../payload/ts/domain/admission/slots.ts";
 import { admissionEntries, settledEntries } from "../payload/ts/operations/admission.ts";
 import { judgeStart } from "../payload/ts/operations/events/before-agent-start.ts";
+import { recordTypedAnswer } from "../payload/ts/operations/principals-answers.ts";
+import { runOf } from "../payload/ts/operations/runs.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -36,6 +38,7 @@ import { type Entry, headOf, kept, open, PROMPT, type Setting, worldOf } from ".
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { committed, keepBrief, keepInRun, planAt, put, RUN } from "./support/run-on-disk.ts";
+import { answer, answerOf, call } from "./support/tool-answers.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -280,6 +283,34 @@ describe("RULES", () => {
       await using claude = open(one);
       expect((await heardOf(claude, one)).reasons).toEqual(missing ? inWords([["task-has-the-approvals-it-waits-for", { task: "T1", missing: ["schema"], declined: [] }]], one) : []);
     }
+  }, LIMIT);
+});
+
+describe("IN ADVANCE", () => {
+  test("once the principal said yes in advance the task that waits starts, as the list says, and is held again once its text is another", async () => {
+    const one = ready({ tasks: [row("T1", "approval:schema")] });
+    const held = inWords([["task-has-the-approvals-it-waits-for", { task: "T1", missing: ["schema"], declined: [] }]], one);
+    await using claude = open(one);
+    expect((await heardOf(claude, one)).reasons).toEqual(held);
+
+    const put = await call(claude, "standing_approve-early", { names: ["schema"] });
+    expect(answerOf(put)[1]).toBe(false);
+    const reply = idOf("reply", put.id);
+    keepInRun(one, at(9), [{ kind: "reply-shown", reply }]);
+    const store = await storeOf(one);
+    const run = await runOf(idOf("run", RUN), store);
+    if (run === null) throw new Error("no run");
+    const said = "approve early schema";
+    expect(await recordTypedAnswer(run, { fits: "waiting-reply", reply, said, answer: said }, { clock, store, over: new AbortController().signal, session: idOf("session", SESSION) })).toMatchObject({ is: "recorded" });
+    const covers = async (): Promise<string> => (await answer(claude, "standing_list"))[0];
+    expect(await covers()).toContain("It covers T1.");
+    expect((await heardOf(claude, one, { call: "toolu_2" })).reasons).toEqual([]);
+    keepLines(one, [lineOf(at(9), { kind: "agent-entry-closed", agentCall: idOf("tool-call", "toolu_2"), how: "not-started" })]);
+
+    const file = planAt(one);
+    writeFileSync(file, readFileSync(file, "utf8").replace("| Dig T1 |", "| Dig T1 deeper |"));
+    expect(await covers()).not.toContain("It covers T1.");
+    expect((await heardOf(claude, one, { call: "toolu_3" })).reasons).toEqual(held);
   }, LIMIT);
 });
 

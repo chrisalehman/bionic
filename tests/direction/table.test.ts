@@ -60,6 +60,9 @@ const ALLOWED: Readonly<Partial<Record<ToolName, (given: Arguments) => Arguments
   approval_record: (given) => ({ ...given, name: given["undo"] === true ? "freeze" : "deploy-window" }),
   override_request: () => ({ key: shortNameOf(REFUSED) }),
   approval_raise: (given) => ({ ...given, allowance: "live-spend", to: 90 }),
+  standing_rule: (given) => ({ ...given, text: "a failed charge is tried once more" }),
+  standing_permit: (given) => ({ ...given, text: "that tag may go", action: "push-tag", on: "git push origin v1" }),
+  standing_withdraw: () => ({ number: 1 }),
 };
 const callsOf = (name: ToolName): readonly Made[] =>
   lineOf(name).forms.flatMap((form) => (["needed", "every"] as const).map((which) => {
@@ -118,10 +121,10 @@ describe("TABLE", () => {
   }, 60_000);
 
   test("the prompt shows what the tool does and each argument on a line of its own, with every secret covered", async () => {
-    const { heard } = await before(claude, "standing_permit", { text: "merge it\nand then API_TOKEN=abcdef1234567890abcdef", action: "merge", on: "pull request 7" });
+    const { heard } = await before(claude, "instruction_add", { text: "merge it\nand then API_TOKEN=abcdef1234567890abcdef", byPrincipal: true });
     expect(heard.reasons).toEqual([
-      "bionic: Do this on your word? Records that the principal permits one action on one thing in advance.\n"
-      + "text: \"merge it\\nand then API_TOKEN=[masked]\"\naction: \"merge\"\non: \"pull request 7\"\n"
+      "bionic: Do this on your word? Gives every agent of the run an instruction, until it is withdrawn or settled.\n"
+      + "text: \"merge it\\nand then API_TOKEN=[masked]\"\nbyPrincipal: true\n"
       + "It is done once if you approve, and not at all if you decline.",
     ]);
     expect((await before(claude, "run_continue", {})).heard.reasons).toEqual([

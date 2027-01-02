@@ -3,11 +3,14 @@
 // as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { readPlan, soundOf } from "../../payload/ts/domain/plan/reader.ts";
+import { tasksWaitingFor, textOfTask } from "../../payload/ts/domain/steps/approvals.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { documentOf } from "../../payload/ts/operations/plan-written.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
@@ -379,6 +382,17 @@ describe("approval show", () => {
     put(requirementsAt(where), REQUIREMENTS.replace("two metres", "three metres"));
     const [changed] = await show(claude, "step1");
     expect([changed.includes("that approval no longer counts"), changed.includes("+- AC-1.1 It is three metres deep.")]).toEqual([true, true]);
+  }, LIMIT);
+  test("one given in advance is shown as that while it covers what waits for it, and as one that counts no longer once a task is another", async () => {
+    const where = runToApprove();
+    const documents = tasksWaitingFor("deploy-window", soundOf(readPlan(documentOf(readFileSync(planAt(where), "utf8"))))).map(textOfTask);
+    expect(documents).toHaveLength(1);
+    keepInRun(where, at(2), [{ kind: "approval-given", of: "deploy-window", documents, commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: atPrompt("toolu_0") }]);
+    await using claude = session(where);
+    expect((await show(claude, "deploy-window"))[0]).toStartWith("The principal gave a yes to “deploy-window” in advance on ");
+    put(planAt(where), readFileSync(planAt(where), "utf8").replace("| Write of it |", "| Write much of it |"));
+    const [words] = await show(claude, "deploy-window");
+    expect([words.startsWith("The principal did not approve “deploy-window”."), words.includes("which counts only while")]).toEqual([true, true]);
   }, LIMIT);
   test("one by a name is shown too, in the same words by a core that was started again, and to a session that directs no run", async () => {
     const where = runToApprove([{ kind: "approval-given", of: "deploy-window", documents: [], commit: null, early: false, number: null, direction: atPrompt("toolu_0") }]);

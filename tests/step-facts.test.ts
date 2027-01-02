@@ -6,12 +6,14 @@ import { chmodSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
+import { readPlan, soundOf } from "../payload/ts/domain/plan/reader.ts";
 import { approvalIn, tasksWaitingFor, textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { conditionsOf, type FactsOfAStep } from "../payload/ts/domain/steps/conditions.ts";
 import { write } from "../payload/ts/formats/format.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
+import { documentOf } from "../payload/ts/operations/plan-written.ts";
 import { followedBranchOf, runUnderWay } from "../payload/ts/operations/run-read.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { type AskedFacts, planUnderWay, stepFacts } from "../payload/ts/operations/step-facts.ts";
@@ -336,6 +338,14 @@ describe("CRITERIA", () => {
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ tier: "human", isSeen: false, owes: "ruling" });
     keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents: [], commit: head(one), early: false, number: null, direction: PROMPT }]);
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ isSeen: true, owes: "nothing" });
+  }, LIMIT);
+  test("a yes in advance to the name of a criterion, where a task waits for it, is not that the principal saw it", async () => {
+    const one = atWork({ criteria: [shows("AC-1", "human", "-", "T1")], tasks: [...TASKS, "| T9 | 4 | build | Open the gate | approval:AC-1 | 30 | - | g.ts | - |"] });
+    const document = documentOf(readFileSync(planAt(one), "utf8"));
+    const documents = tasksWaitingFor("AC-1", soundOf(readPlan(document))).map(textOfTask);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents, commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: PROMPT }]);
+    const facts = await factsOf(one, { step: 8 });
+    expect([approvalIn(facts.approvals, "AC-1").is, criterion(facts, "AC-1")]).toMatchObject(["standing", { isSeen: false, owes: "ruling" }]);
   }, LIMIT);
   test("a corrected test shows the criterion once an evidence review confirmed it by that test, and until then none does", async () => {
     const one = atWork({ criteria: [shows("AC-1", "live", NAMED, "T1")] });

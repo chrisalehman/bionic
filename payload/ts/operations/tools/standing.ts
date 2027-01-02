@@ -18,17 +18,15 @@ import { localTime } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
 import { askedBy } from "../asked.ts";
-import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askEarly } from "../early-approvals.ts";
 import { giveInAdvance } from "../numbered.ts";
+import { isRefusal } from "../overrides.ts";
 import { CONFIGURATION, runUnderWay } from "../run-read.ts";
 import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
 
-/** A call as it stands before the principal was asked about it. */
-type CallToCome = Omit<Called, "asked" | "direction">;
 /** What a tool found before it does anything, or what it answers where it may not do it. The event before the call asks for the same. */
 type Judged<Found> = Result<Found, ToolAnswer>;
-const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
 const refusalsIn = (judged: Judged<unknown>): readonly Refusal[] => (judged.ok ? [] : judged.error.says.filter(isRefusal));
 const judgedBy = <Found>(refused: readonly Said[], found: Found): Judged<Found> => (refused.length > 0 ? failed(not(...refused)) : succeeded(found));
 
@@ -40,7 +38,7 @@ interface Ruling {
 }
 async function mayRule({ text }: Ruling, called: CallToCome): Promise<Judged<OpenRun>> {
   const own = await openRunOf(called);
-  return own.ok ? judgedBy(consult(OF_A_RULING, { words: text }, openedIn(OF_A_RULING, called), "never"), own.value) : own;
+  return own.ok ? judgedBy(consult(OF_A_RULING, { words: maskCommand({ raw: text }) }, openedIn(OF_A_RULING, called), "never"), own.value) : own;
 }
 export const refusalsOfRuling = async (given: Ruling, called: CallToCome): Promise<readonly Refusal[]> => refusalsIn(await mayRule(given, called));
 export async function rule(given: Ruling, called: Called): Promise<ToolAnswer> {
@@ -66,9 +64,9 @@ async function mayPermit({ text, action, on }: Permission, called: CallToCome): 
   const configuration = await readAnyText(pathIn(begun.project, CONFIGURATION));
   if (!configuration.ok) return failed(not({ message: "permission-configuration-not-read", facts: { file: CONFIGURATION } }));
   const { commands, faults } = askedBy(configuration.value ?? "");
-  // A secret is covered before any rule sees the text, so the refusal that says it holds one does not show it.
+  // A secret is covered before any rule sees the text, so no refusal shows it.
   const object = maskCommand({ raw: on });
-  const input = { words: text, text, action, on: object, own: projectActions(commands, faults) };
+  const input = { words: maskCommand({ raw: text }), text, action, on: object, own: projectActions(commands, faults) };
   return judgedBy(consult(OF_A_PERMISSION, input, openedIn(OF_A_PERMISSION, called), "never"), { open: own.value, object });
 }
 export const refusalsOfPermit = async (given: Permission, called: CallToCome): Promise<readonly Refusal[]> => refusalsIn(await mayPermit(given, called));

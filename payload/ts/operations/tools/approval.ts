@@ -196,7 +196,7 @@ export async function show(of: string, called: Called): Promise<ToolAnswer> {
   const doc = isDocumentName(of) ? await documentToPut(of, under) : null;
   const approval = doc?.approval ?? approvalIn(await approvalsOf(under, (await planUnderWay(under)).plan), of);
   const [at, commit] = approval.is === "absent" ? ["", ""] : [approval.given.at, approval.given.commit ?? ""];
-  const state: Said = { message: "approval-state", facts: { of, is: approval.is, at, commit, early: run.approvals.some((one) => one.early && one.of === of), waits: putFor(of, run) !== null } };
+  const state: Said = { message: "approval-state", facts: { of, is: approval.is, at, commit, early: approval.is === "absent" ? run.approvals.some((one) => one.early && one.of === of) : approval.given.early, waits: putFor(of, run) !== null } };
   if (doc === null) return did(state);
   return doc.stands === null ? did(state, { message: "page-not-there", facts: { of: doc.of, files: doc.files } }) : did(state, ...await shownOf(doc));
 }
