@@ -3,6 +3,7 @@ import { together } from "../../core/text/lists.ts";
 import type { Wordings } from "../wording.ts";
 
 type Given = {
+  /** The first is 1, and 0 says that the record kept none. */
   readonly number: number;
   /** When, in the machine's own zone. */
   readonly given: string;
@@ -32,6 +33,7 @@ export type Facts = {
 const NAMES: { readonly [Of in Facts["given-in-advance-not-recorded"]["what"]]: string } = {
   "ruling": "the ruling", "permission": "the permission", "early-approval": "the approval in advance", "question": "the question for an approval in advance", "withdrawal": "the withdrawal",
 };
+const numbered = (number: number, what: string): string => (number === 0 ? `${what}, with no number to withdraw it by until it is asked for again` : `${number}. ${what}`);
 const waits = (tasks: readonly string[]): string => `${together(tasks)} ${tasks.length === 1 ? "waits" : "wait"}`;
 
 export const wordings: Wordings<Facts> = {
@@ -54,8 +56,8 @@ export const wordings: Wordings<Facts> = {
   "early-approval-reply-line": ({ reply }) => `Reply **${reply}**, or say what to change.`,
 
   "nothing-given-in-advance": ({ run }) => `bionic: on the run ${run} nothing stands that the principal gave in advance.`,
-  "ruling-of-run": ({ number, given, words }) => `${number}. A ruling, given ${given}: ${words}`,
-  "permission-of-run": ({ number, given, action, on, words }) => `${number}. A permission, given ${given}: ${action}, done to ${on}.${words === "" ? "" : ` In the principal's words: ${words}`}`,
+  "ruling-of-run": ({ number, given, words }) => `${numbered(number, "A ruling")}, given ${given}: ${words}`,
+  "permission-of-run": ({ number, given, action, on, words }) => `${numbered(number, "A permission")}, given ${given}: ${action}, done to ${on}.${words === "" ? " The principal's words were not kept." : ` In the principal's words: ${words}`}`,
   "early-approval-of-run": ({ number, given, of, covered, notCovered }) =>
-    `${number}. An approval in advance, given ${given}: ${of}.${covered.length === 0 ? "" : ` It covers ${together(covered)}.`}${notCovered.length === 0 ? "" : ` It does not cover ${together(notCovered)}, added or changed after it.`}`,
+    `${numbered(number, "An approval in advance")}, given ${given}: ${of}.${covered.length === 0 ? "" : ` It covers ${together(covered)}.`}${notCovered.length === 0 ? "" : ` It does not cover ${together(notCovered)}, added or changed after it.`}`,
 };

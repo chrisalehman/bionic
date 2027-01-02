@@ -328,6 +328,15 @@ describe("standing list", () => {
     planOf(both, [...ROWS.map((row) => row.replace("drop the old tables", "drop all tables")), TASK_ROW("T10", "deploy the second database", "approval:deploy-db")]);
     expect(await line()).toContain("It covers T6. It does not cover T8 and T10, added or changed after it.");
   });
+  test("what the record kept without its number or its words is listed with that said, and is not withdrawn by a number", async () => {
+    const { where } = twoRuns([early(1, "deploy-db", { number: null }), permission(1, { words: null })]);
+    await using claude = inDenver(where, OF_PAYMENTS);
+    const [first, second] = await answer(claude, "standing_list");
+    expect(first).toContain("An approval in advance, with no number to withdraw it by until it is asked for again, given 2027-01-15 1:00 AM: deploy-db.");
+    expect(first).toContain("1. A permission, given 2027-01-15 1:00 AM: push-tag, done to git push origin v1. The principal's words were not kept.");
+    expect(second).toBe(false);
+    expect(await answer(claude, "standing_withdraw", { number: 2 })).toEqual(not(ruled("standing-word-is-there-to-withdraw", { number: 2, given: ["1"] })));
+  });
   test("where nothing stands it says so, and anyone may ask, of a closed run too, and an agent of its own", async () => {
     const { where, agents: [agent] } = twoRuns([ruling(1), early(2), [at(5), { kind: "run-closed", how: "finished", reason: null }]]);
     await using alone = inDenver(where, ALONE);
