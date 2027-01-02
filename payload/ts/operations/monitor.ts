@@ -7,18 +7,18 @@ import { newsAndActions } from "../domain/monitor/news-and-actions.ts";
 import { entryOfAction, type PassNotice, turnAndNotices } from "../domain/monitor/turn-and-notice.ts";
 import type { Notification } from "../domain/monitor/types.ts";
 import { type Change, clearValue, notKept, replaceValue } from "../formats/change.ts";
-import { type CoresInUse, coresInUse } from "../formats/home-store/cores-in-use.ts";
+import { coresInUse } from "../formats/home-store/cores-in-use.ts";
 import { machineSettings } from "../formats/home-store/machine-settings.ts";
 import { monitorPass } from "../formats/home-store/monitor-pass.ts";
 import { turnRequest } from "../formats/home-store/turn-request.ts";
 import { type Look, measureCoresInUse } from "../system/load.ts";
-import type { Store } from "../system/store.ts";
 import { admissionEntries, endSlots } from "./admission.ts";
 import { apply, type Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
 import { failsOnUnread, tried, valueAt } from "./kept.ts";
+import { changeOf } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
-import { changeOf, type WhatIsSeen, whatIsSeen } from "./seen.ts";
+import { type WhatIsSeen, whatIsSeen } from "./seen.ts";
 
 /** The session the core serves, as an event named it. */
 export interface NamedSession {
@@ -112,5 +112,3 @@ export async function keepCoresInUse(working: Working, look?: Look): Promise<voi
   const measured = await measureCoresInUse(working.clock, look);
   if (measured.ok) await done(replaceValue(coresInUse, {}, measured.value), working);
 }
-/** The figure as it was kept last, for a caller that only reports: it never waits for a measuring. Null where none can be read, which is not an idle machine. */
-export const coresInUseKept = (store: Store): Promise<CoresInUse | null> => valueAt(coresInUse, {}, store, () => {});

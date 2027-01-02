@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../payload/ts/core/ids.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
-import { coresHeld, slotsOf } from "../../../payload/ts/domain/admission/slots.ts";
+import { coresHeld, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
 import type { AgentEntry, JoinedAgentEntry } from "../../../payload/ts/domain/agents/types.ts";
@@ -221,18 +221,56 @@ describe("agent-work-gives-its-request-back", () => {
 // ---- the agent list
 
 const inSession = (seconds: number, entry: SessionEntry["entry"]): SessionEntry => ({ at: at(seconds), core: { pid: 7, startedAt: at(-10) }, session: SESSION, call: null, override: null, entry });
-/** The agent list with one agent, a1, that the call of the request `a` started. */
-function agentA(...later: readonly (readonly [number, "closed" | "opened"])[]): JoinedAgentEntry {
+type Later = readonly (readonly [number, "closed" | "opened"])[];
+/** The agent list with one agent that the call of the request `a` started, joined as a1 where it was. */
+function agentStarted(isJoined: boolean, later: Later = [], role = "bionic:implementor"): AgentEntry {
   const agentCall = call("call-a");
   const record = [
-    inSession(0, { kind: "agent-started", agentCall, name: "A", role: "bionic:implementor", run: null, task: null, worktree: null, brief: null }),
+    inSession(0, { kind: "agent-started", agentCall, name: "A", role, run: null, task: null, worktree: null, brief: null }),
     ...later.map(([seconds, what]) => inSession(seconds, what === "closed" ? { kind: "agent-entry-closed", agentCall, how: "closed" } : { kind: "agent-entry-opened-again", agentCall })),
   ];
-  const joins = new Map([[agentCall, { at: at(2), core: { pid: 7, startedAt: at(-10) }, session: SESSION, agent: agent("a1") }]]);
+  const joins = new Map(isJoined ? [[agentCall, { at: at(2), core: { pid: 7, startedAt: at(-10) }, session: SESSION, agent: agent("a1") }]] : []);
   const entry = sessionState(SESSION, { records: new Map([[SESSION, record]]), joins, used: new Map() }).agents.entries.get(agentCall);
-  if (entry?.joined == null) throw new Error("no joined entry");
+  if (entry === undefined) throw new Error("no entry");
+  return entry;
+}
+function agentA(...later: Later): JoinedAgentEntry {
+  const entry = agentStarted(true, later);
+  if (entry.joined === null) throw new Error("no joined entry");
   return { ...entry, joined: entry.joined };
 }
+
+// ---- what is at work
+
+describe("the writing agents of a run that are at work", () => {
+  const isAtWork = (entry: AgentEntry, ...entries: readonly AdmissionEntry[]): boolean => writersAtWork(null, [entry], entries).length === 1;
+  for (const [what, entry, entries, is] of [
+    ["one started a moment ago, whose reservation stands", agentStarted(false), [start("a")], true],
+    ["one that holds its slot", agentA(), [start("a"), joined("a", "a1")], true],
+    ["one that has ended and gave its slot back, its entry still open", agentA(), [start("a"), joined("a", "a1"), givenBack("a")], false],
+    ["one that has ended and works again after a message", agentA(), [start("a"), joined("a", "a1"), givenBack("a"), message("m", "a1")], true],
+    ["one that has ended after the message too", agentA(), [start("a"), joined("a", "a1"), givenBack("a"), message("m", "a1"), givenBack("m")], false],
+    ["one that joined after its reservation lapsed", agentA(), [start("a"), lapsed("a"), joined("a", "a1")], true],
+    ["one whose reservation lapsed and that never joined", agentStarted(false), [start("a"), lapsed("a")], false],
+    ["one no request was ever made for", agentA(), [start("b"), joined("b", "b1"), givenBack("b"), message("m", "b1"), command("c")], true],
+    ["one whose entry is closed, its slot not yet given back", agentA([10, "closed"]), [start("a"), joined("a", "a1")], false],
+    ["one that changes no file", agentStarted(true, [], "bionic:auditor"), [start("a"), joined("a", "a1")], false],
+  ] as const) test(`${what}: ${is ? "at work" : "not"}`, () => expect(isAtWork(entry, ...entries)).toBe(is));
+  test("one of another run is not of this one", () => {
+    expect(writersAtWork(null, [agentA()], [])).toHaveLength(1);
+    expect(writersAtWork(idOf("run", "r1"), [agentA()], [])).toEqual([]);
+  });
+});
+
+describe("the times of heavy commands", () => {
+  const times = (...entries: readonly AdmissionEntry[]) => timesOfCommands(entries, at(100));
+  test("those let in have run since they asked, and those that wait have waited since then", () => {
+    expect(times(command("c", { seconds: 10, cores: 2 }), command("d", { seconds: 20, cores: 2 }), command("e", { seconds: 70, cores: 2 }))).toEqual({ testsRan: 90, testsWaited: 80 + 30 });
+  });
+  test("one that is over, and the work of an agent, count for nothing", () => {
+    expect(times(command("c", { seconds: 10 }), givenBack("c"), command("d", { seconds: 20 }), start("a"), message("m", "a1"))).toEqual({ testsRan: 80, testsWaited: 0 });
+  });
+});
 
 describe("message-takes-a-slot", () => {
   tried.add(messageTakesASlot.name);

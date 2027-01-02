@@ -7,7 +7,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { criterionState, type SaidOfCriterion } from "../../../payload/ts/domain/evidence/criterion.ts";
 import { type AskedReview, type ReviewAsRead, reviewPage, type WrittenCause, type WrittenCommit } from "../../../payload/ts/domain/evidence/review-page.ts";
 import {
-  type Branch, type BranchCommit, causeState, type Diagnosis, dealtQuestions, decisionOn, fullReadings, type JudgedCriterion, type LandedFix, nextForAReview, type NextForAReview, questionByTheRecord, questionState,
+  type Branch, type BranchCommit, causeState, type Diagnosis, dealtQuestions, decisionOn, fullReadings, type JudgedCriterion, type LandedFix, nextForAReview, type NextForAReview, questionNow, questionState,
   type QuestionState, type Reading, type RecordedCause, resultNow, type ReviewLink, reviewLoop, type StandingCause, standingCauses, standingRefutations, type WaitingReview,
   withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "../../../payload/ts/domain/evidence/reviews.ts";
@@ -95,7 +95,7 @@ const NO_NAMES: readonly string[] = [];
 const PAGE: ReviewAsRead = {
   file: "T9.md", ranges: [{ from: written(A), to: written(B) }],
   head: [{ name: "question", says: "evidence" }, { name: "result", says: "flag" }, { name: "scope", says: "piece" }],
-  answers: [], criterionResults:[{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
+  answers: [], criterionResults: [{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
   causes: [{ cause: "1", severity: "S2", reach: "on", title: "the total is not rounded" }],
   places: [{ cause: "1", place: "src/bill.ts:14", seen: "the sum is returned as it is" }],
   parts: [
@@ -207,7 +207,7 @@ cases(ruleOf("review-result-follows-from-what-it-found"), wordings["review-resul
   ["with no scale, a flag beside a flagged check", structure(ANSWERED, "flag", {}, NO_SCALE)],
 ]);
 
-const REFUTED: Partial<ReviewAsRead> = { criterionResults:[{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
+const REFUTED: Partial<ReviewAsRead> = { criterionResults: [{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
 cases(ruleOf("refuted-criterion-has-its-cause"), wordings["refuted-criterion-has-its-cause"], [
   ["a refuted criterion no cause shows", page(REFUTED), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
   ["one beside a cause that shows another", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }]) }), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
@@ -500,27 +500,18 @@ describe("where a question stands", () => {
   });
 });
 
-describe("where a question stands by the record alone", () => {
-  const ofOne = { question: "evidence", branch: upTo(B) } as const;
-  const read = (second: number, result: Reading["result"], question: Reading["question"] = "evidence") => ({ at: at(second), question, commit: B, reviewer: null, file: "/run/T9.md", digest: READING.digest, result });
-  const waived = (second: number, of = "evidence") => ({ ...waiver(B, of).by, at: at(second) });
-  test("it was not read where nothing of it is recorded, whatever is of another question", () => {
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [], waivers: [] } })).toEqual({ is: "not-read" });
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "pass", "structure")], waivers: [waived(20, "structure"), waived(20, "full-test-run")] } })).toEqual({ is: "not-read" });
+describe("where a question stands for the work that waits on it", () => {
+  const reading = (second: number, result: Reading["result"]): ReviewLink => ({ is: "reading", reading: { ...READING, at: at(second), result } });
+  const waived: ReviewLink = { is: "waiver", by: waiver(B, "evidence").by };
+  const now = (isUnread: boolean, ...links: readonly ReviewLink[]) => questionNow({ question: "evidence", links, wholeToo: false, branch: upTo(B), isUnread });
+  test("it is not known while nobody can read the page of its newest reading, whatever that one's result", () => {
+    for (const result of ["pass", "flag", "fail"] as const) expect(now(true, reading(10, result))).toEqual({ is: "not-known" });
+    expect(now(true, waived, reading(20, "pass"))).toEqual({ is: "not-known" });
   });
-  test("after a reading it is not known, and is never said to have failed or passed", () => {
-    for (const result of ["pass", "flag", "fail"] as const) expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, result)], waivers: [] } })).toEqual({ is: "not-known" });
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail"), read(20, "pass")], waivers: [] } })).toEqual({ is: "not-known" });
-  });
-  test("a waiver answers each reading before it, until another is recorded, and in one second the reading counts as the newer", () => {
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail")], waivers: [waived(11)] } })).toEqual({ is: "covered" });
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail"), read(20, "fail")], waivers: [waived(11)] } })).toEqual({ is: "not-known" });
-    expect(questionByTheRecord({ ...ofOne, run: { reviews: [read(10, "fail")], waivers: [waived(10)] } })).toEqual({ is: "not-known" });
-  });
-  test("a waiver covers the code up to its commit, and where the branch could not be read a reading is owed", () => {
-    const run = { reviews: [read(10, "fail")], waivers: [waived(11)] };
-    expect(questionByTheRecord({ ...ofOne, run, branch: BRANCH })).toEqual({ is: "not-covered", after: B, owes: "reading" });
-    expect(questionByTheRecord({ ...ofOne, run, branch: [] })).toEqual({ is: "not-covered", after: B, owes: "reading" });
+  test("a waiver after that reading answers it, and where the page is read it stands as the page says", () => {
+    expect(now(true, reading(10, "fail"), waived)).toEqual({ is: "covered" });
+    expect(now(false, reading(10, "pass"))).toEqual({ is: "covered" });
+    expect(now(false)).toEqual({ is: "not-read" });
   });
 });
 

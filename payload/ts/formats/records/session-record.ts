@@ -3,7 +3,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type RecordFormat } from "../format.ts";
 import { agent, call, commit, entryHead, overrideKey, run, session, task, worktree } from "../parts.ts";
-import { absolutePath, flag, id, listOf, members, oneOf, orNull, processIdentity, text, type ValueOf, variants, wholeNumber } from "../shape.ts";
+import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, processIdentity, text, type ValueOf, variants, wholeNumber } from "../shape.ts";
 
 const request = id("stop-request");
 const question = id("open-question");
@@ -36,7 +36,11 @@ const shape = members({
 
     /** The name is the one that call gave, and null where it gave none. */
     "agent-started": { agentCall: call, name: orNull(text), role: orNull(text), run: orNull(run), task: orNull(task), worktree: orNull(worktree), brief: orNull(id("document")) },
-    "agent-entry-closed": { agentCall: call, how: oneOf("ended", "closed", "confirmed-stopped") },
+    /**
+     * `not-started`: the start was refused after its entry was made, because another start stands before it in this record, and no
+     * agent came of it.
+     */
+    "agent-entry-closed": { agentCall: call, how: oneOf("ended", "closed", "confirmed-stopped", "not-started") },
     /** A message set the agent to work again. */
     "agent-entry-opened-again": { agentCall: call },
     /** An agent of another session works for this one from here on. Its entry stands in the record of that session alone. */
@@ -67,7 +71,11 @@ const shape = members({
     "failing-command-intended": { shellCall: call },
     /** How that command was reported. */
     "failing-command-reported": { shellCall: call, as: oneOf("passed", "failed") },
-    "refused": { rules: listOf(text), key: orNull(overrideKey) },
+    /**
+     * What was refused and the words of each refusal, in the order of the rules: who asks the principal for an override shows them both.
+     * The action is null where nobody can show it, as in an entry from before it was kept.
+     */
+    "refused": { rules: listOf(text), key: orNull(overrideKey), action: addedOrNull(maskedText), said: addedListOf(maskedText) },
     "answer-was-late": { event: text },
     /** An action that is looked at again once its call is over. */
     "action-let-through": { action: text, object: text },

@@ -7,6 +7,8 @@ import { agentJoin } from "../formats/claims/agent-join.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
+import { isRunning, readProcesses } from "../system/processes.ts";
+import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
@@ -18,11 +20,21 @@ export const sessionOf = (session: SessionId, store: Store): Promise<SessionStat
 
 /**
  * The state of every other session of the project, in the order of their ids. Of one that could not be read whole it holds what could
- * be: a session that left a damaged record behind would otherwise hold up every other one for good.
+ * be: a session that left a damaged record behind would otherwise hold up every other one for good. Whoever asks may be told which it is.
  */
-export async function otherSessionsOf(session: SessionId, store: Store): Promise<readonly SessionState[]> {
+export async function otherSessionsOf(session: SessionId, store: Store, unread: (session: SessionId) => void = () => {}): Promise<readonly SessionState[]> {
   const ids = await idsKept(sessionRecord.place, store);
-  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => {})));
+  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => unread(id))));
+}
+
+/** The longest the system is waited for when it is asked which processes run. */
+const PROCESSES_MS = 2000;
+/** Those of these sessions whose core still runs, by the last entry of each one's record. One of which that cannot be told is not among them. */
+export async function livingAmong(sessions: readonly SessionId[], store: Store): Promise<ReadonlySet<SessionId>> {
+  const last = await Promise.all(sessions.map(async (session) => ({ session, core: (await recordAt(sessionRecord, { session }, store, () => {})).at(-1)?.core })));
+  const cores = last.flatMap(({ session, core }) => (core === undefined ? [] : [{ session, core }]));
+  const running = await readProcesses(cores.map(({ core }) => core.pid), deadlineIn(PROCESSES_MS));
+  return new Set(running.ok ? cores.filter(({ core }) => isRunning(core, running.value)).map(({ session }) => session) : []);
 }
 
 async function stateOf(session: SessionId, store: Store, unread: OnUnread): Promise<SessionState> {
