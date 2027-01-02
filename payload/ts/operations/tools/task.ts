@@ -29,7 +29,7 @@ import { readReviewPage } from "../../formats/documents/review-page.ts";
 import { lineOfTheBrief } from "../../messages/tell/task.ts";
 import { readBytes } from "../../system/files.ts";
 import type { Commit } from "../../system/git.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { judgeStart } from "../events/before-agent-start.ts";
 import { hasRunnerAt } from "../events/before-shell-command.ts";
 import { faultOfGit } from "../git-answers.ts";
@@ -185,7 +185,7 @@ export async function dropTask({ given: { task, why }, ...called }: Called & { r
   const refused = consult(DROPPED, { task, step: run.step, plan: everyRow(work), hasLanded: is === "landed", agents: agentsWith(task, agents), waitsToLand: is === "ready" }, openedIn(DROPPED, called), "at-first-refusal");
   if (refused.length > 0) return not(...refused);
 
-  const unkept = notKept(await addToRun(run.run, called.caller.session, { kind: "task-dropped", task, reason: why, direction: called.direction }, called, called.call));
+  const unkept = notKept(await addToRun(run.run, called.caller.session, { kind: "task-dropped", task, reason: why, direction: directed(called) }, called, called.call));
   if (unkept !== null) return not({ message: "task-not-recorded", facts: { task, as: "dropped", why: unkept } });
   const worktrees = (await worktreesOfRun(under)).filter((one) => one.task === task).map(({ path }) => path);
   return did({ message: "task-recorded-as-dropped", facts: { task, worktrees } });

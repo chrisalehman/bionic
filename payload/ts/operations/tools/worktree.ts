@@ -27,7 +27,7 @@ import { deadlineIn } from "../../system/signals.ts";
 import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
 import { namedPath } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
+import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, why } from "../kept.ts";
 import { runUnderWay } from "../run-read.ts";
@@ -38,12 +38,6 @@ type Said = ToolAnswer["says"];
 
 // ---- where a call is made
 
-/** The main checkout of the project, with the git folder its worktrees share. */
-export function checkoutHere(): Checkout {
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  return checkoutOf(project.value);
-}
 /** What git answered. Nothing is decided on what it did not say. */
 async function saidByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
@@ -95,7 +89,7 @@ export async function worktreeMade(asked: ToMake, called: Called): Promise<Made>
   const own = await openRunOf(called);
   if (!own.ok) return { refused: own.error.says };
   const { run } = own.value;
-  const checkout = checkoutHere();
+  const checkout = checkoutOf(projectHere());
   const { main } = checkout;
   const { base, branch, agent } = asked;
 
@@ -215,7 +209,7 @@ async function standingOne(named: string, called: Called): Promise<Standing | { 
   if (!own.ok) return { refused: own.error.says };
   const { folder, store } = called;
   const { run: { run } } = own.value;
-  const checkout = checkoutHere();
+  const checkout = checkoutOf(projectHere());
   const path = known(resolved(namedPath(named, { folder, home: readEnvironment().home })));
   const found = known(standing(path)) === null ? "nothing" : worktreeOf(path, checkout) === path ? "worktree" : "no-worktree";
   const none = consult(IS_ONE, { given: named, found }, openedIn(IS_ONE, called), "never");

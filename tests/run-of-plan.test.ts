@@ -4,11 +4,13 @@ import "./preload.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { failed, succeeded } from "../payload/ts/core/result.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
-import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan } from "../payload/ts/operations/runs.ts";
+import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan, runsOf, toldOfUnread } from "../payload/ts/operations/runs.ts";
+import { projectHere } from "../payload/ts/operations/checkout.ts";
 import { worded } from "../payload/ts/tool-calls/answering.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
 import { idOf } from "./formats/samples.ts";
@@ -54,6 +56,23 @@ test("a run that its beginning names and that cannot be read is no missing one: 
   expect(await found(where, "invoices.plan.md")).toEqual({ is: "not-read", reading: { run: "invoices", record: "not-read", plan: "absent" } });
   mkdirSync(join(where.project, "refunds.plan.md"));
   expect(await found(where, "refunds.plan.md")).toEqual({ is: "not-read", reading: { run: "refunds", record: "read", plan: "not-read" } });
+});
+
+test("each run that cannot be read is told of, and where every one is read nothing is said", async () => {
+  const where = world();
+  keepRun(where, "payments", { at: at(0), entries: [directedBy("s-1")] });
+  const store = await storeOf(where);
+  expect(toldOfUnread((await runsOf(store)).unread)).toEqual([]);
+  writeFileSync(keptAt(where, runBegun.place, { run: "payments" }), "{ damaged");
+  const { unread } = await runsOf(store);
+  expect(unread).toHaveLength(1);
+  expect(toldOfUnread(unread)).toEqual([{ message: "runs-not-read", facts: { runs: unread } }]);
+});
+
+test("the project is where Claude Code was started, and where that is not said nothing goes on without it", () => {
+  const { project, claudeHome } = world();
+  expect(projectHere({ project: succeeded(project), claudeHome: succeeded(claudeHome) })).toMatchObject({ folder: project, claudeHome });
+  expect(() => projectHere({ project: failed({ name: "CLAUDE_PROJECT_DIR", why: "absent" }), claudeHome: succeeded(claudeHome) })).toThrow("the project's folder is not known: CLAUDE_PROJECT_DIR is absent");
 });
 
 test("where it cannot be listed which runs there are, no plan is said to have none", async () => {
