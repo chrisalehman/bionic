@@ -141,6 +141,47 @@ describe("the action table", () => {
   });
 });
 
+describe("the method of a request at the code host's API, in every form it can be typed", () => {
+  const PATH = "repos/o/r/git/refs/heads/a";
+  /** One method: its own option, joined to other short options, joined to its value, and in its long form, with and without `=`. */
+  const typedWith = (method: string): readonly string[] => [
+    ...[`-X ${method}`, `-X${method}`, `-X=${method}`],
+    ...[`-iX ${method}`, `-iX${method}`, `-iX=${method}`, `-iiX${method}`],
+    ...[`--method ${method}`, `--method=${method}`],
+  ].map((option) => `gh api ${option} ${PATH}`);
+
+  const DELETES = [
+    ...["DELETE", "delete", "Delete"].flatMap(typedWith),
+    `gh api ${PATH} -iXDELETE`, `gh api -iX'DELETE' ${PATH}`, `gh api -X GET -iXDELETE ${PATH}`, `gh api --include -iXDELETE ${PATH}`, `gh api -H 'Accept: a' -iXDELETE ${PATH}`,
+    // Typed before `api`, where the program takes it all the same.
+    `gh -X DELETE api ${PATH}`, `gh --method DELETE api ${PATH}`, `gh --method=delete api ${PATH}`, `gh -XDELETE api ${PATH}`, `gh -iXDELETE api ${PATH}`, `gh -H 'Accept: a' -X DELETE api ${PATH}`, `gh -q status -X DELETE api ${PATH}`,
+    // A request that deletes is no merge, whatever its address says.
+    "gh api -X DELETE repos/o/r/pulls/5/merge",
+  ];
+  test.each(DELETES)("rewrites or deletes: %s", (way) => expect([way, names(way)]).toEqual([way, ["rewrite-or-delete"]]));
+
+  const CHANGES = [
+    ...["PUT", "put", "PATCH", "patch", "POST", "post"].flatMap(typedWith),
+    // What is sent makes the request one that writes, wherever the option of it stands.
+    `gh api -if title=a ${PATH}`, `gh api -iF title=a ${PATH}`, `gh api -iftitle=a ${PATH}`, `gh api -iFtitle=a ${PATH}`, `gh api --field=title=a ${PATH}`, `gh api --input a ${PATH}`,
+    // A method nobody can work out: a word the shell fills in, or an option the program is not known to have.
+    `gh api -X "$M" ${PATH}`, `gh api -iX "$M" ${PATH}`, `gh api -iX"$M" ${PATH}`, `gh api --method="$M" ${PATH}`, `gh api -i"$O" ${PATH}`, `gh api --"$O" ${PATH}`, `gh api -z ${PATH}`, `gh api -iz ${PATH}`, `gh api --no-such ${PATH}`,
+    `gh -q status api -X PUT ${PATH}`,
+  ];
+  test.each(CHANGES)("changes the code host: %s", (way) => expect([way, names(way)]).toEqual([way, ["change-code-host"]]));
+
+  test("a merge is found in the joined forms too", () => {
+    for (const option of ["-iX PUT", "-iXPUT", "-iX=put"]) expect([option, names(`gh api ${option} repos/o/r/pulls/5/merge`)]).toEqual([option, ["merge"]]);
+  });
+
+  test("a request that only reads is free, with each option that sends nothing", () => {
+    for (const way of [
+      `gh api ${PATH}`, `gh api -i ${PATH}`, `gh api -X GET ${PATH}`, `gh api -iX get ${PATH}`, `gh api -iXGET ${PATH}`, `gh api -iXHEAD ${PATH}`, `gh api --method=GET ${PATH}`, `gh api -X DELETE -X GET ${PATH}`, `gh api -iq .a ${PATH}`, `gh api -H 'Accept: a' -q .a -t '{{.}}' -p a ${PATH}`,
+      `gh api --include --paginate --slurp --silent --verbose --cache 1h --hostname h.invalid --jq .a --template a --header a:b --preview a ${PATH}`, "gh api graphql --paginate", `gh -R o/r api ${PATH}`, `gh api "repos/$OWNER/r"`, `gh api -- ${PATH}`,
+    ]) expect([way, names(way)]).toEqual([way, []]);
+  });
+});
+
 describe("a part of a command nobody can read", () => {
   const unread = (raw: string, folder?: string): string | null => {
     const hidden = named(raw, folder).unread;

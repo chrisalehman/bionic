@@ -12,7 +12,7 @@ or a comparison of the two programs, has been made.
 An entry is added only with its approval, and the count changes with it. `tests/rules/differences.test.ts` holds the count,
 the numbers, the reasons and the approvals.
 
-Differences: 27
+Differences: 28
 
 | # | 2.16.0 | 3.0.0 | Reason | Approved |
 |---|---|---|---|---|
@@ -43,3 +43,4 @@ Differences: 27
 | 25 | A command names the standing permission it rests on by the prefix `BIONIC_RULING=standing.<n>`, and one that names none is asked about. | The guardrail on a shell command finds a standing permission itself, by the act and the thing it covers, and the prefix is gone. A command that two standing permissions cover is decided by the one with the lower number and not by the agent's choice. | This page asks for it (REQ-23). | The principal, with the design, 2026-12-31, after it was named to them. |
 | 26 | The page for the status report is called by `/bionic:sitrep`. | The one slash name that holds a word the glossary replaces becomes `/bionic:status`. The principal learns one new name. | This page asks for it (AC-4.1). | The principal, with the design, 2026-12-31, after it was named to them. |
 | 27 | It writes its agent starts for the background, and no rule of its own refuses a foreground start. | An agent of bionic's roles is started in the background, and a foreground start of one is refused: only for a background start does Claude Code report the new agent's id with the call that started it while the agent works. An agent whose start is not joined to its entry is treated as an agent with no task: every rule for any agent holds for it and it gets nothing that an identity grants, which refuses nothing 2.16.0 allows. | The new form forces it. | The principal, with the design, 2026-12-31. |
+| 28 | A call of the code host's API whose option for the method, or for a field it sends, stands joined behind another short option, as in `gh api -iX DELETE <path>`, is taken for one that only reads, and the principal is not asked. | Such a call is read as the code host's program reads it, so it asks. A call whose method deletes is an act that rewrites or deletes, however the method is typed. A call with an option that program is not known to have asks too. | The principal approved it by name. That a call with an unknown option asks follows from their ruling and was not approved by name. | The principal, 2027-01-02, by name: a request that deletes at the code host asks in every form it can be typed. |

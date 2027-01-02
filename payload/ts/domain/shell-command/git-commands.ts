@@ -1,6 +1,6 @@
 // The commands of git's in a text: which each is and where it works, what a push sends, and what a commit takes in.
 import { nameOf, replaced } from "./command-text.ts";
-import { has, type Options, optionsAt, textOf, type ToldApart, toldApart, valuesOf } from "./options.ts";
+import { has, type Options, optionsAt, textOf, type ToldApart, toldApart, valuesOf, written } from "./options.ts";
 import { gone, nowhere, type State } from "./state.ts";
 import type { Argument, Commit, CommandsRun, GitCommand, Push, PushedReference, RunCommand, Staging, Where } from "./types.ts";
 import { doer, prefixName, setBy } from "./where.ts";
@@ -145,10 +145,6 @@ function ownStages({ where, arguments: words }: GitCommand): readonly Staging[] 
   if (has(told, "-a --all")) return named.length === 0 ? [{ where, takes: "tracked" }] : [];
   return named.length === 0 ? [] : [{ where, takes: named }];
 }
-const PLACE = { from: 0, to: 0 } as const;
-/** A word that stands for an option, and at no place of the text. */
-const written = (value: string): Argument => ({ is: "given", ...PLACE, value, word: { ...PLACE, text: value, read: { text: value, places: [...value].map(() => 0) }, holds: [], closed: true } });
-
 /**
  * The one command whose commit is held to what its step asks, to the text every session is given and to the instructions that were not read.
  * git makes a commit with each of the others too, or sets a branch to one. Of those it counts only who the caller is and where it works.

@@ -14,6 +14,10 @@ export interface Options {
 
 export const isListed = (options: string, one: string): boolean => ` ${options} `.includes(` ${one} `);
 
+const PLACE = { from: 0, to: 0 } as const;
+/** A word made of its text alone, which stands at no place of the command's. */
+export const written = (value: string): Argument => ({ is: "given", ...PLACE, value, word: { ...PLACE, text: value, read: { text: value, places: [...value].map(() => 0) }, holds: [], closed: true } });
+
 /** What a word is given as. Empty where that is not known. */
 export const textOf = (one: Argument | null | undefined): string => (one?.is === "given" ? one.value : "");
 

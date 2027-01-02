@@ -1,6 +1,6 @@
 // What the programs of a code host and of the package registries would change there, told by their words. Only what is known to read
 // goes free: a command of theirs that nobody listed is taken for a change.
-import { isListed } from "../shell-command/options.ts";
+import { has, isListed, type Options, optionsAt, textOf, toldApart, valuesOf, written } from "../shell-command/options.ts";
 
 /** What such a command changes. The first four the host's own program alone does; the last stands for whatever has no name of its own. */
 export type HostChange = "pull-request" | "issue" | "merge" | "merge-by-request" | "rewrite-or-delete" | "publish" | "change-protection" | "change-code-host";
@@ -77,15 +77,34 @@ export function hostWords(words: readonly string[]): HostWords {
   return { command: (words[first] ?? "").toLowerCase(), told: (words[second] ?? "").toLowerCase(), rest: words.slice(second + 1) };
 }
 
-/** Whether a free request to the host only reads: by its method, and with nothing it sends. */
-function requestReads(words: readonly string[]): boolean {
-  let method = "";
-  for (const [at, word] of words.entries()) {
-    if (/^(?:-f|--(?:raw-)?field(?:=|$)|--input(?:=|$))/i.test(word)) return false;
-    if (/^(?:-x|--method)$/i.test(word)) method = words[at + 1] ?? "";
-    else method = /^(?:--method=|-x(?=.))([^]*)$/i.exec(word)?.[1] ?? method;
-  }
-  return /^(?:get|head)?$/i.test(method);
+/**
+ * The options a free request is known to have, by the program's release 2.97.0. A short one may stand behind others in one word, and one
+ * that takes a value takes the rest of that word, or else the next one.
+ */
+const REQUEST: Options = {
+  takes: "-X -x --method -F -f --field --raw-field --input -H --header -q --jq -t --template -p --preview --cache --hostname -R --repo",
+  alone: "-i --include --paginate --slurp --silent --verbose --allow-escape-sequences --help",
+};
+const METHOD = "-X -x --method";
+const SENDS = "-F -f --field --raw-field --input";
+
+/** A free request to the host. */
+interface FreeRequest {
+  /** Its method is one that reads, it sends nothing, and each of its options is known: of any other nobody can say what it does. */
+  readonly reads: boolean;
+  /** Its method deletes. */
+  readonly deletes: boolean;
+}
+/** The free request these words make. Null where they make none. */
+function requestIn(command: string, words: readonly string[]): FreeRequest | null {
+  const given = words.map(written);
+  // The program takes the options of a request before `api` as well as behind it.
+  if (command !== "api" && textOf(toldApart(given, REQUEST).operands[0]).toLowerCase() !== "api") return null;
+  // Each word that opens on a dash is read, also one the option before it takes for its value, so that none is passed over.
+  const read = words.flatMap((word, at) => (/^-./.test(word) && word !== "--" ? [optionsAt(given, at, REQUEST)] : []));
+  const told = { options: read.flatMap((one) => one?.options ?? []) };
+  const method = textOf(valuesOf(told, METHOD).at(-1));
+  return { reads: !read.includes(undefined) && !has(told, SENDS) && /^(?:get|head)?$/i.test(method), deletes: /^=?delete$/i.test(method) };
 }
 
 /** A request that merges, or has the host merge as soon as it may. */
@@ -97,8 +116,11 @@ function asksForMerge(word: string): boolean {
 function codeHostChange(words: readonly string[]): HostChange | null {
   const { command, told, rest } = hostWords(words);
   const named = `${command}:${told}`;
-  if (ONLY_READS.has(command) || READS.get(command)?.includes(told) === true) return null;
-  if (command === "api" && requestReads(words)) return null;
+  const request = requestIn(command, words);
+  // A request that deletes is no reading and no merge, whatever else its words say.
+  if (request?.deletes === true) return "rewrite-or-delete";
+  if (request?.reads !== false && (ONLY_READS.has(command) || READS.get(command)?.includes(told) === true)) return null;
+  if (command === "api" && request?.reads === true) return null;
   if (READS_BY_THIRD.has(named) && /^(?:list|view)$/i.test(rest[0] ?? "")) return null;
   if (command === "api" && words.some(asksForMerge)) return "merge-by-request";
   if (command === "pr" || command === "issue") {
