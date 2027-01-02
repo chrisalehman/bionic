@@ -41,7 +41,7 @@ export interface JudgedCommits {
 }
 /** Those made in one checkout are judged as the last of them, with all that was put into any. */
 export async function commitsJudged(commits: readonly Commit[], under: RunUnderWay, checkout: Checkout): Promise<JudgedCommits> {
-  const placed = commits.map((commit) => ({ commit, at: placeOf(commit, commits.length, checkout) }));
+  const placed = commits.map((commit, place) => ({ commit, at: placeOf(commit, { opensOthers: place === 0 && commits.length > 1 }, checkout) }));
   const untold = placed.flatMap(({ at }) => (typeof at === "string" && at !== "elsewhere" ? [at] : []))[0];
   if (untold !== undefined) return { refusals: consult(PLACE, untold, [], "never"), context: [], inProject: true };
 
@@ -56,13 +56,15 @@ export async function commitsJudged(commits: readonly Commit[], under: RunUnderW
   return { refusals: [], context: [], inProject: false };
 }
 
-/** Where a commit is made, or why nobody can tell. Only one that stands alone and surely in another repository is none of the project's. */
-function placeOf({ git: { where, repositoryNamed } }: Commit, count: number, checkout: Checkout): InProject | Exclude<PlaceOfACommit, "known"> | "elsewhere" {
-  if (repositoryNamed) return "outside-not-placed";
+/**
+ * Where a commit is made, or why nobody can tell. One that is typed in the project is the project's, whatever repository its words name. One
+ * of another repository is free only where that is sure, and where no further commit follows it, which would hide behind it.
+ */
+function placeOf({ git: { where, repositoryNamed } }: Commit, { opensOthers }: { readonly opensOthers: boolean }, checkout: Checkout): InProject | Exclude<PlaceOfACommit, "known"> | "elsewhere" {
   if (where.meant === null) return "move-not-followed";
   const at = checkoutAt(where.meant, checkout);
   if (at !== null) return at;
-  return count === 1 && where.folders?.every((folder) => checkoutAt(folder, checkout) === null) === true ? "elsewhere" : "outside-not-placed";
+  return !repositoryNamed && !opensOthers && where.folders?.every((folder) => checkoutAt(folder, checkout) === null) === true ? "elsewhere" : "outside-not-placed";
 }
 
 async function judgedAt(worktree: string | null, commit: Commit, under: RunUnderWay): Promise<Omit<JudgedCommits, "inProject">> {
