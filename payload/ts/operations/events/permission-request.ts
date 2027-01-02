@@ -13,15 +13,12 @@ import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, reservedActionIsNotGranted,
 } from "../../domain/permissions/requests.ts";
 import type { TouchedFile } from "../../domain/permissions/reserved.ts";
-import { readCommand } from "../../domain/shell-command/command-text.ts";
-import { filesTouched } from "../../domain/shell-command/files-touched.ts";
 import type { CommandsRun, FileAccess, FilesTouched } from "../../domain/shell-command/types.ts";
-import { commandsRun } from "../../domain/shell-command/where.ts";
 import { type Environment, readEnvironment } from "../../system/environment.ts";
 import { resolved } from "../../system/paths.ts";
 import { spotsOf } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
-import { actionsIn, changing, permissionFor, runOfTheCall, settingsWritten } from "../actions-asked.ts";
+import { actionsIn, changing, permissionFor, readTyped, runOfTheCall, settingsWritten } from "../actions-asked.ts";
 import { sessionFound } from "../activation.ts";
 import { askerOf, type FoundAsker, type NotJudged, orNotJudged } from "../asker.ts";
 import { namedPath, placeOf } from "../asked.ts";
@@ -95,7 +92,7 @@ async function gathered(asked: AskedPermission, store: Store): Promise<Found> {
   const { requested: request, folder, agent, permission } = asked;
   const path = request.of === "file-read" ? request.path : request.of === "call" && request.call.kind === "file-write" ? request.call.path : "";
   const named = path === "" ? null : namedPath(path, { folder, home: environment.home });
-  const typed = request.of === "call" && request.call.kind === "shell-command" ? typedIn(request.call.command, folder, environment) : null;
+  const typed = request.of === "call" && request.call.kind === "shell-command" ? readTyped(request.call.command, { folder, home: environment.home }) : null;
   const run = session.ok ? session.value.run : () => Promise.reject(new Error(session.error.fault));
   return {
     asked, environment, session, checkout, typed, named, isActive, isOn: values["permission-answers"] !== false, permission, requested: request.of, isAgent: agent !== null,
@@ -117,11 +114,6 @@ async function sessionAsked({ session, agent }: AskedPermission, store: Store): 
   if (!found.ok) return { isActive, session: failed({ because: "record-not-read", fault: found.error }) };
   const entry = agent === null ? null : entryOfAgent(agent, found.value.agents.entries.values());
   return { isActive, session: succeeded({ entry, run: runOfTheCall(found.value, entry, store) }) };
-}
-
-function typedIn(command: Parameters<typeof readCommand>[0], folder: string, { home }: Environment): Typed {
-  const commands = commandsRun(readCommand(command), { folder, variables: home.ok ? { HOME: home.value } : {} });
-  return { commands, files: filesTouched(commands) };
 }
 
 // ---- what of it is the principal's to say

@@ -12,7 +12,11 @@ import { actionsNamed, actionsOf, projectActions } from "../domain/permissions/a
 import type { noForcedPush } from "../domain/permissions/places.ts";
 import { standingPermissionCovers } from "../domain/permissions/standing.ts";
 import type { StandingPermission } from "../domain/permissions/types.ts";
+import { readCommand } from "../domain/shell-command/command-text.ts";
+import { filesTouched } from "../domain/shell-command/files-touched.ts";
 import type { CommandsRun, FilesTouched } from "../domain/shell-command/types.ts";
+import { commandsRun } from "../domain/shell-command/where.ts";
+import type { Environment } from "../system/environment.ts";
 import { readAnyText } from "../system/files.ts";
 import { holds, resolved } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
@@ -45,6 +49,16 @@ export async function runIfKnown({ run }: InARun): Promise<RunUnderWay | null> {
 type Changing = { readonly access: "write" | "delete"; readonly path: string; readonly whole: boolean };
 export const changing = ({ accesses }: FilesTouched): readonly Changing[] => accesses.flatMap(({ access, ...one }) => (access === "read" ? [] : [{ ...one, access }]));
 export type Changed = Changing & { readonly at: Place };
+
+interface TypedFrom extends Pick<Environment, "home"> {
+  /** The folder the shell stands in. */
+  readonly folder: string;
+}
+/** What a typed command runs, and the files that touches. */
+export function readTyped(command: ShellCommandCall["command"], { folder, home }: TypedFrom): Pick<ReadCall, "commands" | "files"> {
+  const commands = commandsRun(readCommand(command), { folder, variables: home.ok ? { HOME: home.value } : {} });
+  return { commands, files: filesTouched(commands) };
+}
 
 /** A command as it was read, and where it was typed. */
 export interface ReadCall extends Pick<ShellCommandCall, "command"> {
