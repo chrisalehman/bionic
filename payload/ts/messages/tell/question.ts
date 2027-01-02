@@ -16,6 +16,8 @@ export type Facts = {
     readonly question: string; readonly words: string; readonly minutes: number; readonly waitsOn: "principal" | "entry" | "nothing"; readonly entry: string;
     readonly step: number; readonly change: string; readonly tasks: readonly string[]; readonly ends: readonly string[];
   };
+  /** The plan or the configuration, which say what a question waits for, could not be read. */
+  readonly "questions-not-known": { readonly run: string; readonly fault: string };
   readonly "question-was-closed": { readonly question: string; readonly why: string };
   readonly "question-not-recorded-closed": { readonly question: string; readonly fault: string };
 };
@@ -62,6 +64,7 @@ export const wordings: Wordings<Facts> = {
   "no-questions": ({ run, others }) => (others === 0 ? `bionic: no question is open on the run ${run}.`
     : `bionic: no open question keeps the run ${run} from going on. ${counted(others, "question is", "questions are")} open all the same.`),
   "question-of-run": (one) => `${one.question}, asked ${counted(one.minutes, "minute")} ago: ${one.words}\n${standSaid(one)}`,
+  "questions-not-known": ({ run, fault }) => `bionic: which questions of the run ${run} wait, and for whom, is not known: ${fault}. Mend that, then list them again.`,
   "question-was-closed": ({ question, why }) => `bionic: ${question} is closed without an answer. It is open again as soon as it is asked again. The reason kept with it: ${why}`,
   "question-not-recorded-closed": ({ question, fault }) => `bionic: it could not be made sure that ${question} was closed: ${fault}. List the questions before you try again.`,
 };
