@@ -7,11 +7,10 @@ import { handoffLeadsToARun, handoffResumesNothing } from "../domain/close-out/h
 import type { AddedContext, Question, Refusal } from "../domain/declared.ts";
 import { movingARunAsks, type ReadingOfRun, runCanBeRead } from "../domain/run/rules.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { readEnvironment } from "../system/environment.ts";
 import { resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { Asked } from "./caller.ts";
-import { checkoutOf, known, projectOf } from "./checkout.ts";
+import { checkoutOf, known, projectHere } from "./checkout.ts";
 import { handedPage } from "./handoffs.ts";
 import { documentsOf } from "./plan-written.ts";
 import { runOfPlan } from "./runs.ts";
@@ -33,11 +32,7 @@ export interface TakenUp {
 export const NOTHING_TAKEN_UP: TakenUp = { run: null, refusals: [], told: [] };
 
 /** The main checkout of the project Claude Code was started in. */
-export function mainCheckout(): string {
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`the project's folder is not known: ${project.error.name} is ${project.error.why}`);
-  return checkoutOf(project.value).main;
-}
+export const mainCheckout = (): string => checkoutOf(projectHere()).main;
 /**
  * The file a call names: from the folder the call is made in, and where nothing is there from the folder of the project's documents, as
  * bionic names its documents to Claude. A place that cannot be looked at is not passed over for another.

@@ -1,0 +1,4 @@
+payload/ts/operations/monitor.ts:1: nothing in the core waits in the blocking form: spawnSync
+payload/ts/operations/monitor.ts:2: nothing in the core waits in the blocking form: readFileSync
+payload/ts/operations/monitor.ts:3: nothing in the core waits in the blocking form: readFileSync(path, "utf8")
+payload/ts/operations/monitor.ts:4: nothing in the core waits in the blocking form: spawnSync("git", ["-C", folder, "rev-parse", "HEAD"])

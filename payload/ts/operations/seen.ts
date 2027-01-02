@@ -15,7 +15,7 @@ import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-act
 import { mendedSince, type SeenAgent, type SeenWorktree, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import type { Plan, Task } from "../domain/plan/types.ts";
-import { stateOfTask } from "../domain/report/work.ts";
+import { hasLanded, stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
@@ -233,7 +233,7 @@ async function agentsOf({ run, begun, session, held, now, running, store }: Aske
     return {
       entry, brief, ...await deliveryNow({ entry, brief, project: begun.project, now, turnHasJustEnded: false }),
       running: !isKnown ? "unknown" : running.has(entry.joined.agent) ? "alive" : "dead",
-      hasLanded: entry.task !== null && stateOfTask(run, entry.task).is === "landed",
+      hasLanded: hasLanded(run, entry.task),
     };
   }));
 }

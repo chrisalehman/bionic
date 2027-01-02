@@ -4,9 +4,10 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import {
-  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
+  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, isPlanOfARun, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
   runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionHearsItsOpening, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
 } from "../../../payload/ts/domain/run/rules.ts";
+import { openAmong } from "../../../payload/ts/domain/run/session.ts";
 import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/run.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -58,6 +59,10 @@ describe("run-of-a-call", () => {
     expect(runOfACall.decide({ by: "agent", entryRun: null })).toEqual(none);
   });
 
+  test("the open runs of a project are those of every session and of none, and no closed one", () => {
+    expect(openAmong([run(A), run(B, other), run(C, null), run(C, mine, closed("finished")), run(B, null, closed("abandoned"))])).toEqual([A, B, C]);
+    expect(openAmong([run(A, mine, closed("finished"))])).toEqual([]);
+  });
   test("the order in which the runs are found decides nothing", () => {
     const answers = some(36, 200, (pick, below) => {
       const runs = [run(A, pick([mine, other])), run(B, pick([mine, other])), run(C, pick([mine, other, null]))];
@@ -172,6 +177,12 @@ describe("who directs a run", () => {
   });
 });
 
+test("a run is begun for a plan in one of two folders of the documents, or in a folder of theirs, and for no other file", () => {
+  const begins = (path: string): boolean => isPlanOfARun(path.split("/"));
+  expect(["plans/a.plan.md", "plans/epic-1/a.plan.md", "incidents/a.plan.md"].map(begins)).toEqual([true, true, true]);
+  expect(["a.plan.md", "plans", "plans/a.md", "plans/e/f/a.plan.md", "specs/a.plan.md", "record/plans/a.plan.md", ""].filter(begins)).toEqual([]);
+});
+
 describe("call-has-an-open-run", () => {
   const runs = [run(A), run(B, mine, closed("finished")), run(C, other)];
   test("it refuses a call of no run, of a closed one, of several and of one that is not found, each for its reason", () => {
@@ -192,11 +203,9 @@ describe("call-has-an-open-run", () => {
 });
 
 describe("several-steps-are-only-tried", () => {
-  test("it refuses several steps that are to be taken, and none at all", () => {
+  test("it refuses several steps that are to be taken", () => {
     expect(severalStepsAreOnlyTried.consult({ steps: [5, 6], isOnlyTried: false })).toEqual({ rule: "several-steps-are-only-tried", says: "refuse", facts: { steps: ["5", "6"] } });
-    for (const isOnlyTried of [true, false]) expect(severalStepsAreOnlyTried.decide({ steps: [], isOnlyTried })).toEqual({ steps: [] });
     expect(wordings["several-steps-are-only-tried"]({ steps: ["5", "6"] })).toContain("5, 6 are 2");
-    expect(wordings["several-steps-are-only-tried"]({ steps: [] })).toContain("no step was named");
   });
   test("it lets pass one step, and several that are only tried", () => {
     expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: false })).toBeNull();

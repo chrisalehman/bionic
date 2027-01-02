@@ -7,7 +7,7 @@ import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { callHasAnOpenRun, namedRunIsOfTheProject, type ReadingOfRun, runCanBeRead } from "../domain/run/rules.ts";
-import { runOfCall } from "../domain/run/session.ts";
+import { openAmong, runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
@@ -15,6 +15,7 @@ import { replyUse } from "../formats/claims/reply-use.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
+import type { DeclaredMessage } from "../messages/message.ts";
 import { readBytes } from "../system/files.ts";
 import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
@@ -82,10 +83,10 @@ export async function runAskedAbout({ caller: { run }, store }: Pick<Called, "ca
   if (found?.is === "read") return succeeded(found);
   if (found?.is === "not-read") return failed({ did: false, says: consult([runCanBeRead] as const, found.reading, [], "never") });
   const { runs, unread } = await runsOf(store);
-  const open = runs.filter(({ closed }) => closed === null).map((one) => one.run);
+  const open = openAmong(runs);
   // One that was there as the event before the call looked, and is gone.
   if (run !== null) return failed({ did: false, says: consult([namedRunIsOfTheProject] as const, { named: run, isOfProject: false, open }, [], "never") });
-  return failed({ did: false, says: [{ message: "run-not-named", facts: { open } }, ...(unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const])] });
+  return failed({ did: false, says: [{ message: "run-not-named", facts: { open } }, ...toldOfUnread(unread)] });
 }
 
 /** An open run that can be gone on with. */
@@ -110,6 +111,8 @@ export interface RunsOfProject {
   /** One sentence for each that could not be read whole, or one that says why none could be listed. Whether such a run is open is not known. */
   readonly unread: readonly string[];
 }
+/** What is said of those that could not be read, and nothing where each was. */
+export const toldOfUnread = (unread: RunsOfProject["unread"]): readonly DeclaredMessage[] => (unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } }]);
 /** A run that was left damaged holds up none of the others: it is told of, and the rest are given. */
 export async function runsOf(store: Store): Promise<RunsOfProject> {
   const names = await tried(idsKept(runBegun.place, store));

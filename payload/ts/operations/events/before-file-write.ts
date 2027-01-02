@@ -16,6 +16,8 @@ import { noWriteIntoMemoryStore, noWriteIntoProtectedStore } from "../../domain/
 import {
   decisionRecordsAreThere, designIsStated, documentOpensOnItsGoal, documentStandsInItsFolder, planIsWrittenInTheMainCheckout, requirementsStandUnderThemes,
 } from "../../domain/plan/document-rules.ts";
+import { PLAN_ENDING } from "../../domain/plan/documents.ts";
+import { isPlanOfARun } from "../../domain/run/rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { readEnvironment } from "../../system/environment.ts";
@@ -28,7 +30,7 @@ import type { Store } from "../../system/store.ts";
 import { changed, settingsWritten } from "../actions-asked.ts";
 import type { Working } from "../apply.ts";
 import { type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
-import { checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
+import { checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
@@ -121,15 +123,14 @@ const listsOnDocument = (judged: Judged): readonly Asked[] => {
 async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
   const session = await sessionOf(write.session, store);
   const environment = readEnvironment();
-  const project = projectOf(environment);
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
+  const project = projectHere(environment);
   const named = namedPath(write.fileWrite.path, { folder: write.folder, home: environment.home });
-  const ofStore: Found["store"] = { touched: [{ access: "write", path: named, lies: whereLies({ access: "write", path: named }, project.value).lies }], store: store.protected.path };
+  const ofStore: Found["store"] = { touched: [{ access: "write", path: named, lies: whereLies({ access: "write", path: named }, project).lies }], store: store.protected.path };
   if (!isActive(session)) return { store: ofStore, active: null };
 
-  const at = placeOf(named, checkoutOf(project.value));
+  const at = placeOf(named, checkoutOf(project));
   const [who, settings, document] = await Promise.all([whoWrites(write, at, session, store), settingsWritten(write, at), documentWritten(write, at, store)]);
-  return { store: ofStore, active: { who, memory: memoryWritten([at], project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
+  return { store: ofStore, active: { who, memory: memoryWritten([at], project.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
 // ---- who writes
@@ -143,8 +144,8 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
 
 // ---- the documents of a run
 
-const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
-const isPlan = (name: string): boolean => name.endsWith(".plan.md");
+const isRuns = (name: string): boolean => [PLAN_ENDING, ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
+const isPlan = (name: string): boolean => name.endsWith(PLAN_ENDING);
 const isRecord = (name: string): boolean => name.startsWith("adr-");
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
@@ -184,8 +185,7 @@ async function documentIn(spot: string, write: ReportedWrite, at: Place, store: 
     return { place: { file, folder, stands }, document: isTracked ? await judged(write, at, { name, text, then, present }, store) : null, newPlan: null };
   }
   const isNew = present === null && change.how === "whole" && write.agent === null;
-  const startsARun = isPlan(name) && (kind === "plans" || kind === "incidents") && below.length <= 2;
-  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && startsARun ? pathIn(place, name) : null };
+  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && isPlanOfARun([kind, ...below]) ? pathIn(place, name) : null };
 }
 
 /** A file belongs to the nearest project over it, which may be one that stands inside this one. */

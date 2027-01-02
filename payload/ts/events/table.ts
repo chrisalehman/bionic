@@ -24,7 +24,7 @@ export const TABLE = {
   "before-skill": { row: "H5", on: "skill-start", limitSeconds: 10, closed: true, fields: ["session", "agent", "folder", "toolCall", "skillStart"] },
   "before-bionic-tool": { row: "H23", on: "tool", limitSeconds: 10, closed: true, fields: ["session", "agent", "agentType", "folder", "toolCall", "permission", "bionicTool"] },
   "after-tool-call": { row: "H6", on: "tool-call-ended", limitSeconds: 10, closed: false, fields: ["session", "agent", "folder", "toolCall", "ended"] },
-  "after-failed-shell-command": { row: "H24", on: "shell-command-failed", limitSeconds: 10, closed: false, fields: ["session", "agent", "folder", "toolCall", "failure"] },
+  "after-failed-shell-command": { row: "H24", on: "shell-command-failed", limitSeconds: 10, closed: false, fields: ["session", "agent", "folder", "toolCall", "shellCommand", "failure"] },
   "agent-start": { row: "H7", on: "agent-started", limitSeconds: 10, closed: false, fields: ["session", "agent", "agentType", "folder"] },
   "agent-start-task-pages": { row: "H8", on: "agent-started", limitSeconds: 10, closed: false, fields: ["session", "agent", "agentType", "folder"] },
   "agent-start-review-pages": { row: "H9", on: "agent-started", limitSeconds: 10, closed: false, fields: ["session", "agent", "agentType", "folder"] },

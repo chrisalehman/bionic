@@ -4,7 +4,7 @@ import "../../preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { unmergeableOf } from "../../../payload/ts/domain/plan/files.ts";
+import { filesNamedBy, unmergeableOf } from "../../../payload/ts/domain/plan/files.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import { questionsOf } from "../../../payload/ts/domain/plan/readers.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
@@ -198,6 +198,12 @@ test("of the files two tasks share the first that git cannot merge is given, whi
   expect(unmergeableOf({ files: [merges, one] }, { files: [merges, other] })).toEqual([one, other]);
   expect(unmergeableOf({ files: [other] }, { files: [one] })).toEqual([other, one]);
   expect(unmergeableOf({ files: [merges, other] }, { files: [merges, other] })).toBeNull();
+});
+
+test("a task names the file that shows it was done and each it writes, as its row has them", () => {
+  const files = [{ path: "src/a.ts", mergeable: true }, { path: "record/w/a.log", mergeable: false }];
+  expect(filesNamedBy({ artifact: "record/w/t1.md", files })).toEqual(["record/w/t1.md", "src/a.ts", "record/w/a.log"]);
+  expect(filesNamedBy({ artifact: null, files })).toEqual(["src/a.ts", "record/w/a.log"]);
 });
 
 describe("the faults of the tasks", () => {

@@ -1,7 +1,7 @@
 // What the three events at an agent's start do. Each gathers the same facts, asks the same rules and gives one text, in parts, since
 // the harness measures the text of each event by itself. Only the first of the three writes anything.
 import { type AgentId, parseId, type SessionId } from "../../core/ids.ts";
-import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, pagesAtStart, type StartAmong, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
+import { entriesOfStart, instructionsAtStart, type PagesAtStart, pagesAtStart, type StartAmong, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
@@ -9,11 +9,11 @@ import { notKept } from "../../formats/change.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { LONGEST_TEXT, lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
-import { readEnvironment } from "../../system/environment.ts";
-import { makeFolder, readText } from "../../system/files.ts";
+import { makeFolder } from "../../system/files.ts";
 import { scratchFolder } from "../../system/owned.ts";
 import type { Store } from "../../system/store.ts";
 import type { Means, Working } from "../apply.ts";
+import { type PageText, textsOf } from "../context-pages.ts";
 import { runOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -108,21 +108,6 @@ async function instructionsOf(start: StartAmong, store: Store): Promise<Told> {
   return [{ message: "agent-start-instructions", facts: { numbers: standing.map(({ instruction }) => instruction), tasks: standing.map(({ task }) => task ?? ""), words: standing.map(({ words }) => words) } }];
 }
 
-interface PageText {
-  readonly page: Page;
-  readonly path: string;
-  readonly text: string;
-}
-async function textsOf(pages: readonly Page[]): Promise<readonly PageText[]> {
-  const { plugin } = readEnvironment();
-  if (!plugin.ok) throw new Error(`the plugin's folder is not known: ${plugin.error.why}`);
-  return Promise.all(pages.map(async (page) => {
-    const path = `${plugin.value}/context/${page}.md`;
-    const text = await readText(path);
-    if (!text.ok || text.value === null) throw new Error(`the page ${path} was not read: ${text.ok ? "absent" : text.error.code}`);
-    return { page, path, text: text.value };
-  }));
-}
 const inFull = (pages: readonly PageText[]): Told => pages.map(({ page, text }) => ({ message: "agent-start-page", facts: { page, text } }));
 const byName = (pages: readonly PageText[]): Told => pages.map(({ path }) => ({ message: "agent-start-page-to-read", facts: { path } }));
 

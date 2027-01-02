@@ -93,11 +93,11 @@ function isInTurn({ session: { turn, lastSign, longestCall }, now }: Pick<Pass<A
   return turn !== null && lastSign !== null && secondsBetween(lastSign, now) <= (longestCall ?? USUAL_LONGEST_CALL) / 1000 + AFTER_A_CALL;
 }
 
-const idleSessionIsGivenATurn = chooses({
+export const idleSessionIsGivenATurn = chooses({
   name: "idle-session-is-given-a-turn",
   decides: "An idle session with something due is asked for one turn at a time: a request that stands is never renewed, and it is taken away once nothing is due.",
   appliesTo: "monitor",
-  decide: (pass: Pass<AnyMessage>): PassDecision<AnyMessage>["turnRequest"] => {
+  decide: (pass: Pick<Pass<AnyMessage>, "now" | "session" | "requestedAt" | "actions">): PassDecision<AnyMessage>["turnRequest"] => {
     const isAnythingDue = pass.actions.some((action) => isDue(action, pass.now));
     if (pass.requestedAt !== null) return isAnythingDue ? "leave" : "take-away";
     return isAnythingDue && !isInTurn(pass) ? "ask" : "leave";
@@ -208,7 +208,7 @@ const permissionPromptIsNotified = notifies({
   name: "permission-prompt-is-notified",
   decides: "The principal is notified of what bionic has Claude Code ask before an action runs, for until the prompt is answered nothing goes on.",
   appliesTo: "shell-command",
-  decide: ({ questions }: PromptedCall) => {
+  decide: ({ questions }: PromptedCall): { readonly questions: readonly MaskedText[] } | null => {
     const asked = [...new Set(questions)].filter((one) => !isBlank(one)).map(maskPage);
     return asked.length === 0 ? null : { questions: asked };
   },
@@ -228,7 +228,7 @@ const finishedRunIsNotified = notifies({
 // ---- what Claude is told of them
 
 const FAILED_PASSES = 3;
-const failingMonitorIsTold = tells({
+export const failingMonitorIsTold = tells({
   name: "failing-monitor-is-told",
   decides: "Claude is told when three passes of the monitor have failed one after another, since nothing is then found or asked for.",
   appliesTo: "monitor",

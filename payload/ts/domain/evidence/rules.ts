@@ -3,6 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
+import { MEASUREMENT_LINES, type MeasurementLine, type MeasurementSays } from "../../formats/documents/measurement.ts";
 import type { Role } from "../agents/types.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import { criterionResultIn, criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
@@ -34,7 +35,7 @@ export interface EvidenceFile {
   readonly recordFolders: string;
 }
 
-const evidenceFileIsThere = refuses({
+export const evidenceFileIsThere = refuses({
   name: "evidence-file-is-there",
   decides: "Evidence names a file that is there and can be read.",
   appliesTo: "tool",
@@ -43,7 +44,7 @@ const evidenceFileIsThere = refuses({
   decide: ({ path, is }: EvidenceFile): { readonly file: string } | null => (is === "absent" ? { file: path } : null),
 });
 
-const evidenceFileIsNoLink = refuses({
+export const evidenceFileIsNoLink = refuses({
   name: "evidence-file-is-no-link",
   decides: "Evidence names a file and no link, for what a link points at can change after the evidence was recorded.",
   appliesTo: "tool",
@@ -52,7 +53,7 @@ const evidenceFileIsNoLink = refuses({
   decide: ({ path, is }: EvidenceFile): { readonly file: string } | null => (is === "link" ? { file: path } : null),
 });
 
-const evidenceFileStandsInARecordFolder = refuses({
+export const evidenceFileStandsInARecordFolder = refuses({
   name: "evidence-file-stands-in-a-record-folder",
   decides: "A file that is evidence stands in the record folder of a run, where it is kept.",
   appliesTo: "tool",
@@ -80,7 +81,7 @@ export interface WorkingBranch {
   readonly commit: Id<"commit"> | null;
 }
 
-const workingBranchHasACommit = refuses({
+export const workingBranchHasACommit = refuses({
   name: "working-branch-has-a-commit",
   decides: "Evidence is recorded only where the plan names a working branch that has a commit, for evidence of no commit proves nothing.",
   appliesTo: "tool",
@@ -93,8 +94,8 @@ const workingBranchHasACommit = refuses({
 export interface GivenEvidence {
   readonly of: "task" | "criterion" | "walk";
   readonly file: string;
-  /** The commit it was made at. Null where it names none. */
-  readonly commit: Id<"commit"> | null;
+  /** The commit it was made at, as it is written where it is none of this repository. Null where it names none. */
+  readonly commit: string | null;
   /** The commit it is given for, which is the head of the working branch. */
   readonly head: Id<"commit">;
   /** What lies between the two: no change of the code, a change of it, or no way from the one to the other. */
@@ -106,7 +107,7 @@ export interface GivenEvidence {
 }
 type CommitFacts = { readonly file: string; readonly commit: string; readonly head: string };
 
-const evidenceIsOfTheWorkingBranch = refuses({
+export const evidenceIsOfTheWorkingBranch = refuses({
   name: "evidence-is-of-the-working-branch",
   decides: "A walk and a measurement count only where the commit they name is one of the working branch.",
   appliesTo: "tool",
@@ -116,8 +117,17 @@ const evidenceIsOfTheWorkingBranch = refuses({
     of !== "task" && commit !== null && between === "another-branch" ? { file, commit, head } : null,
 });
 
+export const evidenceOfATaskIsAFileItNames = refuses({
+  name: "evidence-of-a-task-is-a-file-it-names",
+  decides: "A task is shown by a file that its own row in the plan names, as its artifact or among its files: of any other nobody could say which task's tests have to have passed.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ file, tasks }: { readonly file: string; /** Those that name it. */ readonly tasks: readonly TaskId[] }): { readonly file: string } | null => (tasks.length === 0 ? { file } : null),
+});
+
 /** A walk is recorded at its own commit, so it is not asked here. With the principal's yes the evidence is recorded as made at the head. */
-const evidenceIsOfTheCommitItIsGivenFor = refuses({
+export const evidenceIsOfTheCommitItIsGivenFor = refuses({
   name: "evidence-is-of-the-commit-it-is-given-for",
   decides: "Evidence proves only the commit it was made at: a task's is made at the head of the working branch, and a measurement there or where no code has changed since.",
   appliesTo: "tool",
@@ -127,7 +137,7 @@ const evidenceIsOfTheCommitItIsGivenFor = refuses({
     of === "walk" || commit === head || (of === "criterion" && commit !== null && between === "no-code") ? null : { file, commit: commit ?? "", head },
 });
 
-const evidenceIsOfCommittedWork = refuses({
+export const evidenceIsOfCommittedWork = refuses({
   name: "evidence-is-of-committed-work",
   decides: "A run over changes that were not committed is no evidence of any commit.",
   appliesTo: "tool",
@@ -137,7 +147,7 @@ const evidenceIsOfCommittedWork = refuses({
 });
 
 /** What a measurement and a walk came to stands in their own pages, criterion by criterion, and is decided there. */
-const evidenceSaysThatItPassed = refuses({
+export const evidenceSaysThatItPassed = refuses({
   name: "evidence-says-that-it-passed",
   decides: "A task is shown by a run that says it passed; one that failed, or that does not say how it ended, shows nothing.",
   appliesTo: "tool",
@@ -159,7 +169,7 @@ export interface EarlierFailure {
   readonly base: { readonly written: string | null; readonly commit: Id<"commit"> | null };
 }
 
-const earlierFailureFollowsAFullTestRun = refuses({
+export const earlierFailureFollowsAFullTestRun = refuses({
   name: "earlier-failure-follows-a-full-test-run",
   decides: "A test is recorded as failing since before the run began only after a full test run in which it failed, at the commit of that run.",
   appliesTo: "tool",
@@ -168,7 +178,7 @@ const earlierFailureFollowsAFullTestRun = refuses({
   decide: ({ test, fullTestRun }: EarlierFailure): { readonly test: string } | null => (fullTestRun === null ? { test } : null),
 });
 
-const earlierFailureFailedInTheFullTestRun = refuses({
+export const earlierFailureFailedInTheFullTestRun = refuses({
   name: "earlier-failure-failed-in-the-full-test-run",
   decides: "Only a test that failed in the latest full test run can be a failure from before the run began.",
   appliesTo: "tool",
@@ -178,7 +188,7 @@ const earlierFailureFailedInTheFullTestRun = refuses({
     fullTestRun === null || fullTestRun.failed.includes(test) ? null : { test, commit: fullTestRun.commit, failed: fullTestRun.failed },
 });
 
-const commitTheRunBeganFromIsKnown = refuses({
+export const commitTheRunBeganFromIsKnown = refuses({
   name: "commit-the-run-began-from-is-known",
   decides: "Whether a test failed before the run began is tried at the commit the plan says it began from, which is a commit of this repository.",
   appliesTo: "tool",
@@ -195,7 +205,7 @@ export interface TestAtTheStart {
   readonly found: "no-such-test" | "not-run" | "passed" | "failed";
 }
 
-const earlierFailureWasThereAtTheStart = refuses({
+export const earlierFailureWasThereAtTheStart = refuses({
   name: "earlier-failure-was-there-at-the-start",
   decides: "A test that was not there when the run began fails by the run's own work.",
   appliesTo: "tool",
@@ -204,7 +214,7 @@ const earlierFailureWasThereAtTheStart = refuses({
   decide: ({ test, base, found }: TestAtTheStart): { readonly test: string; readonly base: string } | null => (found === "no-such-test" ? { test, base } : null),
 });
 
-const earlierFailureFailedAtTheStart = refuses({
+export const earlierFailureFailedAtTheStart = refuses({
   name: "earlier-failure-failed-at-the-start",
   decides: "A test failed before the run began only where it was run at the commit the run began from and failed there; one that passes there was broken since.",
   appliesTo: "tool",
@@ -216,7 +226,7 @@ const earlierFailureFailedAtTheStart = refuses({
 
 // ---- a criterion, its test and its state
 
-const criterionIsOfTheRequirements = refuses({
+export const criterionIsOfTheRequirements = refuses({
   name: "criterion-is-of-the-requirements",
   decides: "Whatever is said of a criterion names one the run's documents hold, spelled as they spell it.",
   appliesTo: "tool",
@@ -230,7 +240,7 @@ const criterionIsOfTheRequirements = refuses({
   },
 });
 
-const criterionStandsRefutedUntilAnswered = refuses({
+export const criterionStandsRefutedUntilAnswered = refuses({
   name: "criterion-stands-refuted-until-answered",
   decides: "Of a criterion a review refuted nothing is recorded, no evidence, no other test and no waiver, until a review after the fix has answered it or the principal says yes.",
   appliesTo: "tool",
@@ -248,7 +258,7 @@ interface Reasoned {
   readonly reason: string;
 }
 
-const reasonIsGiven = refuses({
+export const reasonIsGiven = refuses({
   name: "reason-is-given",
   decides: "A criterion is waived, and the test it names corrected, only with the reason.",
   appliesTo: "tool",
@@ -257,15 +267,12 @@ const reasonIsGiven = refuses({
   decide: ({ what, criterion, reason }: Reasoned): { readonly what: Reasoned["what"]; readonly criterion: string } | null => (isBlank(reason) ? { what, criterion } : null),
 });
 
-const MEASUREMENT_LINES = ["criterion", "head", "target", "measured", "result"] as const;
-type MeasurementLine = (typeof MEASUREMENT_LINES)[number];
-
 /** A record of what was measured for one criterion, as it was read. */
 export interface Measurement {
   readonly file: string;
   readonly criterion: Criterion;
   /** Its lines that begin with one of the five names, in their order. What a line says has no blanks about it. */
-  readonly lines: readonly { readonly name: MeasurementLine; readonly says: string }[];
+  readonly lines: readonly MeasurementSays[];
 }
 
 type MeasurementFacts = {
@@ -283,7 +290,7 @@ type MeasurementFacts = {
 const REACHED = /^(?:reached|pass|met)/i;
 
 /** The figures are compared here. What the record says it came to is held against that and never taken from it. */
-const measurementShowsItsCriterion = refuses({
+export const measurementShowsItsCriterion = refuses({
   name: "measurement-shows-its-criterion",
   decides: "A measurement shows a criterion only where its record is whole, names that criterion and the target the principal approved, and its own figure meets that target.",
   appliesTo: "tool",
@@ -332,7 +339,7 @@ export interface TestCorrection {
 /** The tiers at which no test shows a criterion. */
 const BY_NO_TEST: ReadonlySet<TestTier> = new Set(["human", "measured"]);
 
-const correctedCriterionNamesATest = refuses({
+export const correctedCriterionNamesATest = refuses({
   name: "corrected-criterion-names-a-test",
   decides: "Only a criterion that is shown by a test has a test to correct: one that a person looks at or that is measured is shown as the design says.",
   appliesTo: "tool",
@@ -342,7 +349,7 @@ const correctedCriterionNamesATest = refuses({
     criterion.test === null || BY_NO_TEST.has(criterion.tier) ? { criterion: criterion.id, tier: criterion.tier } : null,
 });
 
-const correctionNamesATest = refuses({
+export const correctionNamesATest = refuses({
   name: "correction-names-a-test",
   decides: "A correction names both the file of the test and its title.",
   appliesTo: "tool",
@@ -355,7 +362,7 @@ const correctionNamesATest = refuses({
 });
 
 /** After an earlier correction, naming the design's own test takes that correction back. */
-const correctionNamesAnotherTest = refuses({
+export const correctionNamesAnotherTest = refuses({
   name: "correction-names-another-test",
   decides: "A correction names another test than the one the criterion has.",
   appliesTo: "tool",
@@ -365,7 +372,7 @@ const correctionNamesAnotherTest = refuses({
     criterion.test !== null && !corrected && isSameTest(criterion.test, to) ? { criterion: criterion.id, file: to.file, title: to.title } : null,
 });
 
-const correctedTestIsAtTheWorkingHead = refuses({
+export const correctedTestIsAtTheWorkingHead = refuses({
   name: "corrected-test-is-at-the-working-head",
   decides: "A correction names a test that its file holds at the head of the working branch.",
   appliesTo: "tool",
@@ -412,7 +419,7 @@ type WalkFacts = {
   readonly of: string;
 };
 
-const walkRecordHasItsForm = refuses({
+export const walkRecordHasItsForm = refuses({
   name: "walk-record-has-its-form",
   decides: "The record of a walk gives each criterion once with one of four results, and one result for each whole walk, so that no criterion is counted by a guess.",
   appliesTo: "tool",
@@ -448,7 +455,7 @@ export interface WalkAgain {
   readonly criteria: readonly string[];
 }
 
-const walkKeepsWhatItShowed = refuses({
+export const walkKeepsWhatItShowed = refuses({
   name: "walk-keeps-what-it-showed",
   decides: "A run has one record of its walk and it only grows: recorded again, it still names every criterion the walk before showed.",
   appliesTo: "tool",
@@ -488,7 +495,7 @@ const isTest = (test: NamedTest | null): test is NamedTest => test !== null && /
 /** A path, and after a colon a function's name. */
 const isCode = (words: string): boolean => /^[^\s:]+(?::\w+)?$/.test(words);
 
-const cutTestNamesWhatTakesItsPlace = refuses({
+export const cutTestNamesWhatTakesItsPlace = refuses({
   name: "cut-test-names-what-takes-its-place",
   decides: "A test that is taken out names the fault it caught and the test that catches it now, or the code it went with; one written anew names the fault it was seen to fail on.",
   appliesTo: "tool",
@@ -507,7 +514,7 @@ const cutTestNamesWhatTakesItsPlace = refuses({
   },
 });
 
-const testThatTakesItsPlaceWasSeenToFail = refuses({
+export const testThatTakesItsPlaceWasSeenToFail = refuses({
   name: "test-that-takes-its-place-was-seen-to-fail",
   decides: "The log that a cut or a rewritten test names shows the test that catches the planted fault failing on it.",
   appliesTo: "tool",
@@ -521,14 +528,14 @@ const testThatTakesItsPlaceWasSeenToFail = refuses({
 
 // ---- what a test run showed
 
-const resultOfATestRun = chooses({
+export const resultOfATestRun = chooses({
   name: "result-of-a-test-run",
   decides: "A test run passed only where the harness reports a completed call in the foreground, and failed only where the command ended by itself with a failing exit code. Any other report is of no result.",
   appliesTo: "tool-call-ended",
   decide: (end: EndOfShellCall) => resultOf(end),
 });
 
-const callThatShowsAFailure = chooses({
+export const callThatShowsAFailure = chooses({
   name: "call-that-shows-a-failure",
   decides: "The shell of a session has shown that it reports a failure once a command of any kind was reported to end by itself with an exit code from 1 to 127.",
   appliesTo: "shell-command-failed",
@@ -559,7 +566,7 @@ const stateOfAHead = chooses({
 /** The commit the run was made at, and empty where that was not read. */
 const madeAt = ({ run }: MadeTestRun): string => run.intended.state?.commit ?? "";
 
-const testRunRanToItsEnd = tells({
+export const testRunRanToItsEnd = tells({
   name: "test-run-ran-to-its-end",
   decides: "A test run that was not reported to end by itself in the foreground is evidence of nothing.",
   appliesTo: "tool-call-ended",
@@ -569,7 +576,7 @@ const testRunRanToItsEnd = tells({
   },
 });
 
-const testRunIsOfCommittedCode = tells({
+export const testRunIsOfCommittedCode = tells({
   name: "test-run-is-of-committed-code",
   decides: "A test run is evidence only where the worktree held no uncommitted change before it and after it, an untracked file among them, and stood at one commit throughout.",
   appliesTo: "tool-call-ended",
@@ -581,7 +588,7 @@ const testRunIsOfCommittedCode = tells({
   },
 });
 
-const passingTestRunNeedsAShownFailure = tells({
+export const passingTestRunNeedsAShownFailure = tells({
   name: "passing-test-run-needs-a-shown-failure",
   decides: "A test run that passed counts only in a session whose shell has shown that it reports a failure, before the run or after it.",
   appliesTo: "tool-call-ended",
@@ -607,7 +614,7 @@ type HeadFacts = {
 };
 
 /** A failure is gone over by the principal's direction, which `state` holds, so there is no override beside it. */
-const headPassesItsFullTestRun = refuses({
+export const headPassesItsFullTestRun = refuses({
   name: "head-passes-its-full-test-run",
   decides: "A version is released only where a full test run passed at its commit, or at an earlier one of the branch since which no code was changed, or where the principal releases over the failure.",
   appliesTo: "tool",
@@ -629,7 +636,7 @@ export interface GivenReview {
 type PageFacts<Why extends string> = { readonly file: string; readonly fault: Why; readonly of: string; readonly says: string; readonly against: string };
 const pageFacts = <Why extends string>({ file }: ReviewAsRead, found: Fault<Why> | null): PageFacts<Why> | null => (found === null ? null : { file, ...found });
 
-const reviewRecordSaysWhatItRead = refuses({
+export const reviewRecordSaysWhatItRead = refuses({
   name: "review-record-says-what-it-read",
   decides: "The record of a review says which commits were read, by which question, in which scope and with what result, each once, and a later reading starts where the one before it ended.",
   appliesTo: "tool",
@@ -638,7 +645,7 @@ const reviewRecordSaysWhatItRead = refuses({
   decide: ({ page, asked }: GivenReview) => pageFacts(page, headFault(page, asked)),
 });
 
-const structureReviewAnswersEveryCheck = refuses({
+export const structureReviewAnswersEveryCheck = refuses({
   name: "structure-review-answers-every-check",
   decides: "A structure review answers every check of its page and every call its brief lists, each with the reason.",
   appliesTo: "tool",
@@ -650,7 +657,7 @@ const structureReviewAnswersEveryCheck = refuses({
   },
 });
 
-const reviewCauseIsToldWhole = refuses({
+export const reviewCauseIsToldWhole = refuses({
   name: "review-cause-is-told-whole",
   decides: "A review that rates causes counts them, and tells of each its severity, its reach, where it is seen, who meets it, whether an agent could do it by mistake and what goes wrong for a person.",
   appliesTo: "tool",
@@ -659,7 +666,7 @@ const reviewCauseIsToldWhole = refuses({
   decide: ({ page, asked }: GivenReview) => pageFacts(page, asked.rates ? causeFault(page) : null),
 });
 
-const reviewResultFollowsFromWhatItFound = refuses({
+export const reviewResultFollowsFromWhatItFound = refuses({
   name: "review-result-follows-from-what-it-found",
   decides: "The result of a review is the one its own checks and causes give: one that rates causes flags where it found any and passes where it found none.",
   appliesTo: "tool",
@@ -668,7 +675,7 @@ const reviewResultFollowsFromWhatItFound = refuses({
   decide: ({ page, asked }: GivenReview) => pageFacts(page, resultFault(page, asked)),
 });
 
-const refutedCriterionHasItsCause = refuses({
+export const refutedCriterionHasItsCause = refuses({
   name: "refuted-criterion-has-its-cause",
   decides: "An evidence review that says a criterion is refuted names the cause that shows it, for a criterion is met again only when its cause is fixed.",
   appliesTo: "tool",
@@ -682,7 +689,7 @@ const refutedCriterionHasItsCause = refuses({
 
 // ---- recording a review
 
-const evidenceReviewFollowsTheWalk = refuses({
+export const evidenceReviewFollowsTheWalk = refuses({
   name: "evidence-review-follows-the-walk",
   decides: "The evidence of a run is reviewed after its walks, so each walk the plan asks for is recorded first.",
   appliesTo: "tool",
@@ -706,7 +713,7 @@ export interface ReviewersOfARecord {
 /** The roles whose agents review. */
 const REVIEWERS: ReadonlySet<Role | null> = new Set<Role>(["auditor", "critic"]);
 
-const reviewIsOfTheAgentDealtIt = refuses({
+export const reviewIsOfTheAgentDealtIt = refuses({
   name: "review-is-of-the-agent-dealt-it",
   decides: "A review is recorded for a reviewer that was started and was dealt its question, and never for an agent that writes.",
   appliesTo: "tool",
@@ -741,7 +748,7 @@ function isLaterReading(file: string, first: string): boolean {
   return name !== undefined && Number(number) >= 2 && `${name}.md` === first;
 }
 
-const reviewRecordIsItsReviewersOwn = refuses({
+export const reviewRecordIsItsReviewersOwn = refuses({
   name: "review-record-is-its-reviewers-own",
   decides: "A review is recorded from the file its reviewer was told to write, or from a later reading beside it.",
   appliesTo: "tool",
@@ -751,7 +758,7 @@ const reviewRecordIsItsReviewersOwn = refuses({
     named.some((one) => one === file || isLaterReading(file, one)) ? null : { file, reviewer, named },
 });
 
-const reviewRecordIsOneReviewers = refuses({
+export const reviewRecordIsOneReviewers = refuses({
   name: "review-record-is-one-reviewers",
   decides: "No two reviewers write one record: a file that another agent at work was told to write is not recorded as this one's review.",
   appliesTo: "tool",
@@ -785,7 +792,7 @@ export interface ReviewedRange {
   readonly startsAtTheBase: boolean;
 }
 
-const reviewReadsTheWorkingBranch = refuses({
+export const reviewReadsTheWorkingBranch = refuses({
   name: "review-reads-the-working-branch",
   decides: "A review reads a range of commits of the working branch: both ends are commits, the branch holds the last and the last holds the first.",
   appliesTo: "tool",
@@ -801,7 +808,7 @@ const reviewReadsTheWorkingBranch = refuses({
   },
 });
 
-const reviewsStartFromAKnownCommit = refuses({
+export const reviewsStartFromAKnownCommit = refuses({
   name: "reviews-start-from-a-known-commit",
   decides: "The first review of a question, and every review of the whole, is held against the commit the plan says the run began from, which is a commit of this repository.",
   appliesTo: "tool",
@@ -811,7 +818,7 @@ const reviewsStartFromAKnownCommit = refuses({
     base.commit === null && (readTo === null || scope === "whole") ? { file, question, scope, written: base.written ?? "" } : null,
 });
 
-const reviewLeavesNothingUnread = refuses({
+export const reviewLeavesNothingUnread = refuses({
   name: "review-leaves-nothing-unread",
   decides: "A review starts where the last one of its question ended, where the principal last waived the question, or where the run began, or before that, so that nothing between is read by nobody.",
   appliesTo: "tool",
@@ -825,7 +832,7 @@ const reviewLeavesNothingUnread = refuses({
   },
 });
 
-const wholeReviewReadsFromTheStart = refuses({
+export const wholeReviewReadsFromTheStart = refuses({
   name: "whole-review-reads-from-the-start",
   decides: "A review that says it read the whole starts where the run began, or before that.",
   appliesTo: "tool",
@@ -847,7 +854,7 @@ export interface ReviewRecordedAgain {
 }
 
 /** What was decided names a cause by the file's digest and its number, so a page that changes under a decision would change what was decided. */
-const reviewGoesOnWhereItEnded = refuses({
+export const reviewGoesOnWhereItEnded = refuses({
   name: "review-goes-on-where-it-ended",
   decides: "A review that is recorded already is recorded again only for a later reading that starts where it ended, and no more for the same commit once one of its causes was decided.",
   appliesTo: "tool",
@@ -862,7 +869,7 @@ const reviewGoesOnWhereItEnded = refuses({
   },
 });
 
-const questionIsReadInFullTwice = refuses({
+export const questionIsReadInFullTwice = refuses({
   name: "question-is-read-in-full-twice",
   decides: "A question is read in full twice, and after that over its fixes alone. Each pass the principal grants admits one more full reading.",
   appliesTo: "tool",
@@ -879,7 +886,7 @@ const questionIsReadInFullTwice = refuses({
 
 // ---- a cause and what is decided of it
 
-const causeIsOfARecordedReview = refuses({
+export const causeIsOfARecordedReview = refuses({
   name: "cause-is-of-a-recorded-review",
   decides: "What is decided of a cause names one that a recorded review holds. A criterion stands in its place only where a review refuted it and named no cause.",
   appliesTo: "tool",
@@ -921,7 +928,7 @@ type KeptForThePrincipal = {
 };
 
 /** A cause that is fixed harms nobody, so the orchestrator may always have one fixed that the principal has not taken up. */
-const causeIsTheOrchestratorsToDecide = refuses({
+export const causeIsTheOrchestratorsToDecide = refuses({
   name: "cause-is-the-orchestrators-to-decide",
   decides: "The principal alone decides a cause they were asked about or decided already, and alone leaves one unfixed that is of the gravest severity, that an agent could do by mistake, or that refutes a criterion.",
   appliesTo: "tool",
@@ -939,7 +946,7 @@ const causeIsTheOrchestratorsToDecide = refuses({
   },
 });
 
-const refutedCriterionIsThePrincipalsToGiveUp = refuses({
+export const refutedCriterionIsThePrincipalsToGiveUp = refuses({
   name: "refuted-criterion-is-the-principals-to-give-up",
   decides: "A criterion that a review refuted without a cause has nothing to fix, so all that can be decided of it is that it ships not met, and the principal decides that.",
   appliesTo: "tool",
@@ -956,7 +963,7 @@ export interface WordsOfAReview {
   readonly of: string;
   readonly words: string;
 }
-const reviewAnswerHasItsWords = refuses({
+export const reviewAnswerHasItsWords = refuses({
   name: "review-answer-has-its-words",
   decides: "A review is waived and a cause decided only with the reason, a known limit is told in a sentence, and a diagnosis says why the last fixes missed.",
   appliesTo: "tool",
@@ -975,7 +982,7 @@ export interface CauseLink {
   /** The landing that settled the cause by itself. Null where none did. */
   readonly settledBy: { readonly task: TaskId; readonly commit: Id<"commit"> } | null;
 }
-const linkedTaskIsOfThePlan = refuses({
+export const linkedTaskIsOfThePlan = refuses({
   name: "linked-task-is-of-the-plan",
   decides: "A cause is fixed only by a task of the plan.",
   appliesTo: "tool",
@@ -985,7 +992,7 @@ const linkedTaskIsOfThePlan = refuses({
     tasks.includes(task) ? null : { cause: causeName(reading, cause), task },
 });
 
-const landedFixIsTakenBackWithAReason = refuses({
+export const landedFixIsTakenBackWithAReason = refuses({
   name: "landed-fix-is-taken-back-with-a-reason",
   decides: "A cause that the landing of its task settled is opened again only by a decision with its reason, and by no link and no sentence.",
   appliesTo: "tool",
@@ -996,7 +1003,7 @@ const landedFixIsTakenBackWithAReason = refuses({
 });
 
 /** A release tells its readers of a cause it leaves as it is, so a cause that is to be fixed has no place to be told in. */
-const knownLimitIsOfACauseLeftUnfixed = refuses({
+export const knownLimitIsOfACauseLeftUnfixed = refuses({
   name: "known-limit-is-of-a-cause-left-unfixed",
   decides: "A sentence for the known limits is given only for a cause that may be released as it is, and for none that is fixed, has its task, or is to be fixed by the principal's direction.",
   appliesTo: "tool",
@@ -1020,7 +1027,7 @@ export interface FixCost {
   /** Whether another task already owes it, so that this fix adds nothing. */
   readonly owed: boolean;
 }
-const principalsDecisionOnACauseIsAsked = asks({
+export const principalsDecisionOnACauseIsAsked = asks({
   name: "principals-decision-on-a-cause-is-asked",
   decides: "What the principal decides of a cause is recorded only on their yes to that very decision, each time.",
   appliesTo: "tool",
@@ -1049,7 +1056,7 @@ export interface WaivedQuestion {
 const namesOf = (causes: readonly StandingCause[], ...states: readonly StandingCause["state"][]): readonly string[] =>
   causes.filter(({ state, waived }) => !waived && states.includes(state)).map(({ reading, cause }) => causeName(reading, cause));
 
-const failedReviewIsReleasedOverByADecision = refuses({
+export const failedReviewIsReleasedOverByADecision = refuses({
   name: "failed-review-is-released-over-by-a-decision",
   decides: "A question whose review found something that is to be fixed is not waived. The principal releases over it, by a decision that shows them what was found.",
   appliesTo: "tool",
@@ -1059,7 +1066,7 @@ const failedReviewIsReleasedOverByADecision = refuses({
     state.is === "failing" && state.waits === "fix" ? { question, file: state.by.file, causes: namesOf(causes, "to-fix") } : null,
 });
 
-const waiverSaysWhatItLetsGo = refuses({
+export const waiverSaysWhatItLetsGo = refuses({
   name: "waiver-says-what-it-lets-go",
   decides: "A question is waived only once each cause its reviews found is decided, for until then nobody can say what the waiver lets go.",
   appliesTo: "tool",
@@ -1069,7 +1076,7 @@ const waiverSaysWhatItLetsGo = refuses({
     state.is === "failing" && (state.waits === "decision" || state.waits === "ruling") ? { question, causes: namesOf(causes, "undecided", "asked") } : null,
 });
 
-const diagnosisAnswersARepeatedFailure = refuses({
+export const diagnosisAnswersARepeatedFailure = refuses({
   name: "diagnosis-answers-a-repeated-failure",
   decides: "A diagnosis is recorded where a question failed again after its fixes, and while the question has a pass left. Past the last one the principal is asked, and a question they waived owes none.",
   appliesTo: "tool",
@@ -1223,7 +1230,7 @@ const correctionConfirmedByAReview = chooses({
 
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
-  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
+  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
   earlierFailureFollowsAFullTestRun, earlierFailureFailedInTheFullTestRun, commitTheRunBeganFromIsKnown,
   earlierFailureWasThereAtTheStart, earlierFailureFailedAtTheStart,
   criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered, reasonIsGiven, measurementShowsItsCriterion,

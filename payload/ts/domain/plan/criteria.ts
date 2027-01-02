@@ -57,6 +57,8 @@ export const testTypeIn = (words: string): TestType | null => TYPES.get(words.to
 
 /** What stands between the file of a test and its title. */
 const BEFORE_THE_TITLE = " §";
+/** A test as everybody writes it who names one. */
+export const testInWords = ({ file, title }: NamedTest): string => `${file}${BEFORE_THE_TITLE} ${title}`;
 /** What a cell says of the test after its title. */
 const AFTER_THE_TITLE = / → .*$|,.*$/s;
 /** The test a cell names: a file, which is the last word before the mark that has the form of one, and a title. Null where it names none. */

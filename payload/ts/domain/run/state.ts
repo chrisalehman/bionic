@@ -99,6 +99,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
   const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
   const handoffs: EntryOf<RunEntry, "handoff-written">[] = [];
+  const unadmitted = new Set<Of<"commit-not-admitted">["commit"]>();
   const closeOutParts: EntryOf<RunEntry, "close-out-part-done">[] = [];
   const closeOutCallsEnded: EntryOf<RunEntry, "close-out-call-ended">[] = [];
   const notCounted: NotCounted[] = [];
@@ -299,8 +300,15 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         closed = null;
         return null;
 
-      // These tell a reader of the record what was done. Nothing bionic decides turns on one of them.
+      case "commit-not-admitted":
+        unadmitted.add(entry.commit);
+        return null;
+      // Whoever names such a commit whole in an action by hand gives the reason it may stand. Of any other action nothing turns on it.
       case "manual-action":
+        for (const commit of unadmitted) if (entry.action.includes(commit)) unadmitted.delete(commit);
+        return null;
+
+      // These tell a reader of the record what was done. Nothing bionic decides turns on one of them.
       case "entry-corrected":
       case "context-used":
       case "document-rendered":
@@ -347,6 +355,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,
     handoffs,
+    unadmittedCommits: [...unadmitted],
     closeOutParts,
     closeOutCallsEnded,
     closed,

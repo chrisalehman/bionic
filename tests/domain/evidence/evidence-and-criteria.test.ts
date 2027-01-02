@@ -91,6 +91,8 @@ cases(ruleOf("evidence-is-of-the-working-branch"), wordings["evidence-is-of-the-
   ["a walk at an earlier commit of the branch", { ...given, of: "walk", commit: B, between: "code" }],
   ["a task's, which the principal may let through", { ...given, commit: B, between: "another-branch" }],
 ]);
+cases(ruleOf("evidence-of-a-task-is-a-file-it-names"), wordings["evidence-of-a-task-is-a-file-it-names"], "never",
+  [["a file no task names", { file: "T1.log", tasks: [] }, { file: "T1.log" }]], [["one a task names", { file: "T1.log", tasks: [idOf("task", "T1")] }]]);
 cases(ruleOf("evidence-is-of-the-commit-it-is-given-for"), wordings["evidence-is-of-the-commit-it-is-given-for"], "allowed", [
   ["a task's run at another commit", { ...given, commit: B, between: "code" }, elsewhere],
   ["a task's run at another commit with the same code", { ...given, commit: B }, elsewhere],

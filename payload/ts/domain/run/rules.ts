@@ -6,6 +6,7 @@ import type { Digest } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
 import { folderOf, nameIn } from "../../core/text/paths.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
+import { PLAN_ENDING } from "../plan/documents.ts";
 import type { Step } from "../plan/types.ts";
 import { openRunsOf, openRunsTold, ownRunTold, runOfCall, runOfReading } from "./session.ts";
 import type { DirectedRun, EntryOf, GivenApproval, Halt, Instruction, RunOfCall } from "./types.ts";
@@ -148,8 +149,10 @@ export const yesCoversTheMove = refuses({
   },
 });
 
-/** A plan by its whole path. */
-const PLAN = ".plan.md";
+/** Whether a run is begun for a file, by its path within the project's documents: a plan in one of two folders there, or in a folder of theirs. */
+export function isPlanOfARun([kind, ...below]: readonly string[]): boolean {
+  return (kind === "plans" || kind === "incidents") && below.length <= 2 && below.at(-1)?.endsWith(PLAN_ENDING) === true;
+}
 /** The one plan of an epic's folder that is named for what it is and not for its work. */
 const OF_AN_EPIC = "epic";
 export const nameOfARun = chooses({
@@ -157,7 +160,7 @@ export const nameOfARun = chooses({
   decides: "A run has the name of its plan's file, and an epic's that of its folder. Its record folder has that name as it is; in the run's own name a hyphen stands for each character no name of a run has.",
   appliesTo: "tool",
   decide: (plan: string): { readonly run: RunName | null; readonly folder: string } => {
-    const file = nameIn(plan).slice(0, -PLAN.length);
+    const file = nameIn(plan).slice(0, -PLAN_ENDING.length);
     const own = folderOf(plan);
     const folder = file === OF_AN_EPIC && nameIn(folderOf(own)) === "plans" ? nameIn(own) : file;
     const run = parseId("run", folder.replace(/[^A-Za-z0-9_-]/g, "-"));
@@ -172,7 +175,7 @@ export const runOfATypedCommand = chooses({
   appliesTo: "prompt",
   decide: (said: string): { readonly plan: string } | { readonly handoff: string } | null => {
     const [, path] = /^\S+\s+(\S+)\s*$/.exec(said) ?? [];
-    return path === undefined || !path.endsWith(".md") ? null : path.endsWith(PLAN) ? { plan: path } : { handoff: path };
+    return path === undefined || !path.endsWith(".md") ? null : path.endsWith(PLAN_ENDING) ? { plan: path } : { handoff: path };
   },
 });
 
@@ -233,7 +236,7 @@ export const severalStepsAreOnlyTried = refuses({
   override: "never",
   measuredAfresh: [],
   decide: ({ steps, isOnlyTried }: { readonly steps: readonly Step[]; readonly isOnlyTried: boolean }): { readonly steps: readonly string[] } | null =>
-    steps.length === 1 || (isOnlyTried && steps.length > 1) ? null : { steps: steps.map(String) },
+    isOnlyTried || steps.length <= 1 ? null : { steps: steps.map(String) },
 });
 
 // ---- what a session is told of the project's runs

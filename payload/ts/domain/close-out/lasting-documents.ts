@@ -1,6 +1,7 @@
 // A document of a run that outlives it: a copy of it in the project's own folder of documents, which git tracks.
 import { chooses, refuses } from "../../core/rule.ts";
 import { nameIn } from "../../core/text/paths.ts";
+import { PLAN_ENDING } from "../plan/documents.ts";
 import { isEpics } from "./archive.ts";
 
 /** Each kind's folder. */
@@ -23,7 +24,7 @@ type NotLasting = "no-file" | "plan" | "not-markdown" | "of-a-run" | "other-name
 function whyNot({ as, path, project, isThere }: LastingDocument & { readonly isThere: boolean }): NotLasting | null {
   const name = nameIn(path);
   if (!isThere) return "no-file";
-  if (name.endsWith(".plan.md")) return "plan";
+  if (name.endsWith(PLAN_ENDING)) return "plan";
   if (!name.endsWith(".md")) return "not-markdown";
   if (/^(?:plans|record)\//.test(path)) return "of-a-run";
   if (!IS_NAMED[as](name)) return "other-name";

@@ -47,7 +47,7 @@ describe("FIELDS", () => {
       "before-skill": { ...core, toolCall: TOOL_CALL, skillStart: { kind: "skill-start", skill: "bionic:canonical-sdlc", arguments: { raw: "the plan" } } },
       "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [] } },
       "after-tool-call": { ...core, toolCall: TOOL_CALL, ended: { of: "shell-command", call: { kind: "shell-command", command: { raw: "echo post-ok" }, background: false, timeLimitMs: null }, report: "completed" } },
-      "after-failed-shell-command": { ...core, toolCall: TOOL_CALL, failure: { interrupted: false, exitCode: 1 } },
+      "after-failed-shell-command": { ...core, toolCall: TOOL_CALL, shellCommand: { kind: "shell-command", command: { raw: "ls no-such-file.txt" }, background: false, timeLimitMs: null }, failure: { interrupted: false, exitCode: 1 } },
       "agent-start": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
       "agent-start-task-pages": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
       "agent-start-review-pages": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
@@ -62,16 +62,18 @@ describe("FIELDS", () => {
     for (const name of EVENT_NAMES) expect([name, Object.keys(read(name))]).toEqual([name, [...TABLE[name].fields]]);
   });
 
-  test("the recipient of a message to an agent is read as the call gave it, and a call without one has none", () => {
+  test("the recipient of a message to an agent is read as the call gave it, and a call without one has none, and the call says whether the message is text", () => {
     const recipient = (input: Sent): unknown => {
       const start = field("before-agent-start", "agentStart", call("SendMessage", input));
-      return start.how === "message" ? [start.recipient, start.message.raw] : "no message";
+      return start.how === "message" ? [start.recipient, start.message.raw, start.isText] : "no message";
     };
-    expect(recipient({ to: "a1b2c3d4e5f6", message: "Go on." })).toEqual(["a1b2c3d4e5f6", "Go on."]);
-    expect(recipient({ to: "the builder", message: "Go on." })).toEqual(["the builder", "Go on."]);
-    expect(recipient({ message: "Go on." })).toEqual([null, "Go on."]);
-    expect(recipient({ to: "", message: "Go on." })).toEqual([null, "Go on."]);
-    expect(recipient({ to: 7, message: { type: "shutdown_request" } })).toEqual([null, "{\"type\":\"shutdown_request\"}"]);
+    expect(recipient({ to: "a1b2c3d4e5f6", message: "Go on." })).toEqual(["a1b2c3d4e5f6", "Go on.", true]);
+    expect(recipient({ to: "the builder", message: "Go on." })).toEqual(["the builder", "Go on.", true]);
+    expect(recipient({ message: "Go on." })).toEqual([null, "Go on.", true]);
+    expect(recipient({ to: "", message: "Go on." })).toEqual([null, "Go on.", true]);
+    expect(recipient({ to: 7, message: { type: "shutdown_request" } })).toEqual([null, "{\"type\":\"shutdown_request\"}", false]);
+    // A text that is written like such an object is a text.
+    expect(recipient({ to: "a1b2c3d4e5f6", message: "{\"type\":\"shutdown_request\"}" })).toEqual(["a1b2c3d4e5f6", "{\"type\":\"shutdown_request\"}", true]);
   });
 
   test("a shell call's time limit is a number of milliseconds or none, and the tool that watches names it its own way", () => {

@@ -7,17 +7,19 @@ import { askedQuestions } from "../domain/report/open-questions.ts";
 import type { HeldQuestion } from "../domain/report/types.ts";
 import type { RunQuestion, RunState } from "../domain/run/types.ts";
 import type { Store } from "../system/store.ts";
-import { followedBranchOf, runUnderWay } from "./run-read.ts";
+import { followedBranchOf, mustBeRead, runUnderWay } from "./run-read.ts";
 import { otherSessionsOf } from "./sessions.ts";
 import { planUnderWay } from "./step-facts.ts";
 
 /**
  * Every open question of an open run with what it waits on and what it holds, as a session asks that may direct another run. A plan with a
- * fault is read as far as it is sound. It throws where the plan is gone: what waits for an answer is then not known.
+ * fault is read as far as it is sound. It throws where the plan is gone or the configuration cannot be read: what waits for an answer is
+ * then not known.
  */
 export async function questionsNow(run: RunState, asking: SessionId, store: Store): Promise<readonly HeldQuestion[]> {
   if (run.questions.length === 0) return [];
   const under = await runUnderWay(run, asking, store);
+  mustBeRead(under.configuration);
   const [{ text, plan }, others] = await Promise.all([planUnderWay(under), otherSessionsOf(asking, store)]);
   if (text === null) throw new Error(`the plan of the run ${run.run} was taken away while it was read`);
   const agents = agentsHeld([under.session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);

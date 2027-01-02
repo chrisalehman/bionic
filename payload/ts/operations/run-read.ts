@@ -13,7 +13,7 @@ import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { type QuestionAsRead, questionNow } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, newestShowsNothing, type SaidOfHead, shownFailure, type ShowsNothing, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, isPassedOrReleasedOver, type MadeTestRun, newestShowsNothing, type SaidOfHead, shownFailure, type ShowsNothing, testRunsOf } from "../domain/evidence/test-runs.ts";
 import type { TestRun } from "../domain/evidence/types.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
@@ -166,20 +166,17 @@ export interface SeenBranch {
   readonly base: Commit | null;
   readonly head: Commit | null;
   readonly sinceTheBase: CommitsSince;
-  /** What was committed after one commit of the branch. */
-  readonly since: (commit: Commit) => CommitsSince;
 }
-/** The branch is listed once from the commit the run began at, and what came after a later one is a part of that list. */
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
   const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
-  if (changes === null) return { base: from, head, sinceTheBase: "not-read", since: () => "not-read" };
-  const commits = commitsSinceOf(changes, prose);
-  const since = (commit: Commit): CommitsSince => {
-    const at = commits.findIndex((one) => one.commit === commit);
-    return commit === from ? commits : at < 0 ? "elsewhere" : commits.slice(at + 1);
-  };
-  return { base: from, head, sinceTheBase: commits, since };
+  return { base: from, head, sinceTheBase: changes === null ? "not-read" : commitsSinceOf(changes, prose) };
+}
+/** What was committed after one commit of a branch. The branch is listed once, from the commit its run began at, and this is a part of that list. */
+export function committedAfter(commit: Commit, { base, sinceTheBase }: Pick<SeenBranch, "base" | "sinceTheBase">): CommitsSince {
+  if (typeof sinceTheBase === "string" || commit === base) return sinceTheBase;
+  const at = sinceTheBase.findIndex((one) => one.commit === commit);
+  return at < 0 ? "elsewhere" : sinceTheBase.slice(at + 1);
 }
 
 // ---- the full test runs
@@ -201,31 +198,40 @@ export interface FullTestRuns {
   readonly underWay: boolean;
   /** Why the newest run says nothing of any commit. */
   readonly nothing: ShowsNothing | null;
+  /** The run of this session by which the head would pass its tests if the session had shown a failure. Null where none is, or where the head passes them. */
+  readonly awaitsAFailure: MadeTestRun | null;
 }
 /** Whether a run was begun in the turn the session is in and was not reported. One goes on only as long as its turn does. */
 const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "turnBeganAt">, one: TestRun): boolean =>
   session.turn !== null && one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt;
-export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
-  const { run } = under;
-  if (command === null) return { said: [], underWay: false, nothing: null };
+export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: (commit: Commit) => CommitsSince): Promise<FullTestRuns> {
+  const { run, session: { session } } = under;
+  if (command === null) return { said: [], underWay: false, nothing: null, awaitsAFailure: null };
   const configuration = digestOf(under.configuration.bytes);
   const made = await madeRunsOf(under, (typed) => typed === command);
   const [first] = made;
-  const runs = first === undefined ? [] : fullTestRunsOf({ command: first.run.intended.command, configuration }, made);
-  const said = [
-    ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
+  const named = first === undefined ? null : { command: first.run.intended.command, configuration };
+  const saidBy = (runs: readonly MadeTestRun[]): readonly SaidOfHead[] => [
+    ...(named === null ? [] : fullTestRunsOf(named, runs)).map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
-  ];
+  ].toSorted((one, other) => secondsBetween(other.at, one.at));
+  const said = saidBy(made);
+  const awaits = ({ run: one, shown: by }: MadeTestRun): boolean => one.session === session && !by.shown;
+  const ifShown = headState(saidBy(made.map((one) => (awaits(one) ? { ...one, shown: { session, shown: true, by: "failed-call", call: one.run.call } } : one))));
   return {
-    said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
-    underWay: made.some((one) => isUnderWay(under, one.run)), nothing: newestShowsNothing({ configuration }, made),
+    said, underWay: made.some((one) => isUnderWay(under, one.run)), nothing: newestShowsNothing({ configuration }, made),
+    awaitsAFailure: ifShown.is !== "passed" || isPassedOrReleasedOver(headState(said).is) ? null
+      : made.findLast((one) => awaits(one) && one.run.intended.state?.commit === ifShown.run.commit) ?? null,
   };
 }
 
-/** The runs of the commands that are asked for, in the order of their results, each with what its session has shown. They are read from every worktree, for a run is typed wherever its commit is checked out. */
+/** Every test run that was recorded in the project. They are read from every worktree, for a run is typed wherever its commit is checked out. */
+export const testRunsKept = async (store: Store): Promise<readonly TestRun[]> =>
+  (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
+
+/** The runs of the commands that are asked for, in the order of their results, each with what its session has shown. */
 export async function madeRunsOf({ session, store }: Pick<RunUnderWay, "session" | "store">, isAskedFor: (typed: string) => boolean): Promise<readonly MadeTestRun[]> {
-  const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
-  const own = all.filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
+  const own = (await testRunsKept(store)).filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
   const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
   return own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
 }
@@ -256,9 +262,10 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
   const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
-  const { base, head, sinceTheBase, since } = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const { base, head, sinceTheBase } = branch;
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
-  const { said, underWay, nothing } = await fullTestRunsIn(under, command, since);
+  const { said, underWay, nothing } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
   // Which test shows a criterion turns no question, so none is named.
   const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
   const atStart: RunAtAStart = {

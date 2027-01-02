@@ -9,6 +9,7 @@ import {
   documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, linesOfChoice, namedTestStands, planHoldsNoState,
   planIsWrittenInTheMainCheckout, recordNamesItsDecision, requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "../../../payload/ts/domain/plan/document-rules.ts";
+import { dropFollowsTheApprovedPlan, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork } from "../../../payload/ts/domain/plan/drop-rules.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import { noStartWithoutSearchForReuse } from "../../../payload/ts/domain/agents/briefs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -519,6 +520,25 @@ describe("task-waits-for", () => {
   });
 });
 
+// ---- a task that a call names, and dropping one
+
+const two = { tasks: new Map(ids("T1", "T2").map((id) => [id, null] as const)) };
+rule(namedTaskIsOfThePlan, wordings["named-task-is-of-the-plan"], [
+  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "`task add`"]],
+  ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["It has no task at all."]],
+], [["one of the plan's", { task: "T2", plan: two }]]);
+rule(dropFollowsTheApprovedPlan, wordings["drop-follows-the-approved-plan"], [
+  ["a drop at the step of the plan", { task: "T1", step: 3 }, { task: "T1", step: 3 }, ["the run stands at step 3", "by an edit"]], ["one at the first step", { task: "T1", step: 0 }, { task: "T1", step: 0 }, ["step 0"]],
+], [["one at the step of the work", { task: "T1", step: 4 }], ["one at a later step", { task: "T1", step: 7 }]]);
+rule(noDropOfLandedTask, wordings["no-drop-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not dropped", "has landed", "`task add`"]]],
+  [["any other", { task: "T1", hasLanded: false }]]);
+rule(noDropOfTaskAtWork, wordings["no-drop-of-task-at-work"], [
+  ["a task an agent works on", { task: "T1", waitsToLand: false, agents: ["digger"] }, { task: "T1", agents: ["digger"], waitsToLand: false }, ["digger works on it", "`agent request-stop`", "`agent confirm-stopped`"]],
+  ["one two agents work on", { task: "T1", waitsToLand: false, agents: ["a", "b"] }, { task: "T1", agents: ["a", "b"], waitsToLand: false }, ["a, b work on it"]],
+  ["one that waits to land", { task: "T1", waitsToLand: true, agents: [] }, { task: "T1", agents: [], waitsToLand: true }, ["`landing withdraw`", "Then make this call again."]],
+  ["one that waits to land while its agent goes on", { task: "T1", waitsToLand: true, agents: ["a"] }, { task: "T1", agents: ["a"], waitsToLand: true }, ["a works on it", "It waits to land"]],
+], [["a task no agent has and that does not wait to land", { task: "T1", waitsToLand: false, agents: [] }]]);
+
 // ---- the whole list, and the places of the shell
 
 /** The rules no place of the list says, each with the function of the shell it is carried from. */
@@ -548,7 +568,8 @@ describe("PLACES", () => {
     expect(DIFFERENCES).toBeGreaterThan(12);
   });
   test("each rule carries a place, or is one of those that come from elsewhere", () => {
-    const carrying = new Set(places.map(({ carriedBy }) => carriedBy));
+    // What the shell refuses of a drop stands in its list of the steps.
+    const carrying = new Set([...places, ...placesOf("steps")].map(({ carriedBy }) => carriedBy));
     expect(rules.map(({ name }): string => name).filter((name) => !carrying.has(name)).toSorted()).toEqual(Object.keys(WITHOUT_A_PLACE).toSorted());
   });
   test("each rule of the module has its cases here, but the two the reader's test holds", () => {

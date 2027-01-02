@@ -100,7 +100,7 @@ describe("HARNESS-ONLY", () => {
     expect(Object.keys(ofTool("before-shell-command").entry.input)).toEqual(["session_id", "agent_id", "agent_type", "cwd", "tool_use_id", "tool_name", "tool_input"]);
     expect(Object.keys(ofTool("after-tool-call").entry.input)).toEqual(["session_id", "agent_id", "cwd", "tool_use_id", "tool_name", "tool_input", "tool_response"]);
     expect(Object.keys(ofTool("turn-end").entry.input)).toEqual(["session_id", "cwd", "transcript_path", "stop_hook_active", "last_assistant_message", "background_tasks"]);
-    expect(Object.keys(ofTool("after-failed-shell-command").entry.input)).toEqual(["session_id", "agent_id", "cwd", "tool_use_id", "error", "is_interrupt"]);
+    expect(Object.keys(ofTool("after-failed-shell-command").entry.input)).toEqual(["session_id", "agent_id", "cwd", "tool_use_id", "tool_name", "tool_input", "error", "is_interrupt"]);
   });
 
   test("the core offers an entrance for each entry, which takes what the entry hands over and is hidden from Claude", async () => {
