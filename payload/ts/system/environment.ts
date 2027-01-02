@@ -9,12 +9,16 @@ const SHARED = ["HOME", "PATH", "TMPDIR", "LANG", "LC_ALL"] as const;
 /** What each program is handed beside them. A token and the agent's socket go to the one child they are for, and into no value. */
 const HANDED = { git: ["SSH_AUTH_SOCK"], gh: ["GH_TOKEN", "GITHUB_TOKEN"], system: [] } as const;
 
+/** What setup has Claude Code hand to every session, so that the health report can say whether this one has it. */
+const SET_FOR_SESSIONS = ["CLAUDE_CODE_ENABLE_TODO_TOOLS", "BASH_MAX_TIMEOUT_MS", "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"] as const;
+
 /** The closed list. */
 export type EnvironmentName =
   | (typeof SHARED)[number]
   | (typeof HANDED)[keyof typeof HANDED][number]
   | "CLAUDE_CONFIG_DIR" | "CLAUDE_PROJECT_DIR" | "CLAUDE_PLUGIN_ROOT"
-  | "BASH_MAX_TIMEOUT_MS" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_SESSION_ATTENDED" | "CLAUDE_PID";
+  | (typeof SET_FOR_SESSIONS)[number]
+  | "SHELL" | "CLAUDE_CODE_ENTRYPOINT" | "CLAUDE_CODE_SESSION_ATTENDED" | "CLAUDE_PID";
 
 type Source = Readonly<Record<string, string | undefined>>;
 
@@ -42,6 +46,10 @@ export interface Environment {
   readonly isInsideAnother: boolean;
   /** The longest time limit the harness gives a shell call, in milliseconds. */
   readonly longestShellCall: number | null;
+  /** The shell the principal's terminal starts, by its path. */
+  readonly shell: string | null;
+  /** Of the names setup has set for every session those this one holds, each as it was written. */
+  readonly setForSessions: Readonly<Record<string, string>>;
 }
 
 export function readEnvironment(source: Source = process.env): Environment {
@@ -57,6 +65,8 @@ export function readEnvironment(source: Source = process.env): Environment {
     attended: held(source, "CLAUDE_CODE_SESSION_ATTENDED"),
     isInsideAnother: held(source, "CLAUDE_PID") !== null,
     longestShellCall: milliseconds(held(source, "BASH_MAX_TIMEOUT_MS")),
+    shell: held(source, "SHELL"),
+    setForSessions: heldOf(source, SET_FOR_SESSIONS),
   };
 }
 
@@ -65,11 +75,15 @@ export function readEnvironment(source: Source = process.env): Environment {
  * start and kept nowhere.
  */
 export function childEnvironment(program: keyof typeof HANDED, source: Source = process.env): Readonly<Record<string, string>> {
-  return Object.fromEntries([...SHARED, ...HANDED[program]].flatMap((name) => {
+  return heldOf(source, [...SHARED, ...HANDED[program]]);
+}
+
+/** Those of these names that hold something, each with what it holds. */
+const heldOf = (source: Source, names: readonly EnvironmentName[]): Readonly<Record<string, string>> =>
+  Object.fromEntries(names.flatMap((name) => {
     const value = held(source, name);
     return value === null ? [] : [[name, value]];
   }));
-}
 
 /** A name that holds nothing is as one that is absent. */
 function held(source: Source, name: EnvironmentName): string | null {

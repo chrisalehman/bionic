@@ -48,7 +48,7 @@ export const settingsToTakeOut = ({ environment, permissionMode }: ClaudeSetting
 // ---- the notifications
 
 /** The name setup looks for in the file that holds the topic, and what begins each title, until the principal has others. */
-const TOPIC_NAME = "BIONIC_NTFY_TOPIC";
+export const TOPIC_NAME = "BIONIC_NTFY_TOPIC";
 const TITLE_PREFIX = "bionic";
 
 /** What is kept of a topic and the word sent to it. A phone may write the word's first letter large, so letter case and blanks do not count. */
@@ -62,7 +62,7 @@ export interface Machine {
   readonly plugins: readonly InstalledPlugin[] | null;
   readonly programs: Readonly<Record<Program, There>>;
   /** Whether notebooklm's own skill is among the principal's. Its program is of no use to Claude without it. */
-  readonly notebookSkill: boolean;
+  readonly notebookSkill: There;
   readonly disk: OnDisk;
   /** Null where the file is there and cannot be read as settings. */
   readonly settings: ClaudeSettings | null;
@@ -110,7 +110,7 @@ export function offersOn(machine: Machine): readonly SetupOffer[] {
 
 function toolState(name: DependencyName, { plugins, programs, notebookSkill, settings, disk }: Machine): State {
   const there = isPlugin(name) ? (plugins === null ? "not-known" : pluginNamed(name, plugins) !== undefined) : programThere(name);
-  return there === true ? DONE : { state: there === false ? "to-do" : "not-known", changes: toInstall(name, plugins, disk) };
+  return there === true ? DONE : { state: there === false ? "to-do" : "not-known", changes: toInstall(name, plugins, disk, isPlugin(name) ? there : programs[name]) };
 
   function programThere(program: Program): There {
     const found = programs[program];

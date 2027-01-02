@@ -137,6 +137,9 @@ export const REMOTE = "origin";
 export const MERGED_IN = "MERGE_HEAD";
 
 export const COMMANDS = {
+  /** What git says of its own version, the same in every folder. */
+  version: (folder: string) => command(folder, ["version"], (out) => only(out, (line) => (line.startsWith("git version ") ? line : undefined))),
+
   /** The top of the worktree a folder lies in. */
   top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"], (out) => only(out, (line) => (isAbsolute(line) && isWhole(line) ? line : undefined))),
 

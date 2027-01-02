@@ -86,6 +86,7 @@ type Sample = readonly [command: GitCommand<unknown>, gives: unknown, before?: (
 function samples({ clone, bare, place, folder, first, main, task, clash }: Repository): Readonly<Record<keyof typeof COMMANDS, readonly Sample[]>> {
   const landing = folder("landing");
   return {
+    version: [[COMMANDS.version(clone), spawnSync("git", ["--version"], { encoding: "utf8" }).stdout.trimEnd()]],
     top: [[COMMANDS.top(folder("behind")), folder("behind")]],
     settings: [[COMMANDS.settings(clone), settingsOf(clone)]],
     nested: [[COMMANDS.nested(clone), []]],
@@ -826,6 +827,7 @@ describe("EDGE", () => {
   const line = { raw: "" };
   /** For each command that reads what git prints: what it usually prints, and beside it texts that hold a line it never prints, with that line. */
   const READS: Readonly<Record<keyof typeof COMMANDS, null | { readonly usual: string; readonly odd: readonly (readonly [text: string, line: string])[] }>> = {
+    version: { usual: "git version 2.50.1 (Apple Git-155)\n", odd: [["2.50.1\n", "2.50.1"], ["git version 2.50.1", "git version 2.50.1"], ["", ""]] },
     top: { usual: "/a b/c\n", odd: [["a/b\n", "a/b"], ["/a\uFFFD\n", "/a\uFFFD"], ["/a", "/a"], ["/a\n/b\n", "/a\n/b\n"], ["", ""]] },
     settings: {
       usual: "unknown\0file:/Library/git-core/gitconfig\0credential.helper\nosxkeychain\0system\0file:/etc/gitconfig\0a.b\nc\0local\0file:.git/config\0filter.a\nb\0worktree\0file:/w\0x.Y z.v\0",
@@ -897,7 +899,7 @@ describe("EDGE", () => {
   test("a line git never prints is the refusal, and no value comes out of what stands round it", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
-      top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
+      version: COMMANDS.version("/"), top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), commitsMadeIn: COMMANDS.commitsMadeIn("/"), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
       sizesAt: COMMANDS.sizesAt("/", { commit: some }), sizesInIndex: COMMANDS.sizesInIndex("/"), branchAt: COMMANDS.branchAt("/"), branchesAndTags: COMMANDS.branchesAndTags("/"), pushSettings: COMMANDS.pushSettings("/"), tagsOf: COMMANDS.tagsOf("/", { branch: "a", head: some }),

@@ -4,6 +4,7 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 import { paragraphs } from "../core/text/paragraphs.ts";
 import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
+import { EVENT_NAMES } from "../events/table.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
 import { type OnHeard, startsKept } from "../operations/activation.ts";
 import { projectOf } from "../operations/checkout.ts";
@@ -30,14 +31,14 @@ async function openStore(environment: Environment): Promise<Result<{ readonly st
 }
 
 /** An event's entrance is asked first, so a tool of the same name would never be reached. */
-function answerWith(store: Store, timers: OnHeard): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
+function answerWith(store: Store, timers: OnHeard): (call: IncomingCall, unwanted: AbortSignal, version: string | null) => Promise<Answer | null> {
   const means = { clock, store };
   const [late, starts] = [lateEntries(means), startsKept(means)];
   const heard: OnHeard = (event) => { starts(event); timers(event); };
-  return async (call, unwanted) => {
+  return async (call, unwanted, version) => {
     const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, late, heard);
     if (ofEvent !== null) return ofEvent;
-    const ofTool = await answerToolCall(call, means, unwanted);
+    const ofTool = await answerToolCall(call, { version, events: EVENT_NAMES }, means, unwanted);
     return ofTool === null ? null : { text: paragraphs(ofTool.says), failed: ofTool.failed };
   };
 }
