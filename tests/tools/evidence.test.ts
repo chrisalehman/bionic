@@ -214,9 +214,9 @@ describe("evidence add, a walk", () => {
     expect(await twice(where, OF_PAYMENTS, "evidence_add", GIVEN)).toEqual([answers, answers]);
     const both = [entry(where, ["AC-2"], { passed: false }), entry(where, ["AC-1"])];
     expect(walks(where)).toEqual([...both, ...both]);
-    expect([await stands(where, "AC-1"), await stands(where, "AC-2"), await stands(where, "AC-3")]).toEqual([
-      expect.stringContaining("It is met, shown by a walk"), expect.stringContaining("It is not met: a walk"), expect.stringContaining("Nothing shows yet"),
-    ]);
+    expect(await stands(where, "AC-1")).toContain("It is met, shown by a walk");
+    expect(await stands(where, "AC-2")).toContain("It is not met: a walk");
+    expect(await stands(where, "AC-3")).toContain("Nothing shows yet");
   }, LIMIT);
   test("one that only refutes, and one that says nothing of any, are each one walk", async () => {
     const where = atWork();
@@ -401,9 +401,6 @@ describe("evidence check", () => {
     const pageOf = (where: World, question: string, ...more: readonly string[]): readonly string[] => [`reviewed: ${headOf(where)}..${headOf(where)}`, `question: ${question}`, "scope: whole", ...more];
     const CLEAN = ["result: pass", "causes: 0"];
     const CAUSE = ["result: flag", "causes: 1", "cause: 1 S2 on It leaks", "finding: 1 a.ts:3 the wall is thin", "met-by: 1 whoever fills it", "by-mistake: 1 no", "sentence: 1 The pond leaks.", "shown: 1 sh fill.sh"];
-    const faulty = <Name extends "review-record-says-what-it-read" | "review-cause-is-told-whole" | "review-result-follows-from-what-it-found">(rule: Name, where: World, facts: Omit<FactsByRule[Name], "file">): Answer =>
-      // The facts of each of the three are these beside the file.
-      not(ruled(rule, { file: onDisk(where, PAGE), ...facts } as FactsByRule[Name]));
 
     test("one with its form is held to be a review of the question it says, and after the core was started again it is so again", async () => {
       const where = atWork();
@@ -417,15 +414,15 @@ describe("evidence check", () => {
       const where = atWork();
       const nothing = { of: "", says: "", against: "" };
       document(where, PAGE, ...pageOf(where, "evidence", ...CLEAN));
-      expect(await ask(where, "evidence_check", { record: PAGE, kind: "adversarial" })).toEqual(faulty("review-record-says-what-it-read", where, { fault: "other-question", of: "question", says: "evidence", against: "adversarial" }));
+      expect(await ask(where, "evidence_check", { record: PAGE, kind: "adversarial" })).toEqual(not(ruled("review-record-says-what-it-read", { file: onDisk(where, PAGE), fault: "other-question", of: "question", says: "evidence", against: "adversarial" })));
       document(where, PAGE, "All is well.");
-      expect(await ask(where, "evidence_check", { record: PAGE, kind: "evidence" })).toEqual(faulty("review-record-says-what-it-read", where, { ...nothing, fault: "no-range" }));
+      expect(await ask(where, "evidence_check", { record: PAGE, kind: "evidence" })).toEqual(not(ruled("review-record-says-what-it-read", { ...nothing, file: onDisk(where, PAGE), fault: "no-range" })));
       document(where, PAGE, ...pageOf(where, "structure", ...CLEAN, "check: reuse PASS it is so"));
       expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("structure-review-answers-every-check", { file: onDisk(where, PAGE), checks: CHECKS.slice(1), calls: [] })));
       document(where, PAGE, ...pageOf(where, "evidence", "result: pass"));
-      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(faulty("review-cause-is-told-whole", where, { ...nothing, fault: "no-count" }));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("review-cause-is-told-whole", { ...nothing, file: onDisk(where, PAGE), fault: "no-count" })));
       document(where, PAGE, ...pageOf(where, "evidence", "result: flag", "causes: 0"));
-      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(faulty("review-result-follows-from-what-it-found", where, { ...nothing, fault: "other-result", says: "flag", against: "pass" }));
+      expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("review-result-follows-from-what-it-found", { ...nothing, file: onDisk(where, PAGE), fault: "other-result", says: "flag", against: "pass" })));
       document(where, PAGE, ...pageOf(where, "evidence", ...CAUSE, "AC-1: refuted, it leaks"));
       expect(await ask(where, "evidence_check", { record: PAGE })).toEqual(not(ruled("refuted-criterion-has-its-cause", { file: onDisk(where, PAGE), criteria: ["AC-1"] })));
     }, LIMIT);

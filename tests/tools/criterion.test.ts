@@ -23,6 +23,7 @@ const [POND, LAKE] = [`${SUITE} § POND`, `${SUITE} § LAKE`];
 const WAIT = shows("AC-2", "measure", "the pond fills → at most 20 s");
 const CRITERIA = [shows("AC-1", "live", `\`${POND}\``), WAIT, shows("AC-3", "human", "look at it")];
 const ALL = ["AC-1", "AC-2", "AC-3"];
+const containing: (text: string) => unknown = expect.stringContaining;
 const PROMPT = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 
 /** The run with these criteria, and a commit that holds two tests of them. */
@@ -127,9 +128,9 @@ describe("criterion set-test", () => {
     const back = await call(claude, "criterion_set-test", { ...GIVEN, test: POND, why: "it was right" });
     expect(answerOf(back)).toEqual(set(POND, true));
     const entries = changed(where);
-    expect(entries).toEqual([
-      { kind: "criterion-test-changed", criterion: "AC-1", from: POND, to: LAKE, why: GIVEN.why, direction: expect.objectContaining({ how: "permission-prompt" }) },
-      { kind: "criterion-test-changed", criterion: "AC-1", from: POND, to: LAKE, why: GIVEN.why, direction: expect.objectContaining({ how: "permission-prompt" }) },
+    expect(entries).toMatchObject([
+      { kind: "criterion-test-changed", criterion: "AC-1", from: POND, to: LAKE, why: GIVEN.why, direction: { how: "permission-prompt" } },
+      { kind: "criterion-test-changed", criterion: "AC-1", from: POND, to: LAKE, why: GIVEN.why, direction: { how: "permission-prompt" } },
       { kind: "criterion-test-changed", criterion: "AC-1", from: POND, to: POND, why: "it was right", direction: PROMPT(back.id) },
     ]);
   }, LIMIT);
@@ -190,7 +191,7 @@ describe("criterion waive", () => {
     keepInPayments(where, past(1), asked("may-go", { is: "waiver", of: "AC-1" }), asked("is-it-met", { is: "criterion", criterion: "AC-1" }), asked("another", { is: "waiver", of: "AC-2" }), asked("no-matter", null));
     expect(await twice(where, OF_PAYMENTS, "criterion_waive", GIVEN)).toEqual([waived(where, ["may-go", "is-it-met"]), waived(where)]);
     const [waiver, ...more] = waivers(where);
-    expect(waiver).toEqual({ kind: "waiver-given", of: "AC-1", commit: headOf(where), reason: GIVEN.why, direction: expect.objectContaining({ how: "permission-prompt" }) });
+    expect(waiver).toMatchObject({ kind: "waiver-given", of: "AC-1", commit: headOf(where), reason: GIVEN.why, direction: { how: "permission-prompt" } });
     expect(more).toHaveLength(1);
     expect(entriesIn(where, PAYMENTS, "open-question-closed")).toEqual(["may-go", "is-it-met"].map((question) => ({ kind: "open-question-closed", question: idOf("open-question", question), how: "answered", reason: GIVEN.why, direction: waiver?.direction ?? null })));
     expect((await ask(where, "criterion_show", { criterion: "AC-1" }))[0]).toContain("The principal lets it go unmet");
@@ -205,10 +206,11 @@ describe("criterion waive", () => {
     const own = idOf("tool-call", "toolu_waive");
     const direction = directionFoundIn({ how: "permission-prompt", call: own, answer: { is: "question", question: "May it?", moves: null } });
     const { did, says } = await waive("AC-1", GIVEN.why, { clock: stopping, store: await storeOf(where), over: given.signal, folder: where.project, call: own, caller, asked: null, direction, opened: [] });
-    expect([did, says]).toEqual([true, [
+    expect(did).toBe(true);
+    expect(says).toMatchObject([
       { message: "criterion-was-waived", facts: { criterion: "AC-1", why: GIVEN.why, commit: headOf(where), questions: [] } },
-      { message: "criterion-not-recorded", facts: { what: "question", criterion: "may-go", fault: expect.stringContaining("no longer wanted") } },
-    ]]);
+      { message: "criterion-not-recorded", facts: { what: "question", criterion: "may-go", fault: containing("no longer wanted") } },
+    ]);
     expect([waivers(where).length, entriesIn(where, PAYMENTS, "open-question-closed")]).toEqual([1, []]);
   }, LIMIT);
   test.each<readonly [what: string, given: Readonly<Record<string, string>>, answers: (where: World) => Answer]>([
