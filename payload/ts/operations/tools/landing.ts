@@ -50,7 +50,7 @@ import { readAnyText } from "../../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
 import { holds } from "../../system/paths.ts";
 import { addAndRead } from "../added.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { ask, askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
@@ -153,10 +153,8 @@ export async function setCheck({ given: { commit: named }, ...called }: Called &
   const isHeld = commit.value === null || head.value === null ? false : await ask(COMMANDS.isHeldBy(project, { commit: commit.value, by: head.value }));
   const refused = consult(FROM_THE_BRANCH, { branch, named: named ?? head.value ?? "", head: head.value, isHeld }, openedIn(FROM_THE_BRANCH, called), "never");
   if (refused.length > 0 || commit.value === null) return not(...refused);
-  const { direction } = called;
-  if (direction === null) throw new Error("the checks were to be read from another commit and the principal was not asked");
 
-  const fault = await added(run, { kind: "setting-chosen", setting: CHECKS_FROM, value: commit.value, direction }, called);
+  const fault = await added(run, { kind: "setting-chosen", setting: CHECKS_FROM, value: commit.value, direction: directed(called) }, called);
   return fault ?? did({ message: "landing-checks-set", facts: { commit: commit.value, hasCheck: !isBlank(configuration.values["release-check"] ?? "") } });
 }
 
