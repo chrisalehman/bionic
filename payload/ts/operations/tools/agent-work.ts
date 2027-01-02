@@ -8,7 +8,7 @@ import { parseMinutes } from "../../core/text/span.ts";
 import { filesIn, readBrief } from "../../domain/agents/brief-reader.ts";
 import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../../domain/agents/briefs.ts";
 import { agentName, agentsHeld, filesHeld, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
-import { binds } from "../../domain/agents/instructions.ts";
+import { binds, boundBy } from "../../domain/agents/instructions.ts";
 import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noRulingForAgentNotReached, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import { readPlan, soundOf } from "../../domain/plan/reader.ts";
@@ -307,7 +307,7 @@ export async function rulingsFor(given: string, called: Called): Promise<ToolAns
   const agent = entry.joined?.agent ?? null;
   const told = instructions.filter((one) => binds(one, { task: entry.task, agent })).map((one) => ({
     message: "ruling-of-agent", facts: {
-      ruling: one.instruction, words: one.words, to: one.agent !== null ? "the-agent" : one.task !== null ? "the-task" : "every-agent",
+      ruling: one.instruction, words: one.words, ...boundBy(one),
       byPrincipal: one.direction !== null, isShown: agent !== null && one.shownTo.has(agent),
     },
   }) as const);

@@ -679,18 +679,22 @@ describe("agent rule", () => {
     expect((await asked("filler"))[0]).toBe("asked");
     expect(given(one)).toEqual([]);
   }, LIMIT);
-  test("what is promised is what happens: the agent is shown it as it commits", async () => {
+  test("what is promised is what happens: the agent is told it with its next tool call, and once", async () => {
     const one = underWay();
-    start(one, "digger", { task: "T1" });
+    const digger = start(one, "digger", { task: "T1" });
     start(one, "filler", { task: "T2", closed: "ended" });
     keepLines(one, ["{}"], EARLIER);
     await using claude = inSession(one, SESSION);
     const sessions = [EARLIER];
     const [words] = await answer(claude, "agent_rule", { agent: "digger", ...RULED });
-    expect(words).toContain("It is shown the ruling when it next commits");
+    expect(words).toContain("It is told the ruling with its next tool call");
     expect(words.endsWith(message("agent-perhaps-taken-over", { agent: "digger", sessions }))).toBe(true);
-    expect((await answer(claude, "agent_rule", { agent: "filler", ...RULED }))[0]).toContain("It is shown the ruling only once it is set to work again and commits");
+    expect((await answer(claude, "agent_rule", { agent: "filler", ...RULED }))[0]).toContain("It is told the ruling only once it is set to work again");
     expect(await answer(claude, "agent_rule", { agent: "nobody", ...RULED })).toEqual(not(ruled("no-change-to-unlisted-agent", { agent: "nobody" }), message("agents-not-read", { sessions })));
+    const reads = async (id: string): Promise<readonly string[]> =>
+      (await claude.happened("PostToolUse", "Read", { ...digger, tool_use_id: id, tool_input: { file_path: join(one.project, "a.ts") }, tool_response: {} })).context;
+    expect([await reads("toolu_r1"), await reads("toolu_r2")]).toEqual([[ruled("instruction-is-told-to-its-agent", { instructions: [`I1: ${TEXT}`] })], []]);
+    expect(await answer(claude, "agent_rulings", { agent: "digger" })).toEqual(done(message("ruling-of-agent", { ruling: "I1", words: TEXT, to: "task", of: "T1", byPrincipal: false, isShown: true }), message("agents-not-read", { sessions })));
   }, LIMIT);
   test("over an objection nothing is recorded until it is kept with a reason, and a reason is taken over an objection alone", async () => {
     const one = underWay();
@@ -736,7 +740,7 @@ describe("agent rule", () => {
 });
 
 describe("agent rulings", () => {
-  const line = (ruling: string, more: Partial<FactsByMessage["ruling-of-agent"]> = {}): string => message("ruling-of-agent", { ruling, words: TEXT, to: "the-agent", byPrincipal: false, isShown: false, ...more });
+  const line = (ruling: string, more: Partial<FactsByMessage["ruling-of-agent"]> = {}): string => message("ruling-of-agent", { ruling, words: TEXT, to: "agent", of: idFor("digger"), byPrincipal: false, isShown: false, ...more });
   const none = (agent: string): string => message("no-rulings-for-agent", { agent, run: RUN });
   const PROMPT = { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } as const;
   const DIGGER = idOf("agent", idFor("digger"));
@@ -752,7 +756,7 @@ describe("agent rulings", () => {
       { kind: "instruction-ended", instruction: idOf("instruction", "I4"), how: "withdrawn", home: null, direction: null },
       { kind: "instruction-shown", instruction: idOf("instruction", "I1"), agent: DIGGER },
     ]);
-    const [toTask, toEvery] = [{ to: "the-task" }, { to: "every-agent", byPrincipal: true }] as const;
+    const [toTask, toEvery] = [{ to: "task", of: "T1" }, { to: "every-agent", of: "", byPrincipal: true }] as const;
     const all = done(line("I1", { ...toTask, isShown: true }), line("I2", toEvery), line("I3"));
     expect(await twice(one, SESSION, "agent_rulings", { agent: "digger" })).toEqual([all, all]);
     await using claude = inSession(one, SESSION);
