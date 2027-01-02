@@ -10,6 +10,11 @@ const permission = id("permission");
 const opinion = id("opinion");
 const question = id("open-question");
 const ruling = id("ruling");
+/**
+ * Whether a landing goes through the landing queue or is made by hand. It is settled when the landing is prepared: the program may end
+ * before it adds the entry, and the reader that adds it then knows of the landing only what was prepared.
+ */
+const wayToLand = oneOf("queue", "by-hand");
 
 const shape = members({
   ...entryHead,
@@ -66,8 +71,8 @@ const shape = members({
     "task-dropped": { task, reason: text, direction: orNull(direction) },
     "task-ready": { task, commit },
     /** The commit a landing would move the working branch to, and the head of that branch it was made on. */
-    "landing-prepared": { task, commit, base: commit },
-    "landed": { task, commit },
+    "landing-prepared": { task, commit, base: commit, how: wayToLand },
+    "landed": { task, commit, how: wayToLand },
     "landing-returned": { task, reason: text },
 
     // ---- evidence and reviews

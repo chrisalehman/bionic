@@ -136,6 +136,19 @@ describe("DIRECTION", () => {
   });
 });
 
+describe("WAY-TO-LAND", () => {
+  test("a landing says which of the two ways it goes from when it is prepared, and one that does not say it is a damaged line", () => {
+    expectTypeOf<Of<"landed">["how"]>().toEqualTypeOf<"queue" | "by-hand">();
+    expectTypeOf<Of<"landing-prepared">["how"]>().toEqualTypeOf<"queue" | "by-hand">();
+    for (const kind of ["landing-prepared", "landed"] as const) {
+      const { index, whole } = only(kind);
+      expect(whole.entry).toMatchObject({ kind, how: "queue" });
+      for (const none of [undefined, null, "", "git", "no-files"]) expect(without(index, withMember("how", none))).toEqual(lostAt(index, whole, "entry.how"));
+      expect(without(index, withMember("how", "by-hand")).damaged).toEqual([]);
+    }
+  });
+});
+
 describe("COMMIT", () => {
   test("a commit is kept by its whole name alone: one named by a branch or shortened is a damaged line", () => {
     const named = entries.flatMap((whole, index) => ("commit" in whole.entry && whole.entry.commit !== null ? [{ index, whole, commit: whole.entry.commit }] : []));

@@ -70,6 +70,10 @@ export function timestampAt(seconds: number): Result<Timestamp, { readonly why: 
 
 /** The seconds from the start of 1970. The time between two timestamps is the difference of two of these. */
 export const secondsOf = (timestamp: Timestamp): number => secondsAt(timestamp);
+/** Below nought where the second is the earlier one. */
+export const secondsBetween = (from: Timestamp, to: Timestamp): number => secondsOf(to) - secondsOf(from);
+/** The nearest whole minute, and the later one of two as near. */
+export const wholeMinutes = (seconds: number): number => Math.floor(seconds / 60 + 0.5);
 
 /** A moment past the last year the form can write stays where it was. */
 export function later(from: Timestamp, seconds: number): Timestamp {
