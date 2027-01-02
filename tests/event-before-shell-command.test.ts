@@ -72,6 +72,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "an agent's start was reported without its id": { command: "echo one > a.txt", entries: [{ kind: "agent-started-without-id" }], refused: [["no-command-with-agents-not-told-apart", { since: at(2) }]] },
   "an agent of a read-only role commits": { command: "git commit -m x", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
   "an agent of a read-only role merges": { command: "git merge trunk", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
+  "an agent of a read-only role picks a commit": { command: "git cherry-pick trunk", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
   "an agent of a read-only role commits in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x`, by: { type: "bionic:critic" }, then: anotherRepository },
   "an agent of a read-only role looks": { command: "git log -1", by: { type: "bionic:critic" } },
   "a writer whose start is not recorded commits": { command: "git commit -m x", by: { type: WRITER }, refused: [["no-command-without-recorded-start", { agent: "a1" }]] },
@@ -114,6 +115,8 @@ const CASES: Readonly<Record<string, Case>> = {
   "a commit under a plan nobody approved": { command: "git commit -m x", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "a commit where no run is begun": { command: "git commit -m x", noRun: true },
   "a commit whose folder nobody can tell": { command: "cd \"$D\" && git commit -m x", refused: [["commit-lands-where-it-can-be-told", { why: "move-not-followed" }]] },
+  // The step and the instructions are asked of `git commit` alone. Who the caller is counts for each of them.
+  "what else of git's makes a commit, under a plan nobody approved": { command: "git merge trunk; git cherry-pick trunk; git revert --no-edit HEAD; git rebase trunk; git am a.patch", unapproved: true },
   "a commit typed in the project, whose option names another repository": { command: ({ claudeHome }) => `git --git-dir=${claudeHome}/.git commit -m x`, unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "a commit in another repository, which an option names as well": { command: ({ claudeHome }) => `git -C ${claudeHome} --git-dir=.git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
   "a commit in the home folder, which the command names by its variable": { command: "git -C $HOME commit -m x", unapproved: true, env: { HOME: "/usr" } },
@@ -167,6 +170,7 @@ const CASES: Readonly<Record<string, Case>> = {
   // an instruction
   "an agent commits under an instruction it was not shown": { command: "git -C .worktrees/w1 commit -m x", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER], refused: [["no-commit-under-unread-instructions", { instructions: ["1: dig deeper"] }]] },
   "an agent commits under one it was shown": { command: "git -C .worktrees/w1 commit -m x", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER, { kind: "instruction-shown", instruction: idOf("instruction", "1"), agent: idOf("agent", "a1") }] },
+  "an agent picks a commit under one it was not shown": { command: "git -C .worktrees/w1 cherry-pick trunk", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER] },
   "an agent runs another command under one it was not shown": { command: "ls", by: ownsW1, worktrees: OF_T1, run: [...AT_WORK, DEEPER] },
 
   // of several that speak each is told, in their order

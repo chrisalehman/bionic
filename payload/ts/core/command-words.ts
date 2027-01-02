@@ -142,7 +142,7 @@ interface Waiting {
 }
 
 /** Made when it is first asked for. Of many texts in each other, each would else be copied once for each level. */
-function once<Made>(make: () => Made): () => Made {
+export function once<Made>(make: () => Made): () => Made {
   let made: { readonly one: Made } | undefined;
   return () => (made ??= { one: make() }).one;
 }
