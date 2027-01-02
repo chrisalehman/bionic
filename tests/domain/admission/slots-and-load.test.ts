@@ -4,9 +4,10 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentId, ProcessIdentity, SessionId, ToolCallId } from "../../../payload/ts/core/ids.ts";
+import type { MachineNow } from "../../../payload/ts/domain/admission/capacity.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import * as declared from "../../../payload/ts/domain/admission/slot-rules.ts";
-import { coresHeld, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
+import { coresHeld, isShortFor, slotsOf, timesOfCommands, writersAtWork } from "../../../payload/ts/domain/admission/slots.ts";
 import { placesTaken } from "../../../payload/ts/domain/admission/who-starts.ts";
 import type { Slot, SlotRequest } from "../../../payload/ts/domain/admission/types.ts";
 import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
@@ -61,6 +62,7 @@ const command = (name: string, more?: Asked): AdmissionEntry => asks(name, { kin
 const joined = (name: string, by: string, seconds = 2): AdmissionEntry => added(seconds, { kind: "reservation-joined", request: id(name), agent: agent(by) });
 const lapsed = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "reservation-lapsed", request: id(name) });
 const givenBack = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "slot-given-back", request: id(name) });
+const seen = (name: string, seconds: number, room: Room): AdmissionEntry => added(seconds, { kind: "room-seen", request: id(name), room });
 const dead = (name: string, seconds = 60): AdmissionEntry => added(seconds, { kind: "holder-dead", request: id(name) });
 /** Each slot by its request, and what it is. */
 const isIn = (entries: readonly AdmissionEntry[]): readonly string[] => slotsOf(entries).map((slot) => `${slot.request.request} ${slot.is}`);
@@ -71,7 +73,7 @@ describe("the slots of a record", () => {
   const told = (slot: Slot | undefined): unknown => slot;
   test("a request for an agent's start is a reservation until the agent is joined, and then its slot", () => {
     const asked: SlotRequest = { at: at(0), request: id("a"), work: { kind: "agent-start", session: SESSION, call: call("call-a") }, harness: HOST, cores: 1, room: THREE };
-    expect(told(slotsOf([start("a")])[0])).toEqual({ is: "reserved", request: asked });
+    expect(told(slotsOf([start("a")])[0])).toEqual({ is: "reserved", request: asked, seenAt: at(0) });
     expect(told(slotsOf([start("a"), joined("a", "a1")])[0])).toEqual({ is: "held", request: asked, joined: { at: at(2), request: id("a"), agent: agent("a1") } });
   });
   test("a heavy command is a reservation that no agent joins, and a message a slot at once", () => {
@@ -142,8 +144,24 @@ describe("request-let-in-at-its-place", () => {
     ["one that waits behind one that was not let in", [command("a", { cores: 2 }), command("x", { cores: 2 }), command("r", { cores: 1 })], "no-room"],
     ["one that lapsed before it was asked about", [start("r"), lapsed("r")], "over"],
     ["one that is not in the record", [...BEFORE], "over"],
+    ["one that saw more room while it waited", [...BEFORE, start("x"), start("r"), seen("r", 2, { inUse: 2, capacity: 8 })], "let-in"],
+    ["one that saw room and then less", [start("r"), seen("r", 2, THREE), seen("r", 4, { inUse: 8, capacity: 8 })], "no-room"],
+    ["one that could no longer read the cores in use", [...BEFORE, start("r"), seen("r", 2, null)], "not-measured"],
+    ["one whose neighbour saw more room", [...BEFORE, start("x"), start("r"), seen("x", 2, { inUse: 2, capacity: 8 })], "no-room"],
+    ["one that saw room once it was over", [start("r"), lapsed("r"), seen("r", 61, THREE)], "over"],
   ] as const) test(`${what}: ${is}`, () => expect(answer(entries, "r")).toBe(is));
 
+  test("one that looks again keeps its place before those that came after it", () => {
+    const record = [...BEFORE, start("r", { cores: 3 }), start("z"), seen("r", 2, { inUse: 2, capacity: 8 })];
+    expect([answer(record, "r"), answer(record, "z")]).toEqual(["let-in", "no-room"]);
+  });
+  test("whether so many cores are short of the room there is is what the place of a request says", () => {
+    const now = (inUse: number, promised: number): MachineNow => ({ cores: 8, settings: { sharePercent: 100, coresKeptBack: 0 }, load: { cores: { at: at(0), cores: inUse, overSeconds: 2 }, memoryUsedPercent: 10 }, memoryWithoutBionic: null, promised });
+    for (const [inUse, promised, cores] of [[0, 0, 9], [8, 0, 1], [7.5, 0, 9], [5, 2, 1], [5, 2, 1.5], [5, 0, 1], [0, 8, 1], [9, 1, 1]] as const) {
+      const record = [...(promised === 0 ? [] : [start("a", { cores: promised })]), command("r", { cores, room: { inUse, capacity: 8 } })];
+      expect([inUse, promised, cores, isShortFor(cores, now(inUse, promised))]).toEqual([inUse, promised, cores, answer(record, "r") === "no-room"]);
+    }
+  });
   test("once let in, no later entry of the record puts it out but its own end", () => {
     const record = [...BEFORE, start("r")];
     for (const later of [start("z", { cores: 50 }), joined("a", "a1"), givenBack("b"), dead("a"), joined("r", "r1")]) {
@@ -382,6 +400,11 @@ describe("reservations-lapse", () => {
   test("one stands to the last second of its life, and where the clock was put back", () => {
     expect(over([start("a")], RESERVATION_SECONDS)).toEqual([]);
     expect(over([start("a")], -500)).toEqual([]);
+  });
+  test("the life of one that waited for room begins when it last saw the room, which is when it may have been let in", () => {
+    const record = [command("c"), seen("c", 2, THREE), seen("c", 20, THREE)];
+    expect(over(record, 20 + RESERVATION_SECONDS)).toEqual([]);
+    expect(over(record, 21 + RESERVATION_SECONDS)).toEqual(["c"]);
   });
   test("one joined within its life is a slot, and no time ends it; nor the slot of a message", () => expect(over([start("a"), joined("a", "a1"), message("m", "b1")], 100_000)).toEqual([]));
   test("its life is longer than the age of any figure a yes may rest on, its measuring, and the time a program takes to show", () => expect(RESERVATION_SECONDS).toBe(35));

@@ -4,7 +4,7 @@
 import { isRooted, isWithin, pathIn, unfolded } from "../core/text/paths.ts";
 import type { Commit as TypedCommit, Staging } from "../domain/shell-command/types.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
-import { COMMANDS, type GitCommand, type SizedFile } from "../system/git.ts";
+import { COMMANDS, type GitCommand, MERGED_IN, type SizedFile } from "../system/git.ts";
 import { resolved, standing } from "../system/paths.ts";
 import { known } from "./checkout.ts";
 import { askOrThrow } from "./git-answers.ts";
@@ -31,7 +31,7 @@ export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }
   const manifest = top === null || head === null ? null : await askOrThrow(COMMANDS.fileAt(top, { commit: head, path: MANIFEST }));
   if (top === null || head === null || manifest === null || !isBionics(manifest.raw)) return NOTHING;
 
-  const merged = ofTask ? await askOrThrow(COMMANDS.commitAt(top, { name: "MERGE_HEAD" })) : null;
+  const merged = ofTask ? await askOrThrow(COMMANDS.commitAt(top, { name: MERGED_IN })) : null;
   const before = sizesOf(await answered(COMMANDS.sizesAt(top, { commit: merged ?? head })));
   const index = sizesOf(await answered(COMMANDS.sizesInIndex(top)));
   const unstaged = stages.length === 0 ? [] : (await answered(COMMANDS.status(top))).map(({ path }) => path);

@@ -1,5 +1,8 @@
 // What git answers whoever gathers what a rule is asked about, and how long it is waited for.
-import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { maskCommand } from "../core/mask.ts";
+import { type Result, succeeded } from "../core/result.ts";
+import { faultInWords, type FaultOfGit } from "../messages/fault-of-git.ts";
+import { askGit, type Commit, COMMANDS, type GitCommand, type NotAnswered, REMOTE } from "../system/git.ts";
 import { deadlineIn } from "../system/signals.ts";
 
 /** The longest one command of git's is waited for. */
@@ -14,12 +17,39 @@ export async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | nu
   return answer.ok ? answer.value : null;
 }
 
-/** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
-export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
+/** Why it did not, as a message says it. What git prints may hold a secret, such as the password in an address. */
+export function faultOfGit(error: NotAnswered): FaultOfGit {
+  const { why } = error;
+  if ("settings" in error) return { why, said: error.settings.map(({ name, file }) => `${name} in ${file}`).join(", ") };
+  return { why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
+}
+
+/** For whoever has no use for a refusal: git refused and git could not be asked both end the work here, and it throws with which it was, as a message says it. */
+export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
+  if (!answer.ok) throw new Error(faultInWords(faultOfGit(answer.error)));
+  return answer.value;
+}
+
+/** What it answers, where a refusal is an answer too, and is null: what is asked about may be gone. That it could not be asked is given back, for a tool to put into words. */
+export async function askOrFault<Gives>(command: GitCommand<Gives>): Promise<Result<Gives | null, NotAnswered>> {
+  const answer = await askInTime(command);
+  return !answer.ok && answer.error.why === "refused" ? succeeded(null) : answer;
+}
+/** For whoever asks whether a thing is there: null is git's refusal, which is its answer that it is not. Where git could not be asked nothing is known, so it throws. */
+export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
+  const answer = await askOrFault(command);
   if (answer.ok) return answer.value;
-  if (answer.error.why === "refused") return null;
   throw new Error(`no answer of git in ${command.folder}: ${answer.error.why}`);
+}
+
+/** Where a branch of this repository stands. Null where none is named, and where it has no commit. It fails where git does not say. */
+export const headOfBranch = async (main: string, branch: string | null): Promise<Result<Commit | null, NotAnswered>> =>
+  (branch === null ? succeeded(null) : askInTime(COMMANDS.commitAt(main, { name: `refs/heads/${branch}` })));
+/** The same for whoever goes on alike where git does not say: that is null too. */
+export async function headWhereKnown(main: string, branch: string | null): Promise<Commit | null> {
+  const head = await headOfBranch(main, branch);
+  return head.ok ? head.value : null;
 }
 
 interface Integration {
@@ -34,8 +64,8 @@ interface Integration {
 /** The commit at which the branch stands that a release goes to, as it was last fetched. A project without an `origin` has the local one alone. Null where git does not say. */
 export async function tipOfIntegration(main: string, { branch, neverFetched }: Integration): Promise<Commit | null> {
   const at = (start: string): Promise<Commit | null> => ask(COMMANDS.commitAt(main, { name: `${start}/${branch}` }));
-  const fetched = await at("refs/remotes/origin");
+  const fetched = await at(`refs/remotes/${REMOTE}`);
   if (neverFetched === "the-local-branch") return fetched ?? at("refs/heads");
-  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
+  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: REMOTE }));
   return !remote.ok ? null : remote.value === null ? at("refs/heads") : fetched;
 }

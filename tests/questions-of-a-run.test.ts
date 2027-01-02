@@ -74,8 +74,12 @@ async function said(...entries: readonly Entry[]): Promise<string> {
 const started = (task: typeof T1): Entry => ({ kind: "task-started", task, worktree: null });
 const landed = (task: typeof T1): Entry => ({ kind: "landed", how: "queue", task, commit: first });
 const dropped = (task: typeof T1): Entry => ({ kind: "task-dropped", task, reason: "not now", direction: null });
-const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null });
-const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", direction });
+const put1 = (decision: string): Entry => ({ kind: "decision-put", decision: idOf("decision", decision), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
+/** One put to hold a task whose own cell does not name it. */
+const holding = (...holds: readonly string[]): Entry => ({
+  kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: [], recommended: null, whole: { form: "yes-or-no", holds, undoing: "easy", undoingWhy: "it is a word", principle: null, facts: ["none"], why: "it is small", changed: null, yes: "it is painted", no: "it is not", recommends: "yes", grants: [] },
+});
+const ruled = (decision: string, direction: typeof PROMPT | null): Entry => ({ kind: "decision-ruled", decision: idOf("decision", decision), ruling: "1", settled: null, direction });
 const approved = (of: string, early = false, documents: readonly Digest[] = []): Entry => ({ kind: "approval-given", of, documents, commit: null, early, number: null, direction: PROMPT });
 const waived = (of: string): Entry => ({ kind: "waiver-given", of, commit: first, reason: "not this year", direction: PROMPT });
 /** Writes the page of one reading, and gives its entry. */
@@ -103,6 +107,7 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["a delivery", () => [asks({ is: "delivery" })], "entry run-closed; holds nothing"],
 
   ["a decision", () => [put1("D1"), asks(D1)], "principal; holds T1"],
+  ["a decision that was put to hold a task", () => [holding("T2"), asks({ is: "decision", decision: idOf("decision", "D2") })], "principal; holds T2"],
   ["a decision the principal ruled", () => [put1("D1"), asks(D1), ruled("D1", PROMPT)], "settled by decision-ruled; holds T1"],
   ["a decision the orchestrator ruled, for whose answer by the principal a task waits", () => [put1("D1"), asks(D1), ruled("D1", null)], "principal; holds T1"],
   ["the same once no such task is open", () => [put1("D1"), asks(D1), ruled("D1", null), started(T1), landed(T1)], "settled by decision-ruled; holds nothing"],
@@ -172,7 +177,7 @@ test("the passes of the reviews are spent once a question failed again after its
   const ofAnother = { ...diagnosed, question: "evidence" };
   expect((await open(...spent.slice(0, 2), ofAnother, ofAnother, ofAnother, ...spent.slice(5))).map(on)).toEqual(["settled by review-recorded", "entry diagnosis-recorded"]);
   expect((await open(...spent, waived("structure"))).map(on)[0]).toBe("settled by review-recorded");
-  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
+  expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, adds: null, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
 });
 
 test("only one that holds something and waits for the principal keeps the run from going on, and they come in the order they were asked", async () => {

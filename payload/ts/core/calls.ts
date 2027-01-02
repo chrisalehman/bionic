@@ -60,6 +60,8 @@ export type AgentStartCall =
     /** An agent's id or a name, as the call gave it. Null where it gave none. */
     readonly recipient: string | null;
     readonly message: RawText;
+    /** Whether it is text. An object of the harness's own protocol between agents is none, and its JSON is the message. */
+    readonly isText: boolean;
   };
 
 export interface TaskStopCall {

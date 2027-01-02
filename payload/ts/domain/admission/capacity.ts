@@ -16,14 +16,11 @@ const SHARE_PERCENT = 92;
 const CORES_KEPT_BACK = 1;
 /** A share outside 1 to 100 counts as none. */
 export const shareOf = ({ settings }: Machine): number => (settings !== null && settings.sharePercent >= 1 && settings.sharePercent <= 100 ? settings.sharePercent : SHARE_PERCENT);
-/** More than the machine has counts as none: the settings may have been made on another one. */
 export const canKeepBack = (kept: number, cores: number): boolean => kept <= cores;
+/** More than the machine has counts as none: the settings may have been made on another one. */
+export const keptBackOf = ({ cores, settings }: Machine): number => (settings !== null && canKeepBack(settings.coresKeptBack, cores) ? settings.coresKeptBack : CORES_KEPT_BACK);
 /** The cores bionic's share holds, less those kept back, and one where that leaves less. */
-export function coresForWork(machine: Machine): number {
-  const { cores, settings } = machine;
-  const kept = settings !== null && canKeepBack(settings.coresKeptBack, cores) ? settings.coresKeptBack : CORES_KEPT_BACK;
-  return Math.max(1, (shareOf(machine) * cores) / 100 - kept);
-}
+export const coresForWork = (machine: Machine): number => Math.max(1, (shareOf(machine) * machine.cores) / 100 - keptBackOf(machine));
 
 // ---- what is in use
 

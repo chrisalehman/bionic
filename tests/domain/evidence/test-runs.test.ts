@@ -10,7 +10,7 @@ import { sessionState } from "../../../payload/ts/domain/agents/session-state.ts
 import type { FactsIn } from "../../../payload/ts/domain/declared.ts";
 import { rules } from "../../../payload/ts/domain/evidence/rules.ts";
 import {
-  type CommitsSince, type EndOfShellCall, failedBefore, failedTestsAt, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, type MadeTestRun, type NamedTestRun, newestShowsNothing, resultOf, type SaidOfHead,
+  type CommitsSince, type EndOfShellCall, failedBefore, failedFirstIn, failedTestsAt, FAILING_COMMAND, fullTestRunsOf, headState, type HeadState, latestFullTestRun, type MadeTestRun, type NamedTestRun, newestRunAt, newestShowsNothing, resultOf, type SaidOfHead,
   shownFailure, showsAFailure, testRunAt, testRunEvidence, testRunsOf,
 } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import type { FullTestRun, ShownFailure, TestRun, TestRunEvidence } from "../../../payload/ts/domain/evidence/types.ts";
@@ -42,7 +42,7 @@ type Intended = Extract<TestRunEntry["entry"], { readonly kind: "test-run-intend
 type Reported = Extract<TestRunEntry["entry"], { readonly kind: "test-run-reported" }>;
 
 const intend = (call: string, second: number, state: State = CLEAN, other: Partial<Intended> = {}): TestRunEntry =>
-  ({ ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-intended", command: COMMAND, configuration: APPROVED, state, ...other } });
+  ({ ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-intended", command: COMMAND, typed: null, configuration: APPROVED, state, ...other } });
 const report = (call: string, second: number, as: "passed" | "failed", state: State = CLEAN, ran = COMMAND): TestRunEntry => {
   const said: Reported["report"] = as === "passed" ? { as } : { as, exitLine: "Exit code 1" };
   return { ...head(second), call: idOf("tool-call", call), entry: { kind: "test-run-reported", report: said, ran, state } };
@@ -245,6 +245,30 @@ const HEADS: readonly (readonly [string, readonly SaidOfHead[], HeadState])[] = 
   ["a run that failed after they did", [ran(red, []), over([]), ran(red, [])], { is: "failed", run: red }],
   ["their word on a commit of another branch", [ran(red, []), over("elsewhere")], { is: "failed", run: red }],
 ];
+describe("the newest run at a commit", () => {
+  const BOTH = [COMMAND, maskCommand({ raw: "bun test a.test.ts" })];
+  const at = { commands: BOTH, configuration: APPROVED, commit: A };
+  const of = (call: string, second: number, as: "passed" | "failed", state: State = CLEAN, other: Partial<Intended> = {}): MadeTestRun =>
+    ({ run: runOf(intend(call, second, state, other), report(call, second + 1, as, state)), shown: SHOWN });
+  const [FIRST, SECOND] = [of("one", 10, "failed"), of("two", 20, "passed", CLEAN, { command: maskCommand({ raw: "bun test a.test.ts" }) })];
+  test("is the last that showed something, whichever of the commands it was of", () => {
+    expect(newestRunAt(at, [FIRST, SECOND])).toEqual(SECOND);
+    expect(newestRunAt({ ...at, commands: BOTH.slice(0, 1) }, [FIRST, SECOND])).toEqual(FIRST);
+    expect(newestRunAt({ ...at, commands: [] }, [FIRST, SECOND])).toBeNull();
+    expect(newestRunAt(at, [FIRST, SECOND, { ...SECOND, shown: NONE }])).toEqual(SECOND);
+  });
+  test("is the last of all where none showed anything", () => {
+    const unshown: MadeTestRun = { ...SECOND, shown: NONE };
+    expect(newestRunAt(at, [unshown, { run: runOf(intend("three", 30)), shown: SHOWN }])?.run.call).toBe(idOf("tool-call", "three"));
+  });
+  test("is none of another commit's nor of another configuration, and one of a commit that could not be read where there is no better", () => {
+    const unread = of("four", 40, "passed", null);
+    expect(newestRunAt(at, [of("five", 50, "passed", { commit: B, clean: true }), of("six", 60, "passed", CLEAN, { configuration: idOf("digest", "2".repeat(64)) })])).toBeNull();
+    expect(newestRunAt(at, [unread])).toEqual(unread);
+    expect(newestRunAt(at, [FIRST, unread])).toEqual(FIRST);
+  });
+});
+
 describe("state-of-a-head", () => {
   test.each(HEADS)("%s", (_, said, state) => {
     expect(headState(said)).toEqual(state);
@@ -267,6 +291,14 @@ describe("the tests that failed at a commit", () => {
     expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts")] })).toBe(true);
     expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts")] })).toBe(false);
     expect(failedBefore(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts", B)] })).toBe(false);
+  });
+  test("failed first in the run where they were not", () => {
+    expect(failedFirstIn(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts", B)] })).toEqual(["b.test.ts"]);
+    expect(failedFirstIn(A, { evidence: [ofRun, earlier("a.test.ts"), earlier("b.test.ts")] })).toEqual([]);
+  });
+  test("are of the full test run that was recorded last, at whichever commit", () => {
+    expect(latestFullTestRun({ evidence: [ofRun, recorded(30, B, "full-test-run", "1 failed", ["c.test.ts"]), earlier("a.test.ts")] })).toEqual({ commit: B, failed: ["c.test.ts"] });
+    expect(latestFullTestRun({ evidence: [earlier("a.test.ts")] })).toBeNull();
   });
   test("were not where the run names none", () => {
     expect(failedBefore(A, { evidence: [recorded(10, A, "full-test-run", "it broke off"), earlier("a.test.ts")] })).toBe(false);

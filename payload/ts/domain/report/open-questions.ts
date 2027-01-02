@@ -46,7 +46,7 @@ function decisionBefore(starts: readonly TaskStart[]): WaitingReview["heldBy"] {
 /** A page as it was at each of its readings: what is recorded of a cause names one of them. */
 const digestsOf = (page: Reading["file"], { reviews }: RunState): ReadonlySet<Reading["digest"]> => new Set(reviews.flatMap((one) => (one.file === page ? [one.digest] : [])));
 /** The tasks that mend a cause of a page, those nobody does any more left out. */
-function tasksOf(cause: Pick<RecordedCause, "cause" | "resolution">, page: Reading["file"], run: RunState): readonly TaskId[] {
+export function tasksOf(cause: Pick<RecordedCause, "cause" | "resolution">, page: Reading["file"], run: RunState): readonly TaskId[] {
   const linked = saidOfACause(run.causeLinks, cause.cause, digestsOf(page, run)).map(({ task }) => task);
   return [...new Set([...cause.resolution?.task == null ? [] : [cause.resolution.task], ...linked])].filter((task) => stateOfTask(run, task).is !== "dropped");
 }

@@ -5,21 +5,32 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { succeeded } from "../payload/ts/core/result.ts";
 import { commandOfALandingCheck } from "../payload/ts/domain/landing/check.ts";
+import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { checkoutOf } from "../payload/ts/operations/checkout.ts";
+import { checkOfALanding } from "../payload/ts/operations/landings.ts";
 import { namedTestRun, testRunsKeptUnder } from "../payload/ts/operations/named-commands.ts";
+import { type RunUnderWay, runUnderWay } from "../payload/ts/operations/run-read.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import { git } from "./support/host.ts";
+import { SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { beginRun, committed, keepInRun, keepWorktree, repositoryWorld, RUN } from "./support/run-on-disk.ts";
+import { beginRun, committed, keepInRun, keepWorktree, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
+import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
 type Settings = Parameters<typeof namedTestRun>[0]["settings"];
 const head = (folder: string) => idOf("commit", git(folder, "rev-parse", "HEAD"));
 async function found(one: World, raw: string, settings: Settings, { folder = one.project, withRun = false }: { readonly folder?: string; readonly withRun?: boolean } = {}) {
   const checkout = checkoutOf({ folder: one.project, gitFolder: succeeded(one.git), claudeHome: one.claudeHome });
-  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? runOf(idOf("run", RUN), await storeOf(one)) : null) });
+  return namedTestRun({ command: { raw }, folder, checkout, settings, run: async () => (withRun ? underWay(one) : null) });
+}
+async function underWay(one: World): Promise<RunUnderWay> {
+  const store = await storeOf(one);
+  const run = await runOf(idOf("run", RUN), store);
+  if (run === null) throw new Error("no run was begun");
+  return runUnderWay(run, idOf("session", SESSION), store);
 }
 
 describe("NAMED", () => {
@@ -56,20 +67,57 @@ describe("NAMED", () => {
     for (const typed of [timed(next), timed(next, ` --pairs ${first.slice(0, 12)} start land`, "again")]) expect(await found(one, typed, {})).toMatchObject({ commit: next, worktree: "main-checkout" });
     for (const typed of ["tests/run.sh --timed", timed(first), timed(next, ` --pairs ${first.slice(0, 12)}`, "again"), `${timed(next)}; true`]) expect(await found(one, typed, {})).toBeNull();
   }, LIMIT);
-  test("the landing check of a landing that was prepared, by its two ends", async () => {
+  /** A landing of one task that was prepared in a worktree, under this configuration. */
+  function prepared(configuration: string) {
     const one = repositoryWorld();
-    const [base, next] = [head(one.project), idOf("commit", committed(one.project, { "a.ts": "" }))];
-    const settings = { "landing-command": "sh land.sh" };
-    const check = (of: { readonly base: typeof base; readonly commit: typeof base }): string => commandOfALandingCheck.decide({ ...of, releaseCheck: null, command: "sh land.sh" }) ?? "";
-    beginRun(one, at(0), "");
+    put(join(one.project, ".bionic/config.yaml"), configuration);
+    const [base, folder] = [head(one.project), keepWorktree(one, "w1", null, at(0))];
+    const commit = idOf("commit", committed(folder, { "a.ts": "" }));
+    beginRun(one, at(0), `---\ncanonical_sdlc_version: 15\nscale: wave\nintegration-branch: main\nbase-sha: ${base}\n---\n`);
     keepInRun(one, at(1), [
-      { kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }, { kind: "task-ready", task: idOf("task", "T1"), commit: next },
-      { kind: "landing-prepared", how: "queue", task: idOf("task", "T1"), commit: next, base },
+      { kind: "task-started", task: idOf("task", "T1"), worktree: idOf("worktree", "w1") }, { kind: "task-ready", task: idOf("task", "T1"), commit },
+      { kind: "landing-prepared", how: "queue", task: idOf("task", "T1"), commit, base },
     ]);
-    expect(await found(one, check({ base, commit: next }), settings, { withRun: true })).toMatchObject({ commit: next });
-    expect(await found(one, check({ base: next, commit: base }), settings, { withRun: true })).toBeNull();
-    expect(await found(one, check({ base, commit: next }), settings)).toBeNull();
-    expect(await found(one, check({ base, commit: next }), { ...settings, "release-check": "sh check.sh" }, { withRun: true })).toBeNull();
+    return { one, base, commit, folder };
+  }
+  test("the landing check of a landing that was prepared, by its two ends", async () => {
+    const { one, base, commit, folder } = prepared("landing-command: sh land.sh\n");
+    const check = (of: { readonly base: typeof base; readonly commit: typeof base }): string => commandOfALandingCheck.decide({ ...of, releaseCheck: null, command: "sh land.sh" }) ?? "";
+    expect(await found(one, check({ base, commit }), {}, { folder, withRun: true })).toMatchObject({ commit, worktree: "w1" });
+    expect(await found(one, check({ base: commit, commit: base }), {}, { folder, withRun: true })).toBeNull();
+    expect(await found(one, check({ base, commit }), {}, { folder })).toBeNull();
+  }, LIMIT);
+  test("the one that the release check is a part of, or is the whole of, in the folder it names alone", async () => {
+    for (const more of ["landing-command: sh land.sh\n", ""]) {
+      const { one, base, commit, folder } = prepared(`release-check: sh check.sh\n${more}`);
+      const under = await underWay(one);
+      const check = await checkOfALanding({ ...under, header: { integrationBranch: "main", base }, joined: { base, commit }, folder });
+      const command = valueOf(check).command ?? "";
+      expect([command.startsWith("sh -c "), command.includes("sh check.sh"), command.includes("BIONIC_LANDING_BASE="), command.includes(folder)]).toEqual([true, true, more !== "", true]);
+      expect(await found(one, command, {}, { folder, withRun: true })).toMatchObject({ commit, worktree: "w1" });
+      expect(await found(one, command, {}, { withRun: true })).toBeNull();
+      expect(await found(one, command.replace("sh check.sh", "true"), {}, { folder, withRun: true })).toBeNull();
+      expect(await found(one, command, {}, { folder })).toBeNull();
+    }
+  }, LIMIT);
+  test("the tests of a task, and one that failed in the latest full test run, each alone and as the checkout runs it", async () => {
+    const one = repositoryWorld();
+    const settings = { "test-command": "bun test", "test-files": ["*.test.ts"] };
+    const full = (...failed: readonly string[]): RunEntry["entry"] => ({ kind: "evidence-recorded", step: 4, name: "full-test-run", value: "failed", failed, commit: head(one.project), file: null });
+    beginRun(one, at(0), ["---", 'canonical_sdlc_version: "15"', "scale: wave", "rigor: double", "---", "## Tasks", "", "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      "| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts, tests/p.test.sh, a.test.ts | - |", ""].join("\n"));
+    keepInRun(one, at(1), [full("old.test.sh"), full("q.test.sh", "src/r.test.sh")]);
+    const isFound = (typed: string, folder = one.project) => found(one, typed, settings, { withRun: true, folder });
+    for (const typed of ["bash tests/p.test.sh && sh -c 'bun test a.test.ts'", "bash tests/q.test.sh", "bash src/r.test.sh"]) {
+      expect([typed, await isFound(typed)]).toEqual([typed, { folder: one.project, worktree: idOf("worktree", "main-checkout"), commit: head(one.project) }]);
+      expect([typed, await found(one, typed, settings)]).toEqual([typed, null]);
+    }
+    for (const typed of ["bash tests/p.test.sh", "sh -c 'bun test a.test.ts'", "bash tests/old.test.sh", "bash q.test.sh", "bash tests/q.test.sh 2>&1", "bash fill.sh"]) expect([typed, await isFound(typed)]).toEqual([typed, null]);
+    const worktree = keepWorktree(one, "w1", null, at(0));
+    committed(worktree, { "tests/run.sh": "takes --only" });
+    expect(await isFound("tests/run.sh --only q.test.sh", worktree)).toMatchObject({ worktree: "w1" });
+    expect(await isFound("tests/run.sh --only q.test.sh")).toBeNull();
+    expect(await isFound("bash tests/q.test.sh", worktree)).toBeNull();
   }, LIMIT);
 });
 

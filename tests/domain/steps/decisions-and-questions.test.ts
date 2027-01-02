@@ -378,7 +378,7 @@ rule(on.answerIsOneOfTheDecisions, wordings["answer-is-one-of-the-decisions"], [
   ["an option it has not", answering(answered(3), TWO), { decision: "D7", answer: "3", options: 2 }, ["“3”", "2 options"]], ["option 0", answering(answered(0), TWO), { decision: "D7", answer: "0", options: 2 }, ["“0”"]],
   ["a yes to options", answering(answered("yes"), TWO), { decision: "D7", answer: "yes", options: 2 }, ["“yes”"]], ["a number to a yes or no", answering(answered(1), YES_NO), { decision: "D7", answer: "1", options: 0 }, ["“1”", "yes or no"]],
 ], passing(["an option it has", answering(answered(2), TWO)], ["a no", answering(answered("no"), YES_NO)], ["a question sent back", answering(SENT_BACK, TWO)], ["the orchestrator's own", answering(OWN, TWO)], ["one never put, which another rule refuses", answering(answered(9), null)]));
-const ruled = (direction: typeof yes | null): NonNullable<PutDecision["ruled"]> => ({ at: at(1), decision: D7, ruling: "2", direction });
+const ruled = (direction: typeof yes | null): NonNullable<PutDecision["ruled"]> => ({ at: at(1), decision: D7, ruling: "2", settled: null, direction });
 const again = (more: Partial<Parameters<typeof on.decisionIsRuledOnce.decide>[0]>) => ({ decision: D7, by: "principal", ruled: ruled(yes), rejected: false, isWaitedFor: false, ...more }) as const;
 rule(on.rejectedDecisionTakesNoAnswer, wordings["rejected-decision-takes-no-answer"], [["an answer", again({ rejected: true }), { decision: "D7" }, ["D7", "new words"]], ["a ruling of the orchestrator's own", again({ rejected: true, by: "orchestrator" }), { decision: "D7" }, ["D7"]]],
   passing(["one that is open", again({ ruled: null })], ["one that was answered", again({})]));
@@ -659,7 +659,7 @@ const limits = (allowances: Partial<StatedLimits["allowances"]>, starts: readonl
   allowances: { code: null, comment: null, tests: null, tools: null, "review-passes": null, "live-spend": null, ...allowances }, startsOfAKind: new Map(starts),
 });
 const limited = (approved: StatedLimits, found: StatedLimits, raised: LimitsOfAChange["raised"] = []): LimitsOfAChange => ({ approved, found, raised });
-const RAISED: LimitsOfAChange["raised"] = [{ at: at(5), allowance: "live-spend", to: 20, direction: yes }];
+const RAISED: LimitsOfAChange["raised"] = [{ at: at(5), allowance: "live-spend", to: 20, adds: null, direction: yes }];
 rule(amending.amendmentMovesNoLimit, wordings["amendment-moves-no-limit"], [
   ["a limit that goes up", limited(limits({ "live-spend": 5 }), limits({ "live-spend": 9 })), { raisable: ["live-spend"], fixed: [] }, ["live-spend", "raise it instead"]], ["a limit that goes down", limited(limits({ code: 50 }), limits({ code: 10 })), { raisable: ["code"], fixed: [] }, ["approved: code."]],
   ["a limit that is taken out", limited(limits({ tests: 50 }), limits({})), { raisable: ["tests"], fixed: [] }, ["approved: tests."]],
@@ -705,13 +705,13 @@ describe("the rules of this part", () => {
     expect(mine.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
   });
 
-  /** The adding and the dropping of a task are of the plan: their places wait for a row of that module. */
-  const OF_THE_PLAN: readonly (readonly [file: string, from: number, to: number, places: number])[] = [["hooks/poker/plan.sh", 710, 1169, 62], ["hooks/session-poker.sh", 360, 419, 16]];
+  /** The adding of a task is of the plan: its places wait for a row of that module. */
+  const OF_THE_PLAN: readonly (readonly [file: string, from: number, to: number, places: number])[] = [["hooks/poker/plan.sh", 747, 1169, 55], ["hooks/session-poker.sh", 360, 419, 16]];
   const isOfThePlan = ({ file, line, carriedBy }: Place): boolean => carriedBy === "" && OF_THE_PLAN.some(([name, from, to]) => name === file && line >= from && line <= to);
   const all = placesOf("steps");
   const ofTheSteps = all.filter((place) => !isOfThePlan(place));
 
-  test("no place is without what carries it, but those of the adding and the dropping of a task", () => {
+  test("no place is without what carries it, but those of the adding of a task", () => {
     expect(ofTheSteps.length).toBeGreaterThan(400);
     expect(faultsIn(ofTheSteps, allRules)).toEqual([]);
     for (const [name, , , places] of OF_THE_PLAN) expect([name, all.filter((place) => place.file === name && isOfThePlan(place)).length]).toEqual([name, places]);

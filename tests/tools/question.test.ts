@@ -3,11 +3,12 @@
 // the stub to the plugin as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { TASK_COLUMNS } from "../../payload/ts/formats/documents/tasks-table.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
+import { CONFIGURATION } from "../../payload/ts/operations/run-read.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
 import { TABLE } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
@@ -47,7 +48,7 @@ describe("question list", () => {
   }
   const D1 = idOf("decision", "D1");
   const ALL: readonly Entry[] = [
-    { kind: "decision-put", decision: D1, question: "Round up?", options: ["yes", "no"], recommended: null },
+    { kind: "decision-put", decision: D1, question: "Round up?", options: ["yes", "no"], recommended: null, whole: null },
     asked("decide-D1", "Round up?\nOr down?", { is: "decision", decision: D1 }), asked("step1", "Are these the requirements?", { is: "approval", approval: "step1", changes: null }),
     asked("amend", "May T4 be added?", { is: "approval", approval: "amend", changes: "plan" }), asked("held", "D1 is open. Merge before?", { is: "held-merge" }),
     asked("carried", "One limit ships.", { is: "carried-forward" }), asked("more-time", "May T12 take longer?", { is: "limit", task: idOf("task", "T12") }), asked("from-before", "And this?"),
@@ -63,6 +64,17 @@ describe("question list", () => {
     const answers = (await twice(planned(...ALL), OF_PAYMENTS, "question_list")).map(ageless);
     const all = done(DECISION, STEP, AMENDMENT, HELD, ...REST);
     expect(answers).toEqual([all, all]);
+  });
+  test("where the project's configuration cannot be read, what each waits for is not known, and that is the answer", async () => {
+    const where = planned(...ALL);
+    const configuration = join(where.project, CONFIGURATION);
+    mkdirSync(dirname(configuration), { recursive: true });
+    writeFileSync(configuration, "");
+    await using claude = inSession(where, OF_PAYMENTS);
+    expect(ageless(await answer(claude, "question_list", {}))).toEqual(done(DECISION, STEP, AMENDMENT, HELD, ...REST));
+    chmodSync(configuration, 0o000);
+    expect(await answer(claude, "question_list", {})).toEqual(not(message("questions-not-known", { run: PAYMENTS, fault: "the configuration of the project cannot be read, so what it asks is not known" })));
+    chmodSync(configuration, 0o600);
   });
   test("a task that an agent of the run is at work on waits no more, whichever session holds the agent, and an agent of another run is none of them", async () => {
     const where = planned(...ALL);

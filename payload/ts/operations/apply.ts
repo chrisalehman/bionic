@@ -40,10 +40,17 @@ export async function apply(change: Change, { store, over }: Working): Promise<C
     case "replace-value": return inPlace(store, change, write(change.format, change.value));
     case "write-document": return inPlace(store, change, write(change.format, change.document));
     // What another one took away first is gone all the same. A value that was put there meanwhile is a new one, and it stays.
-    case "clear-value": {
+    case "clear-value": case "clear-folder": {
       const { format, ids } = change;
-      const gone = await removeOwned(pathOf(folderOf(store, format), format.place, ids));
+      const { owner, names } = pathOf(folderOf(store, format), format.place, ids);
+      const gone = await removeOwned({ owner, names: change.change === "clear-folder" ? names.slice(0, -1) : names });
       return gone.ok || ("code" in gone.error && gone.error.code === "ENOENT") ? { gave: "done" } : { gave: "failed", why: faultOf(gone.error) };
+    }
+    // Its name is made from its bytes, so one that is there already is this very copy.
+    case "keep-copy": {
+      const { format, bytes } = change;
+      const put = await putClaim(pathOf(folderOf(store, format), format.place, { digest: format.digestOf(bytes) }), bytes);
+      return put.ok ? { gave: "done" } : { gave: "failed", why: faultOf(put.error) };
     }
     default: throw new Error(`nothing carries out a change of the kind ${change.change}`);
   }

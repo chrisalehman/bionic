@@ -9,11 +9,13 @@ import { join } from "node:path";
 import { fixedName, type Id, type OwningFolder } from "../payload/ts/core/ids.ts";
 import type { MaskedText } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
-import { addEntry, type Change, claimName, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
+import { addEntry, type Change, claimName, clearFolder, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
 import { toolCallClaim } from "../payload/ts/formats/claims/tool-call-claim.ts";
 import { documentCopy } from "../payload/ts/formats/claims/document-copy.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { type Damage, type Format, type NotRead, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
+import { admissionRecord } from "../payload/ts/formats/home-store/admission-record.ts";
+import { machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../payload/ts/formats/records/test-runs.ts";
@@ -174,11 +176,13 @@ describe("ADDED-LATER", () => {
   // Every other member of every format is required, and a mark set on one more would let a damaged line be read as a whole one.
   test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
     expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
-      "run-record.entry<approval-given>.commit", "run-record.entry<approval-given>.number", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own", "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
-      "run-record.entry<standing-permission-given>.words",
-      "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction",
-      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
+      "run-record.entry<approval-given>.commit", "run-record.entry<approval-given>.number", "run-record.entry<decision-put>.whole", "run-record.entry<decision-ruled>.settled", "run-record.entry<instruction-given>.agent", "run-record.entry<instruction-given>.own",
+      "run-record.entry<instruction-ended>.home", "run-record.entry<instruction-ended>.direction",
+      "run-record.entry<standing-permission-given>.words", "run-record.entry<allowance-raised>.adds", "run-record.entry<criterion-test-changed>.why",
+      "run-record.entry<open-question-asked>.about", "run-record.entry<open-question-closed>.reason", "run-record.entry<open-question-closed>.direction", "run-record.entry<landing-returned>.direction",
+      "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments", "run-record.entry<opinion-given>.reason", "run-record.entry<manual-action>.direction",
       "session-record.entry<refused>.action", "session-record.entry<refused>.said",
+      "test-runs.entry<test-run-intended>.typed", "monitor-pass.failed",
     ]);
   });
 });
@@ -240,7 +244,7 @@ describe("ROUND", () => {
   test("text comes back as it was, whatever characters it holds", () => {
     const said = ["", "a|b\tc", "one\ntwo\r\nthree", "“quoted” \"plain\" \\ 日本 🏦", "\u0000\u001f\u2028\u2029", "\ud83c", "{\"format\":\"run-record\"}"];
     for (const words of said) {
-      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words } };
+      const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words, direction: null } };
       const line = write(runRecord, entry);
       expect([line.indexOf("\n"), line.includes("\r")]).toEqual([line.length - 1, false]);
       expect(read(runRecord, succeeded(bytesOf(line)))).toEqual({ ok: true, value: { found: true, entries: [entry], damaged: [] } });
@@ -343,6 +347,7 @@ describe("CHANGE", () => {
       claimName(toolCallClaim, { "tool-call": call }, claimed),
       replaceValue(turnRequest, { session }, { at: anEntry.at }),
       clearValue(turnRequest, { session }),
+      clearFolder(turnRequest, { session }),
       writeDocument(renderedDocument, { run, document: idOf("document", "brief-T4") }, { head: { document: "brief" }, body: "# T4\n" }),
       keepCopy(documentCopy, bytesOf("")),
       copyOut(runRecord, { run }),
@@ -352,11 +357,17 @@ describe("CHANGE", () => {
       ["claim-name", "tool-call-claim", { "tool-call": call }],
       ["replace-value", "turn-request", { session }],
       ["clear-value", "turn-request", { session }],
+      ["clear-folder", "turn-request", { session }],
       ["write-document", "rendered-document", { run, document: idOf("document", "brief-T4") }],
       // The SHA-256 of no bytes, as its standard gives it.
       ["keep-copy", "document-copy", { digest: idOf("digest", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") }],
       ["copy-out", "run-record", { run }],
     ]);
+  });
+
+  test("only the folder of one thing can be asked to go: one that lies in the store itself, or in a folder of all, has none", () => {
+    expect(() => clearFolder(machineSettings, {})).toThrow("the folder of machine-settings is that of no one thing");
+    expect(() => clearFolder(admissionRecord, {})).toThrow("the folder of admission-record is that of no one thing");
   });
 
   test("whoever applies a change has what it writes and where, from the change alone", () => {

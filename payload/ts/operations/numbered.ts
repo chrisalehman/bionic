@@ -1,9 +1,10 @@
 // The numbers a run gives its own things, such as its instructions. A number names one thing for good, and two sessions may give the next
 // one at the same moment: so none is read and then added. The entry is added under the next number, and its place in the record says
 // whether the number is its own. Where an earlier entry has it, the thing is added again under the one after.
-import { type Id, parseId, type RunName } from "../core/ids.ts";
+import { type Id, named, type RunName, type ToolCallId } from "../core/ids.ts";
 import { numberAfter } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { digestOfValue } from "../core/text/digest.ts";
 import { endNumber } from "../core/text/numbers.ts";
 import { notKept } from "../formats/change.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
@@ -27,13 +28,14 @@ export interface Numbered<Kind extends string> {
   /** Names that are given away outside the run's record. */
   readonly elsewhere?: readonly Id<Kind>[];
 }
-function nameOf<Kind extends string>({ kind, letter }: Pick<Numbered<Kind>, "kind" | "letter">, number: number): Id<Kind> {
-  const name = parseId(kind, `${letter}${String(number)}`);
-  if (!name.ok) throw new Error(`${letter}${String(number)} is no name for one ${kind}`);
-  return name.value;
+const nameOf = <Kind extends string>({ kind, letter }: Pick<Numbered<Kind>, "kind" | "letter">, number: number): Id<Kind> => named(kind, `${letter}${String(number)}`);
+/** What an entry is added by: a call of a tool, or the event of a prompt, which has none. */
+export interface Adding extends Pick<Called, "clock" | "store" | "over"> {
+  readonly call: ToolCallId | null;
+  readonly caller: Pick<Called["caller"], "session">;
 }
-/** What a call adds its entries by. */
-export type Adding = Omit<Called, "folder" | "asked" | "direction" | "opened">;
+/** Whether an entry of the record is the one that was added so. What a prompt adds has no call, and is known by what it says. */
+export const isOurs = (entry: Entry, call: ToolCallId | null) => (one: RunEntry): boolean => one.call === call && digestOfValue(one.entry) === digestOfValue(entry);
 
 /** Adds a thing to the run's record under a number of its own, and gives its name, or why it has none. Nothing is added to a record that cannot be read. */
 export async function addNumbered<Kind extends string>(of: Numbered<Kind>, run: RunName, { call, caller: { session }, ...working }: Adding): Promise<Result<Id<Kind>, string>> {
@@ -41,10 +43,12 @@ export async function addNumbered<Kind extends string>(of: Numbered<Kind>, run: 
   let found = await entries();
   while (found.ok) {
     const name = nameOf(of, of.next([...of.elsewhere ?? [], ...found.value.flatMap((one) => of.named(one.entry) ?? [])]));
-    const fault = notKept(await addToRun(run, session, of.entry(name), working, call));
+    const entry = of.entry(name);
+    const fault = notKept(await addToRun(run, session, entry, working, call));
     if (fault !== null) return failed(fault);
     found = await entries();
-    if (found.ok && found.value.find((one) => of.named(one.entry) === name)?.call === call) return succeeded(name);
+    const first = found.ok ? found.value.find((one) => of.named(one.entry) === name) : undefined;
+    if (first !== undefined && isOurs(entry, call)(first)) return succeeded(name);
   }
   return failed(found.error);
 }

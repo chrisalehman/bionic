@@ -12,6 +12,7 @@ import {
   withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "../../../payload/ts/domain/evidence/reviews.ts";
 import { type CauseDecision, type CauseLink, type RecordOfAReviewer, type ReviewedRange, type ReviewRecordedAgain, type ReviewersOfARecord, rules } from "../../../payload/ts/domain/evidence/rules.ts";
+import { resultsOfAHead } from "../../../payload/ts/domain/evidence/version-results.ts";
 import type { Evidence, Resolution } from "../../../payload/ts/domain/evidence/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/evidence.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -827,6 +828,24 @@ describe("an unanswered fault holds a release whatever state the question is in"
       expect(JSON.stringify(spoken)).toMatch(/T9\.md#|a cent too high/);
       expect(JSON.stringify(spoken).match(/T9\.md#\d|a cent too high/g)).toHaveLength(1);
     }
+  });
+});
+
+describe("what a version has to show before its release", () => {
+  const ran = (passed: boolean) => ({ kind: "full-test-run", run: { commit: F, at: at(1), passed }, failedBefore: false, since: [] }) as const;
+  const asRead = (isUnread: boolean, ...links: readonly ReviewLink[]) => ({ question: "evidence", links, wholeToo: false, branch: BRANCH, isUnread }) as const;
+  const read = (...causes: readonly RecordedCause[]): ReviewLink => link({ commit: F, result: causes.length === 0 ? "pass" : "fail", causes });
+  const shown = (passed: boolean | null, ...questions: readonly ReturnType<typeof asRead>[]) => resultsOfAHead({ head: F, said: passed === null ? [] : [ran(passed)], questions });
+  test("a failed test run and a review with a cause to fix are bad, each with what was found", () => {
+    expect(shown(false, asRead(false, read(cause({ resolution: decided("fix") }))))).toEqual({ bad: [{ of: "full-test-run", ran: F }, { of: "evidence", found: [CAUSE.sentence] }], missing: [] });
+  });
+  test("what nobody ran, read or decided is missing, and a page nobody can read is no good result", () => {
+    expect(shown(null, asRead(false))).toEqual({ bad: [], missing: ["full-test-run", "evidence"] });
+    expect(shown(true, asRead(true, read()))).toEqual({ bad: [], missing: ["evidence"] });
+    expect(shown(true, asRead(false, read(CAUSE)))).toEqual({ bad: [], missing: ["evidence"] });
+  });
+  test("a version with all its results good has neither", () => {
+    expect(shown(true, asRead(false, read()))).toEqual({ bad: [], missing: [] });
   });
 });
 

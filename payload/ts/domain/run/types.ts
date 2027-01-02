@@ -57,9 +57,15 @@ export interface WaitingReply extends EntryOf<RunEntry, "reply-awaited"> {
   readonly used: ReplyUse | null;
 }
 
-/** A decision as it was put the last time, and the ruling on it where there is one. A ruling of the orchestrator's own has no direction. */
-export interface PutDecision extends EntryOf<RunEntry, "decision-put"> {
+/** One time a decision was put, and the ruling on it where there is one. A ruling of the orchestrator's own has no direction. */
+export interface Putting extends EntryOf<RunEntry, "decision-put"> {
   readonly ruled: EntryOf<RunEntry, "decision-ruled"> | null;
+}
+/** A decision as it was put the last time, with each time before it in their order. */
+export interface PutDecision extends Putting {
+  /** False for one that the orchestrator ruled by itself and never put to the principal. Its question is then the cause it ruled on. */
+  readonly isAsked: boolean;
+  readonly earlier: readonly Putting[];
 }
 
 /** What a task is in at one moment. */
@@ -136,7 +142,7 @@ export interface RunState {
   readonly causeLinks: readonly EntryOf<RunEntry, "cause-linked">[];
   readonly causeSentences: readonly EntryOf<RunEntry, "cause-sentence-given">[];
   readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
-  readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null }[];
+  readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null; /** Why the text stands over what it says. */ readonly kept: EntryOf<RunEntry, "opinion-kept"> | null }[];
 
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
@@ -144,6 +150,8 @@ export interface RunState {
   readonly notifications: readonly EntryOf<RunEntry, "notification-sent">[];
   /** In the order of the record. The run is gone on with from the last. */
   readonly handoffs: readonly EntryOf<RunEntry, "handoff-written">[];
+  /** The commits none of bionic's rules was asked about, without each that an action by hand has named since, in the order they were found. */
+  readonly unadmittedCommits: readonly Id<"commit">[];
 
   readonly closeOutParts: readonly EntryOf<RunEntry, "close-out-part-done">[];
   readonly closeOutCallsEnded: readonly EntryOf<RunEntry, "close-out-call-ended">[];

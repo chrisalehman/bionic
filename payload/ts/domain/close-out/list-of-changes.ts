@@ -66,12 +66,20 @@ function withPart(lines: readonly string[], version: string, part: EntryPart, wr
   if (inEntry && !isDone) put();
   return out;
 }
+const hasEntry = (lines: readonly string[], version: string): boolean => lines.some((line) => line.startsWith(`## ${version} `));
+/** How many items a part of a release's entry lists. Null where there is no such entry. */
+export function listedIn({ changelog, version, part }: Pick<PartToWrite, "changelog" | "version" | "part">): number | null {
+  const lines = changelog?.split("\n") ?? [];
+  if (version === null || !hasEntry(lines, version)) return null;
+  const items = (some: readonly string[]): number => some.filter((line) => line.startsWith("- ")).length;
+  return items(lines) - items(withPart(lines, version, part, []));
+}
 /** The reviews may be written before there is an entry or after it, so without one they wait. A known limit that is owed does not. A list of limits that is empty takes the old one away. */
 function partOf({ changelog, version, part, opening, items }: PartToWrite): WrittenPart {
   if (version === null) return { is: "nothing-to-write", why: "no-version" };
   const lines = changelog?.split("\n") ?? [];
   if (lines.at(-1) === "") lines.pop();
-  if (!lines.some((line) => line.startsWith(`## ${version} `))) {
+  if (!hasEntry(lines, version)) {
     if (part === "reviews") return { is: "nothing-to-write", why: "no-entry" };
     return items.length === 0 ? { is: "nothing-to-write", why: "nothing-to-list" } : { is: "no-entry" };
   }

@@ -197,7 +197,7 @@ describe("CALLS", () => {
     { kind: "file-write", path: "/a/plan.md", change: { how: "replace", from: raw("A"), to: raw("B"), every: true } },
     { kind: "file-write", path: "/a/notes.ipynb", change: { how: "notebook-cell" } },
     { kind: "agent-start", how: "new", agentType: "researcher", name: null, model: null, brief: raw("Look."), background: true },
-    { kind: "agent-start", how: "message", recipient: "a0db5c29", message: raw("Go on.") },
+    { kind: "agent-start", how: "message", recipient: "a0db5c29", message: raw("Go on."), isText: true },
     { kind: "task-stop", target: "a0db5c29" },
     { kind: "skill-start", skill: "decision", arguments: null },
   ];

@@ -318,6 +318,10 @@ export const timeBetweenPasses = chooses({
   appliesTo: "monitor",
   decide: (set: TimeSet): number => (set.seconds !== null && canBeTaken(set) ? set.seconds : PASSES[set.setting].usual),
 });
+/** The seconds a pass may take at least before it is given up, also where the next would be due long before. */
+const PASS_MAY_TAKE = 900;
+/** The seconds after which a pass is given up. One that takes longer than the time between two holds the next one back, and three times that is no slow machine any more. */
+export const longestPass = (interval: number): number => Math.max(3 * interval, PASS_MAY_TAKE);
 /** With 0 seconds where its words give no span of time, and at most 0 where nothing limits it. */
 type NotTaken = { readonly setting: TimeSet["setting"]; readonly seconds: number; readonly atMost: number; readonly usual: number };
 export const intervalCanBeTaken = tells({

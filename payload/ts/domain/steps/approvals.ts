@@ -11,6 +11,11 @@ import type { Approval } from "./types.ts";
 /** What is approved at the end of each of the first steps, by the name its approval has. */
 export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as const satisfies { readonly [At in Step]?: string };
 export { PLAN, RELEASE };
+/** The step that ends with the approval of this name. Null for one that no step ends with. */
+export function stepThatEndsWith(approval: string): number | null {
+  const step = Object.entries(APPROVED_AT).find(([, name]) => name === approval)?.[0];
+  return step === undefined ? null : Number(step);
+}
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
 /** The approval of this name as it was given last, whether or not it still stands. An early one is another. */
@@ -70,6 +75,15 @@ export const approvalsWaitedFor = ({ tasks }: Pick<Plan, "tasks">): readonly str
 /** What a task is told to do and may write, with its id: another task in the same words is another one. Its size and what it serves change nothing of that. */
 export const textOfTask = ({ id, step, kind, does, needs, files }: Task): Digest =>
   digestOfValue({ id, step, kind, does, needs: needs.map((one) => ({ ...one })), files: files.map((one) => ({ ...one })) });
+
+/**
+ * Those of them that only a yes to their name gives. A document of the first steps is approved as it stands, and a decision by the ruling
+ * on it.
+ */
+export function approvalsByName(plan: Pick<Plan, "tasks">): readonly string[] {
+  const own: readonly string[] = Object.values(APPROVED_AT);
+  return approvalsWaitedFor(plan).filter((name) => !own.includes(name) && !isDecisionNumber(name));
+}
 
 /** A limit, the plan as it was approved, and what was raised since. */
 export interface LimitInRun {

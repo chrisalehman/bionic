@@ -2,7 +2,7 @@
 // read whole, and those of the other sessions of the project, as far as they can be read.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { SessionState } from "../payload/ts/domain/agents/types.ts";
 import { agentJoin } from "../payload/ts/formats/claims/agent-join.ts";
@@ -20,6 +20,7 @@ import { ownIdentity } from "../payload/ts/system/processes.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
+import { harnessFile, keepHarness, keepProcesses, processesAt } from "./support/live-session.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { valueOf } from "./support/value-of.ts";
@@ -167,6 +168,59 @@ describe("whether sessions live", () => {
 
   test("each is told by the core that wrote its last entry, and nothing is told of one that has none", async () => {
     expect(await told(await two())).toEqual([[FIRST, "alive"], [MIDDLE, "dead"]]);
+  });
+  test("one that was continued lives while a process that one of its starts recorded runs, be it the core or the harness, whichever wrote its last entry", async () => {
+    const own = valueOf(await ownIdentity(deadlineIn(20_000)));
+    for (const runs of [{ core: own }, { harness: own }]) {
+      const one = await two();
+      keepProcesses(one, MIDDLE, runs);
+      keepProcesses(one, MIDDLE);
+      expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "alive"]]);
+    }
+    const gone = await two();
+    for (const _ of ["first", "again"]) keepProcesses(gone, MIDDLE);
+    keepProcesses(gone, MIDDLE, { core: { ...own, startedAt: at(0) } });
+    expect(await told(gone)).toEqual([[FIRST, "alive"], [MIDDLE, "dead"]]);
+  });
+  test("one whose starts cannot be read whole is not known, unless what can be read shows that it lives", async () => {
+    const one = await two();
+    for (const of of [FIRST, MIDDLE]) { keepProcesses(one, of); appendFileSync(processesAt(one, of), "\n{}"); }
+    expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "unknown"]]);
+    const unread = await two();
+    keepProcesses(unread, MIDDLE);
+    chmodSync(processesAt(unread, MIDDLE), 0);
+    expect(await told(unread)).toEqual([[FIRST, "alive"], [MIDDLE, "unknown"]]);
+  });
+  test("one that Claude Code says is open in a process that runs lives, whatever was recorded of it, and no other is told by that", async () => {
+    const own = valueOf(await ownIdentity(deadlineIn(20_000)));
+    for (const of of [MIDDLE, NO_RECORD]) {
+      const one = await two();
+      keepProcesses(one, MIDDLE);
+      keepHarness(one, own, of);
+      expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, of === MIDDLE ? "alive" : "dead"], ...(of === NO_RECORD ? [[NO_RECORD, "alive"]] : [])]);
+    }
+  });
+  test("what Claude Code says of a process that ended, or whose id another one has now, tells of nobody, whether or not it can be read", async () => {
+    const own = valueOf(await ownIdentity(deadlineIn(20_000)));
+    for (const gone of [CORE, { ...own, startedAt: at(0) }]) {
+      const one = await two();
+      keepHarness(one, gone, MIDDLE);
+      expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "dead"]]);
+    }
+    const unread = await two();
+    writeFileSync(harnessFile(unread, CORE.pid), "{");
+    expect(await told(unread)).toEqual([[FIRST, "alive"], [MIDDLE, "dead"]]);
+  });
+  test("where it cannot be told what Claude Code says of a process that runs, or of any, a session that is not seen to run is not known", async () => {
+    const made: readonly ((one: World) => void)[] = [
+      (one) => writeFileSync(harnessFile(one, process.pid), "{}"),
+      (one) => chmodSync(dirname(harnessFile(one, 1)), 0),
+    ];
+    for (const make of made) {
+      const one = await two();
+      make(one);
+      expect(await told(one)).toEqual([[FIRST, "alive"], [MIDDLE, "unknown"]]);
+    }
   });
   test("where the processes cannot be read none is taken for dead", async () => {
     expect(await told(await two(), 0)).toEqual([[FIRST, "unknown"], [MIDDLE, "unknown"]]);

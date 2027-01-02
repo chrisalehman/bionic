@@ -17,6 +17,7 @@ pathsOf	paths.ts	A command may run in one of several folders, and a file it name
 isUnder	paths.ts	A grant that lets what is in a folder be deleted leaves the folder itself.
 isWithin	paths.ts	A place that may be written, or may not, is one file or a folder with all that is in it.
 nameIn	paths.ts	A file of a run is known by its name, whatever folder it lies in, and a sentence about it gives the name alone.
+goingBy	paths.ts	A log of a test run names a test file by its name alone where it lies beside the runner, and the same file is looked for by its path.
 folderOf	paths.ts	A file belongs to the project and to the worktree it lies in, and those are looked for from its folder upwards.
 unfolded	paths.ts	A path that goes up may name another file by its text than behind a link, and the file of a write and the folder a command runs in are known by the text too.
 LIST_MARK	marks.ts	An item of a list in a requirement is an entry of its own, whether or not a line stands empty before it.
@@ -26,4 +27,7 @@ shellWord	shell-word.ts	A command bionic has typed runs what was meant, whatever
 typedIn	typed-command.ts	Whoever types a command of several parts types one line, which ends well only where every part did.
 endNumber	numbers.ts	Of two tasks that may start, and of two permissions that cover one command, the one with the lower number goes first, and 9 stands before 10.
 together	lists.ts	The folders of a grant, and the questions an answer moves, are read in one sentence, however many there are.
+NONE	lists.ts	A person who has no fact or no work to name says so with one word, which is told from a name and from a cell left empty.
+isNone	lists.ts	A list that says there is nothing to name is not read as a list of one thing of that name.
 short	commit.ts	A sentence names a commit by its first characters, and every sentence by as many, so a person can tell two commits apart.
+changedLines	changed-lines.ts	The principal is asked about a change to a text they approved, and reads the lines it changes with those about them, and not the whole text again.

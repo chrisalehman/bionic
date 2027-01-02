@@ -41,9 +41,9 @@ export const SAMPLES = {
   "session-start-again": { ...COMMON, hook_event_name: "SessionStart", source: "compact" },
 } as const satisfies { readonly [Name in EventName]: Sent };
 
-/** Sends the sample of an event through the stub, and gives what the entries of the plugin's list made of it. */
-export async function reported(claude: ClaudeCode, name: EventName): Promise<Heard> {
-  const sample: Sent = SAMPLES[name];
+/** Sends the sample of an event through the stub, with these members in place of its own, and gives what the entries of the plugin's list made of it. */
+export async function reported(claude: ClaudeCode, name: EventName, own: Sent = {}): Promise<Heard> {
+  const sample: Sent = { ...SAMPLES[name], ...own };
   const kind = String(sample["hook_event_name"]);
   if (!isEventKind(kind)) throw new Error(`no event for ${name}`);
   const { matched } = EVENTS[kind];

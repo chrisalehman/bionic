@@ -1,21 +1,19 @@
 // The tools on what the principal gives in advance, each from end to end: a call that does its job with the entries it wrote read back, a
 // call each of its rules refuses, a call by one who may not make it, and the same call to a core that was started again. Each goes
-// through the stub to the plugin as it ships. What a typed yes to an early approval records has no tool of its own, and is called as the
-// tool of that answer calls it.
+// through the stub to the plugin as it ships. What a typed yes to an early approval records has no tool of its own, and is recorded as the
+// event of the prompt records it.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { ACTION_TABLE } from "../../payload/ts/domain/permissions/actions.ts";
-import type { Way } from "../../payload/ts/domain/steps/direction.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
-import type { Called, Said, ToolAnswer } from "../../payload/ts/operations/caller.ts";
-import { giveEarly } from "../../payload/ts/operations/early-approvals.ts";
+import type { Called, Said } from "../../payload/ts/operations/caller.ts";
+import { recordTypedAnswer } from "../../payload/ts/operations/principals-answers.ts";
 import { openRunOf, runOf } from "../../payload/ts/operations/runs.ts";
-import { refusalsOfPermit, refusalsOfRuling, refusalsOfWithdrawal } from "../../payload/ts/operations/tools/standing.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
 import { TABLE, type ToolName } from "../../payload/ts/tool-calls/table.ts";
@@ -23,14 +21,13 @@ import { idOf } from "../formats/samples.ts";
 import { storeOf, type World } from "../start/planted.ts";
 import { CORE, keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
+import { put } from "../support/run-on-disk.ts";
+import type { Arguments } from "../support/sample-calls.ts";
+import { answer, type Answer, answerOf, atPrompt, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, type Of, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS, type TwoRuns, twoRuns } from "../support/two-runs.ts";
 
 /** For a test that starts three cores on a machine with much else to do. */
 const LIMIT = 60_000;
-type Entry = RunEntry["entry"];
-type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
-const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 const YES = atPrompt("toolu_0");
 const ruling = (number: number, words = "keep the old ledger", direction: Of<"standing-ruling-given">["direction"] = YES): Of<"standing-ruling-given"> =>
   ({ kind: "standing-ruling-given", ruling: idOf("ruling", `standing-${number}`), words, direction });
@@ -52,11 +49,7 @@ function withPlan(rows: readonly string[] = ROWS, more: Parameters<typeof twoRun
   planOf(both, rows);
   return both;
 }
-function configure({ where }: TwoRuns, text: string): void {
-  const file = join(where.project, ".bionic", "config.yaml");
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
-}
+const configurationAt = ({ where }: Pick<TwoRuns, "where">): string => join(where.project, ".bionic", "config.yaml");
 
 // ---- a ruling
 
@@ -95,6 +88,9 @@ describe("standing rule", () => {
     await using claude = inSession(where, OF_PAYMENTS);
     for (const text of ["one\ntwo", "one\rtwo", "one\ttwo"]) expect(await answer(claude, "standing_rule", { text })).toEqual(overLines(text));
     expect(await answer(claude, "standing_rule", { text: "  " })).toEqual(unread("standing_rule", "text"));
+    const secret = "k".repeat(36);
+    const [told, failed] = await answer(claude, "standing_rule", { text: `the key is\nAPI_TOKEN=${secret}` });
+    expect([failed, told.includes("not on one line"), told.includes("API_TOKEN=[masked]"), told.includes(secret)]).toEqual([true, true, true, false]);
     expect(given(where)).toEqual([]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_rule", { text: WORDS }));
@@ -121,12 +117,12 @@ describe("standing permit", () => {
   });
   test("a command of the project's own that asks may be permitted, and one that is stated wrong or is not there may not", async () => {
     const both = twoRuns();
-    configure(both, "screen-commands: make ship | public | May it ship?; make more\n");
+    put(configurationAt(both), "screen-commands: make ship | public | May it ship?; make more\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
     const ship = { text: "ship it when it is ready", action: "make ship", on: "make ship --to staging" };
     expect(await answer(claude, "standing_permit", ship)).toEqual(stands(1, ship));
     for (const action of ["make more", "make tea"]) expect(await answer(claude, "standing_permit", { ...ship, action })).toEqual(not(ruled("permitted-action-is-listed", { action, listed: [...LISTED, "make ship"] })));
-    configure(both, "watch-interval: 300\n");
+    put(configurationAt(both), "watch-interval: 300\n");
     expect(await answer(claude, "standing_permit", ship)).toEqual(not(ruled("permitted-action-is-listed", { action: ship.action, listed: LISTED })));
     expect(given(both.where)).toHaveLength(1);
   });
@@ -141,6 +137,7 @@ describe("standing permit", () => {
     const [words, failed] = await answer(claude, "standing_permit", { ...TAG, on: `gh api -f token=${secret}` });
     expect([failed, words.includes("it holds a secret"), words.includes(secret)]).toEqual([true, true, false]);
     expect(await answer(claude, "standing_permit", { ...TAG, text: "one\ntwo" })).toEqual(overLines("one\ntwo"));
+    expect((await answer(claude, "standing_permit", { ...TAG, text: `one\nAPI_TOKEN=${secret}` }))[0]).toBe(overLines("one\nAPI_TOKEN=[masked]")[0]);
     expect(await answer(claude, "standing_permit", { ...TAG, on: " " })).toEqual(unread("standing_permit", "on"));
     expect(given(where)).toEqual([]);
   });
@@ -153,12 +150,12 @@ describe("standing permit", () => {
   });
   test("where the project's configuration cannot be read nothing is recorded, for which commands ask is not known", async () => {
     const both = twoRuns();
-    configure(both, "screen-commands: make ship | public | May it ship?\n");
+    put(configurationAt(both), "screen-commands: make ship | public | May it ship?\n");
     await using claude = inSession(both.where, OF_PAYMENTS);
-    chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o000);
+    chmodSync(configurationAt(both), 0o000);
     const said = await answer(claude, "standing_permit", TAG);
-    chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o600);
-    expect([said, given(both.where)]).toEqual([not(message("permission-configuration-not-read", { file: ".bionic/config.yaml" })), []]);
+    chmodSync(configurationAt(both), 0o600);
+    expect([said, given(both.where)]).toEqual([not(message("configuration-not-read", { file: ".bionic/config.yaml" })), []]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_permit", TAG));
   testRunsThatCannotGoOn({ tool: "standing_permit", given: TAG, standing: [permission(1)], added: given, isSaid: (fault) => message("given-in-advance-not-recorded", { what: "permission", fault }) });
@@ -170,9 +167,7 @@ describe("standing permit", () => {
 async function calledIn({ where }: TwoRuns, of = "toolu_give"): Promise<Called> {
   return { clock, store: await storeOf(where), over: new AbortController().signal, call: idOf("tool-call", of), folder: where.project, caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, asked: null, direction: null, opened: [] };
 }
-const wordsOf = ({ says }: ToolAnswer): readonly string[] => says.map((one: Said) => ("message" in one ? wordingOfMessage(one) : "rule" in one ? wordingOfRule(one) : ""));
-/** Stands for the reading of the prompt, which alone makes a direction of what was typed. */
-const isTheirs = (said: Pick<Way<"waiting-reply">, "how" | "reply" | "said">): said is Way<"waiting-reply"> => said.said !== "";
+const wordsOf = (says: readonly Said[]): readonly string[] => says.map((one: Said) => ("message" in one ? wordingOfMessage(one) : "rule" in one ? wordingOfRule(one) : ""));
 /** What a typed yes to these names records: the reply of that name waited for it and was shown. */
 async function giving(both: TwoRuns, reply: string, names: readonly string[], more: Partial<Called> = {}): Promise<readonly [readonly string[], boolean]> {
   const called = { ...await calledIn(both), ...more };
@@ -180,10 +175,9 @@ async function giving(both: TwoRuns, reply: string, names: readonly string[], mo
   if (!own.ok) throw new Error("no open run");
   const shown: RunEntry = { at: at(9), core: CORE, session: idOf("session", OF_PAYMENTS), call: null, override: null, entry: { kind: "reply-shown", reply: idOf("reply", reply) } };
   appendFileSync(keptAt(both.where, runRecord.place, { run: PAYMENTS }), `\n${write(runRecord, shown)}`);
-  const said = { how: "waiting-reply", reply: idOf("reply", reply), said: `approve early ${names.join(", ")}` } as const;
-  if (!isTheirs(said)) throw new Error("no direction");
-  const given = await giveEarly(names, said, own.value, called);
-  return [wordsOf(given), !given.did];
+  const answer = `approve early ${names.join(", ")}`;
+  const came = await recordTypedAnswer(own.value.run, { fits: "waiting-reply", reply: idOf("reply", reply), said: answer, answer }, { clock: called.clock, store: called.store, over: called.over, session: called.caller.session });
+  return ["says" in came ? wordsOf(came.says) : [], came.is !== "recorded"];
 }
 
 describe("standing approve-early", () => {
@@ -238,12 +232,12 @@ describe("standing approve-early", () => {
   });
   test("where the record can be written no more, it says what was recorded before that, and what was not", async () => {
     const wasGiven = [message("early-approval-was-given", { number: 1, of: "deploy-db", tasks: ["T6", "T8"] }), message("early-approval-was-given", { number: 2, of: "deploy-web", tasks: ["T7"] })];
-    for (const [entries, failed, says] of [[1, true, "that the approval in advance was recorded"], [2, false, "is answered, and could not be closed"]] as const) {
+    for (const [entries, failed, says] of [[1, false, "that the approval in advance was recorded"], [2, false, "still stands open in the run's record"]] as const) {
       const both = withPlan();
       await using claude = inSession(both.where, OF_PAYMENTS);
       const { id } = await call(claude, "standing_approve-early", BOTH);
       const file = keptAt(both.where, runRecord.place, { run: PAYMENTS });
-      let asked = 0;
+      let asked = -1; // The reply is used up first, which asks for the time once.
       const [words, isFailure] = await giving(both, id, BOTH.names, { clock: { ...clock, now: () => { if (asked++ === entries) chmodSync(file, 0o400); return clock.now(); } } });
       chmodSync(file, 0o600);
       expect([words.slice(0, entries), isFailure, given(both.where).length]).toEqual([wasGiven.slice(0, entries), failed, entries]);
@@ -382,14 +376,19 @@ describe("standing list", () => {
 
 // ---- what is known before the principal is asked
 
-test("what each tool would refuse is given before the principal is asked, and nothing is recorded by it", async () => {
-  const both = twoRuns([ruling(1)]);
-  const called = await calledIn(both);
-  const names = (all: readonly { readonly rule: string }[]): readonly string[] => all.map(({ rule }) => rule);
-  expect(names(await refusalsOfRuling({ text: "a\nb" }, called))).toEqual(["standing-words-are-on-one-line"]);
-  expect(names(await refusalsOfPermit({ text: "yes", action: "tea", on: "$X" }, called))).toEqual(["permitted-action-is-listed", "permitted-thing-is-one"]);
-  expect(names(await refusalsOfWithdrawal({ number: 4 }, called))).toEqual(["standing-word-is-there-to-withdraw"]);
-  expect([await refusalsOfRuling({ text: "a" }, called), await refusalsOfPermit({ text: "yes", action: "push-tag", on: "git push origin v1" }, called), await refusalsOfWithdrawal({ number: 1 }, called)]).toEqual([[], [], []]);
-  expect(names(await refusalsOfRuling({ text: "a" }, { ...called, caller: { ...called.caller, run: null } }))).toEqual(["call-has-an-open-run"]);
-  expect(entriesIn(both.where, PAYMENTS, "standing-ruling-given", "standing-permission-given")).toHaveLength(1);
+test("what each tool would refuse is said before the principal is asked, who is asked about no such call, and nothing is recorded by it", async () => {
+  const { where } = twoRuns([ruling(1)]);
+  await using claude = inSession(where, OF_PAYMENTS);
+  const told = async (tool: ToolName, given: Arguments): Promise<readonly [string, readonly string[]]> => { const { heard } = await before(claude, tool, given); return [heard.decision, heard.reasons]; };
+  for (const [tool, wrong, words, right] of [
+    ["standing_rule", { text: "a\nb" }, [ruled("standing-words-are-on-one-line", { words: "a\nb" })], { text: "a" }],
+    ["standing_withdraw", { number: 4 }, [ruled("standing-word-is-there-to-withdraw", { number: 4, given: ["1"] })], { number: 1 }],
+  ] as const) {
+    expect([tool, await told(tool, wrong)]).toEqual([tool, ["refused", words]]);
+    expect([tool, (await told(tool, right))[0]]).toEqual([tool, "asked"]);
+  }
+  const [decision, reasons] = await told("standing_permit", { text: "yes", action: "tea", on: "$X" });
+  expect([decision, reasons]).toEqual(["refused", [[ruled("permitted-action-is-listed", { action: "tea", listed: ACTION_TABLE.map(({ name }) => name) }), ruled("permitted-thing-is-one", { on: "$X", because: "filled-in" })].join("\n\n")]]);
+  expect((await told("standing_permit", { text: "yes", action: "push-tag", on: "git push origin v1" }))[0]).toBe("asked");
+  expect(entriesIn(where, PAYMENTS, "standing-ruling-given", "standing-permission-given", "standing-ruling-withdrawn")).toHaveLength(1);
 });

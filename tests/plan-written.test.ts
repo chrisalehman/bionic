@@ -52,7 +52,7 @@ test("how far a run has come is what its record says of its tasks, the landed on
   const started = (task: typeof T1) => ({ kind: "task-started", task, worktree: null }) as const;
   keepRun(one, "a", { ...RUN_OF_IT, entries: [
     ...RUN_OF_IT.entries, started(T1), started(T2), started(T3), [at(5), { kind: "landed", how: "queue", task: T2, commit }], [at(6), { kind: "landed", how: "queue", task: T1, commit }], [at(7), { kind: "task-dropped", task: T4, reason: "no need", direction: null }],
-    started(T5), { kind: "task-ready", task: T5, commit }, { kind: "landing-returned", task: T5, reason: "a test failed" },
+    started(T5), { kind: "task-ready", task: T5, commit }, { kind: "landing-returned", task: T5, reason: "a test failed", direction: null },
   ] });
   const run = await runOfPlan(join(one.project, "a.plan.md"), await storeOf(one));
   if (run.is !== "read") throw new Error("the run was not read");

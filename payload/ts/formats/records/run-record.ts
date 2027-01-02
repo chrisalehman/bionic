@@ -1,8 +1,9 @@
 // Everything that happened in a run, in the order it happened. What the run has come to is worked out from it and stored nowhere.
 import { fixedName } from "../../core/ids.ts";
+import { ALLOWANCES } from "../documents/head.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, directionAtPrompt, directionToBegin, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
+import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, type Shape, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
@@ -44,6 +45,33 @@ const about = variants("is", {
  */
 const wayToLand = oneOf("queue", "by-hand");
 
+const allowance = oneOf(...ALLOWANCES);
+/** What an answer to a decision gives beside the ruling, as soon as it is given. */
+const grantsOf = <Answer>(answer: Shape<Answer>) => listOf(variants("what", {
+  "approval": { answer, approval: text, words: text },
+  "allowance": { answer, allowance, to: wholeNumber },
+  /** The plan whose change the principal was shown, so that no answer adopts another text. */
+  "plan": { answer, shown: digest },
+  /** The version, and each bad result of it that the decision showed. */
+  "release-over": { answer, commit, bad: listOf(members({ of: text, says: text })) },
+  /** By its name, and by the file of its review and its number there. */
+  "cause": { answer, cause: text, review: digest, number: wholeNumber, resolution: oneOf("fix", "defer") },
+}));
+const YES_OR_NO = oneOf("yes", "no");
+const wordsOfADecision = { holds: listOf(text), undoing: oneOf("easy", "costly", "never"), undoingWhy: text, principle: orNull(text), facts: listOf(text), why: text, changed: orNull(text) };
+/** A decision with every word it was put in, so that it can be shown and put again, and each answer does what the principal was shown. */
+const wholeDecision = variants("form", {
+  "options": { ...wordsOfADecision, measures: listOf(text), options: listOf(members({ text, patch: flag, values: listOf(text) })), recommends: wholeNumber, grants: grantsOf(wholeNumber) },
+  "yes-or-no": { ...wordsOfADecision, yes: text, no: text, recommends: YES_OR_NO, grants: grantsOf(YES_OR_NO) },
+});
+/** How a decision was settled. `own` is the orchestrator's, with what it rests on and the minutes it adds. */
+const settledDecision = variants("how", {
+  "option": { option: wholeNumber },
+  "yes-or-no": { answer: YES_OR_NO },
+  "rejected": { words: text },
+  "own": { rule: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text) },
+});
+
 const shape = members({
   ...entryHead,
   entry: variants("kind", {
@@ -70,9 +98,9 @@ const shape = members({
     "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, number: addedOrNull(earlyApproval), direction },
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
-    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
+    "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text), whole: addedOrNull(wholeDecision) },
     /** The direction is null where the orchestrator ruled itself. */
-    "decision-ruled": { decision, ruling: text, direction: orNull(direction) },
+    "decision-ruled": { decision, ruling: text, settled: addedOrNull(settledDecision), direction: orNull(direction) },
     /** A ruling in the principal's words on what no decision asks yet. It stands until it is withdrawn or the run is closed. */
     "standing-ruling-given": { ruling, words: text, direction },
     "standing-ruling-withdrawn": { ruling, direction },
@@ -93,9 +121,11 @@ const shape = members({
     /** The words are the principal's. Null where they were not kept. */
     "standing-permission-given": { permission, action: text, object: text, words: addedOrNull(text), direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
-    "allowance-raised": { allowance: text, to: wholeNumber, direction },
+    /** The minutes it adds to the run. Null where nobody said. */
+    "allowance-raised": { allowance: text, to: wholeNumber, adds: addedOrNull(wholeNumber), direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
-    "criterion-test-changed": { criterion: text, from: text, to: text, direction },
+    /** `why` the design's test was no longer the right one. Null in an entry from before it was kept. */
+    "criterion-test-changed": { criterion: text, from: text, to: text, why: addedOrNull(wordedText), direction },
     /** One about nothing the record knows more of is null there, and waits for the principal. */
     "open-question-asked": { question, words: text, about: addedOrNull(about) },
     /** The reason is null where the answer says it, and the direction where the orchestrator closed it itself. */
@@ -111,7 +141,8 @@ const shape = members({
     /** The commit a landing would move the working branch to, and the head of that branch it was made on. */
     "landing-prepared": { task, commit, base: commit, how: wayToLand },
     "landed": { task, commit, how: wayToLand },
-    "landing-returned": { task, reason: text },
+    /** The direction is theirs where they had the task taken out of the landing queue, and null where its landing failed. */
+    "landing-returned": { task, reason: text, direction: addedOrNull(direction) },
 
     // ---- evidence and reviews
 
@@ -134,12 +165,15 @@ const shape = members({
      */
     "diagnosis-recorded": { question: text, missed: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text), decided: wordedText },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
-    "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
+    /** The reason is what the agent said, or why no answer came. */
+    "opinion-given": { opinion, result: text, reason: addedOrNull(text), file: orNull(absolutePath) },
+    /** The text stands as it is over what the opinion objects to, for this reason. */
+    "opinion-kept": { opinion, reason: text },
 
     // ---- the rest
 
-    /** Something done outside bionic's tools. */
-    "manual-action": { action: text, reason: text },
+    /** Something done outside bionic's tools. The direction is null where the orchestrator decided on it alone. */
+    "manual-action": { action: text, reason: text, direction: addedOrNull(direction) },
     "entry-corrected": { of: text, reads: text, reason: text },
     "context-used": { step: wholeNumber, tokens: wholeNumber },
     "pending-action-told": { action: text, about: text },
@@ -156,6 +190,8 @@ const shape = members({
     "run-closed": { how: oneOf("finished", "abandoned"), reason: orNull(text) },
     /** The run is as it was before it was closed. */
     "run-opened-again": {},
+    /** A commit was made, and the event before the call that made it let none through. The commit is the head of its checkout after that call. */
+    "commit-not-admitted": { commit },
   }),
 });
 export interface RunEntry extends ValueOf<typeof shape> {}
