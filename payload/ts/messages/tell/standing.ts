@@ -44,7 +44,7 @@ export const earlyApprovalInWords = ({ waiting, reply }: { readonly waiting: rea
     ...waiting.map(({ of, id, does }) => `- **${of}**, which ${id} waits for: ${does}`),
     "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it.",
   ].join("\n"),
-  replyLine: replyLineOf(reply),
+  replyLine: replyLineOf({ reply }),
 });
 
 export const wordings: Wordings<Facts> = {

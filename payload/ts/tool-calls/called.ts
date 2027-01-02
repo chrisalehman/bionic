@@ -23,7 +23,7 @@ export function calledTool({ tool, arguments: given }: BionicToolCall): ToolToCo
 function repliesAs(tool: ToolName, given: BionicToolCall["arguments"]): readonly string[] {
   if (tool === "approval_record") {
     const read = readCall(tool, given);
-    return read.ok && read.value.undo === null ? [replyThatApproves(read.value.name)] : [];
+    return read.ok && read.value.undo === null ? [replyThatApproves({ of: read.value.name })] : [];
   }
   if (tool !== "decision_rule") return [];
   const read = readCall(tool, given);

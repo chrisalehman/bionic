@@ -76,10 +76,10 @@ async function put(doc: DocumentToPut, { amends, told }: { readonly amends: bool
   const { of, approval, digest, files, under: { run } } = doc;
   const [question] = consult(ASKED, { approval, documents: files }, [], "never");
   if (digest === null || question === undefined) throw new Error("what stands approved was put to the principal again");
-  const reply = replyThatApproves(of);
+  const reply = replyThatApproves({ of });
   const asked = await putToPrincipal({
     question: questionOfApproval(of), about: { is: "approval", approval: of, changes: amends ? CHANGES[of] : null }, words: approvalInAList({ of, amends }), digest,
-    replies: [reply], sentence: inWords(question), replyLine: replyLineOf(reply),
+    replies: [reply], sentence: inWords(question), replyLine: replyLineOf({ reply }),
   }, run.run, called);
   if (!asked.ok) return not({ message: "approval-not-put", facts: { of, fault: asked.error } });
   // A later document is made of the earlier ones, so its question stands for theirs.

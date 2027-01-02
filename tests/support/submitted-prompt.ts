@@ -26,7 +26,6 @@ type Told = SessionEntry["entry"];
 export const keep = (one: World, seconds: number, ...entries: readonly Told[]): void => keepLines(one, entries.map((entry) => lineOf(ago(seconds), entry)));
 export const ACTIVE: Told = { kind: "session-activated", page: "canonical-sdlc" };
 export const onThePlan = (one: World): Told => ({ kind: "session-plan-set", plan: planAt(one), run: idOf("run", RUN) });
-export const LATE: Told = { kind: "answer-was-late", event: "before-shell-command" };
 /** A session an hour into its run, whose third turn has ended. */
 export function between(...entries: readonly Told[]): World {
   const one = repositoryWorld();

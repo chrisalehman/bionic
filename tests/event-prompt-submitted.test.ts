@@ -11,9 +11,10 @@ import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { idOf } from "./formats/samples.ts";
 import type { ClaudeCode } from "./stub/claude-code.ts";
+import { LATE } from "./support/monitored-run.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { approvalOfPlan, beginRun, committed, keepInRun, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
-import { ACTIVE, ago, between, DECISIONS, entriesOf, inWorld, keep, LATE, LATE_IS_TOLD, MINUTE, NOTHING, onThePlan, OPENING, PRINT, prompted, requestAt, saidIn, saying, stands, toldOf, turnsOf } from "./support/submitted-prompt.ts";
+import { ACTIVE, ago, between, DECISIONS, entriesOf, inWorld, keep, LATE_IS_TOLD, MINUTE, NOTHING, onThePlan, OPENING, PRINT, prompted, requestAt, saidIn, saying, stands, toldOf, turnsOf } from "./support/submitted-prompt.ts";
 import { message, ruled } from "./support/tool-answers.ts";
 import type { World } from "./start/planted.ts";
 

@@ -64,8 +64,13 @@ interface Asked {
 }
 /** The line by which a list names the question for an approval. */
 export const approvalInAList = ({ of, amends }: Asked): string => `The principal's approval of ${amends ? `a change to ${called(of)}` : called(of)}`;
-/** The last line of a question whose reply is a yes. */
-export const replyLineOf = (reply: string): string => `Reply **${reply}**, or say what to change.`;
+/** A question that a typed yes answers. */
+interface AnsweredByAYes {
+  /** The whole of it. */
+  readonly reply: string;
+}
+/** The last line of such a question. */
+export const replyLineOf = ({ reply }: AnsweredByAYes): string => `Reply **${reply}**, or say what to change.`;
 
 const lines = (...all: readonly (string | false)[]): string => all.filter((one) => one !== false && one !== "").join("\n");
 const under = (head: string, items: List): string => (items.length === 0 ? "" : [`${head}:`, ...items.map((one) => `- ${one}`)].join("\n"));

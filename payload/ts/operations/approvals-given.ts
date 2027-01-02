@@ -62,7 +62,8 @@ interface PutApproval {
 /** Null where no question for it waits. */
 export function putFor(of: string, { questions, replies }: Pick<RunState, "questions" | "replies">): PutApproval | null {
   const about = questions.map((one) => one.about).findLast((one) => one?.is === "approval" && one.approval === of);
-  const reply = [...replies.values()].findLast((one) => one.replies.includes(replyThatApproves(of)));
+  const yes = replyThatApproves({ of });
+  const reply = [...replies.values()].findLast((one) => one.replies.includes(yes));
   return about?.is !== "approval" || reply === undefined ? null : { reply, amends: about.changes !== null };
 }
 
