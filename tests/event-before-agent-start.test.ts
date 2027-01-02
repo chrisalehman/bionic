@@ -3,7 +3,7 @@
 // put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
@@ -20,10 +20,12 @@ import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { judgeStart } from "../payload/ts/operations/events/before-agent-start.ts";
+import { clock } from "../payload/ts/system/clock.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
-import type { World } from "./start/planted.ts";
+import { storeOf, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
 import { type Entry, headOf, kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-command.ts";
@@ -465,6 +467,55 @@ describe("THE PROBE", () => {
     expect(reasons[0]).toContain("could not be kept: EACCES");
     expect(reasons[0]).not.toContain("foreground");
   }, LIMIT);
+});
+
+// ---- whether a start would be refused, which a task's start asks before its agent is there
+
+describe("ASKED BEFORE THE START", () => {
+  /** What stands in the project, in its store and in the home folder, by path and text. */
+  const standsIn = ({ project, git, claudeHome }: World): readonly (readonly [string, string])[] => [join(project, ".bionic"), join(git, "bionic-3"), claudeHome].flatMap((top) =>
+    readdirSync(top, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map(({ parentPath, name }) => join(parentPath, name)).sort().map((path) => [path, readFileSync(path, "latin1")] as const));
+  async function asked(one: World, start: Start): Promise<readonly Refusal[]> {
+    const before = { project: process.env["CLAUDE_PROJECT_DIR"], home: process.env["CLAUDE_CONFIG_DIR"] };
+    Object.assign(process.env, { CLAUDE_PROJECT_DIR: one.project, CLAUDE_CONFIG_DIR: one.claudeHome });
+    try {
+      return (await judgeStart({
+        session: idOf("session", SESSION), agent: null, folder: one.project,
+        start: { kind: "agent-start", how: "new", agentType: start.type ?? WRITER, name: start.name ?? "digger-T1", model: null, brief: { raw: start.says ?? `brief: ${pathOf(start.name ?? "digger-T1")}` }, background: start.foreground === undefined },
+      }, { clock, store: await storeOf(one), over: new AbortController().signal })).refusals;
+    } finally {
+      for (const [name, value] of [["CLAUDE_PROJECT_DIR", before.project], ["CLAUDE_CONFIG_DIR", before.home]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  }
+  const STARTS: Readonly<Record<string, Omit<Case, "refused"> & { readonly rules: readonly Refusal["rule"][]; readonly each?: number }>> = {
+    "one that may start": { rules: [] },
+    "one of a run under a halt, in the foreground": { run: [{ kind: "halt-given", words: "wait for rain", direction: PROMPT }], start: { foreground: true }, rules: ["no-start-under-a-halt", "no-foreground-start-of-role-agent"] },
+    "one for which the machine has no room": { tasks: [row("T1"), row("T2")], entries: [agent("digger-T2", { task: task("T2") })], each: 500, rules: ["no-writing-agent-without-room"] },
+    "one where no file can be written": { then: ({ project }) => { chmodSync(project, 0o500); }, rules: ["no-start-where-nothing-can-be-written"] },
+    "one in a session in which bionic is not active": { inactive: true, start: { says: "dig", foreground: true }, rules: [] },
+  };
+  for (const [what, { rules, each, ...one }] of Object.entries(STARTS)) {
+    test(`${what}: the answer is the one its event gives, and it leaves nothing behind`, async () => {
+      const there = ready(one);
+      if (each !== undefined) idle(there, each);
+      // A slot that has lapsed is for the start itself to note.
+      keepInAdmission(there, [lineIn(at(1), { kind: "slot-requested", request: idOf("slot-request", "lapsed"), harness: CORE, cores: 1, room: { inUse: 0, capacity: 8 }, work: { kind: "agent-start", session: idOf("session", OTHER), call: idOf("tool-call", "toolu_old") } })]);
+      const before = standsIn(there);
+      const answer = await asked(there, one.start ?? {});
+      expect(standsIn(there)).toEqual(before);
+      await using claude = open(there, one);
+      const { reasons } = await heardOf(claude, there, one.start);
+      chmodSync(there.project, 0o700);
+      expect(answer.map(({ rule }) => rule)).toEqual([...rules]);
+      // The cores in use are measured anew each time.
+      const figures = (said: string): string => said.replace(/\d+(\.\d+)?/g, "n");
+      expect(reasons.map(figures)).toEqual(answer.length === 0 ? [] : [figures(answer.map(wordingOfRule).join("\n\n"))]);
+      if (one.inactive !== true) expect(standsIn(there)).not.toEqual(before);
+    }, LIMIT);
+  }
 });
 
 // ---- many at one moment

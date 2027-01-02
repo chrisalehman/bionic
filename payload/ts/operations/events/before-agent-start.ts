@@ -70,19 +70,37 @@ interface Answer {
   readonly refusals: readonly Refusal[];
   readonly context: readonly AddedContext[];
 }
+/** A start that is asked about, which may have no tool call yet. */
+export type StartAsked = Omit<ReportedAgentStart, "toolCall">;
 
-export async function beforeStart(call: ReportedAgentStart, working: Working): Promise<Answer> {
+export async function beforeStart({ toolCall, ...start }: ReportedAgentStart, working: Working): Promise<Answer> {
+  const { refusals, context, probe, found } = await judgeStart(start, working);
+  const kept = probe === null ? null : await addToSession(start.session, probe, working);
+  if (found === null) return { refusals, context };
+  const unkept = kept === null ? [] : consult(KEPT, { kept }, [], "never");
+  if (unkept.length > 0) return { refusals: unkept, context: [] };
+  return { refusals: refusals.length > 0 ? refusals : await admitted({ ...found, toolCall }, working), context };
+}
+
+interface Judged extends Answer {
+  /** The one that was made for this answer, which no record holds yet. Null where an earlier one holds. */
+  readonly probe: Probe | null;
+  /** What the answer rests on. Null where no rule but that of the probe was asked. */
+  readonly found: Found | null;
+}
+/**
+ * Whether a start would be refused, and by what: the one answer, for the event and for whoever asks before there is an agent. It claims
+ * no slot and writes nothing. A start that it lets go on may still be refused at the event, where many ask for the same room at once.
+ */
+export async function judgeStart(call: StartAsked, working: Working): Promise<Judged> {
   const askedAt = working.clock.now();
   const session = await sessionOf(call.session, working.store);
-  if (!isActive(session)) return { refusals: [], context: [] };
+  if (!isActive(session)) return { refusals: [], context: [], probe: null, found: null };
   const where = whereOf(call);
-  const cannotWrite = await probed(session, where, working);
-  if (cannotWrite.length > 0) return { refusals: cannotWrite, context: [] };
-
+  const { probe, cannotWrite } = await probed(session, where, working);
+  if (cannotWrite.length > 0) return { refusals: cannotWrite, context: [], probe, found: null };
   const found = await gathered(call, { session, where, askedAt }, working);
-  const context = consult(TELLING, { unread: found.unread }, [], "never");
-  const refusals = refusalsOf(found);
-  return { refusals: refusals.length > 0 ? refusals : await admitted(found, working), context };
+  return { refusals: refusalsOf(found), context: consult(TELLING, { unread: found.unread }, [], "never"), probe, found };
 }
 
 // ---- the rules, in their order
@@ -156,7 +174,7 @@ interface Where {
   /** The worktree the call is made in. */
   readonly worktree: string | null;
 }
-function whereOf({ folder }: ReportedAgentStart): Where {
+function whereOf({ folder }: StartAsked): Where {
   const environment = readEnvironment();
   const project = projectOf(environment);
   if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
@@ -166,14 +184,13 @@ function whereOf({ folder }: ReportedAgentStart): Where {
 /** Where a path of the brief leads, from the project's folder. */
 const ledTo = (path: string, { home, checkout: { main } }: Where): string => known(resolved(namedPath(path, { folder: main, home })));
 
+type Probe = Awaited<ReturnType<typeof probedNow>>;
 /** A probe that lets the session's agents start holds for all of them. Where there is none it is made now, and again where the last one found no place to write. */
-async function probed({ session }: ActiveSession, { checkout: { main } }: Where, working: Working): Promise<readonly Refusal[]> {
-  const last = consult(PROBE, { probe: await lastProbeOf(session, working.store) }, [], "never");
-  if (last.length === 0) return last;
-  const probe = await probedNow({ session, project: main }, working.store);
-  const refusals = consult(PROBE, { probe }, [], "never");
-  const kept = await addToSession(session, probe, working);
-  return refusals.length > 0 ? refusals : consult(KEPT, { kept }, [], "never");
+async function probed({ session }: ActiveSession, { checkout: { main } }: Where, { store }: Working): Promise<{ readonly probe: Probe | null; readonly cannotWrite: readonly Refusal[] }> {
+  const last = consult(PROBE, { probe: await lastProbeOf(session, store) }, [], "never");
+  if (last.length === 0) return { probe: null, cannotWrite: last };
+  const probe = await probedNow({ session, project: main }, store);
+  return { probe, cannotWrite: consult(PROBE, { probe }, [], "never") };
 }
 
 // ---- what is gathered
@@ -183,7 +200,7 @@ interface Sessions {
   /** Every other of the project. */
   readonly others: readonly SessionState[];
 }
-interface Asked extends Omit<ReportedAgentStart, "session">, Sessions {
+interface Asked extends Omit<StartAsked, "session">, Sessions {
   readonly unread: readonly SessionId[];
   readonly run: RunUnderWay | null;
   /** Null without a run, and where its plan cannot be read. */
@@ -203,7 +220,7 @@ interface From {
   readonly where: Where;
   readonly askedAt: Timestamp;
 }
-async function gathered({ session: id, ...call }: ReportedAgentStart, { session, where, askedAt }: From, working: Working): Promise<Found> {
+async function gathered({ session: id, ...call }: StartAsked, { session, where, askedAt }: From, working: Working): Promise<Found> {
   const { agent, start } = call;
   const { store } = working;
   const unread = new Set<SessionId>();
@@ -347,8 +364,9 @@ const atWorkBeside = ({ run: { run }, task }: OfARun, { open, entries, before, n
 
 // ---- a start that no rule refuses
 
+interface Admitting extends Found, Pick<ReportedAgentStart, "toolCall"> {}
 /** Asks for the machine's room and puts the agent on the list. What is refused on the way leaves neither a slot nor an open entry. */
-async function admitted(found: Found, working: Working): Promise<readonly Refusal[]> {
+async function admitted(found: Admitting, working: Working): Promise<readonly Refusal[]> {
   const { session: { session }, toolCall, room } = found;
   const slot = room === null ? null : await requestForAgent({ work: { kind: "agent-start", session, call: toolCall }, cores: room.asked.needs, room: room.capacity, lone: room.asked.atWork.length === 0 }, working);
   if (slot !== null && slot.refusals.length > 0) return slot.refusals;
@@ -362,7 +380,7 @@ async function admitted(found: Found, working: Working): Promise<readonly Refusa
   return placed.value;
 }
 
-async function placedOnTheList(found: Found, working: Working): Promise<readonly Refusal[]> {
+async function placedOnTheList(found: Admitting, working: Working): Promise<readonly Refusal[]> {
   const { session: { session }, toolCall, start, run, task, worktree } = found;
   const brief = run === null ? null : await briefKept(found, run, working);
   const entry = { kind: "agent-started", agentCall: toolCall, name: start.name, role: start.agentType, run: run?.run.run ?? null, task: task?.id ?? null, worktree, brief: brief?.document ?? null } as const;
@@ -374,14 +392,14 @@ async function placedOnTheList(found: Found, working: Working): Promise<readonly
 }
 
 /** The document the agent's entry names. A brief that was written by hand is kept under the call's own id, for its agent is judged by it at its end. */
-async function briefKept({ toolCall, text, made }: Found, { run: { run } }: RunUnderWay, working: Working): Promise<{ readonly document: Id<"document">; readonly change: ChangeResult }> {
+async function briefKept({ toolCall, text, made }: Admitting, { run: { run } }: RunUnderWay, working: Working): Promise<{ readonly document: Id<"document">; readonly change: ChangeResult }> {
   const document = parseId("document", made.made?.name ?? toolCall);
   if (!document.ok) throw new Error(`no document has the name ${made.made?.name ?? toolCall}`);
   return { document: document.value, change: made.made !== null ? { gave: "done" } : await apply(writeDocument(renderedDocument, { run, document: document.value }, { head: { document: "brief" }, body: maskCommand({ raw: text }) }), working) };
 }
 
 /** Two starts may be let in at one moment by the same list. Each has its entry by now, so the one that stands later in the record sees the other, and goes. */
-async function lostToAnother(found: Found, { store }: Working): Promise<readonly Refusal[]> {
+async function lostToAnother(found: Admitting, { store }: Working): Promise<readonly Refusal[]> {
   const { session: { session: id }, toolCall, run, room } = found;
   const [session, others, entries] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store), admissionEntries(store)]);
   const before: Sessions = { session: beforeTheStart(toolCall, session), others };
@@ -391,7 +409,7 @@ async function lostToAnother(found: Found, { store }: Working): Promise<readonly
 }
 
 /** The worktree of a task is its agent's, and one that is started again for the task may have another name. Until it has the worktree, it may not write there. */
-async function worktreeHandedOver({ session: { session }, toolCall, start: { name, agentType }, worktree }: Found, working: Working): Promise<ChangeResult> {
+async function worktreeHandedOver({ session: { session }, toolCall, start: { name, agentType }, worktree }: Admitting, working: Working): Promise<ChangeResult> {
   const last = worktree === null || name === null || isReadOnly(agentType) ? undefined : (await recordAt(worktreeOwner, { worktree }, working.store, failsOnUnread)).at(-1);
   if (worktree === null || last === undefined || last.agentName === name) return { gave: "done" };
   return byThisCore(working, (by) => addEntry(worktreeOwner, { worktree }, { ...last, ...by, session, call: toolCall, override: null, agentName: name }));
