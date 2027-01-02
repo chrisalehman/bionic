@@ -3,7 +3,7 @@ import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { faultInWords } from "../payload/ts/messages/fault-of-git.ts";
-import { askInTime, faultOfGit } from "../payload/ts/operations/git-answers.ts";
+import { askInTime, faultOfGit, toldByGit } from "../payload/ts/operations/git-answers.ts";
 import { COMMANDS, type NotAnswered } from "../payload/ts/system/git.ts";
 import { git } from "./support/host.ts";
 import { headOf, worldOf } from "./support/guarded-command.ts";
@@ -17,6 +17,12 @@ describe("A FAULT OF GIT", () => {
     const answer = await askInTime(COMMANDS.fileAt(project, { commit: headOf(project), path: "nowhere.ts" }));
     expect(answer.ok).toBe(false);
     if (!answer.ok) expect(saidOf(answer.error)).toMatch(/^git refused: .*nowhere\.ts/);
+  }, LIMIT);
+
+  test("is thrown in these words at whoever can do nothing without the answer, and the answer is given where there is one", async () => {
+    const { project } = worldOf({ noRun: true });
+    expect(await toldByGit(COMMANDS.commitAt(project, { name: "HEAD" }))).toBe(headOf(project));
+    await expect(toldByGit(COMMANDS.fileAt(project, { commit: headOf(project), path: "nowhere.ts" }))).rejects.toThrow(/^git refused: .*nowhere\.ts/);
   }, LIMIT);
 
   test("where a setting names a program it is the setting with its file, and what to do with it", async () => {
