@@ -61,9 +61,15 @@ function takingUp({ call, folder, caller: { session }, direction, asked, ...work
 }
 
 const TAKEN_UP = [abandonedRunIsNotResumed, sessionDirectsOneOpenRun, yesCoversTheMove] as const;
-async function mayNotTakeUp(run: RunState, { session, put, store }: TakingUp): Promise<readonly Refusal[]> {
-  const { runs } = await runsOf(store);
-  return consult(TAKEN_UP, { run: run.run, orchestrator: run.orchestrator, closed: run.closed, session, asked: run.run, runs, from: movingOf(session, run).moves?.from ?? null, put }, [], "at-first-refusal");
+interface MayTakeUp {
+  readonly mayNot: readonly Refusal[];
+  /** The runs of the project that could not be read: the session may direct one of them. */
+  readonly unread: readonly string[];
+}
+async function mayTakeUp(run: RunState, { session, put, store }: TakingUp): Promise<MayTakeUp> {
+  const { runs, unread } = await runsOf(store);
+  const from = movingOf(session, run).moves?.from ?? null;
+  return { unread, mayNot: consult(TAKEN_UP, { run: run.run, orchestrator: run.orchestrator, closed: run.closed, session, asked: run.run, runs, from, put }, [], "at-first-refusal") };
 }
 
 /**
@@ -72,7 +78,7 @@ async function mayNotTakeUp(run: RunState, { session, put, store }: TakingUp): P
  * more, and the other is told.
  */
 async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswer> {
-  const mayNot = await mayNotTakeUp(run, by);
+  const { mayNot } = await mayTakeUp(run, by);
   if (mayNot.length > 0) return not(...mayNot);
   const { session, call, direction, store } = by;
   const plan = (await valueAt(runBegun, { run: run.run }, store, failsOnUnread))?.plan;
@@ -94,8 +100,9 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
 
   const now = await runNamed(run.run, store);
   if (now.is !== "read") throw new Error(`the run ${run.run} could not be read once it was taken up`);
-  const taken = await mayNotTakeUp(now.run, { ...by, put: null });
-  return taken.length > 0 ? not(...taken) : did(takenUp(now.run, plan, page));
+  const taken = await mayTakeUp(now.run, { ...by, put: null });
+  if (taken.mayNot.length > 0) return not(...taken.mayNot);
+  return did(takenUp(now.run, plan, page), ...(taken.unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: taken.unread } } as const]));
 }
 /** What stands on the run and waits in it, as the record has it. Where it stands in full is for the report to say. */
 function takenUp({ run, step, closed, halt, instructions, questions, decisions }: RunState, plan: string, page: string): Says[number] {

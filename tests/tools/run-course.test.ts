@@ -187,6 +187,18 @@ describe("run bind", () => {
     expect([NEW, "latin", "none", "deep", "notes"].map((run) => begunOf(where, run))).toEqual([null, null, null, null, null]);
   });
 
+  test("a run that cannot be read holds up no other and is named in the answer, and where it would be this plan's own none is begun beside it", async () => {
+    const { where } = setOut();
+    writeFileSync(keptAt(where, runBegun.place, { run: REFUNDS }), "{ damaged");
+    plan(where, `.bionic/docs/plans/${REFUNDS}.plan.md`);
+    await using claude = inSession(where, ALONE);
+    expect(await call(claude, "run_bind", { plan: `.bionic/docs/plans/${REFUNDS}.plan.md` })).toEqual(refused({ rule: "run-can-be-read", facts: { run: REFUNDS, record: "not-read", plan: "not-read" } }));
+    const { text } = takenUp(where, NEW, NEW_PLAN);
+    expect(await call(claude, "run_bind", { plan: NEW_PLAN })).toEqual({
+      failed: false, text: says(text, String(wordingOfMessage({ message: "runs-not-read", facts: { runs: [`runs/${REFUNDS}/begun.json was not read: damaged`] } }))),
+    });
+  });
+
   test("a run that was given up is not taken up", async () => {
     const { where } = setOut([[at(5), { kind: "run-closed", how: "abandoned", reason: "no need" }]]);
     await using claude = inSession(where, ALONE);
