@@ -27,13 +27,18 @@ import { codeHost, git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
+import { offered } from "../support/tool-answers.ts";
 import { ALONE, inSession, turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
 type Given = Readonly<Record<string, unknown>>;
-/** A call with the principal's yes, which a tool that asks for none never sees. */
-const call = (claude: Caller, tool: string, given: Given = {}): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
+/** A call with the principal's yes, which a tool that asks for none never sees, and its answer without the offer to have a refusal let through that follows some of them. */
+async function call(claude: Caller, tool: string, given: Given = {}): Promise<Called> {
+  const { result, ...called } = await claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
+  const { answer: [text] } = offered([result.text, result.failed]);
+  return { ...called, result: { ...result, text } };
+}
 
 type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
 const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => wordingOfRule({ rule, facts });

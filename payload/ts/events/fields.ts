@@ -4,7 +4,7 @@ import type {
   AgentStartCall, FailedShellCommand, FileWriteCall, PermissionMode, RawText, Requested, ShellCommandCall, ShellReport, SkillStartCall, TaskStopCall,
 } from "../core/calls.ts";
 import type { AgentId, SessionId, ToolCallId } from "../core/ids.ts";
-import type { CalledTool } from "../domain/permissions/types.ts";
+import type { ToolToCome } from "../operations/caller.ts";
 
 /** A tool call that ended without a failure. */
 export type EndedCall =
@@ -36,7 +36,7 @@ export interface Fields {
   readonly agentStart: AgentStartCall;
   readonly taskStop: TaskStopCall;
   readonly skillStart: SkillStartCall;
-  readonly bionicTool: CalledTool;
+  readonly bionicTool: ToolToCome;
   readonly ended: EndedCall;
   readonly failure: FailedShellCommand;
   readonly requested: Requested;

@@ -7,7 +7,7 @@ import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -60,6 +60,9 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
   }
 }
 
+/** One time the decision was put, without the times before it. */
+const puttingOf = ({ earlier: _, isAsked: __, ...putting }: PutDecision): Putting => putting;
+
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
   let orchestrator: RunState["orchestrator"] = null;
   let step: Step = 0;
@@ -74,6 +77,10 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   // The early approval and the approval itself are two, which may both have been given.
   const approvals = { early: new Map<string, GivenApproval>(), itself: new Map<string, GivenApproval>() };
   const permissions = new Map<Of<"standing-permission-given">["permission"], RunState["permissions"][number]>();
+  // Rulings, permissions and early approvals are numbered in one row, and a number names one of them for good. Two sessions may have given
+  // theirs the same one at once, and then the first has it.
+  const numbered = new Set<string>();
+  const isFirstOf = (number: string): boolean => !numbered.has(number) && numbered.add(number).size > 0;
   const replies = new Map<Id<"reply">, WaitingReply>();
   const decisions = new Map<PutDecision["decision"], PutDecision>();
   const questions = new Map<RunQuestion["question"], RunQuestion>();
@@ -102,7 +109,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const notCounted: NotCounted[] = [];
 
   /** Counts one entry, or says why it does not count. A kind with no case here leaves the function without an answer, which does not compile. */
-  const count = (at: RunEntry["at"], entry: Entry): Why | null => {
+  const count = ({ at, session, entry }: RunEntry): Why | null => {
     const direction = "direction" in entry ? entry.direction : null;
     // An entry does not prove its own direction: the record has to hold that the question waited and was in front of the principal.
     if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
@@ -121,7 +128,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
 
       case "reply-awaited":
-        replies.set(entry.reply, { ...said(at, entry), shown: false, used: replyUses.get(entry.reply) ?? null });
+        replies.set(entry.reply, { ...said(at, entry), session, shown: false, used: replyUses.get(entry.reply) ?? null });
         return null;
       case "reply-shown": {
         const reply = replies.get(entry.reply);
@@ -130,22 +137,34 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
       case "approval-given":
+        if (entry.number !== null && !isFirstOf(entry.number)) return "stands-already";
         (entry.early ? approvals.early : approvals.itself).set(entry.of, said(at, entry));
         return null;
       case "approval-withdrawn":
         return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
-      case "decision-put":
-        decisions.set(entry.decision, { ...said(at, entry), ruled: null });
+      case "decision-put": {
+        const before = decisions.get(entry.decision);
+        // Asked anew, its last answer approves nothing any more: what waits for it waits for the next one.
+        approvals.itself.delete(entry.decision);
+        decisions.set(entry.decision, { ...said(at, entry), isAsked: true, ruled: null, earlier: before === undefined || !before.isAsked ? [] : [...before.earlier, puttingOf(before)] });
         return null;
+      }
       case "decision-ruled": {
         const decision = decisions.get(entry.decision);
-        if (decision === undefined) return "names-nothing";
+        if (decision === undefined) {
+          const { direction, settled } = entry;
+          if (direction !== null || settled?.how !== "own") return "names-nothing";
+          // What the orchestrator takes by itself needs no question before it.
+          decisions.set(entry.decision, { at, decision: entry.decision, question: settled.cause, options: [], recommended: null, whole: null, isAsked: false, ruled: said(at, entry), earlier: [] });
+          return null;
+        }
         // Of two rulings the first stands, but the principal's stands over one the orchestrator made itself.
         if (decision.ruled !== null && (decision.ruled.direction !== null || entry.direction === null)) return "stands-already";
         decisions.set(entry.decision, { ...decision, ruled: said(at, entry) });
         return null;
       }
       case "standing-ruling-given":
+        if (!isFirstOf(entry.ruling)) return "stands-already";
         rulings.set(entry.ruling, said(at, entry));
         return null;
       case "standing-ruling-withdrawn":
@@ -188,6 +207,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         overrides.push(said(at, entry));
         return null;
       case "standing-permission-given":
+        if (!isFirstOf(entry.permission)) return "stands-already";
         permissions.set(entry.permission, said(at, entry));
         return null;
       case "standing-permission-withdrawn":
@@ -251,12 +271,18 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         diagnoses.push(said(at, entry));
         return null;
       case "opinion-asked":
-        opinions.set(entry.opinion, { asked: said(at, entry), given: null });
+        opinions.set(entry.opinion, { asked: said(at, entry), given: null, kept: null });
         return null;
       case "opinion-given": {
         const opinion = opinions.get(entry.opinion);
         if (opinion === undefined) return "names-nothing";
         opinions.set(entry.opinion, { ...opinion, given: said(at, entry) });
+        return null;
+      }
+      case "opinion-kept": {
+        const opinion = opinions.get(entry.opinion);
+        if (opinion === undefined || opinion.given === null) return "names-nothing";
+        opinions.set(entry.opinion, { ...opinion, kept: said(at, entry) });
         return null;
       }
 
@@ -305,7 +331,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     }
   };
   for (const entry of entries) {
-    const why = count(entry.at, entry.entry);
+    const why = count(entry);
     if (why !== null) notCounted.push({ entry, why });
   }
 

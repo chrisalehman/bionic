@@ -32,9 +32,9 @@ const digestOfKey = ({ rules, action: { kind, digest }, facts }: KeptKey): strin
 /** How much of a digest tells two refusals of one session apart. */
 const SHORT = 12;
 /** What a refusal calls its key, for the one who asks for the override: the first rule that refused, and the beginning of the key's digest. */
-export const shortNameOf = (key: OverrideKey<string>): string => `${key.rules[0] ?? ""}.${digestOfKey(key).slice(0, SHORT)}`;
+export const shortNameOf = (key: KeptKey): string => `${key.rules[0] ?? ""}.${digestOfKey(key).slice(0, SHORT)}`;
 /** The key a short name is of. Null stands for a refusal that had none. */
-export const keyNamed = <Rule extends string>(name: string, keys: readonly (OverrideKey<Rule> | null)[]): OverrideKey<Rule> | null => keys.find((key) => key !== null && shortNameOf(key) === name) ?? null;
+export const keyNamed = <Key extends KeptKey>(name: string, keys: readonly (Key | null)[]): Key | null => keys.find((key) => key !== null && shortNameOf(key) === name) ?? null;
 
 // ---- which one stands
 
@@ -81,7 +81,7 @@ export const overrideIsOffered = tells({
 /** A refused action as it is put to the principal. */
 interface Shown {
   /** What a yes opens. */
-  readonly key: OverrideKey<string>;
+  readonly key: KeptKey;
   /** As it was asked. */
   readonly action: RawText;
   /** What each rule of the key said of it, in the key's order. */

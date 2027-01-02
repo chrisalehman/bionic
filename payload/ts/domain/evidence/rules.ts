@@ -1107,7 +1107,7 @@ export interface ReleasedQuestion extends WaivedQuestion {
   readonly head: Id<"commit">;
 }
 
-const releaseHoldsNothingUnread = refuses({
+export const releaseHoldsNothingUnread = refuses({
   name: "release-holds-nothing-unread",
   decides: "A version is released only where each question the plan asks for was read up to it, or waived by the principal.",
   appliesTo: "tool",
@@ -1119,7 +1119,7 @@ const releaseHoldsNothingUnread = refuses({
   },
 });
 
-const releaseFollowsNoFailedReview = refuses({
+export const releaseFollowsNoFailedReview = refuses({
   name: "release-follows-no-failed-review",
   decides: "No version is released while a question's review stands failed: its causes are decided and fixed and a later reading passes, or the principal releases over it by a decision.",
   appliesTo: "tool",
@@ -1137,7 +1137,7 @@ const releaseFollowsNoFailedReview = refuses({
 });
 
 /** A later reading that is clean decides nothing of an earlier cause and fixes none. What a failed review says of its own causes is not said again. */
-const releaseLeavesNoCauseOpen = refuses({
+export const releaseLeavesNoCauseOpen = refuses({
   name: "release-leaves-no-cause-open",
   decides: "No version is released while a cause a review found is not decided, waits on the principal, or is to be fixed and has no landed fix, whatever a later reading of its question came to.",
   appliesTo: "tool",
