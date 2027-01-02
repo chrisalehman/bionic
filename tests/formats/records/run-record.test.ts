@@ -200,7 +200,7 @@ describe("TAKEN-BACK", () => {
 
 describe("WHOSE", () => {
   test("a ruling on a decision and an instruction are the principal's with their direction, and the orchestrator's own where there is none", () => {
-    expect(allOf("decision-ruled", entries).map(({ decision, direction }) => [String(decision), direction?.how ?? null])).toEqual([["D3", "waiting-reply"], ["D4", null]]);
+    expect(allOf("decision-ruled", entries).map(({ decision, direction }) => [String(decision), direction?.how ?? null])).toEqual([["D3", "waiting-reply"], ["D4", null], ["D5", "permission-prompt"], ["D5", "permission-prompt"], ["D6", null], ["D6", null]]);
     expect(allOf("instruction-given", entries).map(({ instruction, direction }) => [String(instruction), direction?.how ?? null])).toEqual([["I1", "permission-prompt"], ["I2", "permission-prompt"], ["I3", null]]);
   });
 
@@ -251,6 +251,7 @@ describe("TOLD", () => {
 // ---- the members entries gained after the record had some, and the entries that came with them
 
 const COMMIT_OF = "1".repeat(40);
+const WHOLE = { form: "yes-or-no", holds: [], undoing: "easy", undoingWhy: "a", principle: null, facts: ["none"], why: "b", changed: null, yes: "c", no: "d", recommends: "no", grants: [] } as const;
 
 /** Each member an entry of this record may lack, with what it then reads as, a value it takes, and what is no value of it. */
 const ADDED: readonly {
@@ -263,6 +264,22 @@ const ADDED: readonly {
   {
     kind: "approval-given", member: "commit", absent: null, takes: COMMIT_OF,
     refuses: ["main", "HEAD", COMMIT_OF.slice(0, 12), "", 7, [COMMIT_OF], {}].map((wrong) => [wrong, ""] as const),
+  },
+  {
+    kind: "decision-put", member: "whole", absent: null, takes: WHOLE,
+    refuses: [
+      ...["as it was", 7, []].map((wrong) => [wrong, ""] as const), [{}, ".form"], [{ ...WHOLE, form: "a question" }, ".form"], [{ ...WHOLE, recommends: 1 }, ".recommends"], [{ ...WHOLE, measures: [] }, ".?"],
+      [{ ...WHOLE, grants: [{ what: "approval", answer: 1, approval: "a", words: "b" }] }, ".grants[0].answer"], [{ ...WHOLE, grants: [{ what: "money", answer: "yes" }] }, ".grants[0].what"],
+      [{ ...WHOLE, grants: [{ what: "allowance", answer: "yes", allowance: "patience", to: 2 }] }, ".grants[0].allowance"],
+    ],
+  },
+  {
+    kind: "decision-ruled", member: "settled", absent: null, takes: { how: "yes-or-no", answer: "no" },
+    refuses: [...["yes", 7, []].map((wrong) => [wrong, ""] as const), [{ how: "option", option: "2" }, ".option"], [{ how: "yes-or-no", answer: "maybe" }, ".answer"], [{ how: "rejected" }, ".words"], [{ how: "own", rule: "a", cause: "b", belongs: "c", kept: null }, ".adds"]],
+  },
+  {
+    kind: "opinion-given", member: "reason", absent: null, takes: "It builds what is there.",
+    refuses: [7, [], {}].map((wrong) => [wrong, ""] as const),
   },
   {
     kind: "walk-recorded", member: "environments", absent: [], takes: ["staging"],
