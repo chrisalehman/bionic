@@ -255,7 +255,7 @@ export const wordings: Wordings<Facts> = {
   "decision-is-ruled-and-not-closed": ({ decision }) => `Nothing was closed. This question asks for ${decision}, and closing it would rule nothing. Record the ruling on ${decision}.`,
   "only-an-open-question-is-closed": ({ given, open }) => `Nothing was closed. No question “${given}” is open. ${open.length === 0 ? "None is." : `These are: ${listed(open)}.`}`,
   "early-approval-is-of-what-a-task-waits-for": ({ of, waitedFor }) =>
-    `Nothing was asked. No task of the plan waits for an approval named “${of}”, so a yes to it in advance would cover nothing. ${waitedFor.length === 0 ? "No task waits for an approval." : `Tasks wait for these: ${waitedFor.join(", ")}.`}`,
+    `Nothing was asked. No task of the plan waits for an approval named “${of}”, so a yes to it in advance would cover nothing. ${waitedFor.length === 0 ? "No task waits for an approval." : `Tasks wait for these: ${listed(waitedFor)}.`}`,
   "early-approval-leaves-out-what-is-asked-each-time": ({ of }) => `Nothing was asked. The principal is asked about “${of}” each time, when it is there to be seen, so no yes to it is taken in advance. Leave it out.`,
   "instruction-is-told-to-its-agent": ({ instructions }) => `The orchestrator instructs you, and this binds you:\n${instructions.join("\n")}`,
   "no-commit-under-unread-instructions": ({ instructions }) => `No commit was made. You had not read these instructions, which bind you:\n${instructions.join("\n")}\nFollow them, then commit again.`,

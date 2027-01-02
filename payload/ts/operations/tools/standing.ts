@@ -4,7 +4,6 @@ import { consult } from "../../core/consult.ts";
 import { maskCommand } from "../../core/mask.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { endNumber } from "../../core/text/numbers.ts";
-import { pathIn } from "../../core/text/paths.ts";
 import type { Refusal } from "../../domain/declared.ts";
 import { projectActions } from "../../domain/permissions/actions.ts";
 import { permittedActionIsListed, permittedThingIsOne, standingWordIsThereToWithdraw, standingWordsAreOnOneLine } from "../../domain/permissions/standing.ts";
@@ -15,7 +14,6 @@ import { isGivenFor, tasksWaitingFor, textOfTask } from "../../domain/steps/appr
 import type { Way } from "../../domain/steps/direction.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { localTime } from "../../system/clock.ts";
-import { readAnyText } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
 import { askedBy } from "../asked.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
@@ -62,10 +60,9 @@ interface Permission {
 async function mayPermit({ text, action, on }: Permission, called: CallToCome): Promise<Judged<{ readonly open: OpenRun; readonly object: string }>> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
-  const { begun } = await runUnderWay(own.value.run, called.caller.session, called.store);
-  const configuration = await readAnyText(pathIn(begun.project, CONFIGURATION));
-  if (!configuration.ok) return failed(not({ message: "permission-configuration-not-read", facts: { file: CONFIGURATION } }));
-  const { commands, faults } = askedBy(configuration.value ?? "");
+  const { configuration } = await runUnderWay(own.value.run, called.caller.session, called.store);
+  if (!configuration.isRead) return failed(not({ message: "permission-configuration-not-read", facts: { file: CONFIGURATION } }));
+  const { commands, faults } = askedBy(new TextDecoder("utf-8", { ignoreBOM: true }).decode(configuration.bytes));
   // A secret is covered before any rule sees the text, so the refusal that says it holds one does not show it.
   const object = maskCommand({ raw: on });
   const input = { words: text, text, action, on: object, own: projectActions(commands, faults) };
