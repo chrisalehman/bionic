@@ -34,7 +34,7 @@ function atWork(): World {
   beginRun(one, at(0), PLAN(head));
   keepInRun(one, at(1), [
     ...approvalOfPlan(one), { kind: "step-taken", step: 4 }, { kind: "task-started", task: T("T1"), worktree: null }, { kind: "landed", task: T("T1"), commit: idOf("commit", head), how: "queue" },
-    { kind: "task-started", task: T("T2"), worktree: idOf("worktree", "w2") }, { kind: "open-question-asked", question: idOf("open-question", "q1"), words: "How deep is the pond to be?" },
+    { kind: "task-started", task: T("T2"), worktree: idOf("worktree", "w2") }, { kind: "open-question-asked", question: idOf("open-question", "q1"), words: "How deep is the pond to be?", about: null },
   ]);
   keepWorktree(one, "w2", "reeds", at(1));
   keepBrief(one, "b2", "Expected artifact: .bionic/docs/record/T2.md", "Progress artifact: .bionic/docs/record/T2.progress.md", "Cadence: 15 min");

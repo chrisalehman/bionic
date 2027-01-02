@@ -54,7 +54,7 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
   const under = run === null ? null : await runUnderWay(run.state, id, store);
   const reported = run === null || run.state.closed !== null ? null : await tried(reportOf(run.state.run, { session: id, now, store }));
   return {
-    status: reported === null ? null : reported.ok ? reported.value.line : `not known, for not all of the run can be read: ${reported.error}`,
+    status: reported === null ? null : reported.ok ? { line: reported.value.line } : { unread: reported.error },
     questions: [...(reported?.ok === true ? reported.value.questions : (run?.state.questions ?? []).map(({ words }) => words)), ...session.questions.map(({ words }) => words)],
     folder: await folderToHand(checkout),
     agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),

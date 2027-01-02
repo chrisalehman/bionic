@@ -209,7 +209,7 @@ export interface BranchFollowed {
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
-  /** Each question the plan asks of the reviews, with all that bears on it. */
+  /** Each question the plan has reviewed, with all that bears on it. */
   readonly reviewed: readonly QuestionAsRead[];
 }
 /** `agents` are those of the run, each once, whoever holds them. */

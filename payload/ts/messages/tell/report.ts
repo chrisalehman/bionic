@@ -32,6 +32,23 @@ export const wordings: Wordings<Facts> = {
   "report-not-whole": ({ lines }) => `bionic could not read all of it, so this report lacks what follows from it:\n${lines.map((line) => `- ${line}`).join("\n")}`,
 };
 
+/** What could not be read of what a report rests on, or is not there. */
+export type Lack =
+  | { readonly of: "plan" | "requirements"; readonly file: string }
+  | { readonly of: "faults"; readonly faults: number }
+  | { readonly of: "session"; readonly session: string }
+  /** A session started an agent the harness gave no id of. */
+  | { readonly of: "agent"; readonly session: string; readonly at: Timestamp };
+export function lackSaid(lack: Lack, { when }: Pick<ReportWords, "when">): string {
+  switch (lack.of) {
+    case "plan": return `the plan of the run is not there: ${lack.file}`;
+    case "requirements": return `the requirements are not there: ${lack.file}`;
+    case "faults": return `the plan has ${counted(lack.faults, "fault")}, and a task or a setting with one is left out`;
+    case "session": return `the record of the session ${lack.session} is damaged, so an agent it holds may be missing`;
+    case "agent": return `an agent that the session ${lack.session} started ${when(lack.at)} was reported without its id, so it stands in no list here`;
+  }
+}
+
 /** What the lines are written with, beside the values themselves. */
 export interface ReportWords {
   /** A moment in the machine's own zone. */
@@ -130,7 +147,9 @@ const DIRECTED: SaidAs = {
   "waiver-given": ({ of, commit, reason }) => [`waiver of ${of} at ${short(commit)}, because ${reason}`, "nothing, and it need not be: once what it let go is shown after all, nothing rests on it"],
   "halt-given": ({ words }) => [`halt: “${words}”`, "bionic's tool run_continue"],
   "halt-ended": () => ["the halt is ended", "bionic's tool run_halt"],
-  "instruction-given": ({ instruction, words, task }) => [`instruction ${instruction} to ${task ?? "every agent"}: “${words}”`, "bionic's tool instruction_withdraw"],
+  "instruction-given": ({ instruction, words, task, agent }) => [`instruction ${instruction} to ${task ?? agent ?? "every agent"}: “${words}”`, "bionic's tool instruction_withdraw"],
+  "instruction-ended": ({ instruction, how }) => (how === "withdrawn" ? [`the instruction ${instruction} is taken back`, WITHDRAWN_ALREADY] : [`the instruction ${instruction} has its home and binds all the same`, "bionic's tool instruction_withdraw, which takes back the instruction itself"]),
+  "open-question-closed": ({ question, reason }) => [`the question ${question} is closed without an answer${reason === null ? "" : `, because ${reason}`}`, "asking it again"],
   "override-given": ({ key, commit }) => [`${key.rules.join(", ")} passed over once, for one ${key.action.kind} at ${short(commit)}`, "nothing: it let one action through, and holds for no other"],
   "standing-permission-given": ({ permission, action, object }) => [`standing permission ${permission}: ${action} on ${object}`, "bionic's tool standing_withdraw"],
   "standing-permission-withdrawn": ({ permission }) => [`the standing permission ${permission} is taken back`, WITHDRAWN_ALREADY],

@@ -93,7 +93,7 @@ function told(text: string, start: string): readonly string[] {
 
 // ---- where a run stands
 
-const ASKED: Entry = { kind: "open-question-asked", question: idOf("open-question", "q1"), words: "How deep is the pond to be?" };
+const ASKED: Entry = { kind: "open-question-asked", question: idOf("open-question", "q1"), words: "How deep is the pond to be?", about: null };
 
 describe("a run at work", () => {
   test("the report says where it stands: its tasks, its agents, its criteria, what waits and what the next step lacks", async () => {
@@ -145,6 +145,15 @@ describe("a run at work", () => {
     expect(told(text, "Planned:")[0]).toContain("4 tasks, 90 min");
     expect(told(text, "Added:")[0]).toContain("1 task, 15 min");
     expect(told(text, "Added tasks by their reason")).toEqual(["Added tasks by their reason (1):", "  - T5 · by the orchestrator's own call · Mend the pump"]);
+  }, LIMIT);
+
+  test("a question of what the record knows more of is told with what it holds back and what it waits on", async () => {
+    const asks = (question: string, about: Extract<Entry, { kind: "open-question-asked" }>["about"]): Entry => ({ kind: "open-question-asked", question: idOf("open-question", question), words: `${question}?`, about });
+    const text = await statusOf(atWork({ run: [asks("q1", { is: "approval", approval: "design", changes: "design" }), asks("q2", { is: "limit", task: T("T1") }), asks("q3", { is: "delivery" })] }));
+    const [, design, limit, delivery] = told(text, "Questions open to the principal (");
+    expect(design).toContain("it holds the change to the design back; it waits on the principal");
+    expect(limit).toContain("nothing waits for it since landed: close it with bionic's tool question_close");
+    expect(delivery).toContain("it waits on run-closed in the run's record, not on the principal");
   }, LIMIT);
 
   test("asked for one line it gives that line alone", async () => {

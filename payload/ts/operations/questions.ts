@@ -1,0 +1,25 @@
+// The open questions of a run, each with what it waits on and what it holds, as the record, the plan, the reviews and git say it now.
+// There is no second place that says so: whoever lists, reports or repeats them asks here.
+import type { SessionId } from "../core/ids.ts";
+import { agentsHeld } from "../domain/agents/entries.ts";
+import { heldQuestions } from "../domain/report/held.ts";
+import { askedQuestions } from "../domain/report/open-questions.ts";
+import type { HeldQuestion } from "../domain/report/types.ts";
+import type { RunState } from "../domain/run/types.ts";
+import type { Store } from "../system/store.ts";
+import { followedBranchOf, runUnderWay } from "./run-read.ts";
+import { otherSessionsOf } from "./sessions.ts";
+import { planUnderWay } from "./step-facts.ts";
+
+/**
+ * Every open question of an open run with what it waits on and what it holds, as a session asks that may direct another run. A plan with a
+ * fault is read as far as it is sound, and one that is gone holds no task back.
+ */
+export async function questionsNow(run: RunState, asking: SessionId, store: Store): Promise<readonly HeldQuestion[]> {
+  if (run.questions.length === 0) return [];
+  const under = await runUnderWay(run, asking, store);
+  const [{ plan }, others] = await Promise.all([planUnderWay(under), otherSessionsOf(asking, store)]);
+  const agents = agentsHeld([under.session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
+  const { atStart: { approved }, order, reviewed } = await followedBranchOf(under, plan, agents);
+  return heldQuestions(askedQuestions({ run, plan, approved, order, reviewed }), { plan, run, next: order });
+}

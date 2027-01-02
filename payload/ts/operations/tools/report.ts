@@ -1,8 +1,7 @@
 // What the status report says of a run, gathered once: its plan, its record, its sessions, the working branch and the documents it names are
-// read, the domain is asked what follows, and the words are made of its answers. No figure and no verdict is worked out here, and none is kept.
+// read, the domain is asked what follows, and the words are made of its answers. No figure is worked out here and nothing is decided, and none of it is kept.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId } from "../../core/ids.ts";
-import { counted } from "../../core/text/count.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { secondsBetween, type Timestamp } from "../../core/time.ts";
@@ -20,6 +19,7 @@ import type { Plan, Step } from "../../domain/plan/types.ts";
 import { recordNamedBy, tasksOfOneFile } from "../../domain/report/goals.ts";
 import { landingReport } from "../../domain/report/landings.ts";
 import { approvedAt, type RecordedRun } from "../../domain/report/run-of-a-report.ts";
+import { askedQuestions } from "../../domain/report/open-questions.ts";
 import { runSheet, type SheetFacts } from "../../domain/report/sheet.ts";
 import { statusReport } from "../../domain/report/status.ts";
 import type { RunSheet, StatusReport } from "../../domain/report/types.ts";
@@ -27,7 +27,6 @@ import { entriesOfKind } from "../../domain/run/entries.ts";
 import { stateOf } from "../../domain/run/state.ts";
 import { conditionRules } from "../../domain/steps/condition-rules.ts";
 import { conditionsOf } from "../../domain/steps/conditions.ts";
-import { whatItWaitsOn } from "../../domain/steps/questions.ts";
 import { taskRecordIn } from "../../domain/landing/task-record.ts";
 import { documentCopy } from "../../formats/claims/document-copy.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
@@ -35,7 +34,7 @@ import { STEPS } from "../../formats/documents/head.ts";
 import { readWrittenDocument, type Section, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import { type ReportWords, sheetSaid, standsSaid, statusLine } from "../../messages/tell/report.ts";
+import { type Lack, lackSaid, type ReportWords, sheetSaid, standsSaid, statusLine } from "../../messages/tell/report.ts";
 import { localTime } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
 import { readKept, type Store } from "../../system/store.ts";
@@ -64,7 +63,7 @@ export async function reportStatus({ line }: { readonly line: boolean }, called:
   const says: Said[] = [{ message: "report-stands", facts: { lines: standsSaid(stands, purpose, words) } }];
   if (needs !== null) says.push({ message: "report-needs", facts: { step: needs.step, asked: needs.asked, missing: needs.lacks.length } }, ...needs.lacks, ...needs.faults);
   says.push(...uncounted, { message: "report-figures", facts: { lines: sheetSaid(sheet, words) } });
-  return { did: true, says: lacks.length === 0 ? says : [...says, { message: "report-not-whole", facts: { lines: lacks } }] };
+  return { did: true, says: lacks.length === 0 ? says : [...says, { message: "report-not-whole", facts: { lines: lacks.map((one) => lackSaid(one, words)) } }] };
 }
 
 // ---- all that is read for it
@@ -87,7 +86,7 @@ export interface ReadReport {
   /** For each session in which a test run passed that does not count yet, what makes it count. */
   readonly uncounted: readonly AddedContext[];
   /** What could not be read, or is not there. */
-  readonly lacks: readonly string[];
+  readonly lacks: readonly Lack[];
 }
 /** It throws where the run, git or a file the report rests on cannot be read, for a report of the rest would pass for the whole. */
 export async function readReport({ recorded, session: id, now, store }: ToReport): Promise<ReadReport> {
@@ -130,16 +129,15 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
     needs: run.closed === null ? { step: facts.step, asked: conditions.length, lacks: consult(conditionRules, facts, [], "never"), faults } : null,
     uncounted: passesNotCounted(recorded, digestOf(under.configuration.bytes)),
     lacks: [
-      ...(text === null ? [`the plan of the run is not there: ${under.begun.plan}`] : reading.valid ? [] : [`the plan has ${counted(reading.faults.length, "fault")}, and a task or a setting with one is left out`]),
-      ...(header.requirements !== null && requirements === null ? [`the requirements are not there: ${header.requirements}`] : []),
-      ...damaged.map((session) => `the record of the session ${session} is damaged, so an agent it holds may be missing`),
-      ...withoutId(sessions, run.run).map(([session, at]) => `an agent that the session ${session} started ${inWords(at)} was reported without its id, so it stands in no list here`),
+      ...(text === null ? [{ of: "plan", file: begun.plan } as const] : reading.valid ? [] : [{ of: "faults", faults: reading.faults.length } as const]),
+      ...(header.requirements !== null && requirements === null ? [{ of: "requirements", file: header.requirements } as const] : []),
+      ...damaged.map((session) => ({ of: "session", session }) as const), ...withoutId(sessions, run.run),
     ],
   };
 }
 
-const withoutId = (sessions: readonly SessionState[], run: RunName): readonly (readonly [SessionId, Timestamp])[] =>
-  sessions.flatMap(({ session, plan, agents: { startedWithoutId } }) => (plan?.run === run && startedWithoutId !== null ? [[session, startedWithoutId.at] as const] : []));
+const withoutId = (sessions: readonly SessionState[], run: RunName): readonly Lack[] =>
+  sessions.flatMap(({ session, plan, agents: { startedWithoutId } }) => (plan?.run === run && startedWithoutId !== null ? [{ of: "agent", session, at: startedWithoutId.at } as const] : []));
 
 /** The first paragraph of a section, as one line. */
 function openingOf(section: Section | null | undefined): string | null {
@@ -171,7 +169,7 @@ async function figuresOf({ under, recorded, plan, document, branch, agents, main
   return {
     plan, run, entries, now, next: branch.order, approvedAt: approvedAt(recorded, PLAN), forecast: document.head.values.forecast, approvedPlans, reportEvery, time,
     readings: new Map(branch.atStart.questions.entries().map(([question, { is }]) => [question, is === "not-known" ? "not-read" : is])),
-    questions: run.questions.map((question) => ({ wait: whatItWaitsOn(question, { about: "anything-else" }), asksFor: { is: "anything-else" } })),
+    questions: askedQuestions({ run, plan, approved: branch.atStart.approved, order: branch.order, reviewed: branch.reviewed }),
     goals: {
       landings: landingReport.decide({ run: recorded, among: null }), landingsOfOneFile: landingReport.decide({ run: recorded, among: tasksOfOneFile(plan) }),
       fullTestRun: named === null ? null : newestOf(named, recorded.testRuns), records,
