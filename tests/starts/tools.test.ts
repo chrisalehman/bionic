@@ -13,6 +13,7 @@ import type { FactValue } from "../../payload/ts/core/rule.ts";
 import { askHost, COMMANDS, type GhCommand, type NotAnswered } from "../../payload/ts/system/gh.ts";
 import { COMMANDS as GIT } from "../../payload/ts/system/git.ts";
 import { homeStore } from "../../payload/ts/system/owned.ts";
+import { memoryInUse } from "../../payload/ts/system/load.ts";
 import { ownIds, readProcesses, type Unlisted } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { type Ran, start } from "../../payload/ts/system/start.ts";
@@ -48,16 +49,16 @@ function faults(files: ReadonlyMap<string, string>): readonly string[] {
   const one = files.get(START) ?? "";
   const places = [...one.matchAll(/\bspawn\w*/g)].length;
   if (!one.includes('\nimport { spawn } from "node:child_process";\n') || places !== 2 || [...one.matchAll(new RegExp(STARTS, "g"))].length !== 1) found.push(`${START}: starts a process in more than its one place`);
-  for (const program of programs(one)) if (!['"git"', '"/bin/ps"', "program.gh"].includes(program)) found.push(`${START}: can start ${program}`);
+  for (const program of programs(one)) if (!['"git"', '"/bin/ps"', '"/usr/bin/memory_pressure"', "program.gh"].includes(program)) found.push(`${START}: can start ${program}`);
   return found;
 }
 
 describe("TOOLS", () => {
-  test("one function can start a process, and the programs it can start are git, gh and the system's list of processes", () => {
+  test("one function can start a process, and the programs it can start are git, gh, the system's list of processes and its word on the memory", () => {
     const files = sources("payload/ts");
     expect(faults(files)).toEqual([]);
     const text = files.get(START) ?? "";
-    expect(programs(text)).toEqual(['"/bin/ps"', '"git"', "program.gh"]);
+    expect(programs(text)).toEqual(['"/bin/ps"', '"/usr/bin/memory_pressure"', '"git"', "program.gh"]);
 
     const planted: readonly (readonly [string, string, string])[] = [
       ["payload/ts/events/a.ts", 'import { spawnSync } from "node:child_process";\nspawnSync("grep", ["a"]);\n', "payload/ts/events/a.ts: starts a process of its own"],
@@ -96,7 +97,7 @@ describe("TOOLS", () => {
 
   test("with every other tool planted on the path, all that the core starts today runs, and none of them does", async () => {
     const [bin, witnesses] = [fresh(), fresh()];
-    for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "ps", "cat", "sh", "gh"]) writeFileSync(join(bin, tool), `#!/bin/sh\n: > '${witnesses}/${tool}'\n`, { mode: 0o755 });
+    for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "ps", "memory_pressure", "cat", "sh", "gh"]) writeFileSync(join(bin, tool), `#!/bin/sh\n: > '${witnesses}/${tool}'\n`, { mode: 0o755 });
     process.env["PATH"] = `${bin}:${PATH}`;
     const home = fresh();
     writeFileSync(join(home, ".claude.json"), "{}");
@@ -111,6 +112,7 @@ describe("TOOLS", () => {
     expect(listed.ok && [...listed.value.keys()].sort()).toEqual([core, host].sort());
     const ran = await start("git", ["--version"], { folder: home, deadline: deadlineIn(20_000) });
     expect(ran.ok && ran.value.out.raw).toStartWith("git version ");
+    expect(await memoryInUse(deadlineIn(20_000))).toBeNumber();
     expect(readdirSync(witnesses)).toEqual([]);
 
     // The planted ones can be seen: one asked for by its name is the planted one.
