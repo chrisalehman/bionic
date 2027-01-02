@@ -5,7 +5,10 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { consult } from "../../payload/ts/core/consult.ts";
 import { type Id, parseId } from "../../payload/ts/core/ids.ts";
+import { haltStandsToBeEnded } from "../../payload/ts/domain/run/rules.ts";
+import { lastStepIsTheCloseOuts } from "../../payload/ts/domain/steps/condition-rules.ts";
 import { toolCallClaim } from "../../payload/ts/formats/claims/tool-call-claim.ts";
 import { claimName } from "../../payload/ts/formats/change.ts";
 import { type OneUseFormat, pathOf, read, write } from "../../payload/ts/formats/format.ts";
@@ -13,7 +16,7 @@ import { toolCall, type ToolCallFile } from "../../payload/ts/formats/records/to
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
-import { takeCaller } from "../../payload/ts/operations/caller.ts";
+import { openedIn, takeCaller } from "../../payload/ts/operations/caller.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
@@ -126,6 +129,18 @@ describe("CALLER", () => {
     const found = { message: "late-answer-is-told", facts: { event: "before-shell-command", times: 1 } } as const;
     expect(worded({ did: true, says: [message, { found }, message, told] }).says).toEqual([wordingOfMessage(message), wordingOfRule({ rule: found.message, facts: found.facts }), wordingOfMessage(message), wordingOfRule(told)]);
     expect(() => worded({ did: true, says: [] })).toThrow("a tool answered nothing");
+  });
+
+  test("what the principal let through of a call is handed to each list of rules for the rules it holds, and opens those refusals alone", () => {
+    const rules = [lastStepIsTheCloseOuts] as const;
+    const said = consult(rules, { step: 9, before: "next-step" }, [], "never");
+    expect(said).toHaveLength(1);
+    const elsewhere = { rule: "halt-stands-to-be-ended", says: "refuse", facts: { run: "payments" } } as const;
+    const called = { opened: [elsewhere, ...said] };
+    expect(openedIn(rules, called)).toEqual(said);
+    expect(openedIn([haltStandsToBeEnded] as const, called)).toEqual([elsewhere]);
+    expect(consult(rules, { step: 9, before: "next-step" }, openedIn(rules, called), "never")).toEqual([]);
+    expect(consult(rules, { step: 9, before: "next-step" }, openedIn(rules, { opened: [elsewhere] }), "never")).toEqual(said);
   });
 
   test("a file that is of another tool, holds a refusal or cannot be read serves no call, and is not taken up", async () => {
