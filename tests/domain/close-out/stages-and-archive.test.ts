@@ -188,17 +188,18 @@ rule(closeOutLeavesNoCriterionOwed, wordings["close-out-leaves-no-criterion-owed
     ["one of an earlier step, which its own step asks for", [criterion("AC-1.1", { task: { step: 5, isDone: true } })]], ["one of no task", [criterion("AC-1.1", { task: null })]], ["no criterion", []],
   ]);
 
-const instruction = (number: number, settled = false): Instruction => {
+const instruction = (number: number, settled = false, agent: Instruction["agent"] = null): Instruction => {
   const id = idOf("instruction", `I${number}`);
-  return { at: at(number), instruction: id, words: `say it ${number} times`, task: null, agent: null, own: null, direction: PROMPT, shownTo: new Set(), settled: settled ? { at: at(20), instruction: id, how: "settled", home: null, direction: null } : null };
+  return { at: at(number), instruction: id, words: `say it ${number} times`, task: null, agent, own: null, direction: PROMPT, shownTo: new Set(), settled: settled ? { at: at(20), instruction: id, how: "settled", home: null, direction: null } : null };
 };
 rule(standingInstructionHasAHome, wordings["standing-instruction-has-a-home"],
   [
     ["an instruction that was not settled", [instruction(1, true), instruction(2)], { instructions: ["I2"], words: ["say it 2 times"], isRead: true }, ["I2 (“say it 2 times”)", "Give each a place"]],
     ["two of them", [instruction(1), instruction(2)], { instructions: ["I1", "I2"], words: ["say it 1 times", "say it 2 times"], isRead: true }, ["I1 (“say it 1 times”), I2 (“say it 2 times”)"]],
+    ["one that stands for every agent beside one for a single agent", [instruction(1, false, idOf("agent", "a1")), instruction(2)], { instructions: ["I2"], words: ["say it 2 times"], isRead: true }, ["I2 (“say it 2 times”)"]],
     ["instructions that could not be read", "not-read", { instructions: [], words: [], isRead: false }, ["could not be read"]],
   ],
-  [["no instruction", []], ["one that was settled", [instruction(1, true)]]]);
+  [["no instruction", []], ["one that was settled", [instruction(1, true)]], ["those for one agent each, which end with its work", [instruction(1, false, idOf("agent", "a1")), instruction(2, false, idOf("agent", "a2"))]]]);
 
 const TO_MERGE: MergeToFind = { branch: "work", head: B, into: "main", corrections: [], merge: { is: "merged", commit: C } };
 const PULL = "https://code.invalid/shop/pull/7";
