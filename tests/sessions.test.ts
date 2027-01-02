@@ -72,8 +72,6 @@ describe("the session's own state", () => {
     ["its record is of a version that is not known", (one) => keepLines(one, [lineOf(at(8), started("more"), OWN).replace(/"version": ?1/, '"version": 2')], OWN), `${OF_OWN} was not read: unknown-version`],
     ["its record is a folder", (one) => mkdirSync(keptAt(one, sessionRecord.place, { session: LAST }), { recursive: true }), "sessions/last/record.jsonl was not read: not-a-file"],
     ["its record may not be read", (one) => chmodSync(keptAt(one, sessionRecord.place, { session: OWN }), 0), `${OF_OWN} was not read: EACCES`],
-    ["a record it leads to has a damaged line", (one) => keepLines(one, ["{}\n"], FIRST), "sessions/first/record.jsonl is damaged at line 4"],
-    ["a record it leads to may not be read", (one) => chmodSync(keptAt(one, sessionRecord.place, { session: FIRST }), 0), "sessions/first/record.jsonl was not read: EACCES"],
     ["the file that joins an agent is damaged", (one) => put(keptAt(one, agentJoin.place, { "tool-call": "call-theirs" }), "{}"), "agents/call-theirs/joined.json was not read: damaged"],
     ["the use of a request is damaged", (one) => put(keptAt(one, stopRequestUse.place, { session: OWN, "stop-request": "r1" }), ""), "sessions/own/stop-requests/r1/used.json was not read: damaged"],
   ];
@@ -87,6 +85,25 @@ describe("the session's own state", () => {
       await expect(sessionOf(of, store)).rejects.toThrow(why);
     });
   }
+
+  test("of a record an agent was taken from what is sound holds, and where its start cannot be read only that agent is on no list", async () => {
+    const one = kept({
+      [OWN]: [started("mine"), takenOver("theirs", FIRST), takenOver("passed-on", MIDDLE)],
+      [FIRST]: [started("theirs"), closed("theirs"), started("passed-on")], [MIDDLE]: [takenOver("passed-on", FIRST)],
+    });
+    const store = await storeOf(one);
+    const whole = [["mine", null, "starting", 0], ["theirs", null, "closed", 1], ["passed-on", null, "starting", 2]];
+    const now = async (): Promise<unknown> => agentsOf(await sessionOf(OWN, store));
+    expect(await now()).toEqual(whole);
+    keepLines(one, ["{}\n"], FIRST);
+    expect(await now()).toEqual(whole);
+    // The start of the agent that was passed on is found through the other one, whose record leads there too.
+    chmodSync(keptAt(one, sessionRecord.place, { session: MIDDLE }), 0);
+    keepLines(one, [lineOf(at(9), takenOver("last", LAST), OWN)], OWN);
+    expect(await now()).toEqual([["mine", null, "starting", 0], ["theirs", null, "closed", 1], ["passed-on", null, "starting", 1]]);
+    chmodSync(keptAt(one, sessionRecord.place, { session: FIRST }), 0);
+    expect(await now()).toEqual([["mine", null, "starting", 0]]);
+  });
 });
 
 describe("the other sessions", () => {

@@ -297,7 +297,7 @@ export const openAgentsTakenOver = chooses({
     const found = leftByOthers(session, others, isOwed);
     const why = ({ entry, holder }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
       if (run !== null && entry.run !== run) return entry.run === null ? "no-run" : "another-run";
-      // What a session holds of an agent it took over rests on the record it took it from, so with a damaged one it could do nothing any more.
+      // What is damaged there may be that the agent ended or what it was given to write, so nobody takes it over on the rest.
       if (notRead.has(holder)) return "record-not-read";
       return entry.joined === null ? "no-agent-id" : null;
     };
