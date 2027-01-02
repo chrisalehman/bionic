@@ -645,6 +645,60 @@ describe("SUBMIT, WHERE A MERGE STOPS ON GENERATED FILES", () => {
   }
 });
 
+describe("SUBMIT, WHERE THE PROJECT HAS A RELEASE CHECK", () => {
+  const CHECKED = { configuration: `release-check: sh tests/check.sh\n${WITH_CHECK}`, entries: [SHOWN] } as const;
+  /** The check's own file is on the working branch since the task was begun. */
+  const WITH_ITS_FILE = { ...CHECKED, then: ({ project }: World) => { committed(project, { "tests/check.sh": "exit 0\n" }); } } as const;
+  /** The command a tool named last, which is the last line it printed. */
+  const namedIn = ({ result: { text } }: Called): string => text.split("\n").at(-1) ?? "";
+  const copyOf = (one: World, commit: string): string => join(one.project, ".worktrees", `checks-${commit}`);
+
+  test("it is a part of the landing's check, over the change that lands, and is read from the commit the release is counted from", async () => {
+    const one = atWork(CHECKED);
+    const [base, ready] = [headOf(one.project), headOf(treeOf(one))];
+    await using claude = open(one);
+    const command = namedIn(await call(claude, SUBMIT, { task: "T1" }));
+    const { commit } = preparedOf(one);
+    for (const part of [`BIONIC_CHECK_BASE=${base} `, `BIONIC_CHECK_HEAD=${commit} `, `BIONIC_CHECK_TREE=${madeAt(one, base, ready)} `, `cd ${copyOf(one, base)} `, "sh tests/check.sh"]) expect(command).toContain(part);
+    expect(command.endsWith(` && ${commandOn(base, commit)}`)).toBe(true);
+    expect(headOf(copyOf(one, base))).toBe(base);
+    await typed(claude, one, "passed", { command });
+    await claude.endCore();
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
+  }, LIMIT);
+
+  test("once another commit was named for the checks it is read from that one, and a check typed as it was before is none", async () => {
+    const one = atWork(WITH_ITS_FILE);
+    const head = headOf(one.project);
+    await using claude = open(one);
+    const before = namedIn(await call(claude, SUBMIT, { task: "T1" }));
+    await typed(claude, one, "passed", { command: before });
+    await call(claude, "landing_set-check", { commit: head });
+    const again = await call(claude, SUBMIT, { task: "T1" });
+    const command = namedIn(again);
+    expect([again.result.failed, command === before, command.includes(`cd ${copyOf(one, head)} `)]).toEqual([false, false, true]);
+    expect(entriesOf(one, "landed")).toEqual([]);
+    await typed(claude, one, "passed", { command, id: "toolu_again" });
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(preparedOf(one).commit)));
+  }, LIMIT);
+
+  test("a check that changed a file in the folder it is read from counts for nothing until the file is put back, and what it only leaves there is no change", async () => {
+    const one = atWork(WITH_ITS_FILE);
+    await using claude = open(one);
+    await call(claude, "landing_set-check");
+    const command = namedIn(await call(claude, SUBMIT, { task: "T1" }));
+    const { commit, base } = preparedOf(one);
+    const folder = copyOf(one, base);
+    await typed(claude, one, "passed", { command });
+    put(join(folder, "tests/left.txt"), "1\n");
+    put(join(folder, "tests/check.sh"), "exit 1\n");
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["release-check-leaves-its-copy", { folder, moved: false, changed: ["tests/check.sh"] }]));
+    expect<string>(headOf(one.project)).toBe(base);
+    git(folder, "checkout", "-q", "--", "tests/check.sh");
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
+  }, LIMIT);
+});
+
 describe("SUBMIT A RECORD", () => {
   const POND_PAGE = "record/pond.md";
   const pageOf = ({ project }: World, name = POND_PAGE): string => join(project, ".bionic/docs", name);
