@@ -12,7 +12,7 @@ import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { questionNow } from "../domain/evidence/reviews.ts";
+import { type QuestionAsRead, questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
@@ -214,6 +214,8 @@ export interface BranchFollowed {
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
+  /** Each question the plan has reviewed, with all that bears on it. */
+  readonly reviewed: readonly QuestionAsRead[];
 }
 /** `agents` are those of the run, each once, whoever holds them. */
 export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<BranchFollowed> {
@@ -233,7 +235,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   };
   const order = orderOfTaskStarts.decide(atStart);
   return {
-    atStart, order,
+    atStart, order, reviewed,
     followed: {
       setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
       buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
