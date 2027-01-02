@@ -8,6 +8,7 @@ import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import type { FoundMessage } from "../../payload/ts/domain/monitor/news-and-actions.ts";
 import { pathOf, read, write } from "../../payload/ts/formats/format.ts";
 import { turnRequest } from "../../payload/ts/formats/home-store/turn-request.ts";
+import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
@@ -72,8 +73,9 @@ export const entriesOf = (one: World): readonly Told[] => {
   return existsSync(record) ? valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(record)) })).entries.map(({ entry }) => entry) : [];
 };
 export const turnsOf = (one: World): readonly number[] => entriesOf(one).flatMap((entry) => (entry.kind === "turn-started" ? [entry.turn] : []));
+/** The actions and the news a turn was told of, by the records of the run and of the session. */
 export const toldOf = (one: World): readonly string[] => [
-  ...runEntriesOf(one).flatMap((entry) => (entry.kind === "pending-action-told" ? [`${entry.action} ${entry.about}`] : [])), ...entriesOf(one).flatMap((entry) => (entry.kind === "told" ? [`${entry.what} ${entry.about}`] : [])),
+  ...(existsSync(keptAt(one, runRecord.place, { run: RUN })) ? runEntriesOf(one) : []).flatMap((entry) => (entry.kind === "pending-action-told" ? [`${entry.action} ${entry.about}`] : [])), ...entriesOf(one).flatMap((entry) => (entry.kind === "told" ? [`${entry.what} ${entry.about}`] : [])),
 ];
 
 /** Leaves a turn request as the monitor does, so many seconds ago, and gives where it lies. */

@@ -82,20 +82,23 @@ describe("a typed command", () => {
   const PLAN = ".bionic/docs/plans/a.plan.md";
   const [PAGE = ""] = PAGES_THAT_TAKE_A_RUN_UP;
   const COMMAND = `${PAGE} ${PLAN}`;
-  /** A session in which bionic is active, that has no run yet, and a plan nobody began. */
-  const withAPlan = (): World => {
+  /** A session that has no run yet, and a plan nobody began. */
+  const withAPlan = (isActive = true): World => {
     const one = repositoryWorld();
     put(planAt(one), "# A plan\n");
-    keep(one, 5 * MINUTE, ACTIVE);
+    if (isActive) keep(one, 5 * MINUTE, ACTIVE);
     return one;
   };
   const planOf = (one: World): unknown => entriesOf(one).find(({ kind }) => kind === "session-plan-set");
-  test("begins the run it names, and what stands in that run is told after it", async () => {
-    const one = withAPlan();
+  test("begins the run it names, in a session in which bionic was not active too, and what stands in that run is told after it", async () => {
+    const one = withAPlan(false);
+    keep(one, 5 * MINUTE, LATE);
     await inWorld(one, async (claude) => {
       const { says } = saidIn(await prompted(claude, COMMAND));
       const [begun = ""] = message({ message: "run-taken-up", facts: { run: "a", plan: planAt(one), step: 0, isFinished: false, halt: "", instructions: [], waiting: [], page: "" } }).split("\n");
       expect(says).toContain(begun);
+      expect(says).toEndWith([stands({ actions: 1 }), LATE_IS_TOLD].join("\n\n"));
+      expect(entriesOf(one).map(({ kind }) => kind)).toContain("session-activated");
       expect(planOf(one)).toMatchObject({ plan: planAt(one) });
     });
   }, LIMIT);
@@ -186,7 +189,7 @@ describe("what stands in the run", () => {
         await opened(claude);
         expect(saidIn(await prompted(claude))).toEqual(NOTHING);
       });
-      expect(entriesOf(one).filter(({ kind }) => kind === "told")).toEqual([]);
+      expect(toldOf(one)).toEqual([]);
     }
   }, LIMIT);
   test("a full test run that is due is told with the commit and the exact command, as they are at that prompt", async () => {

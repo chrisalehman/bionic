@@ -4,7 +4,6 @@
 import { consult, type SaidIn } from "../../core/consult.ts";
 import type { AgentId, SessionId } from "../../core/ids.ts";
 import type { Timestamp } from "../../core/time.ts";
-import { isActive } from "../../domain/agents/session-state.ts";
 import type { SessionState } from "../../domain/agents/types.ts";
 import { actionIsToldAtAPrompt, type FoundMessage, newsAndActions, promptIsToldWhatStands } from "../../domain/monitor/news-and-actions.ts";
 import { runCanBeRead } from "../../domain/run/rules.ts";
@@ -45,7 +44,7 @@ export async function atPrompt(prompt: Submitted, working: Working): Promise<rea
   const request = await requestTakenAway(session, working);
   const { found: own, active } = await sessionFound(session, working.store);
   const turn = await turnNoted(session, own.ok ? own.value : null, working);
-  const typed = !active ? NOTHING_TYPED : own.ok ? await whatWasTyped(prompt, { own: own.value, requestedAt: request.at }, working) : notRead(own.error);
+  const typed = own.ok ? await whatWasTyped(prompt, { own: own.value, active, requestedAt: request.at }, working) : active ? notRead(own.error) : NOTHING_TYPED;
   // What was typed may have taken a run up, so what stands is read after it.
   const [opening, stands] = await Promise.all([
     turn.isFirst ? openingText(session, working) : { context: [], messages: [] },
@@ -115,14 +114,16 @@ const notRead = (fault: string): Typed => ({ ...NOTHING_TYPED, says: [{ message:
 interface BeforeIt {
   /** The session as it stood before this prompt. */
   readonly own: SessionState;
+  readonly active: boolean;
   readonly requestedAt: Timestamp | null;
 }
 async function whatWasTyped(prompt: Submitted, before: BeforeIt, working: Working): Promise<Typed> {
   const typed = await tried(takenUp(prompt, before, working));
   return typed.ok ? typed.value : notRead(typed.error);
 }
-async function takenUp({ session, agent, folder, text }: Submitted, { own, requestedAt }: BeforeIt, working: Working): Promise<Typed> {
-  const run = await openRunOfCall(own, null, working.store);
+async function takenUp({ session, agent, folder, text }: Submitted, { own, active, requestedAt }: BeforeIt, working: Working): Promise<Typed> {
+  // A session in which bionic is not active directs no run, so nothing waits for a reply in it. A command that takes a run up makes it active.
+  const run = active ? await openRunOfCall(own, null, working.store) : null;
   const reply = promptIsReadAsAReply.decide({
     prompt: { text, session, agent, isAttended: personSitsAtTheProcess.decide(readEnvironment()), turnRequestedAt: requestedAt, now: working.clock.now() },
     orchestrator: run?.orchestrator ?? null, endedTurn: own.endedTurn, waiting: [...run?.replies.values() ?? []],
@@ -147,12 +148,11 @@ const NOTHING_STANDS = { ok: true, value: [] } as const;
 
 /** The actions whose moment it is, and after them the news. */
 async function whatStands(session: SessionId, working: Working): Promise<readonly ToTell[]> {
-  const { session: own, of } = await whatIsSeen({ session, running: null }, working);
-  if (!isActive(own) || of.is === "none" || of.is === "several") return [];
+  const { of } = await whatIsSeen({ session, running: null }, working);
+  if (of.is === "none" || of.is === "several") return [];
   const { run, seen } = of;
   // With what began the run unread there is no run to note anything in, so this is told at every prompt until it can be read.
   if (seen === null) return consult([runCanBeRead] as const, readingOf(of), [], "never").map(({ rule, facts }) => ({ is: "action", message: { message: rule, facts }, note: async () => {} }));
-  if (seen.run.closed !== null) return [];
   const { actions, news } = newsAndActions(seen);
   return [
     ...actions.filter((action) => actionIsToldAtAPrompt.decide({ now: seen.now, action, told: seen.run.pendingActionsTold })).map(({ message, about }): ToTell => ({
