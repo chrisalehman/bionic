@@ -7,6 +7,7 @@ import {
   abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, isPlanOfARun, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
   runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
 } from "../../../payload/ts/domain/run/rules.ts";
+import { openAmong } from "../../../payload/ts/domain/run/session.ts";
 import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/run.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -58,6 +59,10 @@ describe("run-of-a-call", () => {
     expect(runOfACall.decide({ by: "agent", entryRun: null })).toEqual(none);
   });
 
+  test("the open runs of a project are those of every session and of none, and no closed one", () => {
+    expect(openAmong([run(A), run(B, other), run(C, null), run(C, mine, closed("finished")), run(B, null, closed("abandoned"))])).toEqual([A, B, C]);
+    expect(openAmong([run(A, mine, closed("finished"))])).toEqual([]);
+  });
   test("the order in which the runs are found decides nothing", () => {
     const answers = some(36, 200, (pick, below) => {
       const runs = [run(A, pick([mine, other])), run(B, pick([mine, other])), run(C, pick([mine, other, null]))];
