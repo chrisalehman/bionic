@@ -1,0 +1,72 @@
+// What the tools on the machine do: how much of it bionic may keep busy, said and set, and what it has free at this moment.
+import { consult } from "../../core/consult.ts";
+import { coresForWork, counted, freeCores, keptBackOf, type Machine, shareOf } from "../../domain/admission/capacity.ts";
+import { coresKeptBackAreThere } from "../../domain/admission/load-rules.ts";
+import { type ChangeResult, notKept, replaceValue } from "../../formats/change.ts";
+import { type MachineSettings, machineSettings } from "../../formats/home-store/machine-settings.ts";
+import { readEnvironment } from "../../system/environment.ts";
+import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../../system/load.ts";
+import type { Store } from "../../system/store.ts";
+import { costsMeasured, machineNow, settledEntries } from "../admission.ts";
+import { apply, type Working } from "../apply.ts";
+import type { Called, ToolAnswer } from "../caller.ts";
+import { projectOf } from "../checkout.ts";
+import { failsOnUnread, tried, valueAt } from "../kept.ts";
+
+// ---- the settings of the machine
+
+const settingsKept = (store: Store): Promise<MachineSettings | null> => valueAt(machineSettings, {}, store, failsOnUnread);
+
+/**
+ * The one writer of the machine's settings. What it is not given stays as it is, and where nothing was kept yet as it is by itself. So
+ * settings that are there and cannot be read are not written over: it throws, for what stood in them would be lost.
+ */
+export async function keepSettings(change: Partial<MachineSettings>, working: Working): Promise<ChangeResult> {
+  const settings = await settingsKept(working.store);
+  const own: Machine = { cores: await coresOfTheMachine(), settings };
+  return apply(replaceValue(machineSettings, {}, { sharePercent: shareOf(own), coresKeptBack: keptBackOf(own), notifications: settings?.notifications ?? null, ...change }), working);
+}
+
+/** What the call asks for. Null where it leaves that as it is. */
+interface Share {
+  readonly share: number | null;
+  readonly keptBack: number | null;
+}
+/** Both are judged before either is written, so a call that is refused changes nothing. */
+export async function shareOfTheMachine({ share, keptBack }: Share, working: Called): Promise<ToolAnswer> {
+  const cores = await coresOfTheMachine();
+  const refusals = consult([coresKeptBackAreThere] as const, { keptBack, cores }, [], "never");
+  if (refusals.length > 0) return { did: false, says: refusals };
+  const isSet = share !== null || keptBack !== null;
+  if (isSet) {
+    const kept = await tried(keepSettings({ ...(share === null ? {} : { sharePercent: share }), ...(keptBack === null ? {} : { coresKeptBack: keptBack }) }, working));
+    const fault = kept.ok ? notKept(kept.value) : kept.error;
+    if (fault !== null) return { did: false, says: [{ message: "machine-share-not-set", facts: { fault } }] };
+  }
+  const now: Machine = { cores, settings: await settingsKept(working.store) };
+  return { did: true, says: [{ message: "machine-share", facts: { isSet, share: shareOf(now), keptBack: keptBackOf(now), cores, forWork: counted(coresForWork(now)) } }] };
+}
+
+// ---- what is free
+
+/** Nothing of it is kept: what the next start rests on is measured at that start. */
+export async function freeNow(working: Called): Promise<ToolAnswer> {
+  const project = projectOf(readEnvironment());
+  if (!project.ok) throw new Error(`${project.error.name} holds no whole path in the environment`);
+  const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working), costsMeasured(working.store), freeDiskAt(project.value.folder)]);
+  // A figure that was kept earlier says nothing of this moment, so the cores are measured.
+  const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
+  const { cores, load } = now;
+  const free = freeCores(now);
+  return {
+    did: true,
+    says: [{
+      message: "machine-free",
+      facts: {
+        cores, coresInUse: load.cores === null ? NOT_READ : counted(load.cores.cores), coresPromised: now.promised, freeForWork: free ?? NOT_READ,
+        memoryKb: memoryOfTheMachine(), memoryUsedPercent: load.memoryUsedPercent ?? NOT_READ, share: shareOf(now), freeDiskKb: freeDiskKb ?? NOT_READ,
+      },
+    }],
+  };
+}
+const NOT_READ = "not-read";

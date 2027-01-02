@@ -61,4 +61,4 @@ export function folderOf(store: Store, { name, place }: Pick<Format, "name" | "p
 }
 
 /** What went wrong with a file, in the system's own name for it or bionic's, and where. */
-const faultOf = (fault: { readonly path: string; readonly code?: string | null; readonly why?: string }): string => `${fault.code ?? fault.why ?? "unknown"}, at ${fault.path}`;
+export const faultOf = (fault: { readonly path: string; readonly code?: string | null; readonly why?: string }): string => `${fault.code ?? fault.why ?? "unknown"}, at ${fault.path}`;
