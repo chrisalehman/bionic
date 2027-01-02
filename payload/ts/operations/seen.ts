@@ -6,7 +6,7 @@ import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
 import { secondsBetween, type Timestamp } from "../core/time.ts";
 import type { RunAtAStart } from "../domain/admission/start-order.ts";
-import { orderOfTaskStarts, tasksThatStartNow, writersAllowed } from "../domain/admission/start-rules.ts";
+import { orderOfTaskStarts, tasksThatStartNow, writingAgentsAllowed } from "../domain/admission/start-rules.ts";
 import { takesAPlace, writersFree } from "../domain/admission/who-starts.ts";
 import { readBrief } from "../domain/agents/brief-reader.ts";
 import { type AtPath, deliveryOf } from "../domain/agents/delivery.ts";
@@ -351,7 +351,7 @@ async function plannedWork(asked: Asked, { plan, writers }: ReadPlan, agents: re
   const order = noStartWhileAFullTestRunIsDue.decide(runs) === null ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
   const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));
   const free = writersFree({
-    allowed: writersAllowed.decide({ set: writers, scale: header.scale }), atWork: open.filter(({ entry }) => !isReadOnly(entry.role)).length,
+    allowed: writingAgentsAllowed.decide({ set: writers, scale: header.scale }), atWork: open.filter(({ entry }) => !isReadOnly(entry.role)).length,
     beforeTheTestRun: placesBeforeTheNextFullTestRun({ branch: followed, open: begunTasks.filter(takesAPlace).map(({ id }) => id) })?.free ?? null,
   });
   return {

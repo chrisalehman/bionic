@@ -30,7 +30,7 @@ export interface ReviewAsRead {
   /** The answers of a structure review: to a check of the page it was given, and to a call it was asked about. */
   readonly answers: readonly { readonly of: "check" | "call"; readonly id: string; readonly answer: string; readonly reason: string }[];
   /** What it says of each criterion, and the test it names beside that. */
-  readonly verdicts: readonly { readonly criterion: string; readonly says: string; readonly test: NamedTest | null }[];
+  readonly criterionResults: readonly { readonly criterion: string; readonly says: string; readonly test: NamedTest | null }[];
   /** What each line says that counts the causes. */
   readonly counts: readonly string[];
   readonly causes: readonly { readonly cause: string; readonly severity: string; readonly reach: string; readonly title: string }[];
@@ -82,7 +82,7 @@ export interface WrittenCause {
   readonly restates: { readonly file: string; readonly cause: number } | null;
 }
 
-export interface Verdict {
+export interface ResultOfCriterion {
   readonly criterion: string;
   readonly result: CriterionResult;
   readonly test: NamedTest | null;
@@ -96,7 +96,7 @@ export interface ReviewPage {
   /** The commits it read: from the one, without it, to the other. */
   readonly from: WrittenCommit;
   readonly to: WrittenCommit;
-  readonly verdicts: readonly Verdict[];
+  readonly criterionResults: readonly ResultOfCriterion[];
   readonly causes: readonly WrittenCause[];
 }
 
@@ -232,10 +232,10 @@ export function resultFault({ head, answers, causes }: ReviewAsRead, { question,
 }
 
 /** The criteria that an evidence review says are refuted while none of its causes shows one. */
-export function refutedByNoCause({ verdicts, parts }: ReviewAsRead, { question }: AskedReview): readonly string[] {
+export function refutedByNoCause({ criterionResults, parts }: ReviewAsRead,{ question }: AskedReview): readonly string[] {
   if (question !== "evidence") return [];
   const shown = new Set(refutedIn(parts));
-  return [...new Set(verdicts.filter(({ says }) => criterionResultIn(says) === "refuted").map(({ criterion }) => criterion))].filter((criterion) => !shown.has(criterion));
+  return [...new Set(criterionResults.filter(({ says }) => criterionResultIn(says) === "refuted").map(({ criterion }) => criterion))].filter((criterion) => !shown.has(criterion));
 }
 
 // ---- the review it gives
@@ -264,9 +264,9 @@ export function reviewPage(read: ReviewAsRead, asked: AskedReview): ReviewPage |
       files: [...new Set(files)], refutes: refutedIn(own), restates: restatedIn(part("restates")),
     }];
   });
-  const verdicts = read.verdicts.flatMap(({ criterion, says: words, test }): readonly Verdict[] => {
+  const criterionResults = read.criterionResults.flatMap(({ criterion, says: words, test }): readonly ResultOfCriterion[] => {
     const found = criterionResultIn(words);
     return found === null ? [] : [{ criterion, result: found, test }];
   });
-  return { question: asked.question, result, scope, from: range.from, to: range.to, verdicts, causes };
+  return { question: asked.question, result, scope, from: range.from, to: range.to, criterionResults, causes };
 }

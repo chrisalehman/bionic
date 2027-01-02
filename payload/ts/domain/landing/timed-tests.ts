@@ -83,7 +83,7 @@ interface ToBeReleased {
   readonly isReleasedOver: boolean;
 }
 /**
- * The principal's word is on a result they were shown, so it goes over a failure and over nothing that is still to be measured. It is
+ * The principal's direction is on a result they were shown, so it goes over a failure and over nothing that is still to be measured. It is
  * handed in, and so there is no override beside it.
  */
 export const releaseWaitsForTheTimedTests = refuses({

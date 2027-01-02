@@ -115,7 +115,7 @@ export const landingCheckPassed = refuses({
   },
 });
 
-interface NamedForTheChecks {
+interface NamedForTheReleaseCheck {
   /** Null where the plan names none. */
   readonly branch: string | null;
   /** As the call names it. A call that names none means the head. */
@@ -127,12 +127,12 @@ interface NamedForTheChecks {
 }
 type NotOnTheBranch = { readonly branch: string; readonly named: string; /** Empty where there is none. */ readonly head: string; readonly isKnown: boolean };
 /** From then on the release check is the one that commit holds, so a commit from elsewhere would have a check nobody landed judge what lands. */
-export const checksAreTakenFromTheWorkingBranch = refuses({
-  name: "checks-are-taken-from-the-working-branch",
+export const releaseCheckIsTakenFromTheWorkingBranch = refuses({
+  name: "release-check-is-taken-from-the-working-branch",
   decides: "The commit from which the release check is taken from now on is one the working branch holds.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ branch, named, head, isHeld }: NamedForTheChecks): NotOnTheBranch | null =>
+  decide: ({ branch, named, head, isHeld }: NamedForTheReleaseCheck):NotOnTheBranch | null =>
     (branch !== null && head !== null && isHeld === true ? null : { branch: branch ?? "", named, head: head ?? "", isKnown: head === null || isHeld !== null }),
 });
 
-export const checkRules = [stateOfALanding, checksAreTakenFromTheWorkingBranch, commandOfALandingCheck, noLandingCheckUnderAHalt, landingCheckPassed] as const;
+export const checkRules = [stateOfALanding, releaseCheckIsTakenFromTheWorkingBranch,commandOfALandingCheck, noLandingCheckUnderAHalt, landingCheckPassed] as const;

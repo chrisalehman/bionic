@@ -431,7 +431,7 @@ const CAUSE: RecordedCause = {
 };
 const READING: StandingCause["reading"] = {
   at: at(10), question: "evidence", commit: COMMIT, reviewer: null, file: "/shop/record/T9.md", digest: idOf("digest", "1".repeat(64)), result: "flag", findings: [], causes: [],
-  from: { written: COMMIT.slice(0, 12), commit: COMMIT }, scope: "piece", verdicts: [],
+  from: { written: COMMIT.slice(0, 12), commit: COMMIT }, scope: "piece", criterionResults: [],
 };
 const standing = (state: StandingCause["state"], waived = false): StandingCause => ({ reading: READING, cause: CAUSE, state, waived });
 

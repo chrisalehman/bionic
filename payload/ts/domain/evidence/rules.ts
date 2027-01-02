@@ -606,7 +606,7 @@ type HeadFacts = {
   readonly changed: string;
 };
 
-/** A failure is gone over by the principal's word, which `state` holds, so there is no override beside it. */
+/** A failure is gone over by the principal's direction, which `state` holds, so there is no override beside it. */
 const headPassesItsFullTestRun = refuses({
   name: "head-passes-its-full-test-run",
   decides: "A version is released only where a full test run passed at its commit, or at an earlier one of the branch since which no code was changed, or where the principal releases over the failure.",
@@ -998,7 +998,7 @@ const landedFixIsTakenBackWithAReason = refuses({
 /** A release tells its readers of a cause it leaves as it is, so a cause that is to be fixed has no place to be told in. */
 const knownLimitIsOfACauseLeftUnfixed = refuses({
   name: "known-limit-is-of-a-cause-left-unfixed",
-  decides: "A sentence for the known limits is given only for a cause that may be released as it is, and for none that is fixed, has its task, or is to be fixed by the principal's word.",
+  decides: "A sentence for the known limits is given only for a cause that may be released as it is, and for none that is fixed, has its task, or is to be fixed by the principal's direction.",
   appliesTo: "tool",
   override: "allowed",
   measuredAfresh: [],

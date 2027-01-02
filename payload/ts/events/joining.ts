@@ -7,9 +7,9 @@ import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
 import type { Wording } from "../messages/wording.ts";
 import { type FullAnswer, type RequestAnswer, SILENT } from "./handler.ts";
-import { NOTHING, type Outcome } from "./outcome.ts";
+import { type EventResult, NOTHING } from "./event-result.ts";
 
-export { NOTHING, type Outcome };
+export { type EventResult, NOTHING };
 
 /** What a pass over the run found has the name and the facts of the rule that found it, and so its words. */
 const wordingOfFound = <Name extends FoundMessage["message"]>({ message, facts }: Message<Name, FactsByRule[Name]>): Wording => wordingOfRule({ rule: message, facts });
@@ -18,7 +18,7 @@ const wordingOfFound = <Name extends FoundMessage["message"]>({ message, facts }
  * Any refusal refuses, and every refusal is told. It takes the questions and the change with it, for there is nothing left to permit
  * or to change. Where nothing refuses, any question asks. The added context and the notice go out in every case.
  */
-export function joined(answer: FullAnswer | RequestAnswer): Outcome {
+export function joined(answer: FullAnswer | RequestAnswer): EventResult {
   if (answer === "allow") return { ...NOTHING, decision: "allowed" };
   const { refusals, questions, context, found, messages, raisedTimeLimitMs, notice } = { ...SILENT, ...answer };
   const said = {

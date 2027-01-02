@@ -48,7 +48,7 @@ const NOT_TIMED: { readonly [Is in Facts["release-waits-for-the-timed-tests"]["i
   "first": () => "its timed tests have not run there. They are run alone, once no task is at work",
   "under-way": () => "its timed tests are running. Ask again once they have their result",
   "again": ({ missed, release }) => `it missed these time limits: ${missed.join(", ")}. They are to be measured once more, beside the last release ${short(release)}, once no task is at work`,
-  "no-release": ({ missed }) => `it missed these time limits: ${missed.join(", ")}. There is no last release to measure them beside once more, and the principal's word goes over a failure alone. Have what is too slow mended`,
+  "no-release": ({ missed }) => `it missed these time limits: ${missed.join(", ")}. There is no last release to measure them beside once more, and the principal's direction goes over a failure alone. Have what is too slow mended`,
   "failed": ({ why }) => `its timed tests failed there, and ${why === "" ? "why is not known" : NOT_AGAIN[why]}. Have what they name mended, or the principal releases over the failure`,
 };
 const NOT_AGAIN: { readonly [Why in Exclude<Facts["release-waits-for-the-timed-tests"]["why"], "">]: string } = {
@@ -120,7 +120,7 @@ export const wordings: Wordings<Facts> = {
   "no-landing-check-under-a-halt": ({ task, words, at }) => `bionic: ${task} was not landed, because it needs its landing check and the principal halted the run: “${words}” (${at}). Nothing was run. Only the principal ends the halt; ask them.`,
   "landing-check-passed": ({ task, commit, folder, command, found }) =>
     `bionic: ${task} was not landed, because ${FOUND[found](short(commit))}. The landing check is typed through the shell tool in the foreground, in ${folder}, exactly as it stands here:\n${command}`,
-  "checks-are-taken-from-the-working-branch": ({ branch, named, head, isKnown }) => `bionic: the checks are taken from where they were, because ${notOnTheBranch(branch, named, head, isKnown)}.`,
+  "release-check-is-taken-from-the-working-branch": ({ branch, named, head, isKnown }) => `bionic: the checks are taken from where they were, because ${notOnTheBranch(branch, named, head, isKnown)}.`,
 
   "record-task-has-no-worktree": ({ task, worktree }) =>
     `bionic: ${task} was not landed by its record, because ${worktree === "" ? "its files are code" : `it has the worktree ${worktree}`}: it lands by its commits. Ask for the landing in ${worktree === "" ? "a worktree made for it" : "that worktree"}.`,
