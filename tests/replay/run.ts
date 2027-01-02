@@ -147,11 +147,11 @@ const isContent = (one: unknown): boolean => isObject(one) && isText(one["kind"]
 /** Reads a line of a recording. One that is not in its form ends the replay, and is named by its place alone. */
 function recordedIn(line: string, place: string): Recorded {
   const one = parsed(line);
-  const isCall = isObject(one) && ["commit", "test", "door", "cwd", "before"].every((name) => isText(one[name])) && ["n", "clock"].every((name) => typeof one[name] === "number")
-    && isList(one["args"]) && isObject(one["env"]) && ["stdin", "out", "err"].every((name) => isContent(one[name])) && ("code" in one || "signal" in one);
-  if (!isCall) throw new Error(`the recording cannot be read at ${place}`);
-  return one as unknown as Recorded;
+  if (!isCall(one)) throw new Error(`the recording cannot be read at ${place}`);
+  return one;
 }
+const isCall = (one: unknown): one is Recorded => isObject(one) && ["commit", "test", "door", "cwd", "before"].every((name) => isText(one[name])) && ["n", "clock"].every((name) => typeof one[name] === "number")
+    && isList(one["args"]) && isObject(one["env"]) && ["stdin", "out", "err"].every((name) => isContent(one[name])) && ("code" in one || "signal" in one);
 
 /** What Claude Code made of the shell's answer: a script that ended with 2 refused, and one that ended well said what it printed. */
 function answered(call: Recorded, text: (id: string | undefined) => string, carriers: (said: string) => readonly Carrier[]): Before {
@@ -251,14 +251,17 @@ export function notReplayed(recordings: string = RECORDINGS): ReadonlyMap<string
   return new Map([...NOT_YET].map(([door, event]) => [event, doors.filter((one) => one === door).length]));
 }
 
-let whole: Promise<readonly Outcome[]> | undefined;
+async function replayedWhole(): Promise<readonly Outcome[]> {
+  const outcomes = await replay();
+  writeFileSync(join(process.env["BIONIC_SANDBOX_KEEP"] ?? "", "replayed.jsonl"), outcomes.map((one) => `${JSON.stringify(one)}\n`).join(""));
+  return outcomes;
+}
+const begun: Promise<readonly Outcome[]>[] = [];
 /** What came of every recorded call. Bun keeps this file from one test file to the next, so the sections share one replay. */
 export function recorded(): Promise<readonly Outcome[]> {
-  whole ??= replay().then((outcomes) => {
-    writeFileSync(join(process.env["BIONIC_SANDBOX_KEEP"] ?? "", "replayed.jsonl"), outcomes.map((one) => `${JSON.stringify(one)}\n`).join(""));
-    return outcomes;
-  });
-  return whole;
+  const [first = replayedWhole()] = begun;
+  if (begun.length === 0) begun.push(first);
+  return first;
 }
 
 export function countsOf(outcomes: readonly Outcome[]): ReadonlyMap<Outcome["is"], number> {

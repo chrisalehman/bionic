@@ -19,11 +19,13 @@ const shell = (decision: Before["decision"], ...carriers: Before["carriers"]): B
 const program = (decision: Now["decision"], ...rules: readonly string[]): Now => ({ decision, rules, fault: null });
 const shownOf = (outcomes: readonly Outcome[]): readonly string[] => outcomes.map((one) => `${one.is}${one.is === "failing" ? `: ${one.what}` : one.is === "not-carried" ? `: ${one.why}` : ""}`);
 
+/** The text of a planted plugin that has the system's shell do something. */
+const does = (words: string): string => `Bun.spawnSync(["/bin/sh", "-c", ${JSON.stringify(words)}])`;
 /** What a planted plugin does where it is to be counted, and how often it did. */
 function noting(): { readonly note: string; readonly count: () => number } {
   const at = join(realpathSync(mkdtempSync(join(tmpdir(), "noted-"))), "times");
   writeFileSync(at, "");
-  return { note: `import.meta.require("node:fs").appendFileSync(${JSON.stringify(at)}, "x")`, count: () => readFileSync(at, "utf8").length };
+  return { note: does(`printf x >> ${at}`), count: () => readFileSync(at, "utf8").length };
 }
 
 describe("EVENTS", () => {
@@ -85,9 +87,8 @@ describe("EVENTS", () => {
     expect(shownOf(outcomes)).toEqual(["failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch", "same", "same"]);
 
     // A core that puts the session on another branch, and takes a folder away, has done so for its own call alone.
-    const files = 'import.meta.require("node:fs")';
-    const changes = `(${files}.writeFileSync(process.env["CLAUDE_PROJECT_DIR"] + "/.git/HEAD", "ref: refs/heads/topic\\n"), ${files}.rmdirSync(process.env["CLAUDE_PROJECT_DIR"] + "/.git/refs"), "refused" as const)`;
-    const changing = planted({ "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: ${changes}, reasons: refusals`) });
+    const changes = does('cd "$CLAUDE_PROJECT_DIR/.git" && echo "ref: refs/heads/topic" > HEAD && mv refs others');
+    const changing = planted({ "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: (${changes}, "refused" as const), reasons: refusals`) });
     const twice = await replay({ recordings: recordingOf([[pushed, "nothing"], [pushed, "nothing"]]), plugin: changing });
     expect(shownOf(twice)).toEqual(Array.from({ length: 2 }, () => "failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch"));
   }, 120_000);
@@ -95,7 +96,7 @@ describe("EVENTS", () => {
   test("a core that is asked about recorded calls has the second of each as its time, and no other core has", () => {
     const folder = realpathSync(mkdtempSync(join(tmpdir(), "second-")));
     writeFileSync(join(folder, SECOND), "1800000000");
-    const next = `require("node:fs").writeFileSync(${JSON.stringify(join(folder, SECOND))}, "1800000007")`;
+    const next = does(`printf 1800000007 > ${join(folder, SECOND)}`);
     const timesIn = (env: Readonly<Record<string, string>>): readonly number[] => {
       const { stdout, stderr } = spawnSync(process.execPath, ["--preload", join(ROOT, "tests/replay/pinned.ts"), "-e", `const first = Date.now(); ${next}; console.log(String(first), String(Date.now()))`], { env: { CLAUDE_PLUGIN_ROOT: SHIPPED, ...env } });
       if (stderr.length > 0) throw new Error(stderr.toString());
@@ -157,12 +158,11 @@ describe("EVENTS", () => {
   test("a call whose time ran out, as on a machine that stood still, is put again, and fails where it runs out each time", async () => {
     const made = recordingOf([[command("git push --force origin main"), FORCED]]);
     const stood = join(realpathSync(mkdtempSync(join(tmpdir(), "stood-"))), "once");
-    const files = 'import.meta.require("node:fs")';
     const standing = (stands: string): string => planted({
       "hooks/hooks.json": instead('"timeout": 60', '"timeout": 2'),
       "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: (${stands}, "refused" as const), reasons: refusals`),
     });
-    const [once] = await replay({ recordings: made, plugin: standing(`${files}.existsSync("${stood}") || (${files}.writeFileSync("${stood}", ""), Bun.sleepSync(4000))`) });
+    const [once] = await replay({ recordings: made, plugin: standing(`${does(`mkdir ${stood}`)}.exitCode === 0 && Bun.sleepSync(4000)`) });
     expect(once?.is === "same" ? once.late : once).toBe(1);
     const [always] = await replay({ recordings: made, plugin: standing("Bun.sleepSync(4000)") });
     expect(always?.is === "failing" ? [always.late, always.what] : always).toEqual([3, "refused by no-forced-push -> refused by no rule: its time ran out"]);
