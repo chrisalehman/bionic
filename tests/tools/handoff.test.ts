@@ -186,7 +186,7 @@ describe("the forms a page has", () => {
     put(keptAt(one, worktreeOwner.place, { worktree: "w2" }), "\n{ damaged\n\n{ more\n");
     await using claude = claudeIn(one);
     expect(await handedOn(claude)).toMatchObject({ result: { failed: false } });
-    expect(under(pageOf(one).text, "State").filter((line) => line.startsWith("  - T"))).toEqual(["  - T2 · at work · agent: reeds · worktree: w2, whose record cannot be read", expect.stringContaining("T3")]);
+    expect(under(pageOf(one).text, "State").filter((line) => line.startsWith("  - T"))).toEqual(["  - T2 · at work · agent: reeds · worktree: w2, whose record cannot be read", "  - T3 · not begun · agent: none · worktree: none"]);
   }, LIMIT);
 
   test("what could not be read stands on the page as that, and never as what is not there", async () => {
