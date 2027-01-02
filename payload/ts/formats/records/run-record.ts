@@ -170,6 +170,10 @@ const shape = members({
     "opinion-given": { opinion, result: text, reason: addedOrNull(text), file: orNull(absolutePath) },
     /** The text stands as it is over what the opinion objects to, for this reason. */
     "opinion-kept": { opinion, reason: text },
+    /** The change landed all the same. What the objection says stands in the opinion. */
+    "landing-objected-to": { task, commit, opinion },
+    /** The task answers what the opinion objects to in a change that landed. The last one it was given to counts. */
+    "objection-given-to-task": { opinion, task, reason: text },
 
     // ---- the rest
 

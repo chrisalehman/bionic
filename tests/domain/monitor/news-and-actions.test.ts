@@ -302,7 +302,7 @@ const EMPTY: RunState = {
   run: RUN, begunAt: ago(9 * HOUR), orchestrator: null, takenUp: [], step: 4, settings: [],
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
-  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
+  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [], landingObjections: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 /** A plan read from its own text: T1 and T2 write code, and T3 is a review. */

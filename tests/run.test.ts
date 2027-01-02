@@ -42,7 +42,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "task-started": [], "task-dropped": [], "task-ready": ["ready"], "landing-prepared": [], "landed": [], "landing-returned": [],
   "evidence-recorded": ["evidence"], "walk-recorded": ["walks"], "review-recorded": ["reviews"], "finding-recorded": ["findings"], "cause-resolved": ["resolutions"],
   "cause-linked": ["links"], "cause-sentence-given": ["sentences"], "diagnosis-recorded": ["diagnoses"],
-  "opinion-asked": ["opinions"], "opinion-given": ["opinions"], "opinion-kept": ["opinions"],
+  "opinion-asked": ["opinions"], "opinion-given": ["opinions"], "opinion-kept": ["opinions"], "landing-objected-to": ["opinions"], "objection-given-to-task": ["opinions"],
   "manual-action": ["told", "unadmitted"], "commit-not-admitted": ["unadmitted"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
   "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"], "handoff-written": ["handoffs"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],

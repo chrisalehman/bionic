@@ -7,7 +7,7 @@ import { ALLOWANCES, RAISED_AT_THE_PROMPT, STEPS } from "../../formats/documents
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, InstructionTakenBack, LandingObjection, NotCounted, PutDecision, Putting, RunQuestion, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -85,6 +85,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const decisions = new Map<PutDecision["decision"], PutDecision>();
   const questions = new Map<RunQuestion["question"], RunQuestion>();
   const tasks = new Map<TaskId, TaskState>();
+  const landingObjections = new Map<TaskId, LandingObjection>();
   const opinions = new Map<Of<"opinion-asked">["opinion"], RunState["opinions"][number]>();
   const acknowledged = new Map<string, Map<string, RunState["pendingActionsAcknowledged"][number]>>();
   const permittedActions: EntryOf<RunEntry, "action-permitted">[] = [];
@@ -288,6 +289,19 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         opinions.set(entry.opinion, { ...opinion, kept: said(at, entry) });
         return null;
       }
+      case "landing-objected-to": {
+        const state = tasks.get(entry.task);
+        if (state?.is !== "landed" || state.landed.commit !== entry.commit || opinions.get(entry.opinion)?.given?.result !== "objects") return "names-nothing";
+        if (landingObjections.has(entry.task)) return "stands-already";
+        landingObjections.set(entry.task, { ...said(at, entry), givenTo: null });
+        return null;
+      }
+      case "objection-given-to-task": {
+        const objection = [...landingObjections.values()].find((one) => one.opinion === entry.opinion);
+        if (objection === undefined) return "names-nothing";
+        landingObjections.set(objection.task, { ...objection, givenTo: said(at, entry) });
+        return null;
+      }
 
       case "pending-action-told":
         pendingActionsTold.push(said(at, entry));
@@ -370,6 +384,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     causeSentences,
     diagnoses,
     opinions: [...opinions.values()],
+    landingObjections: [...landingObjections.values()],
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,

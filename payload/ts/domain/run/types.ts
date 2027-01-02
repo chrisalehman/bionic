@@ -38,6 +38,12 @@ export interface Allowance extends EntryOf<RunEntry, "allowance-raised"> {
   readonly allowance: AllowanceName;
 }
 
+/** A change that landed though a second opinion objects to it. What it says stands with the opinion. */
+export interface LandingObjection extends EntryOf<RunEntry, "landing-objected-to"> {
+  /** The task that is to answer it. Null while it was given to none. */
+  readonly givenTo: EntryOf<RunEntry, "objection-given-to-task"> | null;
+}
+
 /** An approval as it was given. Whether it still counts turns on the documents as they now stand. */
 export interface GivenApproval extends EntryOf<RunEntry, "approval-given"> {}
 export interface EarlyApproval extends GivenApproval {
@@ -147,6 +153,8 @@ export interface RunState {
   readonly causeSentences: readonly EntryOf<RunEntry, "cause-sentence-given">[];
   readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
   readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null; /** Why the text stands over what it says. */ readonly kept: EntryOf<RunEntry, "opinion-kept"> | null }[];
+  /** In the order the changes landed in. A landing has one or none. */
+  readonly landingObjections: readonly LandingObjection[];
 
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
