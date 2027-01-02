@@ -123,16 +123,26 @@ export function withChoices(document: WrittenDocument, choices: RunState["settin
   return { ...document, head: { stated, values: settled(headSettings, stated).values } };
 }
 
-/** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
-export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWay, "run" | "begun" | "configuration">, { requirements, design }: Pick<PlanHeader, "requirements" | "design">): Promise<readonly Approval[]> {
-  const digestAt = async (path: string | null): Promise<readonly ReturnType<typeof digestOf>[]> => {
-    const file = path === null ? null : await readBytes(path);
-    return file?.ok === true && file.value !== null ? [digestOf(file.value)] : [];
+/** A document that is approved, as it stands. */
+export interface StandingDocument {
+  readonly file: string;
+  readonly bytes: Uint8Array;
+}
+/** What each approval of the first steps is given for. Null where the plan names no page for it, or no file is there. */
+export async function documentsToApprove({ begun, configuration }: Pick<RunUnderWay, "begun" | "configuration">, { requirements, design }: Pick<PlanHeader, "requirements" | "design">): Promise<ReadonlyMap<string, StandingDocument | null>> {
+  const at = async (file: string | null): Promise<StandingDocument | null> => {
+    const read = file === null ? null : await readBytes(file);
+    return file !== null && read?.ok === true && read.value !== null ? { file, bytes: read.value } : null;
   };
   const pointed = (pointer: string | null): string | null => (pointer === null ? null : pointedFrom(pointer, { main: begun.project }));
-  const now = new Map<string, readonly ReturnType<typeof digestOf>[]>([
-    [APPROVED_AT[0], [digestOf(configuration.bytes)]], [APPROVED_AT[1], await digestAt(pointed(requirements))], [APPROVED_AT[2], await digestAt(pointed(design))], [APPROVED_AT[3], await digestAt(begun.plan)],
+  return new Map([
+    [APPROVED_AT[0], { file: pathIn(begun.project, CONFIGURATION), bytes: configuration.bytes }], [APPROVED_AT[1], await at(pointed(requirements))], [APPROVED_AT[2], await at(pointed(design))], [APPROVED_AT[3], await at(begun.plan)],
   ]);
+}
+/** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
+export async function approvalsOf(under: Pick<RunUnderWay, "run" | "begun" | "configuration">, header: Pick<PlanHeader, "requirements" | "design">): Promise<readonly Approval[]> {
+  const { run } = under;
+  const now = new Map([...await documentsToApprove(under, header)].map(([of, one]) => [of, one === null ? [] : [digestOf(one.bytes)]]));
   return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalOf({ of, given: run.approvals, now: now.get(of) ?? [] }));
 }
 
