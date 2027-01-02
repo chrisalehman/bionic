@@ -109,6 +109,14 @@ describe("JOIN", () => {
     expect(join({ ...SILENT, refusals: refusals("no"), notice: late }).notice).not.toBeNull();
   });
 
+  test("what was found goes out as context in the words of its rule, after the rules' own and before the messages, and beside a refusal too", () => {
+    const late = { message: "event-late", facts: { seconds: 7 } } as const;
+    const found = { message: "landed-task-is-told", facts: { task: "T-9", commit: "a".repeat(40) } } as const;
+    for (const more of [{}, { refusals: refusals("no") }]) {
+      expect<unknown>(join({ ...SILENT, ...more, context: context("the rule's"), found: [found], messages: [late] }).context).toEqual(["the rule's", containing("task T-9 has landed"), containing("within 7 seconds")]);
+    }
+  });
+
   test("with nothing said the answer is nothing, and a permission request may be allowed", () => {
     expect(join(SILENT)).toEqual(NOTHING);
     expect(join("allow")).toEqual({ ...NOTHING, decision: "allowed" });
