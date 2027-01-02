@@ -15,6 +15,7 @@ import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { COMMANDS, type NotAnswered } from "../../system/git.ts";
+import { addAndRead } from "../added.ts";
 import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { ask, askInTime, faultOfGit } from "../git-answers.ts";
 import { checkOfALanding, headOfBranch, joinedBy, neededCheck, placeOfALanding } from "../landings.ts";
@@ -35,10 +36,12 @@ interface AtWork {
   readonly under: RunUnderWay;
   readonly header: PlanHeader;
 }
+type Recorded = FactsByMessage["landing-not-recorded"];
+const notRecorded = (kind: Recorded["kind"], task: Recorded["task"], why: string): Said => ({ message: "landing-not-recorded", facts: { kind, task, why } });
 /** Adds an entry for the call. It gives back what the tool answers where that could not be done. */
-async function added(run: RunState, entry: Extract<Entry, { readonly kind: FactsByMessage["landing-not-recorded"]["kind"] }>, called: Called): Promise<Said | null> {
+async function added(run: RunState, entry: Extract<Entry, { readonly kind: Recorded["kind"] }>, called: Called): Promise<Said | null> {
   const why = notKept(await addToRun(run.run, called.caller.session, entry, called, called.call));
-  return why === null ? null : { message: "landing-not-recorded", facts: { kind: entry.kind, task: "task" in entry ? entry.task : "", why } };
+  return why === null ? null : notRecorded(entry.kind, "task" in entry ? entry.task : "", why);
 }
 
 /** What every one of these tools does first. Where there is no run to go on with, it gives what the tool answers. */
@@ -98,7 +101,6 @@ export async function setCheck({ given: { commit: named }, ...called }: Called &
 // ---- out of the queue
 
 const OUT = [noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued] as const;
-const LANDED = [noWithdrawalOfLandedTask] as const;
 /** Why the record says a task left the queue, for a reader to put into words. Who had it done is in the entry's direction. */
 const WITHDRAWN = "withdrawn";
 export async function withdraw({ given: { task }, ...called }: Called & { readonly given: { readonly task: TaskId } }): Promise<ToolAnswer> {
@@ -108,12 +110,10 @@ export async function withdraw({ given: { task }, ...called }: Called & { readon
   const refused = consult(OUT, { queue: landingQueueOf(before), task, is: stateOfTask(before, task).is }, openedIn(OUT, called), "never");
   if (refused.length > 0) return not(...refused);
 
-  const fault = await added(before, { kind: "landing-returned", task, reason: WITHDRAWN, direction: called.direction }, called);
-  if (fault !== null) return not(fault);
-  // A landing of it may have been under way, and what landed first stays landed.
-  const now = await runOfTheCall(called);
-  if ("answer" in now) return now.answer;
-  const { run } = now.at.under;
-  const landed = consult(LANDED, { task, is: stateOfTask(run, task).is }, openedIn(LANDED, called), "never");
-  return landed.length > 0 ? not(...landed) : { did: true, says: [{ message: "landing-withdrawn", facts: { task, queue: landingQueueOf(run).map((one) => one.task) } }] };
+  const gone = await addAndRead(before, { kind: "landing-returned", task, reason: WITHDRAWN, direction: called.direction }, called);
+  if (!gone.ok) return not(notRecorded("landing-returned", task, gone.error));
+  // Another session may have landed it or taken it out since it was read.
+  const queue = landingQueueOf(gone.value.run);
+  if (!gone.value.counts) return not(...consult(OUT, { queue, task, is: stateOfTask(gone.value.run, task).is }, openedIn(OUT, called), "never"));
+  return { did: true, says: [{ message: "landing-withdrawn", facts: { task, queue: queue.map((one) => one.task) } }] };
 }
