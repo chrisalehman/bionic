@@ -1,6 +1,9 @@
 // What the programs of a code host and of the package registries would change there, told by their words. Only what is known to read
 // goes free: a command of theirs that nobody listed is taken for a change.
-import { isListed } from "../shell-command/options.ts";
+import type { Held } from "../../core/command-words.ts";
+import { has, isListed, type Options, optionsAt, textOf, toldApart, valuesOf, written } from "../shell-command/options.ts";
+import { inQuotes } from "../shell-command/state.ts";
+import type { Argument } from "../shell-command/types.ts";
 
 /** What such a command changes. The first four the host's own program alone does; the last stands for whatever has no name of its own. */
 export type HostChange = "pull-request" | "issue" | "merge" | "merge-by-request" | "rewrite-or-delete" | "publish" | "change-protection" | "change-code-host";
@@ -65,27 +68,75 @@ interface HostWords {
   readonly told: string;
   readonly rest: readonly string[];
 }
-/** An option before the command, or before what it is told, takes a word only where it names the repository. */
+/**
+ * The options a free request is known to have, by the program's release 2.97.0. A short one may stand behind others in one word, and one
+ * that takes a value takes the rest of that word, or else the next one.
+ */
+const REQUEST: Options = {
+  takes: "-X -x --method -F -f --field --raw-field --input -H --header -q --jq -t --template -p --preview --cache --hostname -R --repo",
+  alone: "-i --include --paginate --slurp --silent --verbose --allow-escape-sequences --help",
+};
+/** What may stand before the command, and before what it is told: the options of a request, which the program takes there too, and `-r` for the repository. */
+const BEFORE_IT_IS_TOLD: Options = { ...REQUEST, takes: `-r ${REQUEST.takes}` };
+const METHOD = "-X -x --method";
+const SENDS = "-F -f --field --raw-field --input";
+
+/** An option before the command, or before what it is told, is stepped over with the value it takes. */
 export function hostWords(words: readonly string[]): HostWords {
-  const past = (from: number, takes: string): number => {
+  const given = words.map(written);
+  const past = (from: number): number => {
     let at = from;
-    for (let word = words[at]; word?.startsWith("-") === true; word = words[at]) at += isListed(takes, word.toLowerCase()) ? 2 : 1;
+    while (words[at]?.startsWith("-") === true) at += optionsAt(given, at, BEFORE_IT_IS_TOLD)?.words ?? 1;
     return at;
   };
-  const first = past(0, "-r --repo");
-  const second = past(first + 1, "-r --repo");
+  const first = past(0);
+  const second = past(first + 1);
   return { command: (words[first] ?? "").toLowerCase(), told: (words[second] ?? "").toLowerCase(), rest: words.slice(second + 1) };
 }
 
-/** Whether a free request to the host only reads: by its method, and with nothing it sends. */
-function requestReads(words: readonly string[]): boolean {
-  let method = "";
-  for (const [at, word] of words.entries()) {
-    if (/^(?:-f|--(?:raw-)?field(?:=|$)|--input(?:=|$))/i.test(word)) return false;
-    if (/^(?:-x|--method)$/i.test(word)) method = words[at + 1] ?? "";
-    else method = /^(?:--method=|-x(?=.))([^]*)$/i.exec(word)?.[1] ?? method;
-  }
-  return /^(?:get|head)?$/i.test(method);
+// ---- a free request to the host
+
+/** What the shell parts into words, where no quotes hold it together. */
+const PARTED: ReadonlySet<Held["by"]> = new Set(["$", "${", "$(", "`"]);
+const isParted = ({ by, holds }: Held): boolean => PARTED.has(by) || holds.some(isParted);
+/** What comes to several words even in quotes: the arguments, each of an array, the names that begin alike. */
+const SEVERAL = /\$@|\[@\]|\$\{[@!]/;
+
+/**
+ * Whether a word may be an option that nobody can read, or bring one with it. Without one given it was added by a program in front,
+ * and one that holds nothing of the shell's is filled in by such a program or was never closed. The value of an option is no option,
+ * where it stays one word.
+ */
+function mayBeAnOption(one: Argument | undefined, isValue: boolean): boolean {
+  if (one === undefined) return true;
+  if (one.is === "given") return false;
+  const { holds, read, text } = one.word;
+  if (holds.length === 0 || (holds.some(isParted) && (!inQuotes(one.word) || SEVERAL.test(text)))) return true;
+  return !isValue && read.places[0] === holds[0]?.from;
+}
+
+/** A free request to the host. */
+interface FreeRequest {
+  /** Each method it is given reads, it sends nothing, and nothing in it is an option that nobody knows or can read. */
+  readonly reads: boolean;
+  /** A method it is given deletes. */
+  readonly deletes: boolean;
+}
+/** What the words of a free request ask for. */
+function requestOf(words: readonly string[], given: readonly Argument[]): FreeRequest {
+  // A word the shell fills in is read with its quotes off, so that the option it opens on is still one.
+  const read = words.map((word, at) => {
+    const one = given[at];
+    return written(one?.is === "unread" ? one.word.read.text : word);
+  });
+  const told = toldApart(read, REQUEST);
+  const values: ReadonlySet<Argument | null> = new Set(told.options.map(({ value }) => value));
+  const methods = valuesOf(told, METHOD).map(textOf);
+  const mayHide = read.some((one, at) => mayBeAnOption(given[at], values.has(one)));
+  return {
+    reads: !mayHide && told.unknown.length === 0 && !has(told, SENDS) && methods.every((method) => /^(?:get|head)?$/i.test(method)),
+    deletes: methods.some((method) => /^=?delete$/i.test(method)),
+  };
 }
 
 /** A request that merges, or has the host merge as soon as it may. */
@@ -94,11 +145,14 @@ function asksForMerge(word: string): boolean {
   return (pulls >= 0 && /\/merge/i.test(word.slice(pulls + "/pulls/".length))) || /mergePullRequest|enablePullRequestAutoMerge/i.test(word);
 }
 
-function codeHostChange(words: readonly string[]): HostChange | null {
+function codeHostChange(words: readonly string[], given: readonly Argument[]): HostChange | null {
   const { command, told, rest } = hostWords(words);
   const named = `${command}:${told}`;
   if (ONLY_READS.has(command) || READS.get(command)?.includes(told) === true) return null;
-  if (command === "api" && requestReads(words)) return null;
+  const request = command === "api" ? requestOf(words, given) : null;
+  // A request that deletes is no merge, whatever else its words say.
+  if (request?.deletes === true) return "rewrite-or-delete";
+  if (request?.reads === true) return null;
   if (READS_BY_THIRD.has(named) && /^(?:list|view)$/i.test(rest[0] ?? "")) return null;
   if (command === "api" && words.some(asksForMerge)) return "merge-by-request";
   if (command === "pr" || command === "issue") {
@@ -198,8 +252,8 @@ export function registryCommand(program: string, typed: readonly string[]): Regi
   return { command, change: goesFree ? null : KINDS.find(([, listed]) => listed.includes(command))?.[0] ?? "change-code-host" };
 }
 
-/** What a program would change at a code host or a registry. Null where it only reads there, or is none of theirs. */
-export function hostChange(program: string, words: readonly string[]): HostChange | null {
-  if (program === "gh") return codeHostChange(words);
+/** What a program would change at a code host or a registry, told by its words and by what each was given as. Null where it only reads there, or is none of theirs. */
+export function hostChange(program: string, words: readonly string[], given: readonly Argument[]): HostChange | null {
+  if (program === "gh") return codeHostChange(words, given);
   return registryCommand(program, words)?.change ?? null;
 }

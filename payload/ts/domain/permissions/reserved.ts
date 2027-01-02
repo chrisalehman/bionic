@@ -2,6 +2,7 @@
 import { isRooted, isUnder } from "../../core/text/paths.ts";
 import { gitCommandsIn, pushOf } from "../shell-command/git-commands.ts";
 import type { CommandsRun, FileAccess, RunCommand } from "../shell-command/types.ts";
+import { doer } from "../shell-command/where.ts";
 import { programOf, typed } from "./hidden-actions.ts";
 import { hostChange, hostWords, INFRASTRUCTURE, registryCommand } from "./host-changes.ts";
 import { pushesSubtree } from "./pushes.ts";
@@ -57,7 +58,7 @@ function categoryOf(one: RunCommand): ReservedCategory | null {
   if (program === "gh") {
     const told = hostWords(words).command;
     if (told === "auth") return "credentials";
-    return ASKS_THE_HOST.has(told) || hostChange(program, words) !== null ? "leaves-the-machine" : null;
+    return ASKS_THE_HOST.has(told) || hostChange(program, words, doer(command).words) !== null ? "leaves-the-machine" : null;
   }
   if (INFRASTRUCTURE.some((each) => each === program)) return words.some((word) => BILLS.has(word.toLowerCase())) ? "billing" : "production-infrastructure";
   const registry = registryCommand(program, words);

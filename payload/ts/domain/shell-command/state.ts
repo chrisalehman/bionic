@@ -82,12 +82,15 @@ function namesIn({ read: { text, places }, holds }: Word): readonly { readonly n
   return names;
 }
 
+/** Whether the whole of a word stands in one pair of double quotes, where the shell parts nothing it fills in into words. */
+export const inQuotes = ({ text }: Word): boolean => /^"[^"]*"$/.test(text);
+
 /** A word as it is given where its variables hold these texts, each name one. The word itself where that is not known. */
 function filled(one: Argument, values: ReadonlyMap<string, string>, parts: boolean): Argument {
   if (one.is === "given" || one.why !== "known-only-when-run" || one.word.holds.length === 0) return one;
   const names = namesIn(one.word);
   if (names === undefined) return one;
-  const quoted = !parts || /^"[^"]*"$/.test(one.word.text);
+  const quoted = !parts || inQuotes(one.word);
   let [value, at] = ["", 0];
   for (const { name, from, to, home } of names) {
     const own = values.get(name);
