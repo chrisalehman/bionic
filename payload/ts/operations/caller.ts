@@ -54,6 +54,8 @@ export interface ToolAnswer {
   readonly did: boolean;
   readonly says: readonly Said[];
 }
+export const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
+export const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
 
 const RULES = [noToolWithoutCaller] as const;
 type Input = Parameters<typeof noToolWithoutCaller.decide>[0];
