@@ -21,6 +21,8 @@ describe("RECORDED", () => {
     "a page that is recorded as it stands": [page({ to: "1111111" }), [{ digest: NOW, commit: COMMIT }], false],
     "a page that was put right since it was recorded": [page({ to: "ABABABA" }), [{ digest: BEFORE, commit: COMMIT }], false],
     "a page with one more reading than was recorded": [page({ to: "1111111" }), [{ digest: BEFORE, commit: COMMIT }], true],
+    "a page whose range ends in two letters a recorded commit begins with": [page({ to: "ab" }), [{ digest: BEFORE, commit: COMMIT }], true],
+    "a page whose range ends in one letter fewer than name a commit": [page({ to: "ababab" }), [{ digest: BEFORE, commit: COMMIT }], true],
     "a page of a reading whose range is not understood": [{ ...page({}), range: null }, [{ digest: BEFORE, commit: COMMIT }], true],
     "a page that is still written": [page({ result: "" }), [], false],
     "a page on another question": [page({ question: "structure" }), [], false],

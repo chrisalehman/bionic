@@ -5,7 +5,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { ReadingLines } from "../../formats/documents/review-page.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
-import type { ReviewScope } from "./review-page.ts";
+import { isShortOf, type ReviewScope } from "./review-page.ts";
 import { type QuestionAsRead, questionNow, type Reading, readingsIn } from "./reviews.ts";
 
 export interface RangeToRead {
@@ -35,7 +35,7 @@ export interface PageNow extends Pick<ReadingLines, "range" | "head"> {
 /** Whether a page holds the result of a question and no entry is of that reading. One that was put right since it was recorded is the same reading. */
 export function waitsToBeRecorded({ digest, range, head }: PageNow, question: ReviewQuestion, recorded: readonly Pick<Reading, "digest" | "commit">[]): boolean {
   const said = (name: ReadingLines["head"][number]["name"]): string => head.find((one) => one.name === name)?.says ?? "";
-  return said("question") === question && said("result") !== "" && !recorded.some((one) => one.digest === digest || (range !== null && one.commit.startsWith(range.to.toLowerCase())));
+  return said("question") === question && said("result") !== "" && !recorded.some((one) => one.digest === digest || (range !== null && isShortOf(range.to, one.commit)));
 }
 
 /** Something the orchestrator decided with nobody's word, by the id its review answers it under. */
