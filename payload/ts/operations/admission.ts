@@ -58,25 +58,33 @@ export async function machineNow({ entries, costs, askedAt, isShortOfCores }: Ma
 
 // ---- a slot
 
-/** The process that hosts this one, which holds the slots of the work it runs, and what has ended in the record without anybody's saying so. */
-async function hostAndEntries(working: Working): Promise<{ readonly host: ProcessIdentity; readonly entries: readonly AdmissionEntry[] }> {
-  const { clock, store } = working;
+interface HostAndEntries {
+  readonly host: ProcessIdentity;
+  readonly entries: readonly AdmissionEntry[];
+  /** What has ended in the record without anybody's saying so, for whoever adds to it to note there. */
+  readonly ends: Parameters<typeof endSlots>[0];
+}
+/** The process that hosts this one, which holds the slots of the work it runs, and the record. */
+async function hostAndEntries({ clock, store }: Working): Promise<HostAndEntries> {
   const entries = await admissionEntries(store);
   const holders = holdersAskedAfter.decide({ entries });
   const { host } = ownIds();
   const running = await readProcesses([host, ...holders.map(({ pid }) => pid)], deadlineIn(SYSTEM_MS));
   const own = running.ok ? running.value.get(host)?.who : undefined;
   if (!running.ok || own === undefined) throw new Error("the system did not tell which process the work would run in, so nothing could hold its slot");
-  const at = clock.now();
-  const ends = [
-    ...reservationsLapse.decide({ entries, now: at }),
-    ...deadHoldersNoted.decide({ entries, holders: holders.map((harness) => ({ harness, alive: isRunning(harness, running.value) ? "alive" : "dead" })) }),
-  ];
-  await endSlots(ends, working);
-  return { host: own, entries: [...entries, ...ends.map((entry) => ({ at, entry }))] };
+  return {
+    host: own, entries,
+    ends: [
+      ...reservationsLapse.decide({ entries, now: clock.now() }),
+      ...deadHoldersNoted.decide({ entries, holders: holders.map((harness) => ({ harness, alive: isRunning(harness, running.value) ? "alive" : "dead" })) }),
+    ],
+  };
 }
-/** The record once what has lapsed in it and whose holder is dead is noted there. */
-export const settledEntries = async (working: Working): Promise<readonly AdmissionEntry[]> => (await hostAndEntries(working)).entries;
+/** The record as it stands once what has lapsed in it and whose holder is dead is noted there. It writes nothing: the next request notes it. */
+export async function settledEntries(working: Working): Promise<readonly AdmissionEntry[]> {
+  const { entries, ends } = await hostAndEntries(working);
+  return [...entries, ...ends.map((entry) => ({ at: working.clock.now(), entry }))];
+}
 
 /** Work that asks for a slot: what it is, the cores it is to be promised, and the room that is decided on. */
 export type WorkAsking = Pick<SlotRequest, "work" | "cores" | "room">;
@@ -84,7 +92,8 @@ export type WorkAsking = Pick<SlotRequest, "work" | "cores" | "room">;
 export async function requestSlot(asked: WorkAsking, working: Working): Promise<SlotRequest["request"]> {
   const request = parseId("slot-request", asked.work.call);
   if (!request.ok) throw new Error(`the call ${asked.work.call} gives no id for a slot`);
-  const { host } = await hostAndEntries(working);
+  const { host, ends } = await hostAndEntries(working);
+  await endSlots(ends, working);
   const fault = await added({ kind: "slot-requested", request: request.value, ...asked, harness: host }, working);
   if (fault !== null) throw new Error(`no slot was asked for: ${fault}`);
   return request.value;
