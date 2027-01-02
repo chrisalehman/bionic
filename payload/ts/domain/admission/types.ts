@@ -42,7 +42,10 @@ export interface SlotRequest extends EntryOf<AdmissionEntry, "slot-requested"> {
 /** A slot kept for a start until its agent joins, or for a heavy command until the cores in use tell of it. It lapses. */
 export interface Reservation {
   readonly is: "reserved";
+  /** Its room is the one that was seen last. */
   readonly request: SlotRequest;
+  /** When that room was seen: with the request, or later while it waited. No reservation is let in before, so its life begins here. */
+  readonly seenAt: Timestamp;
 }
 
 /** What a piece of work holds of the machine, from its request to its end. Which slots there are is worked out from the entries alone, so every session counts the same. */
@@ -90,7 +93,7 @@ export interface HeavyCommand {
 }
 
 export type HeavyCommandAnswer =
-  | { readonly answer: "admitted"; readonly request: SlotRequest["request"] }
+  | { readonly answer: "goes-on" }
   /** There may be room before the event must be answered, so it is asked again. */
   | { readonly answer: "wait" }
   | { readonly answer: "no-room"; readonly tryAgainAt: Timestamp };
