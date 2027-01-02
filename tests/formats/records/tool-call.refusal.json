@@ -13,6 +13,7 @@
   },
   "run": "wave-02-payments",
   "tool": "task_land",
+  "folder": "/work/shop/.worktrees/payments-1",
   "answer": {
     "is": "refusal",
     "rules": [

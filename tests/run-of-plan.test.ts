@@ -1,14 +1,17 @@
-// The run that was begun for a plan, found in the store by the plan's path. What is done to a plan, and who may take up its run, is
-// decided from it.
+// The run that was begun for a plan, found in the store by the plan's path, and the open run a tool's call is for. What is done to a plan,
+// who may take up its run and what a tool goes on with is decided from them.
 import "./preload.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
-import { openRunOfCall, runOfPlan } from "../payload/ts/operations/runs.ts";
-import { storeOf, type World, world } from "./start/planted.ts";
+import { wordingOfMessage } from "../payload/ts/messages/message.ts";
+import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan } from "../payload/ts/operations/runs.ts";
+import { worded } from "../payload/ts/tool-calls/answering.ts";
 import { idOf } from "./formats/samples.ts";
+import { storeOf, type World, world } from "./start/planted.ts";
 import { directedBy, keepRun } from "./support/recorded-run.ts";
 import { keptAt } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
@@ -91,3 +94,46 @@ test("a call is made in the open run its agent was started for, and otherwise in
   await expect(of("s-2")).rejects.toThrow("is not known");
   await expect(of("s-1", "refunds")).rejects.toThrow();
 });
+
+test("a tool is given the open run its call is for, with its plan, and otherwise what it answers: that there is none, that it is closed, or what of it cannot be read", async () => {
+  const where = world();
+  for (const run of ["payments", "refunds", "invoices", "orders"]) {
+    keepRun(where, run, { at: at(0), entries: [directedBy("s-1"), ...(run === "refunds" ? [{ kind: "run-closed", how: "finished", reason: null } as const] : [])] });
+    if (run !== "orders") writeFileSync(join(where.project, `${run}.plan.md`), "# Plan\n");
+  }
+  writeFileSync(keptAt(where, runRecord.place, { run: "invoices" }), "\n{ damaged\n");
+  const store = await storeOf(where);
+  const ofCall = (run: string | null) => openRunOf({ store, caller: { session: idOf("session", "s-1"), agent: null, run: run === null ? null : idOf("run", run) } });
+  const own = await ofCall("payments");
+  expect(own).toMatchObject({ ok: true, value: { run: { run: "payments", orchestrator: "s-1" }, plan: { sections: [{ title: "Plan" }] } } });
+  const noRun = (facts: Parameters<typeof wordingOfRule<"call-has-an-open-run">>[0]["facts"]) => wordingOfRule({ rule: "call-has-an-open-run", facts });
+  const unread = (facts: Parameters<typeof wordingOfRule<"run-can-be-read">>[0]["facts"]) => wordingOfRule({ rule: "run-can-be-read", facts });
+  for (const [run, words] of [
+    [null, noRun({ why: "none", runs: [] })], ["of-another-project", noRun({ why: "none", runs: ["of-another-project"] })], ["refunds", noRun({ why: "closed", runs: ["refunds"] })],
+    ["invoices", unread({ run: "invoices", record: "not-read", plan: "read" })], ["orders", unread({ run: "orders", record: "read", plan: "absent" })],
+  ] as const) {
+    const none = await ofCall(run);
+    expect([run, none.ok ? none : worded(none.error)]).toEqual([run, { failed: true, says: [words] }]);
+  }
+});
+
+test("a tool that only reads is given the run its call is about, a closed one too, and otherwise what it answers: which are open, that it is none of the project, or what of it cannot be read", async () => {
+  const where = world();
+  const store = await storeOf(where);
+  const about = (run: string | null) => runAskedAbout({ store, caller: { session: idOf("session", "s-1"), agent: null, run: run === null ? null : idOf("run", run) } });
+  const answer = async (run: string | null) => { const one = await about(run); return one.ok ? one : worded(one.error); };
+  const notNamed = (...open: readonly string[]) => wordingOfMessage({ message: "run-not-named", facts: { open } });
+  expect(await answer(null)).toEqual({ failed: true, says: [notNamed()] });
+  expect(notNamed()).toContain("no run of this project is open");
+  keepRun(where, "payments", { at: at(0), entries: [directedBy("s-1")] });
+  keepRun(where, "refunds", { at: at(0), entries: [{ kind: "run-closed", how: "finished", reason: null }] });
+  keepRun(where, "orders", { at: at(0), entries: [] });
+  writeFileSync(join(where.project, "payments.plan.md"), "# Plan\n");
+  expect(await about("payments")).toMatchObject({ ok: true, value: { is: "read", run: { run: "payments", closed: null }, plan: { sections: [{ title: "Plan" }] } } });
+  expect(await about("refunds")).toMatchObject({ ok: true, value: { run: { run: "refunds", closed: { how: "finished" } }, plan: null } });
+  expect(await answer(null)).toEqual({ failed: true, says: [notNamed("orders", "payments")] });
+  expect(notNamed("orders", "payments")).toContain("Open here: orders, payments.");
+  expect(await answer("gone")).toEqual({ failed: true, says: [wordingOfRule({ rule: "named-run-is-of-the-project", facts: { named: "gone", open: ["orders", "payments"] } })] });
+  writeFileSync(keptAt(where, runRecord.place, { run: "orders" }), "\n{ damaged\n");
+  expect(await answer("orders")).toEqual({ failed: true, says: [wordingOfRule({ rule: "run-can-be-read", facts: { run: "orders", record: "not-read", plan: "absent" } })] });
+  expect(await answer(null)).toEqual({ failed: true, says: [notNamed("payments"), wordingOfMessage({ message: "runs-not-read", facts: { runs: ["runs/orders/record.jsonl is damaged at line 2"] } })] });});
