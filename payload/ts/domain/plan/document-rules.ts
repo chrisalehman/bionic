@@ -7,7 +7,7 @@ import { climbs } from "../../core/text/paths.ts";
 import { TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionsNamed, type WrittenDocument } from "../../formats/documents/written-document.ts";
-import { criteriaRows, namesTest, testTypeIn } from "./criteria.ts";
+import { criteriaRows, testNamedIn, testTypeIn } from "./criteria.ts";
 import { bulletsUnder, dividedInto, entriesUnder, partsNamed, requirementsIn, sectionTitled, themesIn } from "./documents.ts";
 import { ifAny } from "./facts.ts";
 import { OF_ALLOWANCES, readHeader } from "./header.ts";
@@ -277,7 +277,7 @@ export const criterionNamesItsTest = refuses({
   decides: "A criterion no person checks names its test by the file and the title, whether the test stands or is still to be written.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ document }: OfDocument): { readonly criteria: readonly string[]; readonly found: readonly string[] } | null => {
-    const rows = criteriaRows(document).filter(({ criteria, cell }) => criteria !== null && testTypeIn(cell("test-type")) !== "human" && !namesTest(cell("test")));
+    const rows = criteriaRows(document).filter(({ criteria, cell }) => criteria !== null && testTypeIn(cell("test-type")) !== "human" && testNamedIn(cell("test")) === null);
     return ifAny(rows, { criteria: rows.map(({ cell }) => cell("criterion")), found: rows.map(({ cell }) => cell("test")) });
   },
 });

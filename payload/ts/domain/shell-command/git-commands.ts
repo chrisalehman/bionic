@@ -149,13 +149,21 @@ const PLACE = { from: 0, to: 0 } as const;
 /** A word that stands for an option, and at no place of the text. */
 const written = (value: string): Argument => ({ is: "given", ...PLACE, value, word: { ...PLACE, text: value, read: { text: value, places: [...value].map(() => 0) }, holds: [], closed: true } });
 
-/** Every commit a text makes, each with what the text put into it: what was added since the last one, and what it takes in itself. */
+/**
+ * The one command whose commit is held to what its step asks, to the text every session is given and to the instructions that were not read.
+ * git makes a commit with each of the others too, or sets a branch to one. Of those it counts only who the caller is and where it works.
+ */
+const HELD_TO_ITS_STEP = "commit";
+const COMMITTING: ReadonlySet<string> = new Set([HELD_TO_ITS_STEP, "merge", "revert", "cherry-pick", "am", "rebase", "commit-tree", "update-ref"]);
+export const makesACommit = ({ name }: GitCommand): boolean => name !== null && COMMITTING.has(name);
+
+/** Every commit a text makes that is held to its step, each with what the text put into it: what was added since the last one, and what it takes in itself. */
 export function commitsIn(run: CommandsRun): readonly Commit[] {
   const commits: Commit[] = [];
   let added: readonly Staging[] = [];
   for (const git of gitCommandsIn(run)) {
     if (git.name === "add" || git.name === "stage") added = [...added, { where: git.where, takes: git.arguments }];
-    else if (git.name === "commit") {
+    else if (git.name === HELD_TO_ITS_STEP) {
       commits.push({ git, stages: [...added, ...ownStages(git)] });
       added = [];
     }
