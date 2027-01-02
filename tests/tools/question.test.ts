@@ -3,7 +3,7 @@
 // the stub to the plugin as it ships.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TASK_COLUMNS } from "../../payload/ts/formats/documents/tasks-table.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -15,7 +15,7 @@ import type { World } from "../start/planted.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
-import { ALONE, before, inSession, OF_PAYMENTS, OF_REFUNDS, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
+import { ALONE, before, inSession, keepAgent, OF_PAYMENTS, OF_REFUNDS, PAYMENTS, REFUNDS, twoRuns } from "../support/two-runs.ts";
 
 type Entry = RunEntry["entry"];
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
@@ -63,6 +63,16 @@ describe("question list", () => {
     const answers = (await twice(planned(...ALL), OF_PAYMENTS, "question_list")).map(ageless);
     const all = done(DECISION, STEP, AMENDMENT, HELD, ...REST);
     expect(answers).toEqual([all, all]);
+  });
+  test("a task that an agent of the run is at work on waits no more, whichever session holds the agent, and an agent of another run is none of them", async () => {
+    const where = planned(...ALL);
+    const plan = join(where.project, `${PAYMENTS}.plan.md`);
+    writeFileSync(plan, readFileSync(plan, "utf8").replaceAll("T11", "T1").replaceAll("T12", "T21"));
+    keepAgent(where, OF_REFUNDS, { name: "painter", type: "bionic:implementor", run: REFUNDS, task: "T21" });
+    for (const session of [OF_PAYMENTS, ALONE]) {
+      await using claude = inSession(where, session);
+      expect(ageless(await answer(claude, "question_list", { run: PAYMENTS, holding: true }))[0]).toContain(line("decide-D1", "Round up?\nOr down?", { tasks: ["T21"], ends: ["merge"] }));
+    }
   });
   test("asked for those that hold the run back it gives no other, and where none does it says how many are open", async () => {
     await using claude = inSession(planned(...ALL), OF_PAYMENTS);

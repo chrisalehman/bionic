@@ -5,6 +5,7 @@ import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
+import { waitingReviewOf } from "../payload/ts/domain/report/open-questions.ts";
 import type { HeldQuestion } from "../payload/ts/domain/report/types.ts";
 import { stateOf } from "../payload/ts/domain/run/state.ts";
 import type { RunState } from "../payload/ts/domain/run/types.ts";
@@ -13,6 +14,9 @@ import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { failsOnUnread, valueAt } from "../payload/ts/operations/kept.ts";
 import { questionsNow } from "../payload/ts/operations/questions.ts";
+import { questionsReviewed } from "../payload/ts/operations/reviews.ts";
+import { runUnderWay } from "../payload/ts/operations/run-read.ts";
+import { planUnderWay } from "../payload/ts/operations/step-facts.ts";
 import type { Commit } from "../payload/ts/system/git.ts";
 import type { Store } from "../payload/ts/system/store.ts";
 import { idOf } from "./formats/samples.ts";
@@ -71,7 +75,7 @@ const waived = (of: string): Entry => ({ kind: "waiver-given", of, commit: first
 function read(name: string, result: string, ...causes: readonly string[]): Of<"review-recorded"> {
   const file = join(one.project, ".bionic/docs/record", name);
   put(file, [`reviewed: ${base.slice(0, 9)}..${first}`, "question: structure", `result: ${result}`, "scope: piece", `causes: ${causes.length}`, ...causes.flatMap((title, i) => [
-    `cause: ${i + 1} S2 on ${title}`, `met-by: ${i + 1} whoever pays`, `by-mistake: ${i + 1} no`, `sentence: ${i + 1} A bill is a cent too high.`, `shown: ${i + 1} bun test a`, `refutes: ${i + 1} AC-1.1`, `finding: ${i + 1} a.ts:1 the sum`,
+    `cause: ${i + 1} S2 on ${title}`, `met-by: ${i + 1} whoever pays`, `by-mistake: ${i + 1} no`, `sentence: ${i + 1} A bill is a cent too high.`, `shown: ${i + 1} bun test a`, `refutes: ${i + 1} AC-1.1`, `finding: ${i + 1} a.ts:1 the sum, as ${name} says`,
   ]), ""].join("\n"));
   return { kind: "review-recorded", question: "structure", commit: first, reviewer: null, file, digest: digestOf(new Uint8Array(readFileSync(file))), result };
 }
@@ -97,6 +101,8 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["the same once no such task is open", () => [put1("D1"), asks(D1), ruled("D1", null), started(T1), landed(T1)], "settled by decision-ruled; holds nothing"],
   ["a decision the orchestrator ruled, for which no task waits", () => [put1("D2"), asks({ is: "decision", decision: idOf("decision", "D2") }), ruled("D2", null)], "settled by decision-ruled; holds nothing"],
   ["a decision that the release and the merge name", () => [put1("D2"), asks({ is: "decision", decision: idOf("decision", "D2") }), asks({ is: "approval", approval: "release", changes: null }, "q2", "Release it, and D2?"), asks({ is: "held-merge" }, "q3", "Merge before D2 is ruled?")], "principal; holds release merge"],
+  ["a decision another approval names", () => [put1("D2"), asks({ is: "decision", decision: idOf("decision", "D2") }), asks({ is: "approval", approval: "paint", changes: null }, "q2", "Paint it as D2 says?")], "principal; holds nothing"],
+  ["a decision the orchestrator ruled, and whose answer the principal approved", () => [put1("D1"), asks(D1), ruled("D1", null), approved("D1")], "settled by decision-ruled; holds nothing"],
   ["a decision whose number begins another's", () => [put1("D2"), asks({ is: "decision", decision: idOf("decision", "D2") }), asks({ is: "held-merge" }, "q3", "Merge before D21 or AD2 is ruled?")], "principal; holds nothing"],
 
   ["the approval of a step", () => [asks({ is: "approval", approval: "step1", changes: null })], "principal; holds step 2"],
@@ -104,6 +110,7 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["an approval of its own", () => [asks({ is: "approval", approval: "paint", changes: null })], "principal; holds T2"],
   ["one that was given since", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint")], "settled by approval-given; holds nothing"],
   ["one that was given before, to an earlier question", () => [approved("paint"), asks({ is: "approval", approval: "paint", changes: null })], "principal; holds nothing"],
+  ["one where another was given since", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("roof")], "principal; holds T2"],
   ["one that was given in advance alone", () => [asks({ is: "approval", approval: "paint", changes: null }), approved("paint", true)], "principal; holds T2"],
   ["one whose task was dropped", () => [asks({ is: "approval", approval: "paint", changes: null }), started(T2), dropped(T2)], "settled by task-dropped; holds nothing"],
 
@@ -115,6 +122,10 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["a cause with a task to fix it", () => { const by = found(); return [by, resolved(by, { task: T1 }), asks(ofCause(by))]; }, "settled by cause-resolved; holds T4"],
   ["a cause whose task was dropped", () => { const by = found(); return [by, resolved(by, { task: T1 }), started(T1), dropped(T1), asks(ofCause(by))]; }, "principal; holds T4"],
   ["a cause another task mends too", () => { const by = found(); return [by, resolved(by), { kind: "cause-linked", review: by.digest, cause: 1, task: T2 }, asks(ofCause(by))]; }, "settled by cause-linked; holds T4"],
+  ["a cause beside one that is settled", () => { const by = read("two.md", "flag", "the tax is wrong", "the sum is wrong"); return [by, resolved(by, { cause: 2, task: T1 }), { kind: "cause-linked", review: by.digest, cause: 2, task: T2 }, asks(ofCause(by))]; }, "principal; holds T4"],
+  ["a cause with its like on another page that is settled", () => { const [other, by] = [found(), read("like.md", "flag", "the tax is wrong")]; return [by, other, resolved(other, { task: T1 }), { kind: "cause-linked", review: other.digest, cause: 1, task: T2 }, asks(ofCause(by))]; }, "principal; holds T4"],
+  ["a cause said again after its fix, on a page that names no task", () => { const [first1, by] = [found(), read("later.md", "flag", "the total is wrong")]; return [first1, { kind: "cause-linked", review: first1.digest, cause: 1, task: T1 }, started(T1), landed(T1), by, asks(ofCause(first1))]; }, "principal; holds T4"],
+  ["a cause whose criteria were waived", () => { const by = found(); return [by, resolved(by), waived("AC-1.1"), asks(ofCause(by))]; }, "settled by waiver-given; holds T4"],
   ["a cause that is put off", () => { const by = found(); return [by, resolved(by, { resolution: "defer" }), asks(ofCause(by))]; }, "entry approval-given; holds T4"],
   ["a cause that is none", () => { const by = found(); return [by, resolved(by, { resolution: "refute" }), asks(ofCause(by))]; }, "settled by cause-resolved; holds T4"],
   ["a cause whose review was waived", () => { const by = found(); return [by, resolved(by), waived("structure"), asks(ofCause(by))]; }, "settled by waiver-given; holds T4"],
@@ -126,6 +137,7 @@ const CASES: readonly (readonly [string, () => readonly Entry[], string])[] = [
   ["a waiver where a fix is made", () => { const by = found(); return [by, resolved(by, { task: T1 }), started(T1), asks(WAIVER)]; }, "entry landed; holds T4"],
   ["a waiver where a fix has landed", () => { const by = found(); return [by, resolved(by, { task: T1 }), started(T1), landed(T1), asks(WAIVER)]; }, "entry review-recorded; holds T4"],
   ["a waiver of a review that failed and names no cause", () => [read("none.md", "fail"), asks(WAIVER)], "principal; holds T4"],
+  ["a waiver of a review that passed and says a cause", () => [read("passed.md", "pass", "the tax is wrong"), asks(WAIVER)], "entry review-recorded; holds T4"],
   ["a waiver of a criterion that the reading refutes", () => [found(), asks({ is: "waiver", of: "AC-1.1" })], "entry cause-resolved; holds T4"],
   ["a waiver of a criterion no reading speaks of", () => [found(), asks({ is: "waiver", of: "AC-9.9" })], "principal; holds T4"],
 
@@ -143,6 +155,8 @@ test("the passes of the reviews are spent once a question failed again after its
   expect((await open(...spent)).map(on)).toEqual(["principal", "principal"]);
   const inside = [...spent.slice(0, 3), ...failedTwice.slice(2), asks({ is: "review-passes" }), asks(WAIVER, "q2")];
   expect((await open(...inside)).map(on)).toEqual(["settled by review-recorded", "entry diagnosis-recorded"]);
+  const ofAnother = { ...diagnosed, question: "evidence" };
+  expect((await open(...spent.slice(0, 2), ofAnother, ofAnother, ofAnother, ...spent.slice(5))).map(on)).toEqual(["settled by review-recorded", "entry diagnosis-recorded"]);
   expect((await open(...spent, waived("structure"))).map(on)[0]).toBe("settled by review-recorded");
   expect((await open({ kind: "allowance-raised", allowance: "review-passes", to: 1, direction: PROMPT }, ...spent)).map(on)[0]).toBe("settled by review-recorded");
 });
@@ -151,4 +165,18 @@ test("only one that holds something and waits for the principal keeps the run fr
   const all = await open(asks({ is: "task", task: T2 }, "late"), asks({ is: "delivery" }, "early"), asks(null, "other"), asks({ is: "approval", approval: "step1", changes: null }, "step"));
   expect(all.map(({ wait, blocks }) => [String(wait.question.question), blocks])).toEqual([["late", true], ["early", false], ["other", false], ["step", true]]);
   expect(await open()).toEqual([]);
+});
+
+// ---- the next reading of a review
+
+test("a review waits for the ruling that holds its next reading, and for none that holds other work, and without full test runs a landed fix waits for the principal", async () => {
+  const by = found();
+  const run = await runWith([by, resolved(by, { task: T1 }), started(T1), landed(T1)]);
+  const { plan } = await planUnderWay(await runUnderWay(run, idOf("session", SESSION), store));
+  const [reviewed] = (await questionsReviewed({ run, plan, main: one.project, branch: { base, since: [{ commit: first, changes: "code" }] }, tests: [] })).filter(({ question }) => question === "structure");
+  if (reviewed === undefined) throw new Error("the plan has no such review");
+  const holding = (task: string) => [{ task: idOf("task", task), place: 1, waits: [{ for: "decision", decision: idOf("decision", "D7") }] }] as const;
+  expect([holding("T3"), holding("T4"), []].map((order) => waitingReviewOf(reviewed, { run, plan, order }).heldBy)).toEqual([idOf("decision", "D7"), null, null]);
+  const without = { ...plan, header: { ...plan.header, fullTestRuns: { when: "never" } as const } };
+  expect([plan, without].map((of) => waitingReviewOf(reviewed, { run, plan: of, order: [] }).fullTestRuns)).toEqual([true, false]);
 });
