@@ -1,7 +1,7 @@
 // Where a criterion stands, worked out from everything that was said of it, and which test shows it.
 import type { Id } from "../../core/ids.ts";
 import { STEPS } from "../../formats/documents/head.ts";
-import type { NamedTest } from "../plan/criteria.ts";
+import type { NamedTest } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
 import type { Criterion, CriterionState, Evidence, EvidenceName, Review, Walk } from "./types.ts";
 

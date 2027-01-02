@@ -12,7 +12,7 @@ import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { type Branch, questionByTheRecord } from "../domain/evidence/reviews.ts";
+import { questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, workUnderWay } from "../domain/landing/full-test-runs.ts";
@@ -30,17 +30,17 @@ import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
 import { headSettings } from "../formats/documents/head.ts";
 import { settled } from "../formats/documents/settings.ts";
-import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { bytesOf, readBytes } from "../system/files.ts";
-import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { type Commit, COMMANDS } from "../system/git.ts";
 import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
-import { deadlineIn } from "../system/signals.ts";
 import type { Store } from "../system/store.ts";
+import { ask } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
+import { questionsReviewed } from "./reviews.ts";
 import { sessionOf } from "./sessions.ts";
 
 type Settings = Partial<ConfigurationValues>;
@@ -137,14 +137,6 @@ export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWa
 
 // ---- what git says
 
-/** The longest one command of git's is waited for. */
-const ANSWER_MS = 20_000;
-/** What git answered. Null where it refused or could not be asked. */
-export async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
-  const answer = await askGit(command, deadlineIn(ANSWER_MS));
-  return answer.ok ? answer.value : null;
-}
-
 /** A branch, from the commit its run began at. */
 export interface SeenBranch {
   readonly base: Commit | null;
@@ -222,11 +214,11 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const { base, head, sinceTheBase, since } = await branchOf(begun.project, header.workingBranch, header.base, prose);
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
   const { said, underWay } = await fullTestRunsIn(under, command, since);
-  // Which release check passed and who ordered a landing is not read here, so either owes a reading.
-  const branch: Branch = base === null || typeof sinceTheBase === "string" ? [] : [{ commit: base, changes: "prose" } as const, ...sinceTheBase].map((one) => ({ ...one, checked: false, is: null }));
+  // Which test shows a criterion turns no question, so none is named.
+  const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
-    approved, questions: new Map(REVIEW_QUESTIONS.map((question) => [question, questionByTheRecord({ question, run, branch })])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
+    approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
   };
   const order = orderOfTaskStarts.decide(atStart);
   return {

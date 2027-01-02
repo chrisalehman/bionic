@@ -38,13 +38,14 @@ import { runsWith } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
 import type { Means } from "./apply.ts";
+import { ask } from "./git-answers.ts";
 import { failsOnUnread, recordAt, valueAt } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
-import { ask, changeOf, configurationOf, followedBranchOf, type ReadConfiguration, type RunUnderWay, whatStandsAt, withChoices } from "./run-read.ts";
+import { changeOf, configurationOf, followedBranchOf, type ReadConfiguration, type RunUnderWay, whatStandsAt, withChoices } from "./run-read.ts";
 import { runOf, runsOf } from "./runs.ts";
 import { otherSessionsOf, sessionOf } from "./sessions.ts";
 
-/** The longest one command of git's or the list of processes is waited for. */
+/** The longest the list of processes is waited for. */
 const ANSWER_MS = 20_000;
 
 // ---- one agent

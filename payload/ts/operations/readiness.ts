@@ -9,7 +9,7 @@ import { COMMANDS } from "../system/git.ts";
 import { coresOfTheMachine, freeDiskAt, memoryOfTheMachine } from "../system/load.ts";
 import type { Store } from "../system/store.ts";
 import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
-import { ask } from "./run-read.ts";
+import { ask } from "./git-answers.ts";
 import { livingAmong } from "./sessions.ts";
 
 /** What the session's last probe found. Null where it made none. */

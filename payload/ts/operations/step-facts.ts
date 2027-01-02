@@ -14,22 +14,24 @@ import { readPlan } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
 import type { Plan, Step, Task } from "../domain/plan/types.ts";
-import type { RunState, TaskState } from "../domain/run/types.ts";
+import { stateOfTask } from "../domain/report/work.ts";
+import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
 import { type AskedStep, environmentsIn, isDue } from "../domain/steps/asked.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
+import { isOver } from "../domain/steps/questions.ts";
 import { listed } from "../formats/documents/settings.ts";
 import { sectionsNamed, type WrittenDocument } from "../formats/documents/written-document.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
-import { askGit, type Commit, COMMANDS } from "../system/git.ts";
+import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
-import { deadlineIn } from "../system/signals.ts";
 import { known } from "./checkout.ts";
+import { ask, askInTime } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
-import { approvalsOf, ask, branchOf, commandOf, fullTestRunsIn, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
+import { approvalsOf, branchOf, commandOf, fullTestRunsIn, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
 
 export interface AskedFacts extends RunUnderWay, AskedStep {
   /** What only a commit brings with it. Null where the run is to take the step. */
@@ -75,7 +77,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const states = judged.map(({ criterion, state }) => ({ criterion, state }));
 
   const tasks = [...plan.tasks.values()];
-  const integrations = tasks.filter(({ kind }) => kind === "integrate").map(({ id }) => stateIn(run, id));
+  const integrations = tasks.filter(({ kind }) => kind === "integrate").map(({ id }) => stateOfTask(run, id).is);
   const release = approvalIn(approvals, RELEASE);
   const approvedAt = release.is === "absent" ? null : release.given.commit;
   const environments = environmentsIn(values.environments ?? "");
@@ -107,8 +109,6 @@ const isThere = (path: string): boolean => {
   const found = standing(path);
   return found.ok && found.value !== null;
 };
-export const stateIn = ({ tasks }: RunState, task: TaskId): TaskState["is"] => tasks.get(task)?.is ?? "pending";
-const isOver = (is: TaskState["is"]): boolean => is === "landed" || is === "dropped";
 
 // ---- the plan
 
@@ -124,19 +124,19 @@ function owingTask(cell: string, plan: Plan, run: RunState): { readonly step: St
   if (cell === AT_THE_CLOSE) return { step: LAST_STEP, isDone: false };
   const named = tasksNamed(cell, plan);
   const last = named.toSorted((one, other) => one.step - other.step).at(-1);
-  return last === undefined ? null : { step: last.step, isDone: named.every(({ id }) => isOver(stateIn(run, id))) };
+  return last === undefined ? null : { step: last.step, isDone: named.every(({ id }) => isOver(stateOfTask(run, id).is)) };
 }
 
 /** The name of the approval by which the text every session is given may grow. */
 const GROWTH = "doctrine-growth";
 function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAStep["task"] {
   const task = id === null ? undefined : plan.tasks.get(id);
-  return task === undefined ? null : { id: task.id, is: stateIn(run, task.id), waits: task.needs.some((need) => need.on === "approval" && need.name === GROWTH) };
+  return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: task.needs.some((need) => need.on === "approval" && need.name === GROWTH) };
 }
 
 /** A plan that tests the whole before it is reviewed has a task that does, and writes the release's documents after the reviews. */
 function testsBeforeItsReviews(tasks: readonly Task[], run: RunState): boolean {
-  const open = tasks.filter(({ id }) => stateIn(run, id) !== "dropped");
+  const open = tasks.filter(({ id }) => stateOfTask(run, id).is !== "dropped");
   return open.some(({ kind, step }) => kind === "test" && step <= STEP_OF_THE_EVIDENCE) && open.some(({ kind, step }) => kind === "document" && step >= STEP_OF_THE_DOCUMENTS);
 }
 
@@ -177,12 +177,10 @@ async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): 
 
 // ---- the branch the release goes to
 
-/** The longest one command of git's is waited for. */
-const ANSWER_MS = 20_000;
 /** Whether the branch holds the head, as it was last fetched where the project has an `origin`. */
 async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
   if (integration === null) return "no-branch";
-  const remote = await askGit(COMMANDS.remoteAddress(main, { remote: "origin" }), deadlineIn(ANSWER_MS));
+  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
   if (!remote.ok) return "not-known";
   const tip = await ask(COMMANDS.commitAt(main, { name: `${remote.value === null ? "refs/heads" : "refs/remotes/origin"}/${integration}` }));
   const isHeld = tip === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));

@@ -12,7 +12,8 @@ import type { ConfigurationValues } from "../formats/documents/configuration.ts"
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
-import { ask, commandOf } from "./run-read.ts";
+import { ask } from "./git-answers.ts";
+import { commandOf } from "./run-read.ts";
 
 /** Where a test run is typed. */
 export interface PlaceOfARun {

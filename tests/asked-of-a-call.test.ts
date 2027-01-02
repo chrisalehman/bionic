@@ -13,7 +13,7 @@ import { keepWorktree, put, repositoryWorld } from "./support/run-on-disk.ts";
 
 test("a path is taken from the folder of the call, from the home folder where it says so, and as it stands where it is whole", () => {
   const from = { folder: "/work/a", home: succeeded("/home/me") };
-  const noHome = { folder: "/work/a", home: failed({ why: "no-folder", name: "HOME" }) } as unknown as Parameters<typeof namedPath>[1];
+  const noHome = { folder: "/work/a", home: failed({ why: "absent", name: "HOME" } as const) };
   expect(["b.ts", "../c.ts", "/etc/hosts", "~/notes.md", "~other/notes.md"].map((path) => namedPath(path, from))).toEqual(["/work/a/b.ts", "/work/a/../c.ts", "/etc/hosts", "/home/me/notes.md", "/work/a/~other/notes.md"]);
   expect(namedPath("~/notes.md", noHome)).toBe("/work/a/~/notes.md");
 });

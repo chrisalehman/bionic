@@ -3,6 +3,7 @@ import { trimmed } from "../../core/text/blanks.ts";
 import { CRITERIA_SECTIONS, type CRITERIA_COLUMNS, TEST_TIERS, TEST_TYPES, type TestType } from "../../formats/documents/criteria-table.ts";
 import { listed } from "../../formats/documents/settings.ts";
 import { sectionsNamed, type Table, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import type { NamedTest } from "./types.ts";
 
 type Column = (typeof CRITERIA_COLUMNS)[number];
 
@@ -58,11 +59,6 @@ export const testTypeIn = (words: string): TestType | null => TYPES.get(words.to
 const BEFORE_THE_TITLE = " §";
 /** What a cell says of the test after its title. */
 const AFTER_THE_TITLE = / → .*$|,.*$/s;
-/** A test, as somebody names one. */
-export interface NamedTest {
-  readonly file: string;
-  readonly title: string;
-}
 /** The test a cell names: a file, which is the last word before the mark that has the form of one, and a title. Null where it names none. */
 export function testNamedIn(cell: string): NamedTest | null {
   const words = ` ${cell.replaceAll("`", " ")}`;
