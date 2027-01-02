@@ -109,7 +109,7 @@ export const workBeginsOnAnApprovedPlan = condition({
   decide: ({ step, approvals }: ApprovedStep): { readonly step: number } | null => (isApproved(approvalIn(approvals, PLAN)) ? null : { step }),
 });
 
-export interface StartedWriter {
+export interface StartedWritingAgent {
   readonly agentType: string;
   /** Whether an agent of its type may change files. */
   readonly writes: boolean;
@@ -117,13 +117,13 @@ export interface StartedWriter {
   readonly isPrototype: boolean;
   readonly plan: Approval;
 }
-export const writerStartsOnAnApprovedPlan = refuses({
-  name: "writer-starts-on-an-approved-plan",
+export const writingAgentStartsOnAnApprovedPlan = refuses({
+  name: "writing-agent-starts-on-an-approved-plan",
   decides: "Before the principal approved the plan only an agent that cannot change files is started, or one that tries something out.",
   appliesTo: "agent-start",
   override: "allowed",
   measuredAfresh: [],
-  decide: ({ agentType, writes, isPrototype, plan }: StartedWriter): { readonly agentType: string } | null => (writes && !isPrototype && !isApproved(plan) ? { agentType } : null),
+  decide: ({ agentType, writes, isPrototype, plan }: StartedWritingAgent):{ readonly agentType: string } | null => (writes && !isPrototype && !isApproved(plan) ? { agentType } : null),
 });
 
 export interface WaitingTask {
@@ -466,7 +466,7 @@ export const criterionHasTheWordItOwes = condition({
 /** No agent's word takes its place, so it is asked at single rigor too. */
 export const criterionIsSeenByThePrincipal = condition({
   name: "criterion-is-seen-by-the-principal",
-  decides: "From the release on each criterion a person is to see, once it was shown, has the principal's word that they saw it.",
+  decides: "From the release on each criterion a person is to see, once it was shown, has the principal's direction that they saw it.",
   isAsked: ({ step }) => step >= STEP_OF_THE_RELEASE,
   decide: ({ step, judged }: WordedStep): { readonly step: number; readonly criteria: readonly string[] } | null => {
     const criteria = judged.filter(waitsToBeSeen).map(({ criterion }) => criterion);
@@ -528,6 +528,6 @@ export const releaseGoesWhereItsEpicDoes = tells({
 });
 
 export const stepRules = [
-  stepOfACommit, taskOfACommitIsNotAhead, commitLandsWhereItCanBeTold, ...conditionRules, writerStartsOnAnApprovedPlan, taskHasTheApprovalsItWaitsFor, criterionIsDue,
+  stepOfACommit, taskOfACommitIsNotAhead, commitLandsWhereItCanBeTold, ...conditionRules, writingAgentStartsOnAnApprovedPlan,taskHasTheApprovalsItWaitsFor, criterionIsDue,
   lastStepIsTheCloseOuts, runStandsAtTheStep, releaseGoesWhereItsEpicDoes,
 ] as const;

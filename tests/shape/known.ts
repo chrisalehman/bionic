@@ -12,16 +12,9 @@ export interface Known {
 }
 const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/core/command-words.ts", name: "Read", times: 1, why: "the type is a command's words as they were taken apart, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "StartedWriter", times: 1, why: "to say the writing agent" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "writer-starts-on-an-approved-plan", times: 1, why: "to say the writing agent" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "the principal's word", times: 1, why: "to say the principal's direction" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/decisions.ts", name: "the principal's word", times: 1, why: "to say the principal's direction" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/opinions.ts", name: "lifts", times: 2, why: "to say what ends an objection, which is no override" },
-  { section: "GLOSSARY", path: "payload/ts/domain/steps/replies.ts", name: "replies", times: 1, why: "the file's own name, to say the principal's directions" },
   { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "Outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
   { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/close-out.ts", name: "spec", times: 1, why: "the heading of a column in the table of an epic's ended waves, to be design, or a lasting exception where tables that stand are read by it" },
-  { section: "GLOSSARY", path: "payload/ts/messages/rules/steps.ts", name: "writer-starts-on-an-approved-plan", times: 1, why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-adversarial", times: 1, why: "a page of an agent's role, to be named as that page is" },
   { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-build", times: 1, why: "a page of an agent's role, to be named as that page is" },
   { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-evidence", times: 1, why: "a page of an agent's role, to be named as that page is" },
