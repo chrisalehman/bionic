@@ -13,6 +13,7 @@ import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
+import { NOBODY_TO_ASK } from "../../payload/ts/messages/phrases.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
 import { adopt } from "../../payload/ts/operations/tools/agent-work.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
@@ -540,7 +541,7 @@ const T1 = { task: idOf("task", "T1") } as const;
 
 describe("agent rule", () => {
   type Told = FactsByMessage["agent-ruled"];
-  const UNASKED = ruled("no-opinion-was-given", { of: "call", reason: "bionic has no way yet to start the agent that would be asked" });
+  const UNASKED = ruled("no-opinion-was-given", { of: "call", reason: NOBODY_TO_ASK });
   const toldOf = (agent: string, ruling: string, more: Partial<Told> = {}): string => message("agent-ruled", { agent, ruling, task: "", byPrincipal: false, isClosed: false, ...more });
   const given = (one: World): readonly Given[] => entriesIn(one, RUN, "instruction-given");
   const opinions = (one: World): readonly string[] => entriesIn(one, RUN, "opinion-asked", "opinion-given", "opinion-kept").map(({ kind }) => kind);
