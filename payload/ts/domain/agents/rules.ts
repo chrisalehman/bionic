@@ -50,6 +50,21 @@ export const noActivationWithoutFolder = refuses({
   decide: ({ folder, found }: { readonly folder: string; readonly found: boolean }): Folder | null => (found ? null : { folder }),
 });
 
+/** A folder that is there, and the project whose store this session's events read. */
+interface ForFolder {
+  readonly folder: string;
+  readonly project: string;
+  /** Whether it lies in that project or in a worktree of it. */
+  readonly isOfProject: boolean;
+}
+type OfAnother = { readonly folder: string; readonly project: string };
+export const activationIsForThisProject = refuses({
+  name: "activation-is-for-this-project",
+  decides: "A session is activated by hand for the project it was started in and for no other: what another project keeps of it, no event of the session reads.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ folder, project, isOfProject }: ForFolder): OfAnother | null => (isOfProject ? null : { folder, project }),
+});
+
 type InSession = { readonly session: string };
 export const noWorkInInactiveSession = refuses({
   name: "no-work-in-inactive-session",
@@ -350,7 +365,7 @@ export const noCleanupWithNothingDead = refuses({
 type LeftOpen = { readonly sessions: readonly string[]; readonly agents: number };
 export const agentsOfEarlierSessions = tells({
   name: "agents-of-earlier-sessions",
-  decides: "A session is told at its first prompt which other sessions left agents open, so that it takes them over before it starts one.",
+  decides: "A session is told as it opens which other sessions left agents open, so that it takes them over before it starts one.",
   appliesTo: "prompt",
   decide: ({ session, others }: { readonly session: SessionState; readonly others: readonly SessionState[] }): LeftOpen | null => {
     const left = leftByOthers(session, others, isOpen);
@@ -359,7 +374,7 @@ export const agentsOfEarlierSessions = tells({
 });
 
 export const rules = [
-  mainSkillActivates, noSkillWithoutActivation, noPageWithoutActivation, noActivationWithoutFolder, noWorkInInactiveSession,
+  mainSkillActivates, noSkillWithoutActivation, noPageWithoutActivation, noActivationWithoutFolder, activationIsForThisProject, noWorkInInactiveSession,
   noToolWithAgentsNotToldApart, noWriteWithAgentsNotToldApart, noCommandWithAgentsNotToldApart,
   noToolWithoutRecordedStart, noWriteWithoutRecordedStart, noCommandWithoutRecordedStart, noWriteByReadOnlyAgent, noCommitByReadOnlyAgent,
   noWritingAgentStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWritingAgentForTask,noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,

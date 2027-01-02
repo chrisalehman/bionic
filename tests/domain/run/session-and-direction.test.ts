@@ -4,8 +4,9 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import {
-  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, openRunsAreTold,
-  runCanBeRead, runOfACall, runOfAReading, sessionDirectsOneOpenRun, sessionIsToldItsRun, whoTakesItBack,
+  abandonedRunIsNotResumed, type BesideAnEarlierRun, callHasAnOpenRun, directionHasWords, earlierRunsAreTold, haltStandsToBeEnded, instructionStands, isPlanOfARun, movingARunAsks, namedRunIsOfTheProject, nameOfARun,
+  noRunBesideAnOpenEarlierOne, openRunsAreTold,
+  runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
 } from "../../../payload/ts/domain/run/rules.ts";
 import { openAmong } from "../../../payload/ts/domain/run/session.ts";
 import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
@@ -110,6 +111,73 @@ describe("who directs a run", () => {
     expect(movingARunAsks.decide({ session: mine, run: run(A) })).toBeNull();
   });
 
+  test("yes-covers-the-move refuses to take a run from a session the principal was not asked about, and another run than they were asked about", () => {
+    const words = wordings["yes-covers-the-move"];
+    const refused = (from: typeof mine | null, put: { readonly run: typeof A; readonly from: typeof mine } | null, why: "not-asked" | "another-run" | "another-session", asked: string, says: string): void => {
+      const facts = { run: "payments", why, from: from ?? "", asked };
+      expect(yesCoversTheMove.consult({ run: A, from, put })).toEqual({ rule: "yes-covers-the-move", says: "refuse", facts });
+      expect(words(facts)).toContain(says);
+      expect(words(facts)).toEndWith("Call the tool again: it asks them first.");
+    };
+    refused(other, null, "not-asked", "", "The session s-2 directs it, and the principal was not asked");
+    refused(other, { run: A, from: idOf("session", "s-3") }, "another-session", "s-3", "The session s-2 directs it by now, and the principal was asked to take it from s-3");
+    refused(other, { run: B, from: other }, "another-run", "refunds", "asked about the run refunds");
+    refused(null, { run: B, from: other }, "another-run", "refunds", "asked about the run refunds");
+  });
+  test("yes-covers-the-move lets pass a move as it was put, and a run that is taken from no session", () => {
+    expect(yesCoversTheMove.decide({ run: A, from: other, put: { run: A, from: other } })).toBeNull();
+    expect(yesCoversTheMove.decide({ run: A, from: null, put: null })).toBeNull();
+    expect(yesCoversTheMove.decide({ run: A, from: null, put: { run: A, from: other } })).toBeNull();
+  });
+
+  test("name-of-a-run: the name of the plan's file, an epic's of its folder, with a hyphen for what no name has", () => {
+    for (const [plan, name, folder] of [
+      ["/p/.bionic/docs/plans/payments.plan.md", "payments", "payments"],
+      ["/p/.bionic/docs/plans/epic-24/wave-03.plan.md", "wave-03", "wave-03"],
+      ["/p/.bionic/docs/plans/epic-24/epic.plan.md", "epic-24", "epic-24"],
+      // Only in a folder of the plans is it an epic's.
+      ["/p/.bionic/docs/incidents/2026/epic.plan.md", "epic", "epic"],
+      ["/p/.bionic/docs/plans/epic.plan.md", "epic", "epic"],
+      ["/p/.bionic/docs/plans/v3.0 überall.plan.md", "v3-0--berall", "v3.0 überall"],
+      [`/p/${"a".repeat(129)}.plan.md`, null, "a".repeat(129)],
+      ["/p/.plan.md", null, ""],
+    ] as const) expect([plan, nameOfARun.decide(plan)]).toEqual([plan, { run: name === null ? null : idOf("run", name), folder }]);
+  });
+
+  test("run-of-a-typed-command: the plan or the page that alone follows the command, and with other words none", () => {
+    for (const [said, named] of [
+      ["/bionic:canonical-sdlc plans/a/one.plan.md", { plan: "plans/a/one.plan.md" }], ["/canonical-sdlc   /p/one.plan.md \n", { plan: "/p/one.plan.md" }],
+      ["/bionic:canonical-sdlc record/handoffs/one.md", { handoff: "record/handoffs/one.md" }],
+      ["/bionic:canonical-sdlc", null], ["/bionic:canonical-sdlc  ", null], ["/bionic:canonical-sdlc go", null],
+      ["/bionic:canonical-sdlc go on with one.plan.md", null], ["/bionic:canonical-sdlc one.plan.md now", null], ["/bionic:canonical-sdlc one.plan.md\ntwo.plan.md", null],
+    ] as const) expect([said, runOfATypedCommand.decide(said)]).toEqual([said, named]);
+  });
+
+  test("run-name-is-free refuses a name that another run has and a file that gives none, and lets pass any other", () => {
+    const words = wordings["run-name-is-free"];
+    expect(runNameIsFree.consult({ plan: "/p/a/one.plan.md", run: idOf("run", "one"), taken: "/p/b/one.plan.md" })).toEqual({ rule: "run-name-is-free", says: "refuse", facts: { plan: "/p/a/one.plan.md", run: "one", taken: "/p/b/one.plan.md" } });
+    expect(words({ plan: "/p/a/one.plan.md", run: "one", taken: "/p/b/one.plan.md" })).toContain("Its name would be one, which is that of the run of /p/b/one.plan.md");
+    expect(runNameIsFree.decide({ plan: "/p/.plan.md", run: null, taken: null })).toEqual({ plan: "/p/.plan.md", run: "", taken: "" });
+    expect(words({ plan: "/p/.plan.md", run: "", taken: "" })).toContain("gives none that a run may have");
+    expect(runNameIsFree.decide({ plan: "/p/a/one.plan.md", run: idOf("run", "one"), taken: null })).toBeNull();
+  });
+
+  test("no-run-beside-an-open-earlier-one refuses a plan whose run 2.x left open and one where nobody can say so, and lets pass any other", () => {
+    const words = wordings["no-run-beside-an-open-earlier-one"];
+    const plan = "/p/plans/v2 fix.plan.md";
+    const beside: BesideAnEarlierRun = { plan, isOfProject: true, here: [], earlier: { ok: true, value: ["another", "v2 fix"] }, beginAgain: false };
+    const unread = { ok: false, error: { path: "/p/.git/x.keys", code: "EACCES" } } as const;
+    expect(noRunBesideAnOpenEarlierOne.consult(beside)).toEqual({ rule: "no-run-beside-an-open-earlier-one", says: "refuse", facts: { plan, why: "open" } });
+    expect(noRunBesideAnOpenEarlierOne.decide({ ...beside, here: [A] })).toEqual({ plan, why: "open" });
+    expect(noRunBesideAnOpenEarlierOne.decide({ ...beside, earlier: unread })).toEqual({ plan, why: "not-read", path: "/p/.git/x.keys", cause: "EACCES" });
+    for (const earlier of [beside.earlier, unread]) {
+      for (const passes of [{ beginAgain: true }, { isOfProject: false }, { here: [A, idOf("run", "v2-fix")] }]) expect(noRunBesideAnOpenEarlierOne.decide({ ...beside, earlier, ...passes })).toBeNull();
+    }
+    expect(noRunBesideAnOpenEarlierOne.decide({ ...beside, earlier: { ok: true, value: ["v2-fix", "fix"] } })).toBeNull();
+    for (const said of [words({ plan, why: "open" }), words({ plan, why: "not-read", path: "/p/.git/x.keys", cause: "EACCES" })]) for (const part of [plan, "bionic 2.x", "run_bind", "beginAgain"]) expect(said).toContain(part);
+    expect(words({ plan, why: "not-read", path: "/p/.git/x.keys", cause: "EACCES" })).toContain("/p/.git/x.keys cannot be read (EACCES)");
+  });
+
   test("named-run-is-of-the-project refuses what is none of the project's and lists the open ones", () => {
     expect(namedRunIsOfTheProject.consult({ named: "/else/plan.md", isOfProject: false, open: [B, A] })).toEqual({ rule: "named-run-is-of-the-project", says: "refuse", facts: { named: "/else/plan.md", open: ["payments", "refunds"] } });
     expect(namedRunIsOfTheProject.decide({ named: "payments", isOfProject: true, open: [] })).toBeNull();
@@ -124,6 +192,24 @@ describe("who directs a run", () => {
     expect(abandonedRunIsNotResumed.decide(run(A, other))).toBeNull();
     expect(wordings["abandoned-run-is-not-resumed"]({ run: "payments" })).toContain("payments");
   });
+});
+
+test("earlier-runs-are-told names the runs 2.x left open that none here has taken the place of, to a session that directs no open run", () => {
+  const left = { session: mine, runs: [run(A, other), run(C, mine, closed("finished"))], here: [A, C], earlier: ["payments", "v2 fix", "wave.1"] };
+  expect(earlierRunsAreTold.consult(left)).toEqual({ rule: "earlier-runs-are-told", says: "tell", facts: { plans: ["v2 fix", "wave.1"] } });
+  expect(earlierRunsAreTold.decide({ ...left, here: [A, C, idOf("run", "v2-fix")] })).toEqual({ plans: ["wave.1"] });
+  const tooLong = "w".repeat(129);
+  expect(earlierRunsAreTold.decide({ ...left, earlier: ["payments", tooLong] })).toEqual({ plans: [tooLong] });
+  for (const silent of [{ earlier: [] }, { earlier: ["payments"] }, { runs: [run(A, mine)] }]) expect(earlierRunsAreTold.decide({ ...left, ...silent })).toBeNull();
+  const words = wordings["earlier-runs-are-told"];
+  expect(words({ plans: ["v2 fix"] })).toStartWith("The run of the plan v2 fix was begun on bionic 2.x and left open: finish it on 2.x, or");
+  expect(words({ plans: ["v2 fix", "wave.1"] })).toStartWith("The runs of these plans were begun on bionic 2.x and left open (v2 fix, wave.1): finish each on 2.x, or");
+});
+
+test("a run is begun for a plan in one of two folders of the documents, or in a folder of theirs, and for no other file", () => {
+  const begins = (path: string): boolean => isPlanOfARun(path.split("/"));
+  expect(["plans/a.plan.md", "plans/epic-1/a.plan.md", "incidents/a.plan.md"].map(begins)).toEqual([true, true, true]);
+  expect(["a.plan.md", "plans", "plans/a.md", "plans/e/f/a.plan.md", "specs/a.plan.md", "record/plans/a.plan.md", ""].filter(begins)).toEqual([]);
 });
 
 describe("call-has-an-open-run", () => {
@@ -142,6 +228,18 @@ describe("call-has-an-open-run", () => {
     expect(words({ why: "none", runs: [] })).toContain("has no run");
     expect(words({ why: "closed", runs: ["refunds"] })).toContain("refunds is closed");
     expect(words({ why: "several", runs: ["payments", "invoices"] })).toContain("payments, invoices");
+  });
+});
+
+describe("several-steps-are-only-tried", () => {
+  test("it refuses several steps that are to be taken", () => {
+    expect(severalStepsAreOnlyTried.consult({ steps: [5, 6], isOnlyTried: false })).toEqual({ rule: "several-steps-are-only-tried", says: "refuse", facts: { steps: ["5", "6"] } });
+    expect(wordings["several-steps-are-only-tried"]({ steps: ["5", "6"] })).toContain("5, 6 are 2");
+  });
+  test("it lets pass one step, and several that are only tried", () => {
+    expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: false })).toBeNull();
+    expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: true })).toBeNull();
+    expect(severalStepsAreOnlyTried.decide({ steps: [5, 6], isOnlyTried: true })).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@
 import { consult } from "../core/consult.ts";
 import type { Id, RunName, SessionId, ToolCallId } from "../core/ids.ts";
 import { maskCommand, type MaskedText } from "../core/mask.ts";
-import { succeeded } from "../core/result.ts";
+import { type Result, succeeded } from "../core/result.ts";
 import { digestOfValue } from "../core/text/digest.ts";
 import { type AddedContext, allRules, type Refusal } from "../domain/declared.ts";
 import { keyOf, overrideIsOffered, overrideStands, overrideWaitsForItsUseToBeKept } from "../domain/permissions/override.ts";
@@ -13,14 +13,13 @@ import { overrideUse } from "../formats/claims/override-use.ts";
 import { runRecord } from "../formats/records/run-record.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
-import { COMMANDS } from "../system/git.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
 import { type BeforeAsking, byThisCore, type CallToCome, type Said, type ToolAnswer, type ToolToCome } from "./caller.ts";
-import { ask } from "./git-answers.ts";
+import { headWhereKnown } from "./git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { type RunUnderWay, runUnderWay } from "./run-read.ts";
-import { runOf } from "./runs.ts";
+import { openRunNamed } from "./runs.ts";
 import { addToSession } from "./sessions.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -47,11 +46,18 @@ export interface PastRefusals {
 /** The commit an override holds at: where the run's working branch stands. Null where there is none, or where it cannot be read. */
 export async function commitOfOverrides(under: RunUnderWay): Promise<Id<"commit"> | null> {
   const { plan: { header: { workingBranch } } } = await planUnderWay(under);
-  return workingBranch === null ? null : ask(COMMANDS.commitAt(under.begun.project, { name: `refs/heads/${workingBranch}` }));
+  return headWhereKnown(under.begun.project, workingBranch);
 }
 
+/** What some refusals are known by, and the override that stands for them. */
+interface StandingOverride {
+  /** Null where one of the refusals may not be passed. */
+  readonly key: Key | null;
+  /** Null where none stands. */
+  readonly override: Override | null;
+}
 /** The override that stands for these refusals and was not used yet. `rules` are the ones they came from. */
-export async function overrideFor(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], { action, session, run: under }: Pick<RefusedAction, "action" | "session" | "run">, store: Store): Promise<{ readonly key: Key | null; readonly override: Override | null }> {
+export async function overrideFor(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], { action, session, run: under }: Pick<RefusedAction, "action" | "session" | "run">, store: Store): Promise<StandingOverride> {
   const key = keyOf(refusals, rules, action);
   if (key === null || under === null || under.run.overrides.length === 0) return { key, override: null };
   const commit = await commitOfOverrides(under);
@@ -62,8 +68,7 @@ export async function overrideFor(refusals: readonly Refusal[], rules: Parameter
 
 const USE = [overrideWaitsForItsUseToBeKept] as const;
 /** Uses up the override that stands for these refusals, where one does. Without its use kept it opens nothing. */
-export async function passedBy(refusals: readonly Refusal[], rules: Parameters<typeof keyOf>[1], of: RefusedAction, working: Working): Promise<PastRefusals> {
-  const { key, override } = await overrideFor(refusals, rules, of, working.store);
+export async function passedBy(refusals: readonly Refusal[], { key, override }: StandingOverride, of: RefusedAction, working: Working): Promise<PastRefusals> {
   if (key === null || override === null) return { key, opened: [], standing: refusals };
   const { session, call, shown } = of;
   const claimed = await byThisCore(working, (by) => claimName(overrideUse, { "tool-call": override.direction.call }, { ...by, session, call, key }));
@@ -93,8 +98,8 @@ async function callToPass({ tool, shown }: Pick<CalledTool, "tool" | "shown">, {
   return { action: { kind: "tool", digest: digestOfValue({ tool, given: shown.toSorted(), folder }) }, shown: maskCommand({ raw: [tool, ...shown].join("\n") }), session, call, run: under.ok ? under.value : null };
 }
 async function openRunUnderWay(name: RunName, session: SessionId, store: Store): Promise<RunUnderWay | null> {
-  const run = await runOf(name, store);
-  return run?.closed === null ? runUnderWay(run, session, store) : null;
+  const run = await openRunNamed(name, store);
+  return run === null ? null : runUnderWay(run, session, store);
 }
 
 /** A refusal is kept only for the override it may be passed by, and there is none outside a run. */
@@ -112,19 +117,22 @@ export async function saidBefore(tool: ToolToCome, call: CallToCome): Promise<Be
 }
 
 /** Whether what a tool says is why it did nothing. */
-export const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
+const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
+const refusalsIn = ({ did, says }: ToolAnswer): readonly Refusal[] => (did ? [] : says.filter(isRefusal));
+/** The refusals a call would meet, by what its tool judged of it. The event before the call asks for them, so that no yes is asked for what the tool then refuses. */
+export const refusalsMet = (judged: Result<unknown, ToolAnswer>): readonly Refusal[] => (judged.ok ? [] : refusalsIn(judged.error));
 /**
  * What a tool answers, with the override counted that stands for what it refused: the tool is then asked once more, with those refusals
  * opened. So a tool that is refused has changed nothing before it says so. What is refused after that has a key of its own.
  */
 export async function answeredPast(tool: Pick<CalledTool, "tool" | "shown">, call: CallToCome, answer: (opened: readonly Refusal[]) => Promise<ToolAnswer>): Promise<ToolAnswer> {
   const first = await answer([]);
-  const refused = first.did ? [] : first.says.filter(isRefusal);
+  const refused = refusalsIn(first);
   if (refused.length === 0) return first;
   const of = await callToPass(tool, call);
-  const { key, opened, standing } = await passedBy(refused, REFUSING, of, call);
+  const { key, opened, standing } = await passedBy(refused, await overrideFor(refused, REFUSING, of, call.store), of, call);
   if (opened.length === 0) return { did: false, says: [...first.says, ...standing.slice(refused.length), ...await offered(refused, key, of, call)] };
   const second = await answer(opened);
-  const left = second.did ? [] : second.says.filter(isRefusal);
+  const left = refusalsIn(second);
   return left.length === 0 ? second : { did: false, says: [...second.says, ...await offered(left, keyOf(left, REFUSING, of.action), of, call)] };
 }

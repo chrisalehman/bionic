@@ -501,6 +501,8 @@ describe("what-an-open-question-waits-on", () => {
   test("an approval given after the question settles it, one from before does not, and neither does a task still waiting", () => {
     expect(approval({ given: approved(11) })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ given: approved(10) })).toEqual(principal);
+    // One given in advance is a yes to what comes after it.
+    expect(approval({ given: { ...approved(9), early: true } })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ tasks: ["landed", "pending"] })).toEqual(principal);
     expect(approval({})).toEqual(principal);
   });
@@ -703,13 +705,13 @@ describe("the rules of this part", () => {
     expect(mine.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
   });
 
-  /** The adding and the dropping of a task are of the plan: their places wait for a row of that module. */
-  const OF_THE_PLAN: readonly (readonly [file: string, from: number, to: number, places: number])[] = [["hooks/poker/plan.sh", 710, 1169, 62], ["hooks/session-poker.sh", 360, 419, 16]];
+  /** The adding of a task is of the plan: its places wait for a row of that module. */
+  const OF_THE_PLAN: readonly (readonly [file: string, from: number, to: number, places: number])[] = [["hooks/poker/plan.sh", 747, 1169, 55], ["hooks/session-poker.sh", 360, 419, 16]];
   const isOfThePlan = ({ file, line, carriedBy }: Place): boolean => carriedBy === "" && OF_THE_PLAN.some(([name, from, to]) => name === file && line >= from && line <= to);
   const all = placesOf("steps");
   const ofTheSteps = all.filter((place) => !isOfThePlan(place));
 
-  test("no place is without what carries it, but those of the adding and the dropping of a task", () => {
+  test("no place is without what carries it, but those of the adding of a task", () => {
     expect(ofTheSteps.length).toBeGreaterThan(400);
     expect(faultsIn(ofTheSteps, allRules)).toEqual([]);
     for (const [name, , , places] of OF_THE_PLAN) expect([name, all.filter((place) => place.file === name && isOfThePlan(place)).length]).toEqual([name, places]);

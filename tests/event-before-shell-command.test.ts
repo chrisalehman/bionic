@@ -20,7 +20,7 @@ import { type Agent, type Command, type Entry, headOf, heardOf, kept, open, PROM
 import { git } from "./support/host.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf, withNoCommit } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 
@@ -134,6 +134,10 @@ const CASES: Readonly<Record<string, Case>> = {
     then: (one) => { const at = keptAt(one, worktreeOwner.place, { worktree: "w1" }); writeFileSync(at, readFileSync(at, "utf8").replaceAll(`"run":"${RUN}"`, '"run":"other"')); },
   },
   "a commit in the main checkout at a step that owes more": { command: "git commit -m x", step: 5, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
+  // No commit is a fact of the repository: the first one is judged by the rules as any other, and nothing was shown of a version that is not there.
+  "the first commit of a repository": { command: "git commit -m x", then: withNoCommit },
+  "the first commit of a repository, under a plan nobody approved": { command: "git commit -m x", unapproved: true, then: withNoCommit, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
+  "the first commit of a repository at a step that owes more": { command: "git commit -m x", step: 5, then: withNoCommit, refused: [["step-has-its-full-test-run", { step: 5, why: "never-run", ran: "" }]] },
   "a commit in the worktree of a task at work, which the later step does not hold up": { command: "git -C .worktrees/w1 commit -m x", worktrees: OF_T1, run: AT_WORK, step: 5 },
 
   // what is heavy for the machine
@@ -218,6 +222,23 @@ describe("TOLD", () => {
     await using claude = open(one);
     for (const _ of [1, 2]) expect(await heardOf(claude, one, "npm test")).toMatchObject({ decision: "none", context: [toldOf(["test-run"], false)] });
     expect(kept(one, "told")).toEqual([]);
+  }, LIMIT);
+  test("heavy work is kept from a thread that has no type of agent, whatever id it gives, and from no other", async () => {
+    const said = async (command: string, by: { readonly agent_id?: string; readonly agent_type?: string }, configuration?: string) => {
+      const one = worldOf(configuration === undefined ? {} : { configuration });
+      await using claude = open(one);
+      const { decision, reasons, context } = await claude.happened("PreToolUse", "Bash", { cwd: one.project, tool_use_id: "toolu_1", tool_input: { command }, ...by });
+      return [decision, ...(decision === "refused" ? reasons : context)];
+    };
+    const refused = wordingOfRule({ rule: "heavy-command-goes-to-an-agent", facts: { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false } });
+    const [noType, noId] = [{ agent_id: "a1" }, { agent_type: "general-purpose" }];
+    expect(await said("npm test", noType)).toEqual(["refused", refused]);
+    expect(await said("npm test", noId)).toEqual(["none"]);
+    expect(await said("docker run a", noType)).toEqual(["none", toldOf(["docker run"], true)]);
+    expect(await said("docker run a", noId)).toEqual(["none"]);
+    const advisory = "farm-out-mode: advisory\n";
+    expect(await said("npm test", noType, advisory)).toEqual(["none", toldOf(["test-run"], false)]);
+    expect(await said("npm test", noId, advisory)).toEqual(["none"]);
   }, LIMIT);
 });
 
@@ -405,7 +426,7 @@ describe("TESTS", () => {
     const [entry, ...others] = testEntries(one, "main-checkout");
     expect(others).toEqual([]);
     expect(entry).toMatchObject({
-      call: "toolu_1", session: SESSION, entry: { kind: "test-run-intended", command: TESTS, configuration: digestOf(CONFIGURATION), state: { commit: headOf(one.project), clean } },
+      call: "toolu_1", session: SESSION, entry: { kind: "test-run-intended", command: TESTS, typed: digestOf(TESTS), configuration: digestOf(CONFIGURATION), state: { commit: headOf(one.project), clean } },
     });
   }, LIMIT);
   test("one the main thread was named goes on there, though tests are an agent's", async () => {
@@ -419,6 +440,7 @@ describe("TESTS", () => {
   }, LIMIT);
   test.each<readonly [string, string, Typed, Setting, number | null]>([
     ["with no limit", TESTS, {}, {}, LONGEST], ["with a shorter one", TESTS, { timeout: 120_000 }, {}, LONGEST], ["with a longer one", TESTS, { timeout: LONGEST + 1 }, {}, null], ["with the longest", TESTS, { timeout: LONGEST }, {}, null],
+    ["with a longer one that is no whole number", TESTS, { timeout: 700_000.5 }, {}, LONGEST],
     ["where the harness allows more", TESTS, { timeout: LONGEST }, { env: { BASH_MAX_TIMEOUT_MS: "1800000" } }, 1_800_000], ["in the background", TESTS, { background: true }, {}, null],
     ["as any other command", `${TESTS} | tail`, { timeout: 1000 }, {}, null], ["in a session that is not active", TESTS, {}, { inactive: true }, null],
   ])("the limit of one %s", async (_, command, typed, setting, limit) => {

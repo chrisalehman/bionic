@@ -166,6 +166,8 @@
               "agent_id": "${agent_id}",
               "cwd": "${cwd}",
               "tool_use_id": "${tool_use_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}",
               "error": "${error}",
               "is_interrupt": "${is_interrupt}"
             },

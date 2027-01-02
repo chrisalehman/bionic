@@ -5,12 +5,11 @@ import { criteriaOf, criteriaRows } from "../domain/plan/criteria.ts";
 import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import { tasksTable } from "../domain/plan/tasks.ts";
 import { growthOf, MEASURED } from "../domain/plan/sizes.ts";
-import { type GivenOpinionOnAText, standingOpinion } from "../domain/steps/opinions.ts";
-import { opinionsOn } from "../domain/steps/recorded-decisions.ts";
+import type { GivenOpinionOnAText } from "../domain/steps/opinions.ts";
 import { sum } from "../core/numbers.ts";
 import { type WrittenDocument } from "../formats/documents/written-document.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
-import { type DocumentToPut, readWithADesign } from "./approved-documents.ts";
+import { type DocumentToPut, opinionOnADesign } from "./approved-documents.ts";
 
 const goalOf = (document: WrittenDocument): readonly string[] => { const goal = sectionTitled(document, "Goal"); return goal === null ? [] : entriesUnder(document, goal); };
 /** The bullets of the parts of a page with this name. */
@@ -37,7 +36,7 @@ export async function factsOf(doc: DocumentToPut, given: GivenOpinionOnAText | n
     }
     case "step2": {
       const rows = criteriaRows(document);
-      const opinion = given ?? standingOpinion(opinionsOn("design", run), (await readWithADesign(doc)).map(({ digest }) => digest));
+      const opinion = given ?? await opinionOnADesign(doc);
       return {
         message: "facts-of-design",
         facts: {

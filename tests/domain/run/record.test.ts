@@ -45,7 +45,7 @@ const EMPTY: RunState = {
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
-  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
 // ---- what an entry is made of
@@ -66,10 +66,11 @@ const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, 
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
 const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
-const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], commit: null, early, number: null, direction });
+const approval = (early: boolean, direction: Directed = yes, of = "plan"): Entry => ({ kind: "approval-given", of, documents: [PLAN], commit: null, early, number: null, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
 const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null, whole: null });
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
+const ownRuling: Entry = { kind: "decision-ruled", decision: D1, ruling: "the smallest one", settled: { how: "own", rule: "the smallest one", cause: "two would do", belongs: "the ledger", adds: 0, kept: null }, direction: null };
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
 const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
@@ -90,7 +91,7 @@ const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: nu
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
 const lands: Entry = { kind: "landed", task: T4, commit: C2, how: "queue" };
-const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
+const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail", direction: null };
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
@@ -99,6 +100,8 @@ const opinionKept = (reason: string): Entry => ({ kind: "opinion-kept", opinion:
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
+const unasked = (commit: typeof C1): Entry => ({ kind: "commit-not-admitted", commit });
+const byHand = (named: string): Entry => ({ kind: "manual-action", action: `commit ${named}`, reason: "it was read", direction: null });
 
 // ---- the cases
 
@@ -114,7 +117,7 @@ interface Case {
 const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
 /** A decision as it was put last, with each time before. */
 const decided = (decision: Held | undefined, by: Held | null | undefined, ...earlier: readonly (readonly [Held | undefined, Held | null | undefined])[]): Gives =>
-  ({ decisions: new Map([[D1, { ...decision, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
+  ({ decisions: new Map([[D1, { ...decision, isAsked: true, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
 const nothing = (): Gives => ({});
@@ -164,6 +167,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
     { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (one, by, again) => decided(again, null, [one, by]) },
     { does: "each time it was put is kept, in their order", entries: [put("a?"), put("b?"), ruled("b", yes), put("c?")], gives: (one, two, by, again) => decided(again, null, [one, null], [two, by]) },
+    { does: "put again, what its last answer approved is approved no more", entries: [put("a?"), approval(false, yes, "D1"), put("b?"), approval(false)], gives: (one, _, again, other) => ({ ...decided(again, null, [one, null]), approvals: [other] }) },
   ],
   "decision-ruled": [
     { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
@@ -172,6 +176,11 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the orchestrator's own never stands over the principal's", entries: [put("a?"), ruled("a", yes), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a second ruling of the same hand does not count", entries: [put("a?"), ruled("a", null), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a ruling on a decision that was not put is none", entries: [ruled("a", yes)], gives: nothing, not: { 0: "names-nothing" } },
+    {
+      does: "what the orchestrator took by itself stands without a question, and is no time it was put", entries: [ownRuling],
+      gives: (by) => ({ decisions: new Map([[D1, { at: by?.["at"], decision: D1, question: "two would do", options: [], recommended: null, whole: null, isAsked: false, ruled: by, earlier: [] }]]) }),
+    },
+    { does: "once that is put, it waits for the principal as for the first time", entries: [ownRuling, put("a?")], gives: (_, one) => decided(one, null) },
     { does: "by a reply that was not shown, it is none of the principal's", entries: [put("a?"), ruled("a", byReply)], gives: (one) => decided(one, null), not: { 1: "reply-not-shown" } },
   ],
   "standing-ruling-given": [
@@ -285,7 +294,14 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "nothing is kept over an answer that did not come", entries: [opinion("one?"), opinionKept("a")], gives: (asked) => ({ opinions: [{ asked, given: null, kept: null }] }), not: { 1: "names-nothing" } },
     { does: "nor over a question nobody asked", entries: [opinionKept("a")], gives: nothing, not: { 0: "names-nothing" } },
   ],
-  "manual-action": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool" }], gives: (one) => ({ halt: one }) }],
+  "manual-action": [
+    { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) },
+    { does: "a commit no rule was asked about stands no longer once one names it whole", entries: [unasked(C1), unasked(C2), byHand(C1.slice(0, 12)), byHand(C2)], gives: () => ({ unadmittedCommits: [C1] }) },
+  ],
+  "commit-not-admitted": [
+    { does: "each commit is held once", entries: [unasked(C1), unasked(C2), unasked(C1)], gives: () => ({ unadmittedCommits: [C1, C2] }) },
+    { does: "one that is found again after it was named stands again", entries: [unasked(C1), byHand(C1), unasked(C1)], gives: () => ({ unadmittedCommits: [C1] }) },
+  ],
   "entry-corrected": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "entry-corrected", of: "an entry", reads: "another", reason: "wrong" }], gives: (one) => ({ halt: one }) }],
   "context-used": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "context-used", step: 4, tokens: 1000 }], gives: (one) => ({ halt: one }) }],
   "document-rendered": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "document-rendered", document: idOf("document", "brief-T4"), digest: PLAN }], gives: (one) => ({ halt: one }) }],
@@ -294,6 +310,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the last for an action and what it is about stands, with its facts", entries: [acknowledged("T4", PLAN), acknowledged("T5", PLAN), acknowledged("T4", DESIGN)], gives: (_, other, last) => ({ pendingActionsAcknowledged: [last, other] }) },
   ],
   "notification-sent": [{ does: "each one is held", entries: [{ kind: "notification-sent", about: "the run", failure: "no answer" }], gives: (...all) => ({ notifications: all }) }],
+  "handoff-written": [{ does: "each page is held, the last one last", entries: ["/w/a.md", "/w/b.md"].map((page) => ({ kind: "handoff-written", page }) as const), gives: (...all) => ({ handoffs: all }) }],
   "close-out-part-done": [{ does: "each part is held", entries: [{ kind: "close-out-part-done", part: "worktrees" }], gives: (...all) => ({ closeOutParts: all }) }],
   "close-out-call-ended": [{ does: "each ending is held", entries: [{ kind: "close-out-call-ended", closeOut: idOf("close-out", "1") }], gives: (...all) => ({ closeOutCallsEnded: all }) }],
   "run-closed": [{ does: "the run is closed, and what stood on it stays", entries: [halt("stop"), starts(), closes], gives: (stands, started, closed) => ({ ...task("working", { started }), halt: stands, closed }) }],
@@ -416,6 +433,13 @@ describe("the places of the shell", () => {
     "run-of-a-reading": "AC-2.4",
     "session-directs-one-open-run": "AC-2.4",
     "moving-a-run-asks": "AC-22.3",
+    "yes-covers-the-move": "AC-22.3",
+    "run-of-a-typed-command": "AC-22.3",
+    "name-of-a-run": "AC-2.1",
+    "run-name-is-free": "AC-2.4",
+    "no-run-beside-an-open-earlier-one": "AC-5.1",
+    "several-steps-are-only-tried": "AC-2.1",
+    "earlier-runs-are-told": "AC-5.1",
   };
   test("each rule carries a place or comes from a criterion", () => {
     const carrying = new Set(lines.map(carriedBy));

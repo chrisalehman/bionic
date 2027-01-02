@@ -129,18 +129,22 @@ export async function runsOf(store: Store): Promise<RunsOfProject> {
   };
 }
 
+/** The run of this name while it is open. Null for one that is closed or not there. It throws where its record cannot be read. */
+export async function openRunNamed(run: RunName, store: Store): Promise<RunState | null> {
+  const state = await runOf(run, store);
+  return state?.closed === null ? state : null;
+}
 /**
  * The open run a call is made in, and null where there is none. It throws where that is not known. An agent's is the one it was started
  * for. An agent that no entry names a run for is held to the run its session directs: what it does would otherwise be judged by nobody.
  */
 export async function openRunOfCall({ session, plan }: Pick<SessionState, "session" | "plan">, entry: Pick<AgentEntry, "run"> | null, store: Store): Promise<RunState | null> {
-  const open = async (run: RunName): Promise<RunState | null> => { const state = await runOf(run, store); return state?.closed === null ? state : null; };
-  if (entry !== null && entry.run !== null) return open(entry.run);
+  if (entry !== null && entry.run !== null) return openRunNamed(entry.run, store);
   const { runs, unread } = await runsOf(store);
   const own = runOfCall({ by: "session", session, last: plan?.run ?? null, runs });
   if (own.found === "several") throw new Error(`the session directs more than one open run: ${own.runs.join(", ")}`);
   if (own.found === "none" && unread[0] !== undefined) throw new Error(`whether the session directs a run is not known: ${unread[0]}`);
-  return own.found === "one" ? open(own.run) : null;
+  return own.found === "one" ? openRunNamed(own.run, store) : null;
 }
 
 /** Adds an entry that nobody overrode to the run's record for a session, by the tool call that led to it where there is one. */

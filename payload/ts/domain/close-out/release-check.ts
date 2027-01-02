@@ -7,7 +7,7 @@ import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { isUnder } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
+import { type MadeTestRun, testRunAt, typedAs } from "../evidence/test-runs.ts";
 import type { TestRunEvidence } from "../evidence/types.ts";
 import type { ReleaseCheck } from "./types.ts";
 
@@ -115,7 +115,7 @@ export const releaseChangesItsOwnCheck = tells({
 
 interface MadeReleaseCheck {
   readonly commit: Commit;
-  /** As it is to be typed. The record of test runs holds it with each long hexadecimal number covered, and it is compared so. */
+  /** As it is to be typed. A run counts only where it was typed so to the letter, for the range is named in it. */
   readonly command: string;
   /** Of the configuration as it is approved now. */
   readonly configuration: Digest;
@@ -125,7 +125,7 @@ export const releaseCheckOfAVersion = chooses({
   name: "release-check-of-a-version",
   decides: "What the release check showed is read from the newest run of that very command on that very commit.",
   appliesTo: "tool",
-  decide: ({ commit, command, configuration, made }: MadeReleaseCheck): ReleaseCheck => ({ commit, command, showed: testRunAt({ command: maskCommand({ raw: command }), configuration }, commit, made) }),
+  decide: ({ commit, command, configuration, made }: MadeReleaseCheck): ReleaseCheck => ({ commit, command, showed: testRunAt({ command: maskCommand({ raw: command }), configuration }, commit, typedAs(command, made)) }),
 });
 
 type NotPassed = "not-run" | "failed" | Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];

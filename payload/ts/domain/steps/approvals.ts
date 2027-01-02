@@ -3,6 +3,7 @@
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import { PLAN, RELEASE } from "../plan/steps.ts";
 import type { AllowanceName, Plan, PlanHeader, Step, Task } from "../plan/types.ts";
+import { approvalsNamedBy } from "../plan/waits.ts";
 import type { Allowance, EarlyApproval, GivenApproval } from "../run/types.ts";
 import { isDecisionNumber } from "./decisions.ts";
 import type { Approval } from "./types.ts";
@@ -10,6 +11,11 @@ import type { Approval } from "./types.ts";
 /** What is approved at the end of each of the first steps, by the name its approval has. */
 export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as const satisfies { readonly [At in Step]?: string };
 export { PLAN, RELEASE };
+/** The step that ends with the approval of this name. Null for one that no step ends with. */
+export function stepThatEndsWith(approval: string): number | null {
+  const step = Object.entries(APPROVED_AT).find(([, name]) => name === approval)?.[0];
+  return step === undefined ? null : Number(step);
+}
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
 /** The approval of this name as it was given last, whether or not it still stands. An early one is another. */
@@ -62,10 +68,10 @@ export const approvalIn = (approvals: readonly Approval[], of: string): Approval
 
 /** The tasks of the plan whose own cell names this approval. Those that are over count too: what one of them said may be done again. */
 export const tasksWaitingFor = (of: string, { tasks }: Pick<Plan, "tasks">): readonly Task[] =>
-  [...tasks.values()].filter(({ needs }) => needs.some((need) => need.on === "approval" && need.name === of));
+  [...tasks.values()].filter((task) => approvalsNamedBy(task).includes(of));
 /** Each name that a task of the plan waits for an approval by, once. */
 export const approvalsWaitedFor = ({ tasks }: Pick<Plan, "tasks">): readonly string[] =>
-  [...new Set([...tasks.values()].flatMap(({ needs }) => needs.flatMap((need) => (need.on === "approval" ? [need.name] : []))))];
+  [...new Set([...tasks.values()].flatMap(approvalsNamedBy))];
 /** What a task is told to do and may write, with its id: another task in the same words is another one. Its size and what it serves change nothing of that. */
 export const textOfTask = ({ id, step, kind, does, needs, files }: Task): Digest =>
   digestOfValue({ id, step, kind, does, needs: needs.map((one) => ({ ...one })), files: files.map((one) => ({ ...one })) });

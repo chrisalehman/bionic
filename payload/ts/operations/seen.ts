@@ -15,7 +15,7 @@ import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-act
 import { mendedSince, type SeenAgent, type SeenWorktree, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import type { Plan, Task } from "../domain/plan/types.ts";
-import { stateOfTask } from "../domain/report/work.ts";
+import { hasLanded, stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
@@ -28,7 +28,6 @@ import { readWrittenDocument, type WrittenDocument } from "../formats/documents/
 import { pathOf, read } from "../formats/format.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
-import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readBytes } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
@@ -37,6 +36,7 @@ import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { settledEntries } from "./admission.ts";
 import type { Means } from "./apply.ts";
+import { lastOfWorktree } from "./asked.ts";
 import { ask } from "./git-answers.ts";
 import { failsOnUnread, recordAt, valueAt } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
@@ -118,6 +118,9 @@ export type RunSeen =
    */
   | { readonly is: "absent" | "damaged"; readonly run: RunName; readonly seen: Seen | null }
   | { readonly is: "read"; readonly run: RunName; readonly seen: Seen };
+/** How the session's run was read. Where its beginning is not there or cannot be read, its plan was not looked for. */
+export const readingOf = (of: Exclude<RunSeen, { readonly is: "none" | "several" }>): ReadingOfRun =>
+  of.seen?.reading ?? { run: of.run, record: of.is === "absent" ? "absent" : "not-read", plan: "read" };
 export interface WhatIsSeen {
   readonly session: SessionState;
   /** Every agent of the project's sessions, each once. */
@@ -230,7 +233,7 @@ async function agentsOf({ run, begun, session, held, now, running, store }: Aske
     return {
       entry, brief, ...await deliveryNow({ entry, brief, project: begun.project, now, turnHasJustEnded: false }),
       running: !isKnown ? "unknown" : running.has(entry.joined.agent) ? "alive" : "dead",
-      hasLanded: entry.task !== null && stateOfTask(run, entry.task).is === "landed",
+      hasLanded: hasLanded(run, entry.task),
     };
   }));
 }
@@ -281,7 +284,7 @@ async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entrie
   };
 }
 async function seenWorktree(worktree: WorktreeId, head: Commit, store: Store): Promise<SeenWorktree | null> {
-  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  const made = await lastOfWorktree(worktree, store);
   if (made === undefined) return null;
   const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(made.path, { name: "HEAD" })), ask(COMMANDS.status(made.path)), ask(COMMANDS.commitsAhead(made.path, { of: head }))]);
   return own === null || changes === null || ahead === null ? null : { head: own, isClean: changes.every(({ state }) => state === "untracked"), ahead };

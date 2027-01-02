@@ -151,7 +151,9 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:35:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0135","override":null,"entry":{"kind":"landing-prepared","task":"T4","commit":"0707070707070707070707070707070707070707","base":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","how":"queue"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:36:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0136","override":null,"entry":{"kind":"landing-returned","task":"T4","reason":"the landing check failed: 2 tests"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:36:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0136","override":null,"entry":{"kind":"landing-returned","task":"T4","reason":"the landing check failed: 2 tests","direction":{"how":"permission-prompt","call":"toolu_01Sample0136"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:36:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0190","override":null,"entry":{"kind":"landing-returned","task":"T4","reason":"the landing check failed: 2 tests","direction":null}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:37:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0137","override":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"},"entry":{"kind":"landed","task":"T4","commit":"0707070707070707070707070707070707070707","how":"queue"}}
 
@@ -197,7 +199,9 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:49:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0208","override":null,"entry":{"kind":"opinion-given","opinion":"O2","result":"no-answer","reason":null,"file":null}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:50:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0150","override":null,"entry":{"kind":"manual-action","action":"merged the branch fix-rounding by hand","reason":"the landing tool was not loaded"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:50:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0150","override":null,"entry":{"kind":"manual-action","action":"merged the branch fix-rounding by hand","reason":"the landing tool was not loaded","direction":{"how":"permission-prompt","call":"toolu_01Sample0150"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:50:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0191","override":null,"entry":{"kind":"manual-action","action":"merged the branch fix-rounding by hand","reason":"the landing tool was not loaded","direction":null}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:51:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0151","override":null,"entry":{"kind":"entry-corrected","of":"manual-action of 10:31","reads":"merged the branch fix-rounding-2 by hand","reason":"the name was wrong"}}
 
@@ -213,6 +217,8 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:56:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0156","override":null,"entry":{"kind":"document-rendered","document":"brief-T4","digest":"4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b"}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:56:10Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0180","override":null,"entry":{"kind":"handoff-written","page":"/w/project/.bionic/docs/record/handoffs/2027-01-04-payments.md"}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:57:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0157","override":null,"entry":{"kind":"close-out-part-done","part":"worktrees"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:58:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0158","override":null,"entry":{"kind":"close-out-call-ended","closeOut":"1"}}
@@ -222,5 +228,7 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0159","override":null,"entry":{"kind":"run-closed","how":"abandoned","reason":"the bank took its offer back\nand the work has no use"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0167","override":null,"entry":{"kind":"run-opened-again"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:59:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0181","override":null,"entry":{"kind":"commit-not-admitted","commit":"9c1d4e7f2a5b8c3d6e9f0a1b2c4d5e7f8a9b0c1d"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T11:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0160","override":null,"entry":{"kind":"run-closed","how":"finished","reason":null}}

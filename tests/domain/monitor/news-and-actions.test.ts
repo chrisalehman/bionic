@@ -16,7 +16,7 @@ import { rules } from "../../../payload/ts/domain/monitor/rules.ts";
 import type { WeighedAction } from "../../../payload/ts/domain/monitor/turn-and-notice.ts";
 import {
   addedTaskIsRegistered, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold, type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken,
-  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
+  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, longestPass, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
   returnedTaskIsMended, reviewIsTheOrchestrators, type SeenAgent, type SeenWorktree, startedTaskHasItsAgent, timeBetweenPasses, whatStandsRules,
 } from "../../../payload/ts/domain/monitor/what-stands.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -72,7 +72,7 @@ const DELIVERED = { is: "delivered", artifact: "record/T1.md" } as const;
 
 const started = (second = 1800, worktree: typeof TREE | null = TREE) => ({ at: ago(second), task: T1, worktree });
 const WORKING: TaskState = { is: "working", started: started() };
-const RETURNED: TaskState = { is: "returned", started: started(), returned: { at: ago(400), task: T1, reason: "the check is red" } };
+const RETURNED: TaskState = { is: "returned", started: started(), returned: { at: ago(400), task: T1, reason: "the check is red", direction: null } };
 const LANDED: TaskState = { is: "landed", landed: { at: ago(500), task: T1, commit: A, how: "queue" } };
 const READY: TaskState = { is: "ready", started: started(), ready: { at: ago(450), task: T1, commit: A }, place: 1, prepared: null };
 const tree = (more: Partial<SeenWorktree> = {}): SeenWorktree => ({ head: A, isClean: true, ahead: 2, ...more });
@@ -259,6 +259,9 @@ describe(timeBetweenPasses.name, () => {
     expect(of("poker-interval")).toEqual([1200, 30, 1200, 1201]);
   });
 });
+test("a pass has three times the time between two, and a quarter of an hour at least", () => {
+  expect([1, 60, 300, 301, 1200].map(longestPass)).toEqual([900, 900, 900, 903, 3600]);
+});
 const interval = { setting: "watch-interval", seconds: 1201, at: ago(600) } as const;
 rule(intervalCanBeTaken, wordings["interval-can-be-taken"], [
   ["one that is too long", interval, { setting: "watch-interval", seconds: 1201, atMost: 1200, usual: 300 }, ["watch-interval", "1201 s", "20 min", "5 min is used"]],
@@ -299,7 +302,7 @@ const EMPTY: RunState = {
   halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
-  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], unadmittedCommits: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 /** A plan read from its own text: T1 and T2 write code, and T3 is a review. */
 const PLAN: Plan = (() => {
@@ -461,7 +464,7 @@ describe("the last change of a run", () => {
   const moment = (run: Partial<RunState>, agents: readonly SeenAgent[] = []) => movedAt({ ...EMPTY, ...run }, agents);
   const decision = (ruled: number | null) => {
     const name = idOf("decision", "D1");
-    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, whole: null, earlier: [], ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", settled: null, direction: null } }]]);
+    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, whole: null, isAsked: true, earlier: [], ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", settled: null, direction: null } }]]);
   };
   test("is its beginning, or the latest of what was recorded of its plan, its tasks, its decisions and its agents", () => {
     const dropped: TaskState = { is: "dropped", dropped: { at: ago(33), task: T1, reason: "not needed", direction: null } };

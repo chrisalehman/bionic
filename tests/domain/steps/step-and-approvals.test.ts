@@ -510,6 +510,8 @@ rule(of.criterionIsSeenByThePrincipal, wordings["criterion-is-seen-by-the-princi
 const release = (approval: Approval, more: Partial<of.ReleasedStep> = {}): of.ReleasedStep => ({ ...taking(8), isMerged: true, approvals: [approval], approvedAt: HEAD, head: HEAD, since: [], ...more });
 rule(of.versionIsApprovedForRelease, wordings["version-is-approved-for-release"], [
   ["taking the release without the principal's yes", release(absent("release")), { head: HEAD, approved: "", why: "absent" }, ["approve"]],
+  ["taking it where nothing was committed, whatever the yes is of", release(standing("release", []), { head: null, since: "not-read" }), { head: "", approved: "", why: "no-version" }, ["no commit"]],
+  ["taking it there without a yes", release(absent("release"), { head: null, since: [] }), { head: "", approved: "", why: "no-version" }, []],
   ["a yes that is of no commit", release(standing("release", []), { approvedAt: null }), { head: HEAD, approved: "", why: "no-commit" }, []],
   ["a yes to a version before code was changed", release(standing("release", []), { approvedAt: BEFORE, since: [{ commit: HEAD, changes: "code" }] }), { head: HEAD, approved: BEFORE, why: "changed-since" }, ["bbbbbbbbbbbb", "aaaaaaaaaaaa"]],
   ["one where a document of the release changed", release(standing("release", []), { approvedAt: BEFORE, since: [{ commit: BEFORE, changes: "prose" }, { commit: HEAD, changes: "release-documents" }] }), { head: HEAD, approved: BEFORE, why: "changed-since" }, []],

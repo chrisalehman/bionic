@@ -31,7 +31,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "setting-chosen": ["settings"], "setting-withdrawn": ["settings"],
   "reply-awaited": ["replies"], "reply-shown": ["replies"],
   "approval-given": ["approvals", "in-advance"], "approval-withdrawn": ["approvals"],
-  "decision-put": ["decisions"], "decision-ruled": ["decisions"],
+  "decision-put": ["decisions", "approvals"], "decision-ruled": ["decisions"],
   "standing-ruling-given": ["rulings", "in-advance"], "standing-ruling-withdrawn": ["rulings"],
   "waiver-given": ["waivers"], "halt-given": ["halt"], "halt-ended": ["halt"],
   "instruction-given": ["instructions"], "instruction-shown": ["instructions"], "instruction-ended": ["instructions"],
@@ -43,8 +43,8 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "evidence-recorded": ["evidence"], "walk-recorded": ["walks"], "review-recorded": ["reviews"], "finding-recorded": ["findings"], "cause-resolved": ["resolutions"],
   "cause-linked": ["links"], "cause-sentence-given": ["sentences"], "diagnosis-recorded": ["diagnoses"],
   "opinion-asked": ["opinions"], "opinion-given": ["opinions"], "opinion-kept": ["opinions"],
-  "manual-action": ["told"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
-  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"],
+  "manual-action": ["told", "unadmitted"], "commit-not-admitted": ["unadmitted"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
+  "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"], "handoff-written": ["handoffs"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],
 };
 function subjectsOf({ entry }: RunEntry): readonly string[] {
@@ -86,7 +86,7 @@ function madeEntry(pick: Draws["pick"], below: Draws["below"]): Entry {
   const direction = pick([yes, { how: "waiting-reply", reply, said: "yes" } as const]);
   return pick<Entry>([
     { kind: "task-started", task, worktree: null }, { kind: "task-ready", task, commit }, { kind: "landing-prepared", task, commit, base: commit, how: "by-hand" },
-    { kind: "landed", task, commit, how: "queue" }, { kind: "landing-returned", task, reason: "red" }, { kind: "task-dropped", task, reason: "not wanted", direction: pick([null, direction]) },
+    { kind: "landed", task, commit, how: "queue" }, { kind: "landing-returned", task, reason: "red", direction: pick([null, direction]) }, { kind: "task-dropped", task, reason: "not wanted", direction: pick([null, direction]) },
     { kind: "reply-awaited", reply, turn: below(9), digest: idOf("digest", "d".repeat(64)), replies: ["yes"], sentence: "Is it?", replyLine: "Reply: yes" }, { kind: "reply-shown", reply },
     { kind: "decision-put", decision, question: pick(["a?", "b?"]), options: [], recommended: null, whole: null }, { kind: "decision-ruled", decision, ruling: pick(["a", "b"]), settled: null, direction: pick([null, direction]) },
     { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, number: pick([null, idOf("early-approval", "standing-1")]), direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
@@ -103,8 +103,13 @@ function at(second: number): RunEntry["at"] {
   return moment.value;
 }
 const made = some(35, 160, (pick, below): readonly RunEntry[] => Array.from({ length: 40 }, (_, i) => ({ at: at(i), core, session, call: null, override: null, entry: madeEntry(pick, below) })));
+/** A task whose landing was given back, and nothing after it. By chance alone a made record may end none so. */
+const returned = ((task, commit): readonly RunEntry[] => [
+  ...(made[0] ?? []),
+  ...([{ kind: "task-started", task, worktree: null }, { kind: "task-ready", task, commit }, { kind: "landing-returned", task, reason: "red", direction: null }] as const).map((entry, i) => ({ at: at(40 + i), core, session, call: null, override: null, entry })),
+])(idOf("task", "T4"), idOf("commit", "a".repeat(40)));
 /** The sample, which holds every kind the record has, and the made ones. */
-const RECORDS = [sample.entries, ...made];
+const RECORDS = [sample.entries, ...made, returned];
 
 describe("STATE", () => {
   test("the records the cases below rest on hold every kind, entries that count and entries that do not", () => {

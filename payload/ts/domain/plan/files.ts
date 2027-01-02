@@ -7,6 +7,11 @@ const MARK = /[*?]/;
 const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
 /** What a path with marks in it may name. A mark goes over a `/` too. */
 export const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
+/** Whether a path fits one of some patterns, such as those the project has for its test files. */
+export function fittingOneOf(patterns: readonly string[]): (path: string) => boolean {
+  const all = patterns.map(matching);
+  return (path) => all.some((one) => one.test(path));
+}
 const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
 
 /** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */
@@ -19,6 +24,9 @@ function mayMeet(one: string, other: string): boolean {
   const [a, b] = [beforeMarks(one), beforeMarks(other)];
   return MARK.test(one) && MARK.test(other) && (a.startsWith(b) || b.startsWith(a));
 }
+
+/** The files a task names, as its row has them: the one that shows it was done, and each it may write. */
+export const filesNamedBy = ({ artifact, files }: Pick<Task, "artifact" | "files">): readonly string[] => [...(artifact === null ? [] : [artifact]), ...files.map(({ path }) => path)];
 
 /** The pairs of entries of two lists that may name one file. */
 export const sharedBy = (one: readonly TaskFile[], other: readonly TaskFile[]): readonly (readonly [TaskFile, TaskFile])[] =>

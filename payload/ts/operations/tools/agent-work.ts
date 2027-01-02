@@ -24,7 +24,7 @@ import { type BeforeAsking, type Called, type CallToCome, did, not, openedIn, ty
 import { checkoutOf, projectHere } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
-import { isRefusal } from "../overrides.ts";
+import { refusalsMet } from "../overrides.ts";
 import { probedNow } from "../readiness.ts";
 import { type OpenRun, openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread, whatIsUnread } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
@@ -272,7 +272,7 @@ async function toBeRuled(given: string, call: CallToCome): Promise<Result<ToBeRu
 /** Why a ruling under the principal's name would not be recorded, before they are asked for their yes to it. */
 export async function beforeRule(given: string, call: CallToCome): Promise<BeforeAsking> {
   const judged = await toBeRuled(given, call);
-  return { refusals: judged.ok ? [] : judged.error.says.filter(isRefusal), shows: [] };
+  return { refusals: refusalsMet(judged), shows: [] };
 }
 /**
  * A ruling is an instruction. It is kept for the agent's task, so that the next agent of the task has it too, and for the one agent where it

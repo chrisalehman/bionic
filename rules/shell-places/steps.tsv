@@ -25,13 +25,13 @@ hooks/poker/judge.sh	268	judge_gate_hold	97e969e268b4	refuses	no-rule It hands o
 hooks/poker/judge.sh	277	poker_verb_judge	e34cde284f60	refuses	run-can-be-read
 hooks/poker/plan.sh	213	poker_unkept	a83b45d87fd6	refuses	approved-text-is-kept
 hooks/poker/plan.sh	213	poker_unkept	0dff5c7aecf1	refuses	approved-text-is-kept
-hooks/poker/plan.sh	710	poker_verb_task_drop	aa39f028d855	refuses	
-hooks/poker/plan.sh	715	poker_verb_task_drop	c8fc3329402e	refuses	
-hooks/poker/plan.sh	718	poker_verb_task_drop	61b940969947	refuses	
-hooks/poker/plan.sh	724	poker_verb_task_drop	69852cc1a84e	refuses	
-hooks/poker/plan.sh	725	poker_verb_task_drop	18fff60e3dea	refuses	
-hooks/poker/plan.sh	727	poker_verb_task_drop	7408003e07a5	refuses	
-hooks/poker/plan.sh	729	poker_verb_task_drop	a5ea0c4c22af	refuses	
+hooks/poker/plan.sh	710	poker_verb_task_drop	aa39f028d855	refuses	no-rule The two acts are two tools, so no call can ask for both at once.
+hooks/poker/plan.sh	715	poker_verb_task_drop	c8fc3329402e	refuses	drop-follows-the-approved-plan
+hooks/poker/plan.sh	718	poker_verb_task_drop	61b940969947	refuses	named-task-is-of-the-plan
+hooks/poker/plan.sh	724	poker_verb_task_drop	69852cc1a84e	refuses	no-drop-of-landed-task
+hooks/poker/plan.sh	725	poker_verb_task_drop	18fff60e3dea	refuses	no-drop-of-task-at-work
+hooks/poker/plan.sh	727	poker_verb_task_drop	7408003e07a5	refuses	no-rule It says by which way the drop is taken back: that is a part of what the tool answers, and no rule of it.
+hooks/poker/plan.sh	729	poker_verb_task_drop	a5ea0c4c22af	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/plan.sh	747	ta_called	9a8d8c31a65a	refuses	
 hooks/poker/plan.sh	754	ta_called	3f9cf273f291	refuses	
 hooks/poker/plan.sh	765	ta_call_said	45a60f744552	refuses	

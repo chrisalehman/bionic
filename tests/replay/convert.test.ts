@@ -6,22 +6,19 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { succeeded } from "../../payload/ts/core/result.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import type { Change } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
-import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
-import { recordingsOf } from "../../tools/ts/record.ts";
-import { ROOT } from "../../tools/ts/sandbox.ts";
+import { isToolName, readCall } from "../../payload/ts/tool-calls/table.ts";
 import { contentsOf, lines } from "../record/recordings.ts";
 import { valueOf } from "../support/value-of.ts";
 import { checksum, type Converted, type Conversion, converter, listed, type RecordedCall } from "./convert.ts";
+import { type Asked, type Files, makerOf, PROJECT, SESSION, STATE, WORLD } from "./made.ts";
+import { isRecorded, NOT_RUN, RECORDINGS } from "./run.ts";
 
-const WORLD = "/private/var/folders/00/000000000000000000000000000000/T/bionic-fence.0000000000/r01";
-const PROJECT = `${WORLD}/t/project`;
-const SESSION = "5e4d3c2b-1a09-4876-9b5c-4d3e2f1a0b9c";
 const OTHER = "6e7f8091-2a3b-4c4d-9e0f-1a2b3c4d5e6f";
 const AT = "2026-10-04T00:00:00Z";
 const LATER = "2026-10-04T00:10:00Z";
@@ -30,40 +27,17 @@ const NAME = "wave-01-made";
 const PLAN = `${PROJECT}/.bionic/docs/plans/${NAME}.plan.md`;
 const RECORD = `${PROJECT}/.bionic/docs/record/${NAME}`;
 const SEAL = ".git/bionic-seal";
-const STATE = ".bionic/tmp";
 
 // ---- a recorded call, made here
 
-/** A file's text, or `{ link }` for a link. A name that ends in `/` is an empty folder. */
-type Files = Readonly<Record<string, string | { readonly link: string }>>;
 /** The contents of every call made here, each by its sum, so that one converter serves them all as it does a recording. */
 const contents = new Map<string, string>();
 const convert = converter((id) => Buffer.from(contents.get(id) ?? ""));
-const keep = (text: string): string => {
+const made = makerOf((text) => {
   const id = createHash("sha1").update(text).digest("hex");
   contents.set(id, text);
   return id;
-};
-interface Asked {
-  readonly door?: string;
-  readonly args?: readonly string[];
-  /** The fields of the event that differ from those of a shell command that is about to run. Undefined leaves one out. */
-  readonly input?: Readonly<Record<string, unknown>> | string;
-  /** By their path in the project, or from `/` in the world. */
-  readonly files?: Files;
-  readonly env?: Readonly<Record<string, string>>;
-}
-function made({ door = "hooks/bash-walls.sh", args = [], input = {}, files = {}, env = {} }: Asked): RecordedCall {
-  const all = Object.entries({ [`${STATE}/`]: "", ".git/": "", ...files }).map(([path, text]): readonly [readonly string[], Files[string]] => [(path.startsWith("/") ? path : `/t/project/${path}`).slice(1).split("/"), text]);
-  const folder = (within: typeof all): string => keep([...Map.groupBy(within.filter(([names]) => names[0] !== ""), ([names]) => names[0] ?? "")].map(([name, below]) => {
-    const [only] = below;
-    if (only?.[0].length !== 1) return `d 755 1800000000.000000 ${folder(below.map(([names, text]) => [names.slice(1), text]))} ${name}\n`;
-    return typeof only[1] === "string" ? `f 644 1800000000.000000 ${keep(only[1])} ${name}\n` : `l 755 1800000000.000000 ${keep(only[1].link)} ${name}\n`;
-  }).join(""));
-  const event = { session_id: SESSION, cwd: PROJECT, permission_mode: "default", tool_use_id: "toolu_1", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" } };
-  const sent = typeof input === "string" ? input : JSON.stringify({ ...event, ...input });
-  return { test: "made.test.sh", n: 1, door, args, cwd: PROJECT, env: { HOME: `${WORLD}/h`, ...env }, clock: 1_800_000_000, stdin: { id: keep(sent) }, before: folder(all) };
-}
+});
 
 /** The store the changes make, each file by its format's name and its ids. A name taken twice is a fault of the converter's. */
 function stored(changes: readonly Change[]): ReadonlyMap<string, readonly unknown[]> {
@@ -119,6 +93,8 @@ const roster = (...rows: readonly string[]): Files => ({ [`${STATE}/roster-${SES
 const AGENT = `status=identified|name=T1|agent_id=a1|launched_at=${AT}|subagent_type=bionic:implementor|files=a.ts,b/|tool_use_id=toolu_a|plan=${PLAN}`;
 const PAGE = ".bionic/docs/record/review.md";
 const questionOf = (key: string, round: number): string => digestOf(`${key}\n${String(round)}`);
+/** The entry of what a step line says was done. */
+const shown = (step: number, name: string, value: string): unknown => ({ kind: "evidence-recorded", step, name, value, failed: [], commit: null, file: null });
 const byPrompt = { how: "permission-prompt", call: "toolu_9" };
 
 describe("CONVERT", () => {
@@ -141,10 +117,28 @@ describe("CONVERT", () => {
     expect(carried({ input: { cwd: `${WORLD}/t/none` } }).changes).toEqual([]);
   });
 
+  test("an event that names no working folder stands in the project of the file it writes, or where the script was started", () => {
+    const written = (path: string, cwd?: string): Converted => carried({ door: "hooks/canonical-sdlc-governing-skill.sh", input: { cwd, tool_name: "Write", tool_input: { file_path: path, content: "" } }, files: { [`/t/other/.bionic/tmp/engaged-${SESSION}.state`]: "", "/t/other/.git/": "" } });
+    const other = written(`${WORLD}/t/other/docs/new/page.md`);
+    expect([other.project, other.sent["cwd"], says(other, OWN)]).toEqual([`${WORLD}/t/other`, `${WORLD}/t/other`, [{ kind: "session-activated", page: "canonical-sdlc" }]]);
+    // A folder that is named is kept, and a file in no project or outside the world names none.
+    expect(written(`${WORLD}/t/other/docs/page.md`, PROJECT).sent["cwd"]).toBe(PROJECT);
+    for (const path of [`${WORLD}/t/none/page.md`, "/etc/page.md", "docs/page.md"]) expect(written(path).sent["cwd"], path).toBe(PROJECT);
+  });
+
   test("each line of a log is the entry that says the same, or the entries", () => {
     const cases: readonly (readonly [string, readonly unknown[], Files?])[] = [
       ["ev=step|n=4", [{ kind: "step-taken", step: 4 }]],
-      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: "https" }]],
+      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, shown(9, "delivered", "https"), { kind: "run-closed", how: "finished", reason: "https" }]],
+      // A last step is the run's end unless it says that nothing was delivered.
+      ["ev=step|n=9", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: null }]],
+      ["ev=step|n=9|delivered=no|archived=pending", [{ kind: "step-taken", step: 9 }, shown(9, "archived", "pending")]],
+      ["ev=step|n=8|cleanup=done|tmp-wiped=no orphans|tasks-completed=2 of 2", [{ kind: "step-taken", step: 8 }, shown(8, "cleanup", "done"), shown(8, "temporary-files-removed", "no orphans"), shown(8, "tasks-done", "2 of 2")]],
+      ["ev=step|n=9|delivered=v1|deployed=host|verified=seen|monitored=an hour", [
+        { kind: "step-taken", step: 9 }, shown(9, "delivered", "v1"), shown(9, "deployed", "host"), shown(9, "verified", "seen"), shown(9, "monitored", "an hour"), { kind: "run-closed", how: "finished", reason: "v1" },
+      ]],
+      // What is another step's to say, or what nothing stands behind, says nothing.
+      ["ev=step|n=8|cleanup=|delivered=v1", [{ kind: "step-taken", step: 8 }]],
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
       [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
@@ -178,9 +172,10 @@ describe("CONVERT", () => {
       [`ev=ready|row=T1|commit=${COMMIT}`, [{ kind: "task-ready", task: "T1", commit: COMMIT }]],
       [`ev=candidate|row=T1|commit=${COMMIT}|base=${COMMIT}`, [{ kind: "landing-prepared", task: "T1", commit: COMMIT, base: COMMIT, how: "queue" }]],
       [`ev=published|row=T1|commit=${COMMIT}`, [{ kind: "landed", task: "T1", commit: COMMIT, how: "queue" }]],
-      ["ev=returned|row=T1|why=red|detail=two fail", [{ kind: "landing-returned", task: "T1", reason: "red · two fail" }]],
+      ["ev=returned|row=T1|why=red|detail=two fail", [{ kind: "landing-returned", task: "T1", reason: "red · two fail", direction: null }]],
       ["ev=opinion|id=o1|form=plan|answer=object", [{ kind: "opinion-asked", opinion: "o1", question: "plan", documents: [] }, { kind: "opinion-given", opinion: "o1", result: "objects", reason: null, file: null }]],
-      ["ev=hand|what=bypass|act=push|why=the wall was late", [{ kind: "manual-action", action: "push", reason: "the wall was late" }]],
+      ["ev=hand|what=bypass|act=push|why=the wall was late", [{ kind: "manual-action", action: "push", reason: "the wall was late", direction: null }]],
+      [`ev=hand|what=commit-unjudged|act=no wall admitted the call that made it|commit=${COMMIT}|tool_use_id=toolu_1`, [{ kind: "commit-not-admitted", commit: COMMIT }]],
       [`ev=proof|kind=criterion|ac=AC-1.1|head=${COMMIT}|evidence=record/review.md`, [{ kind: "evidence-recorded", step: 0, name: "criterion", value: "AC-1.1", failed: [], commit: COMMIT, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
       [`ev=proof|kind=regression|rc=1|head=${COMMIT}`, [{ kind: "evidence-recorded", step: 0, name: "full-test-run", value: "failed", failed: [], commit: COMMIT, file: null }]],
       [`ev=proof|kind=walk|head=${COMMIT}|evidence=record/review.md`, [{ kind: "walk-recorded", criteria: [], environments: [], commit: COMMIT, passed: true, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
@@ -255,6 +250,9 @@ describe("CONVERT", () => {
     // A session's plan is the one in the git directory, which no agent writes, and not the one beside it in the project.
     const moved = carried({ files: { ...engaged(SESSION), [`${SEAL}/b.binding`]: `binding/v1\nsession=${SESSION}\nstate=x\nplan=none\n` } });
     expect(says(moved, OWN)).toEqual([{ kind: "session-activated", page: "canonical-sdlc" }]);
+    // 2.x held a session to the run it was bound to whatever became of the file that said it was active.
+    expect(says(carried({ files: { ...log("ev=step|n=4"), ...binding } }), OWN)).toEqual([{ kind: "session-activated", page: "canonical-sdlc" }, { kind: "session-plan-set", plan: PLAN, run: NAME }]);
+    expect(says(carried({ files: { ...log("ev=step|n=4"), [`${SEAL}/b.binding`]: `binding/v1\nsession=${SESSION}\nstate=x\nplan=none\n` } }), OWN)).toEqual([]);
     const bare = carried({ files: { ".bionic/docs/plans/epic/wave-02-other/epic.plan.md": "", ".bionic/docs/record/wave-02-other/run.log": `run/v1|ev=step|n=2|at=${AT}\n` } });
     expect(says(bare, "run-record wave-02-other")).toEqual([{ kind: "step-taken", step: 2 }]);
   });
@@ -269,6 +267,17 @@ describe("CONVERT", () => {
     expect(stored(found.changes).get("agent-join toolu_a")).toEqual([{ at: AT, core: { pid: 0, startedAt: AT }, session: SESSION, agent: "a1" }]);
     expect(says(found, RUN)).toEqual([{ kind: "task-started", task: "T7", worktree: "t7" }]);
     expect(stored(found.changes).get("worktree-owner t7")).toMatchObject([{ run: NAME, task: "T7", agentName: "T1", path: `${PROJECT}/.worktrees/t7`, branch: "wt/t7", base: COMMIT }]);
+  });
+
+  test("an agent has the task its start was written down for, and that task's worktree where no line says whose the worktree is", () => {
+    const startedFor = (...lines: readonly string[]): readonly unknown[] => says(carried({ files: { ...log(...lines), ...roster(AGENT) } }), OWN).slice(0, 1);
+    const started = (task: string | null, worktree: string | null): unknown => ({ kind: "agent-started", agentCall: "toolu_a", name: "T1", role: "bionic:implementor", run: NAME, task, worktree, brief: null });
+    const tree = `ev=tree|row=T7|path=.worktrees/t7|branch=wt/t7|base=${COMMIT}`;
+    expect(startedFor("ev=dispatch|row=T7|name=T1")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7|name=T1", tree)).toEqual([started("T7", "t7")]);
+    expect(startedFor(tree, "ev=dispatch|row=T7|name=T1")).toEqual([started("T7", "t7")]);
+    expect(startedFor("ev=dispatch|row=T6|name=T1", "ev=dispatch|row=T7|name=T1", "ev=dispatch|row=T8|name=T2")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7", tree)).toEqual([started(null, null)]);
   });
 
   test("an agent's entry is closed by a later line alone, opened again by a later start, and taken over from the session that started it", () => {
@@ -325,6 +334,7 @@ describe("CONVERT", () => {
     "call with no session": { input: { session_id: undefined } },
     "call with a field that is damaged": { input: { tool_input: {} } },
     "call that starts a command of 2.x": { input: { tool_input: { command: "cd x && FOO=1 bash -x \"$P/hooks/session-poker.sh\" tick" } } },
+    "call with a time limit of its own": { env: { BIONIC_DEADLINE_S: "1" } },
     "call that cites a permission by its number": { input: { tool_input: { command: "BIONIC_RULING=standing.1 git push" } } },
     "call that starts an agent with a page of 2.x": { door: "hooks/dispatch-preflight.sh", input: { tool_name: "Agent", tool_input: { description: "d", prompt: "<!-- brief: rendered 1 -->\nDo it.", subagent_type: "bionic:implementor" } } },
     "line that is not in the form of the log": { files: { ...LOGGED, [`${SEAL}/w.log`]: "step=4\n" } },
@@ -422,10 +432,12 @@ describe("CONVERT", () => {
     const cases: readonly (readonly [string, string, Readonly<Record<string, unknown>>])[] = [
       ["approve plan", "approval_record", { name: "plan" }],
       ["approve plan --undo", "approval_record", { name: "plan", undo: true }],
-      ["approve raise overrun-code --to 400 --adds 0", "approval_raise", { allowance: "overrun-code", to: "400", adds: "0" }],
-      ["approve size-room --to 3000", "approval_raise", { allowance: "landing-size", to: "3000" }],
-      ["approve D2 --option 1", "decision_rule", { decision: "D2", option: "1" }],
-      ["decisions rule D7 --option 1", "decision_rule", { decision: "D7", option: "1" }],
+      ["approve raise overrun-code --to 400 --adds 0", "approval_raise", { allowance: "code", to: 400, adds: 0 }],
+      ["approve size-room --to 3000", "approval_raise", { allowance: "landing-size", to: 3000 }],
+      ["approve raise passes --to 4 --adds 10", "approval_raise", { allowance: "review-passes", to: 4, adds: 10 }],
+      ["approve D2 --option 1", "decision_rule", { decision: "D2", option: 1 }],
+      ["decisions rule D7 --option 1", "decision_rule", { decision: "D7", option: 1 }],
+      ["decisions rule --all D2.3=2 D4.1=yes D5.1=1", "decision_rule", { each: [{ decision: "D2", round: 3, answer: 2 }, { decision: "D4", round: 1, answer: "yes" }, { decision: "D5", round: 1, answer: 1 }] }],
       ["decisions", "decision_list", {}],
       ["finding-move record/x.md#1 fix --why 'my word' --starter person", "finding_resolve", { finding: "record/x.md#1", resolution: "fix", why: "my word", byPrincipal: true }],
       ["finding-move record/x.md#1 fixed T4", "finding_link", { finding: "record/x.md#1", fixedBy: "T4" }],
@@ -433,7 +445,7 @@ describe("CONVERT", () => {
       ["waive structure --why 'read by hand'", "review_waive", { kind: "structure", why: "read by hand" }],
       ["order lift", "run_continue", {}],
       ["order 'hold all'", "run_halt", { text: "hold all" }],
-      ["judge 5 6", "run_advance", { steps: ["5", "6"], dryRun: true }],
+      ["judge 5 6", "run_advance", { steps: [5, 6], dryRun: true }],
       ["standing permit 'ship it' --act publishes --on 'npm publish'", "standing_permit", { text: "ship it", action: "publishes", on: "npm publish" }],
       ["standing give approval:release,deploy", "standing_approve-early", { names: ["release", "deploy"] }],
       ["release --by-hand https://code.invalid/7", "release_publish", { pullRequest: "https://code.invalid/7" }],
@@ -443,16 +455,21 @@ describe("CONVERT", () => {
     for (const [words, tool, given] of cases) {
       const found = carried({ input: { tool_input: { command: `bash "/p/hooks/session-poker.sh" ${words}` } } });
       expect([found.events, found.sent["tool_name"], found.sent["tool_input"]], words).toEqual([["before-bionic-tool"], `mcp__plugin_bionic_core__${tool}`, given]);
+      expect(isToolName(tool) && readCall(tool, given).ok, `${tool} reads what it is given`).toBe(true);
     }
+    // Digits that are no number to the tool stay a text, and so does a limit no tool has.
+    for (const [words, given] of [["order 5", { text: "5" }], ["approve raise extra-cap --to 5", { allowance: "extra-cap", to: 5 }]] as const) {
+      expect(carried({ input: { tool_input: { command: `session-poker.sh ${words}` } } }).sent["tool_input"], words).toEqual(given);
+    }
+    // What stands for itself in a form takes itself alone: a round follows a point.
+    expect(asked({ input: { tool_input: { command: "session-poker.sh decisions rule --all D23=2" } } })).toMatchObject({ carried: false });
     const asking = carried({ door: "hooks/permission-answer.sh", input: { hook_event_name: "PermissionRequest", tool_input: { command: "session-poker.sh approve step1" } } });
     expect([asking.events, asking.sent["tool_input"]]).toEqual([["permission-request"], { name: "step1" }]);
     const after = { hook_event_name: "PostToolUse", tool_input: { command: "session-poker.sh approve step1" }, tool_response: { stdout: "done" } };
     expect(asked({ door: "hooks/execution-recorder.sh", input: after }).carried).toBe(false);
   });
 
-  const RECORDINGS = recordingsOf(ROOT, FINAL_BUILD);
-  const kept = existsSync(join(RECORDINGS, "calls"));
-  test.skipIf(!kept)(`every recorded call of a hook is converted or has its reasons${kept ? "" : " -- did not run, because this machine has no recordings"}`, () => {
+  test.skipIf(!isRecorded)(`every recorded call of a hook is converted or has its reasons${NOT_RUN}`, () => {
     const recorded = contentsOf(RECORDINGS);
     const counts = new Map<string, number>();
     const count = (...of: readonly string[]): void => { counts.set(of.join("\t"), (counts.get(of.join("\t")) ?? 0) + 1); };

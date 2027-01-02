@@ -3,26 +3,28 @@
 // put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname, join } from "node:path";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { timestampAt } from "../payload/ts/core/time.ts";
 import type { AddedContext, FactsByRule, Refusal } from "../payload/ts/domain/declared.ts";
+import { readPlan, soundOf } from "../payload/ts/domain/plan/reader.ts";
+import { tasksWaitingFor, textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
+import { readWrittenDocument } from "../payload/ts/formats/documents/written-document.ts";
 import { read, write } from "../payload/ts/formats/format.ts";
 import { coresInUse } from "../payload/ts/formats/home-store/cores-in-use.ts";
-import { machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
-import { measuredCosts } from "../payload/ts/formats/home-store/measured-costs.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
-import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { slotsOf } from "../payload/ts/domain/admission/slots.ts";
 import { admissionEntries, settledEntries } from "../payload/ts/operations/admission.ts";
 import { judgeStart } from "../payload/ts/operations/events/before-agent-start.ts";
+import { recordTypedAnswer } from "../payload/ts/operations/principals-answers.ts";
+import { runOf } from "../payload/ts/operations/runs.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -30,11 +32,12 @@ import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
-import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
+import { admissionAt, admissionOf, keepInAdmission, lineIn, quiet } from "./support/admission-record.ts";
 import { type Entry, headOf, kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-command.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { committed, keepBrief, keepInRun, planAt, put, RUN } from "./support/run-on-disk.ts";
+import { answer, answerOf, call } from "./support/tool-answers.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -79,13 +82,8 @@ function heardOf(claude: ClaudeCode, one: World, start: Start = {}): Promise<Hea
     ...(by === undefined ? {} : { agent_id: "a1", agent_type: by }),
   });
 }
-/** A machine with nearly nothing in use, whose agents each take this many cores. They take next to nothing where nothing is said, so that what this one is busy with changes no case. */
-function idle(one: World, each = 0.01): void {
-  const home = dirname(admissionAt(one));
-  put(join(home, "cores-in-use.json"), write(coresInUse, { at: now(), cores: 0.1, overSeconds: 1 }));
-  put(join(dirname(home), "settings.json"), write(machineSettings, { sharePercent: 100, coresKeptBack: 0, notifications: null }));
-  put(join(home, "costs.jsonl"), `\n${write(measuredCosts, { at: at(0), entry: { kind: "agent-measured", agent: idOf("agent", "a0"), plan: planAt(one), cores: each, seconds: 60 } })}`);
-}
+/** A quiet machine, whose agents each take this many cores. They take next to nothing where nothing is said. */
+const idle = (one: World, each = 0.01): void => quiet(one, { kind: "agent-measured", agent: idOf("agent", "a0"), plan: planAt(one), cores: each, seconds: 60 });
 function ready({ start = {}, ...setting }: Setting & { readonly start?: Start }): World {
   const one = worldOf(setting);
   idle(one);
@@ -273,6 +271,46 @@ describe("RULES", () => {
       expect(kept(there, "agent-started").length - before).toBe(refused.length > 0 || one.inactive === true ? 0 : 1);
     }, LIMIT);
   }
+  test("a task that waits for an approval given in advance starts, and not where another that waits for it was added since", async () => {
+    for (const [rows, missing] of [[[row("T1", "approval:schema")], false], [[row("T1", "approval:schema"), row("T2", "approval:schema")], true]] as const) {
+      const one = ready({ tasks: rows });
+      const document = valueOf(readWrittenDocument({ ok: true, value: new Uint8Array(readFileSync(planAt(one))) }));
+      if (!document.found) throw new Error("no plan");
+      const ofT1 = tasksWaitingFor("schema", soundOf(readPlan(document.value))).filter(({ id }) => id === "T1").map(textOfTask);
+      expect(ofT1).toHaveLength(1);
+      keepInRun(one, at(4), [{ kind: "approval-given", of: "schema", documents: ofT1, commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: PROMPT }]);
+      await using claude = open(one);
+      expect((await heardOf(claude, one)).reasons).toEqual(missing ? inWords([["task-has-the-approvals-it-waits-for", { task: "T1", missing: ["schema"], declined: [] }]], one) : []);
+    }
+  }, LIMIT);
+});
+
+describe("IN ADVANCE", () => {
+  test("once the principal said yes in advance the task that waits starts, as the list says, and is held again once its text is another", async () => {
+    const one = ready({ tasks: [row("T1", "approval:schema")] });
+    const held = inWords([["task-has-the-approvals-it-waits-for", { task: "T1", missing: ["schema"], declined: [] }]], one);
+    await using claude = open(one);
+    expect((await heardOf(claude, one)).reasons).toEqual(held);
+
+    const put = await call(claude, "standing_approve-early", { names: ["schema"] });
+    expect(answerOf(put)[1]).toBe(false);
+    const reply = idOf("reply", put.id);
+    keepInRun(one, at(9), [{ kind: "reply-shown", reply }]);
+    const store = await storeOf(one);
+    const run = await runOf(idOf("run", RUN), store);
+    if (run === null) throw new Error("no run");
+    const said = "approve early schema";
+    expect(await recordTypedAnswer(run, { fits: "waiting-reply", reply, said, answer: said }, { clock, store, over: new AbortController().signal, session: idOf("session", SESSION) })).toMatchObject({ is: "recorded" });
+    const covers = async (): Promise<string> => (await answer(claude, "standing_list"))[0];
+    expect(await covers()).toContain("It covers T1.");
+    expect((await heardOf(claude, one, { call: "toolu_2" })).reasons).toEqual([]);
+    keepLines(one, [lineOf(at(9), { kind: "agent-entry-closed", agentCall: idOf("tool-call", "toolu_2"), how: "not-started" })]);
+
+    const file = planAt(one);
+    writeFileSync(file, readFileSync(file, "utf8").replace("| Dig T1 |", "| Dig T1 deeper |"));
+    expect(await covers()).not.toContain("It covers T1.");
+    expect((await heardOf(claude, one, { call: "toolu_3" })).reasons).toEqual(held);
+  }, LIMIT);
 });
 
 // ---- what is recorded of a start that goes on
@@ -618,12 +656,6 @@ describe("WHAT CANNOT BE READ", () => {
       expect(kept(one, "agent-started").map(({ agentCall }) => String(agentCall))).toEqual(["toolu_1", "toolu_3"]);
     }, LIMIT);
   }
-  test("a message to an agent is refused, for its answer is not built", async () => {
-    const one = ready({});
-    await using claude = open(one);
-    const heard = await claude.happened("PreToolUse", "SendMessage", { tool_use_id: "toolu_1", tool_input: { to: "digger", message: "dig" } });
-    expect([heard.decision, heard.reasons]).toEqual(["refused", [wordingOfMessage({ message: "event-not-built", facts: { event: "before-agent-start" } })]]);
-  }, LIMIT);
 });
 
 // ---- beside the released shell

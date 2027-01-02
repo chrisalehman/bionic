@@ -178,7 +178,7 @@ describe("SHAPE", () => {
       for (const [words, value, wrong] of amounts) {
         const { head, faults } = documentOf(headed("intent: build", `${key}: ${words}`));
         expect([key, words, head.values[key]]).toEqual([key, words, value]);
-        expect(faults).toEqual(wrong.map((part) => ({ line: 3, how: "not-a-value", key, part })));
+        expect(faults).toEqual(wrong.map((part) => ({ line: 3, how: "not-a-value", key, part, words: part })));
       }
     }
   });
@@ -187,7 +187,7 @@ describe("SHAPE", () => {
     const { head, faults } = documentOf(headed("passes: 1,000", "passes: 2", "overrun-code:", "overrun-tests: x", "overrun-tests: 5"));
     expect(head.values).toMatchObject({ passes: 1000, "overrun-code": null, "overrun-tests": null });
     expect(faults).toEqual([
-      { line: 3, how: "again", key: "passes" }, { line: 4, how: "no-value", key: "overrun-code" }, { line: 5, how: "not-a-value", key: "overrun-tests", part: "x" }, { line: 6, how: "again", key: "overrun-tests" },
+      { line: 3, how: "again", key: "passes" }, { line: 4, how: "no-value", key: "overrun-code" }, { line: 5, how: "not-a-value", key: "overrun-tests", part: "x", words: "x" }, { line: 6, how: "again", key: "overrun-tests" },
     ]);
   });
 
@@ -209,7 +209,7 @@ describe("SHAPE", () => {
     ["a key bionic does not read, stated again", headed("colour: red", "colour: blue"), [{ line: 3, how: "again", key: "colour" }]],
     ["a key with no value", headed("walk:", "seed: \"\""), [{ line: 2, how: "no-value", key: "walk" }, { line: 3, how: "no-value", key: "seed" }]],
     ["values that are none of their setting's", headed("intent: built", "rigor: Double", "regression: 010", "walk: no", "sdlc-step: three", "multi_agent: truest"),
-      [["intent", "built"], ["rigor", "Double"], ["regression", "010"], ["walk", "no"], ["sdlc-step", "three"], ["multi_agent", "truest"]].map(([key = "", part = ""], at) => ({ line: at + 2, how: "not-a-value", key, part }))],
+      [["intent", "built"], ["rigor", "Double"], ["regression", "010"], ["walk", "no"], ["sdlc-step", "three"], ["multi_agent", "truest"]].map(([key = "", part = ""], at) => ({ line: at + 2, how: "not-a-value", key, part, words: part }))],
     ["a block that does not end", bodyOf("text", "```sh", "## Tasks", ""), [{ line: 5, how: "code-not-closed" }]],
   ];
   for (const [what, text, faults] of documentFaults) {
@@ -241,7 +241,7 @@ describe("SHAPE", () => {
     ["a setting stated again", "test-command: a\ntest-command: b\ngenerated f: x\ngenerated f: y\n", [{ line: 2, how: "again", key: "test-command" }, { line: 4, how: "again", key: "generated f" }]],
     ["a setting with no value", "pr-draft:\ngenerated f:\n", [{ line: 1, how: "no-value", key: "pr-draft" }, { line: 2, how: "no-value", key: "generated f" }]],
     ["values that are none of their setting's", "pr-draft: yes\ndecision-line: 0\nwatch-interval: soon\nnotify-repeat: 30m later\n",
-      [["pr-draft", "yes"], ["decision-line", "0"], ["watch-interval", "soon"], ["notify-repeat", "later"]].map(([key = "", part = ""], at) => ({ line: at + 1, how: "not-a-value", key, part }))],
+      [["pr-draft", "yes"], ["decision-line", "0"], ["watch-interval", "soon"], ["notify-repeat", "later", "30m later"]].map(([key = "", part = "", words = part], at) => ({ line: at + 1, how: "not-a-value", key, part, words }))],
     ["a setting read only where its line begins with it", "  farm-out-mode: off\nrigor-minimum : double\n", [{ line: 1, how: "not-at-the-start", key: "farm-out-mode" }, { line: 2, how: "not-at-the-start", key: "rigor-minimum" }]],
   ];
   for (const [what, text, faults] of configurationFaults) {
@@ -253,7 +253,7 @@ describe("SHAPE", () => {
   test("of a list with one faulty row the rows that are whole stand, and a list of spans stands only whole", () => {
     const { values, faults } = configurationOf("screen-commands: a b | public | Go?; c | loud | Go?;; d\nnotify-repeat: 30m 1h\n");
     expect(values["screen-commands"]).toEqual([{ command: "a b", class: "public", question: "Go?" }]);
-    expect(faults).toEqual([{ line: 1, how: "not-a-value", key: "screen-commands", part: "c" }, { line: 1, how: "not-a-value", key: "screen-commands", part: "d" }]);
+    expect(faults).toEqual(["c", "d"].map((part) => ({ line: 1, how: "not-a-value", key: "screen-commands", part, words: "a b | public | Go?; c | loud | Go?;; d" })));
     expect(values["notify-repeat"]).toEqual([1800, 3600]);
     expect(configurationOf("screen-commands: a | public | | This | or that? |\n").values["screen-commands"]).toEqual([{ command: "a", class: "public", question: " This \t or that? " }]);
     expect(configurationOf("notify-repeat: 30m later\n").values["notify-repeat"]).toBeNull();

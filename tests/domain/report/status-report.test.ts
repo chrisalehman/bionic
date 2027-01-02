@@ -18,7 +18,7 @@ import { type AskedFor, heldQuestions } from "../../../payload/ts/domain/report/
 import { runSheet, type SheetFacts } from "../../../payload/ts/domain/report/sheet.ts";
 import { type RunToReport, statusReport } from "../../../payload/ts/domain/report/status.ts";
 import type { ExpectedEnd, Held, HeldQuestion, LandingReport, LongestLine, RunSheet, StatusReport, TimeAccount } from "../../../payload/ts/domain/report/types.ts";
-import { atWorkAtOnce, shareOf, timeAtWork, timeTakenBy, workAdded, workDone } from "../../../payload/ts/domain/report/work.ts";
+import { atWorkAtOnce, hasLanded, shareOf, timeAtWork, timeTakenBy, workAdded, workDone } from "../../../payload/ts/domain/report/work.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { OpenQuestion, RunState } from "../../../payload/ts/domain/run/types.ts";
 import type { QuestionWait, StepCondition } from "../../../payload/ts/domain/steps/types.ts";
@@ -50,7 +50,7 @@ const dropped = (task: TaskId): Said => ({ kind: "task-dropped", task, reason: "
 describe("the time a task was worked on", () => {
   test("goes from its first start to its landing, through a start again and a landing that came back", () => {
     const entries = [
-      after(0, started(T1)), after(10, { kind: "task-ready", task: T1, commit: COMMIT }), after(12, { kind: "landing-returned", task: T1, reason: "red" }),
+      after(0, started(T1)), after(10, { kind: "task-ready", task: T1, commit: COMMIT }), after(12, { kind: "landing-returned", task: T1, reason: "red", direction: null }),
       after(20, started(T1)), after(50, landed(T1)),
     ];
     expect(timeAtWork(entries).get(T1)).toEqual({ began: at(0), seconds: 50 * MINUTE, since: null, landedAt: at(50 * MINUTE) });
@@ -110,6 +110,10 @@ describe("the work of a run", () => {
   test("is dealt to what landed, what was dropped and what is left, and the share is of what was not dropped", () => {
     const { plan, run } = runOf(rows, [after(1, started(T1)), after(2, landed(T1)), after(3, dropped(T2))]);
     expect(workDone({ plan, run })).toEqual({ dropped: { tasks: 1, minutes: 20 }, landed: { tasks: 1, minutes: 10 }, landedShare: 20, left: { tasks: 2, minutes: 40 }, lastLandingAt: at(2 * MINUTE) });
+  });
+  test("has landed for an agent once the agent's own task has, and never for an agent of no task", () => {
+    const run = stateFrom([after(1, started(T1)), after(2, landed(T1)), after(3, dropped(T2)), after(4, started(T3))]);
+    expect([T1, T2, T3, T4, null].map((task) => hasLanded(run, task))).toEqual([true, false, false, false, false]);
   });
   test("has no share where its plan gives no minutes", () => {
     const { plan, run } = runOf([build("T4", "about a day")]);
@@ -222,7 +226,7 @@ describe("the end a run is expected at", () => {
   test("takes a task that waits to land, and one whose landing came back, for one at work", () => {
     const ready = [after(90, started(T1)), after(95, { kind: "task-ready", task: T1, commit: COMMIT })] as const;
     expect(endOf(runOf(IN_A_ROW, ready)).expectedEnd).toEqual(expected(155));
-    expect(endOf(runOf(IN_A_ROW, [...ready, after(96, { kind: "landing-returned", task: T1, reason: "red" })])).expectedEnd).toEqual(expected(155));
+    expect(endOf(runOf(IN_A_ROW, [...ready, after(96, { kind: "landing-returned", task: T1, reason: "red", direction: null })])).expectedEnd).toEqual(expected(155));
   });
 
   const LANDED = ["T11", "T12", "T13"].map((id) => idOf("task", id));
@@ -505,8 +509,8 @@ describe("the status report", () => {
 describe("the run's sheet of values", () => {
   const ROWS: readonly Row[] = [build("T1", "10m"), build("T2", "20m", "T1"), build("T3", "30m"), ["T4", 6, "review", "", "record/w/T4.md", "10m"]];
   const entries = [
-    after(0, started(T1)), after(10, { kind: "manual-action", action: "pushed a tag", reason: "no tool does" }), after(20, landed(T1)), after(30, started(T2)),
-    after(60, { kind: "manual-action", action: "restarted", reason: "it hung" }), after(70, started(T4)),
+    after(0, started(T1)), after(10, { kind: "manual-action", action: "pushed a tag", reason: "no tool does", direction: null }), after(20, landed(T1)), after(30, started(T2)),
+    after(60, { kind: "manual-action", action: "restarted", reason: "it hung", direction: null }), after(70, started(T4)),
   ];
   const sheetOf = (more: Partial<SheetFacts> = {}, said: readonly RunEntry[] = entries, rows = ROWS): RunSheet => {
     const { plan, run, next, now } = runOf(rows, said);

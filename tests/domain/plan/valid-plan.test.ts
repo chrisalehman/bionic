@@ -3,11 +3,13 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { parseId, type TaskId } from "../../../payload/ts/core/ids.ts";
+import { parseTimestamp } from "../../../payload/ts/core/time.ts";
 import {
-  allowanceIsANumber, architectureIsCalled, architectureStatesItsParts, criterionNamesItsTest, decisionNamesWhatItServes, decisionRecordsAreThere, designHasItsTableOfTests, designIsStated,
-  documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState,
+  allowanceIsANumber, architectureIsCalled, architectureStatesItsParts, choiceOf, criterionNamesItsTest, decisionNamesWhatItServes, decisionRecordsAreThere, designHasItsTableOfTests, designIsStated,
+  documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, linesOfChoice, namedTestStands, planHoldsNoState,
   planIsWrittenInTheMainCheckout, recordNamesItsDecision, requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "../../../payload/ts/domain/plan/document-rules.ts";
+import { dropFollowsTheApprovedPlan, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork } from "../../../payload/ts/domain/plan/drop-rules.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import { noStartWithoutSearchForReuse } from "../../../payload/ts/domain/agents/briefs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -71,14 +73,14 @@ rule(documentHasAHead, wordings["document-has-a-head"], [
 ], [["a document with a head", { file: FILE, document: headed([]) }], ["one whose head says a thing twice", { file: FILE, document: headed(["intent: build", "intent: tune"]) }]]);
 
 const ASKED = ["governing-skill: planning", "intent: build", "rigor: single", "scale: task"];
-const OF_A_PLAN = ["surface_type: cli", "language: none", "has_ui:", "multi_agent: true", "deploy_target: none", "model_plan: -"];
+const OF_THE_PROJECT = ["surface_type: cli", "language: none", "has_ui:", "multi_agent: true", "deploy_target: none", "model_plan: -"];
 rule(headHasItsSettings, wordings["head-has-its-settings"], [
-  ["a head without the four every document has, one of them with nothing after it", { file: FILE, isPlan: false, document: headed(["intent:"]) }, { file: FILE, missing: ["governing-skill", "intent", "rigor", "scale"] }, ["governing-skill", "rigor", "scale"]],
-  ["a plan without the six a plan has beside them", { file: FILE, isPlan: true, document: headed([...ASKED, ...OF_A_PLAN.slice(0, 4)]) }, { file: FILE, missing: ["deploy_target", "model_plan"] }, ["deploy_target, model_plan"]],
+  ["a head without the four of the run, one of them with nothing after it", { file: FILE, andTheProjects: false, document: headed(["intent:"]) }, { file: FILE, missing: ["governing-skill", "intent", "rigor", "scale"] }, ["governing-skill", "rigor", "scale"]],
+  ["one without the six of the project beside them", { file: FILE, andTheProjects: true, document: headed([...ASKED, ...OF_THE_PROJECT.slice(0, 4)]) }, { file: FILE, missing: ["deploy_target", "model_plan"] }, ["deploy_target, model_plan"]],
 ], [
-  ["a plan with all of them, one of a plan's with nothing after it", { file: FILE, isPlan: true, document: headed([...ASKED, ...OF_A_PLAN]) }],
-  ["a design with the four", { file: FILE, isPlan: false, document: headed(ASKED) }],
-  ["a setting whose words are not understood, which is there", { file: FILE, isPlan: false, document: headed([...ASKED.slice(0, 3), "scale: waves"]) }],
+  ["one with all of them, one of the project's with nothing after it", { file: FILE, andTheProjects: true, document: headed([...ASKED, ...OF_THE_PROJECT]) }],
+  ["one with the four, where those alone are asked", { file: FILE, andTheProjects: false, document: headed(ASKED) }],
+  ["a setting whose words are not understood, which is there", { file: FILE, andTheProjects: false, document: headed([...ASKED.slice(0, 3), "scale: waves"]) }],
 ]);
 
 const WRONG_HEAD = ["intent: built", "rigor: Double", "scale: waves", "review-cadence: twice", "walk: no", "architecture: maybe", "regression: never"];
@@ -117,6 +119,25 @@ rule(settingChoiceIsRecorded, wordings["setting-choice-is-recorded"], [
   }],
   ["settings nobody is said to have chosen", { plan: headed(["regression: end", "rigor: single", "design-interview: true"]), design: headed([]), chosen: [] }],
 ]);
+
+test("the lines that say a choice are those its rule takes for it, and a design that is asked for after all has none", () => {
+  const at = valueOf(parseTimestamp("2026-12-31T09:00:00Z"));
+  const linesFor = (setting: string, value: string): readonly string[] => linesOfChoice(choiceOf({ setting, value, at })).map(([name, ...said]) => `${name}: ${said.join(" ")}`);
+  const who = "by the principal on 2026-12-31";
+  for (const [setting, value, lines] of [
+    ["regression", "end", ["regression: end", `regression-override: ${who}`]], ["rigor", "single", ["rigor: single", `rigor-override: ${who}`]],
+    ["design-interview", "false", [`design-interview: false ${who}`]], ["design", "waived", [`design-waived: ${who}`]],
+  ] as const) {
+    expect([setting, linesFor(setting, value)]).toEqual([setting, [...lines]]);
+    const [plan, design] = setting === "design" ? [headed([]), headed(lines)] : [headed(lines), headed([])];
+    const chosen = choiceOf({ setting, value, at });
+    expect([setting, settingChoiceIsRecorded.decide({ plan, design, chosen: [chosen] })]).toEqual([setting, null]);
+    expect([setting, settingChoiceIsRecorded.decide({ plan, design, chosen: [] })]).not.toEqual([setting, null]);
+  }
+  expect(linesFor("design", "required")).toEqual([]);
+  expect(settingChoiceIsRecorded.decide({ plan: headed([]), design: headed([`design-waived: ${who}`]), chosen: [choiceOf({ setting: "design", value: "required", at })] }))
+    .toEqual({ settings: ["design-waived"], chosen: ["required"], by: ["the principal"], on: ["2026-12-31"] });
+});
 
 // ---- the sections a document owes
 
@@ -499,6 +520,25 @@ describe("task-waits-for", () => {
   });
 });
 
+// ---- a task that a call names, and dropping one
+
+const two = { tasks: new Map(ids("T1", "T2").map((id) => [id, null] as const)) };
+rule(namedTaskIsOfThePlan, wordings["named-task-is-of-the-plan"], [
+  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "`task add`"]],
+  ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["It has no task at all."]],
+], [["one of the plan's", { task: "T2", plan: two }]]);
+rule(dropFollowsTheApprovedPlan, wordings["drop-follows-the-approved-plan"], [
+  ["a drop at the step of the plan", { task: "T1", step: 3 }, { task: "T1", step: 3 }, ["the run stands at step 3", "by an edit"]], ["one at the first step", { task: "T1", step: 0 }, { task: "T1", step: 0 }, ["step 0"]],
+], [["one at the step of the work", { task: "T1", step: 4 }], ["one at a later step", { task: "T1", step: 7 }]]);
+rule(noDropOfLandedTask, wordings["no-drop-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not dropped", "has landed", "`task add`"]]],
+  [["any other", { task: "T1", hasLanded: false }]]);
+rule(noDropOfTaskAtWork, wordings["no-drop-of-task-at-work"], [
+  ["a task an agent works on", { task: "T1", waitsToLand: false, agents: ["digger"] }, { task: "T1", agents: ["digger"], waitsToLand: false }, ["digger works on it", "`agent request-stop`", "`agent confirm-stopped`"]],
+  ["one two agents work on", { task: "T1", waitsToLand: false, agents: ["a", "b"] }, { task: "T1", agents: ["a", "b"], waitsToLand: false }, ["a, b work on it"]],
+  ["one that waits to land", { task: "T1", waitsToLand: true, agents: [] }, { task: "T1", agents: [], waitsToLand: true }, ["`landing withdraw`", "Then make this call again."]],
+  ["one that waits to land while its agent goes on", { task: "T1", waitsToLand: true, agents: ["a"] }, { task: "T1", agents: ["a"], waitsToLand: true }, ["a works on it", "It waits to land"]],
+], [["a task no agent has and that does not wait to land", { task: "T1", waitsToLand: false, agents: [] }]]);
+
 // ---- the whole list, and the places of the shell
 
 /** The rules no place of the list says, each with the function of the shell it is carried from. */
@@ -528,7 +568,8 @@ describe("PLACES", () => {
     expect(DIFFERENCES).toBeGreaterThan(12);
   });
   test("each rule carries a place, or is one of those that come from elsewhere", () => {
-    const carrying = new Set(places.map(({ carriedBy }) => carriedBy));
+    // What the shell refuses of a drop stands in its list of the steps.
+    const carrying = new Set([...places, ...placesOf("steps")].map(({ carriedBy }) => carriedBy));
     expect(rules.map(({ name }): string => name).filter((name) => !carrying.has(name)).toSorted()).toEqual(Object.keys(WITHOUT_A_PLACE).toSorted());
   });
   test("each rule of the module has its cases here, but the two the reader's test holds", () => {

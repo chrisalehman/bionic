@@ -63,6 +63,8 @@ export interface Putting extends EntryOf<RunEntry, "decision-put"> {
 }
 /** A decision as it was put the last time, with each time before it in their order. */
 export interface PutDecision extends Putting {
+  /** False for one that the orchestrator ruled by itself and never put to the principal. Its question is then the cause it ruled on. */
+  readonly isAsked: boolean;
   readonly earlier: readonly Putting[];
 }
 
@@ -146,6 +148,10 @@ export interface RunState {
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
   readonly pendingActionsAcknowledged: readonly EntryOf<RunEntry, "pending-action-acknowledged">[];
   readonly notifications: readonly EntryOf<RunEntry, "notification-sent">[];
+  /** In the order of the record. The run is gone on with from the last. */
+  readonly handoffs: readonly EntryOf<RunEntry, "handoff-written">[];
+  /** The commits none of bionic's rules was asked about, without each that an action by hand has named since, in the order they were found. */
+  readonly unadmittedCommits: readonly Id<"commit">[];
 
   readonly closeOutParts: readonly EntryOf<RunEntry, "close-out-part-done">[];
   readonly closeOutCallsEnded: readonly EntryOf<RunEntry, "close-out-call-ended">[];

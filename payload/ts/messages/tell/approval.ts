@@ -3,11 +3,14 @@ import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import type { Question } from "../../domain/declared.ts";
 import { wordingOfRule } from "../rule.ts";
+import { amount, CALLED } from "../rules/steps.ts";
 import type { Wordings } from "../wording.ts";
 
 /** Lists of one length say of one thing what stands at the same place in each. */
 type List = readonly string[];
 export type Facts = {
+  /** The configuration of the project is there and nobody can read it. */
+  readonly "configuration-not-read": { readonly file: string };
   // The two texts of a question stand in the answer to the letter, each by itself, for they are looked for so in what the principal is shown.
   readonly "question-to-show": {};
   readonly "question-sentence": { readonly sentence: string };
@@ -46,11 +49,10 @@ export type Facts = {
   /** The minutes are 0 where the call named none. */
   readonly "limit-was-raised": { readonly allowance: string; readonly to: number; readonly adds: number };
 
-  /** `at` when and at which commit it was given. Both are empty for one that was not. */
+  /** `at`, in the machine's own zone, and `commit`: when and at which commit it was given. Both are empty for one that was not. `early`: it is one given in advance, or there is such a one that does not count now. */
   readonly "approval-state": { readonly of: string; readonly is: "absent" | "standing" | "out-of-date"; readonly at: string; readonly commit: string; readonly early: boolean; readonly waits: boolean };
 };
 
-const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
 const called = (of: string): string => CALLED[of] ?? `“${of}”`;
 
 /** A question as the principal is asked it, where a tool prints it and keeps it with the reply it waits for. */
@@ -74,12 +76,13 @@ const OPINION: { readonly [Is in Facts["facts-of-design"]["opinion"]]: (facts: F
 };
 const WHAT: { readonly [What in Facts["approval-not-recorded"]["what"]]: string } = { "given": "was recorded", "taken-back": "was taken back", "raised": "was raised" };
 const STATE: { readonly [Is in Facts["approval-state"]["is"]]: (facts: Facts["approval-state"]) => string } = {
-  "absent": ({ of, early }) => `The principal did not approve ${called(of)}${early ? " yet; they gave a yes to it in advance, which the run holds until it is there to be approved" : ""}.`,
-  "standing": ({ of, at, commit }) => `The principal approved ${called(of)} on ${at}${commit === "" ? "" : `, with the working branch at ${short(commit)}`}, and it stands.`,
+  "absent": ({ of, early }) => `The principal did not approve ${called(of)}.${early ? " They gave a yes to it in advance, which counts only while each task that waits for it is one it was given for, in the same words; a task was added or changed since, or none waits for it any more." : ""}`,
+  "standing": ({ of, at, commit, early }) => early ? `The principal gave a yes to ${called(of)} in advance on ${at}, and it stands for each task that waits for it, as long as none of them is added or changed.` : `The principal approved ${called(of)} on ${at}${commit === "" ? "" : `, with the working branch at ${short(commit)}`}, and it stands.`,
   "out-of-date": ({ of, at }) => `The principal approved ${called(of)} on ${at}, and it was changed since, so that approval no longer counts.`,
 };
 
 export const wordings: Wordings<Facts> = {
+  "configuration-not-read": ({ file }) => `bionic: nothing was done and nothing was recorded. ${file} is there and cannot be read, so what the project asks is not known. Make the file readable and make this call again.`,
   "question-to-show": () =>
     "bionic: this is now asked, and nothing is settled by it yet. End your turn with a message that tells the principal what they need to know to answer, in plain words, and then holds the two texts below to the letter, each whole and on lines of its own, the reply line last. A reply counts only where both were shown so.",
   "question-sentence": ({ sentence }) => sentence,
@@ -113,7 +116,7 @@ export const wordings: Wordings<Facts> = {
   "answer-used-already": ({ of }) => `bionic: this reply about ${called(of)} was recorded once already, and it counts once.`,
   "answer-not-read": ({ answer }) => `bionic: nothing was recorded. “${answer}” answers a question no tool of this version records by a typed reply. Make the call of the tool that records it: it asks the principal at the approval prompt.`,
   "question-not-closed": ({ question, fault }) => `bionic: the answer is recorded, but the question “${question}” still stands open in the run's record: ${fault}. Close it with question_close.`,
-  "limit-was-raised": ({ allowance, to, adds }) => `bionic: the limit “${allowance}” is raised to ${to}${adds === 0 ? "" : `, which adds ${counted(adds, "minute")} to the run`}. Go on with what it held.`,
+  "limit-was-raised": ({ allowance, to, adds }) => `bionic: the limit “${allowance}” is raised to ${amount({ allowance, of: to })}${adds === 0 ? "" : `, which adds ${counted(adds, "minute")} to the run`}. Go on with what it held.`,
 
   "approval-state": (facts) => lines(STATE[facts.is](facts), facts.waits && "A question for it is put to the principal and waits for their answer."),
 };

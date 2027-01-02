@@ -11,7 +11,7 @@ import { notKept } from "../../formats/change.ts";
 import type { Working } from "../apply.ts";
 import { tried } from "../kept.ts";
 import { addToRun } from "../runs.ts";
-import { type RunSeen, whatIsSeen } from "../seen.ts";
+import { readingOf, whatIsSeen } from "../seen.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 /** Of a run that cannot be read nothing else can be said, so that is told first and alone. */
@@ -61,7 +61,3 @@ async function heldFor({ session, heldBefore, stillRunning }: EndOfTurn, working
   await Promise.all(due.map(({ message: { message }, about }) => addToRun(run, session, { kind: "pending-action-told", action: message, about }, working)));
   return { refusals, found: refusals.some(({ rule }) => rule === runCanBeRead.name) ? [] : due.map(({ message }) => message) };
 }
-
-/** How the run was read. Where its beginning is not there or cannot be read, its plan was not looked for. */
-const readingOf = (of: Exclude<RunSeen, { readonly is: "none" | "several" }>) =>
-  of.seen?.reading ?? { run: of.run, record: of.is === "absent" ? "absent" : "not-read", plan: "read" } as const;

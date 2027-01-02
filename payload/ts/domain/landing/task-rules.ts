@@ -2,6 +2,7 @@
 // what its record says.
 import type { AgentId, RunName, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
+import { notOfThePlan } from "../plan/drop-rules.ts";
 import { STEP_OF_THE_RELEASE } from "../plan/steps.ts";
 import type { Step, TaskKind } from "../plan/types.ts";
 import type { Instruction, TaskState } from "../run/types.ts";
@@ -16,8 +17,10 @@ export const landingNamesATaskOfThePlan = refuses({
   name: "landing-names-a-task-of-the-plan",
   decides: "What lands is the work of a task of the plan: the one that is named, or else the one the worktree was made for.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ named, tasks }: { /** Null where none is named and the call is made in no task's worktree. */ readonly named: string | null; readonly tasks: readonly string[] }): Named | null =>
-    (named !== null && tasks.includes(named) ? null : { named: named ?? "", tasks }),
+  decide: ({ named, plan }: { /** Null where none is named and the call is made in no task's worktree. */ readonly named: string | null; readonly plan: Parameters<typeof notOfThePlan>[1] }): Named | null => {
+    const not = notOfThePlan(named ?? "", plan);
+    return not === null ? null : { named: not.task, tasks: not.tasks };
+  },
 });
 
 type NotAtWork = { readonly task: string; readonly is: "pending" | "dropped" | "landed" };

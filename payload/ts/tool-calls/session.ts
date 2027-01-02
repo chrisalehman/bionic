@@ -1,11 +1,12 @@
-// The handlers of session's tools.
-import { type HandlersIn, NOT_BUILT } from "./handler.ts";
+// The handlers of the tools on a session.
+import { acknowledge, activateByHand, cleanUp, lastNoticeIn, pendingIn, sessionsOfRun } from "../operations/tools/session.ts";
+import type { HandlersIn } from "./handler.ts";
 
 export const session = {
-  session_activate: NOT_BUILT,
-  session_cleanup: NOT_BUILT,
-  session_pending: NOT_BUILT,
-  session_notice: NOT_BUILT,
-  session_acknowledge: NOT_BUILT,
-  session_list: NOT_BUILT,
+  session_activate: ({ given: { root }, ...called }) => activateByHand(root ?? null, called),
+  session_cleanup: ({ given: { dryRun }, ...called }) => cleanUp(dryRun === true, called),
+  session_pending: pendingIn,
+  session_notice: lastNoticeIn,
+  session_acknowledge: ({ given: { action, subjects, why }, ...called }) => acknowledge({ action, subjects: subjects ?? [], why }, called),
+  session_list: sessionsOfRun,
 } as const satisfies HandlersIn<"session">;

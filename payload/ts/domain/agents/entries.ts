@@ -16,13 +16,16 @@ export const entryOfAgent = (agent: AgentId, entries: Iterable<AgentEntry>): Joi
 /**
  * The agent of a run that a message reaches, for the admission of the message and for nothing else: a name grants nothing. The
  * recipient is an agent's id or a name, and the call does not say which, so an id goes first. Where several have held a name, the
- * harness hands the message to the one that took it last. Null where the recipient is no joined agent of the run.
+ * harness hands the message to the one that took it last. Either may have the harness's own reference after it, as `digger [3fa9c1]`
+ * has. Null where the recipient is no joined agent of the run.
  */
 export function agentOfMessage(recipient: string, run: RunName | null, entries: Iterable<AgentEntry>): JoinedAgentEntry | null {
   const joined = [...entries].filter(isJoined).filter((entry) => entry.run === run);
-  const named = joined.filter(({ name }) => name === recipient);
-  // Two that joined in one second stand in the order of their starts.
-  return joined.find((entry) => entry.joined.agent === recipient) ?? named.toSorted((one, other) => byBytes(one.joined.at, other.joined.at)).at(-1) ?? null;
+  const reached = (as: string): JoinedAgentEntry | undefined =>
+    joined.find((entry) => entry.joined.agent === as)
+    // Two that joined in one second stand in the order of their starts.
+    ?? joined.filter(({ name }) => name === as).toSorted((one, other) => byBytes(one.joined.at, other.joined.at)).at(-1);
+  return reached(recipient) ?? reached(recipient.replace(/ \[.*$/s, "")) ?? null;
 }
 
 /** The files an agent was given beside those of its brief, each once. */

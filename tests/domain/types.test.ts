@@ -138,7 +138,7 @@ describe("what a type lets through", () => {
 
   test("a slot holds what the record's entries say and nothing beside them, so any session works out the same", () => {
     const request: Same<keyof SlotRequest, "at" | keyof Omit<Extract<AdmissionEntry["entry"], { readonly kind: "slot-requested" }>, "kind">> = true;
-    const reserved: Same<keyof Reservation, "is" | "request"> = true;
+    const reserved: Same<keyof Reservation, "is" | "request" | "seenAt"> = true;
     const held: Same<keyof Extract<Slot, { readonly is: "held" }>, "is" | "request" | "joined"> = true;
     expect([request, reserved, held]).toEqual([true, true, true]);
   });

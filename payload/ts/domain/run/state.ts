@@ -61,7 +61,7 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
 }
 
 /** One time the decision was put, without the times before it. */
-const puttingOf = ({ earlier: _, ...putting }: PutDecision): Putting => putting;
+const puttingOf = ({ earlier: _, isAsked: __, ...putting }: PutDecision): Putting => putting;
 
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
   let orchestrator: RunState["orchestrator"] = null;
@@ -102,6 +102,8 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const planChanges: EntryOf<RunEntry, "plan-changed">[] = [];
   const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
   const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
+  const handoffs: EntryOf<RunEntry, "handoff-written">[] = [];
+  const unadmitted = new Set<Of<"commit-not-admitted">["commit"]>();
   const closeOutParts: EntryOf<RunEntry, "close-out-part-done">[] = [];
   const closeOutCallsEnded: EntryOf<RunEntry, "close-out-call-ended">[] = [];
   const notCounted: NotCounted[] = [];
@@ -142,12 +144,20 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
       case "decision-put": {
         const before = decisions.get(entry.decision);
-        decisions.set(entry.decision, { ...said(at, entry), ruled: null, earlier: before === undefined ? [] : [...before.earlier, puttingOf(before)] });
+        // Asked anew, its last answer approves nothing any more: what waits for it waits for the next one.
+        approvals.itself.delete(entry.decision);
+        decisions.set(entry.decision, { ...said(at, entry), isAsked: true, ruled: null, earlier: before === undefined || !before.isAsked ? [] : [...before.earlier, puttingOf(before)] });
         return null;
       }
       case "decision-ruled": {
         const decision = decisions.get(entry.decision);
-        if (decision === undefined) return "names-nothing";
+        if (decision === undefined) {
+          const { direction, settled } = entry;
+          if (direction !== null || settled?.how !== "own") return "names-nothing";
+          // What the orchestrator takes by itself needs no question before it.
+          decisions.set(entry.decision, { at, decision: entry.decision, question: settled.cause, options: [], recommended: null, whole: null, isAsked: false, ruled: said(at, entry), earlier: [] });
+          return null;
+        }
         // Of two rulings the first stands, but the principal's stands over one the orchestrator made itself.
         if (decision.ruled !== null && (decision.ruled.direction !== null || entry.direction === null)) return "stands-already";
         decisions.set(entry.decision, { ...decision, ruled: said(at, entry) });
@@ -288,6 +298,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "notification-sent":
         notifications.push(said(at, entry));
         return null;
+      case "handoff-written":
+        handoffs.push(said(at, entry));
+        return null;
       case "close-out-part-done":
         closeOutParts.push(said(at, entry));
         return null;
@@ -302,8 +315,15 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         closed = null;
         return null;
 
-      // These tell a reader of the record what was done. Nothing bionic decides turns on one of them.
+      case "commit-not-admitted":
+        unadmitted.add(entry.commit);
+        return null;
+      // Whoever names such a commit whole in an action by hand gives the reason it may stand. Of any other action nothing turns on it.
       case "manual-action":
+        for (const commit of unadmitted) if (entry.action.includes(commit)) unadmitted.delete(commit);
+        return null;
+
+      // These tell a reader of the record what was done. Nothing bionic decides turns on one of them.
       case "entry-corrected":
       case "context-used":
       case "document-rendered":
@@ -349,6 +369,8 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
     notifications,
+    handoffs,
+    unadmittedCommits: [...unadmitted],
     closeOutParts,
     closeOutCallsEnded,
     closed,

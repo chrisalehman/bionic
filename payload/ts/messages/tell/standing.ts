@@ -14,7 +14,6 @@ export type Facts = {
   readonly "early-approval-was-given": { readonly number: number; readonly of: string; readonly tasks: readonly string[] };
   readonly "given-in-advance-was-withdrawn": { readonly number: number; readonly what: "ruling" | "permission" | "early-approval" };
   readonly "given-in-advance-not-recorded": { readonly what: "ruling" | "permission" | "early-approval" | "question" | "withdrawal"; readonly fault: string };
-  readonly "question-stays-open": { readonly question: string; readonly fault: string };
 
   readonly "nothing-given-in-advance": { readonly run: string };
   readonly "ruling-of-run": Given & { readonly words: string };
@@ -56,7 +55,6 @@ export const wordings: Wordings<Facts> = {
   "given-in-advance-was-withdrawn": ({ number, what }) =>
     `bionic: number ${number} is withdrawn. ${what === "ruling" ? "The ruling binds nobody from here on." : what === "permission" ? "The principal is asked again each time." : "A task that waits for the approval and has not started waits for the principal again."}`,
   "given-in-advance-not-recorded": ({ what, fault }) => `bionic: it could not be made sure that ${NAMES[what]} was recorded: ${fault}. List what stands before you try again.`,
-  "question-stays-open": ({ question, fault }) => `bionic: the question ${question} is answered, and could not be closed: ${fault}. Close it.`,
 
   "nothing-given-in-advance": ({ run }) => `bionic: on the run ${run} nothing stands that the principal gave in advance.`,
   "ruling-of-run": ({ number, given, words }) => `${numbered(number, "A ruling")}, given ${given}: ${words}`,

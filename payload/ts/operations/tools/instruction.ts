@@ -3,15 +3,13 @@
 import { consult } from "../../core/consult.ts";
 import { endNumber } from "../../core/text/numbers.ts";
 import { secondsBetween } from "../../core/time.ts";
+import { needsAHome } from "../../domain/agents/instructions.ts";
 import { directionHasWords, type EndingInstruction, instructionStands } from "../../domain/run/rules.ts";
 import type { Instruction, InstructionTakenBack, RunState } from "../../domain/run/types.ts";
 import { addAndRead } from "../added.ts";
-import { type Called, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { giveInstruction } from "../numbered.ts";
 import { openRunOf, runAskedAbout } from "../runs.ts";
-
-const not = (...says: readonly Said[]): ToolAnswer => ({ did: false, says });
-const did = (...says: readonly Said[]): ToolAnswer => ({ did: true, says });
 
 // ---- one is given
 
@@ -56,7 +54,7 @@ export const settle = (instruction: Instruction["instruction"], home: Home, call
 
 // ---- those of a run
 
-/** Which of them are asked for: those that stand, of those the ones with no home yet, or every one the run was ever given. */
+/** Which of them are asked for: those that stand, of those the ones that wait for a home, or every one the run was ever given. */
 export type Which = "standing" | "unsettled" | "all";
 const isTakenBack = (one: Instruction | InstructionTakenBack): one is InstructionTakenBack => "withdrawn" in one;
 /** In the order they were given in. Of those given in one second the number says it. */
@@ -65,7 +63,7 @@ function inOrder(a: Instruction, b: Instruction): number {
   return apart === 0 ? endNumber(a.instruction) - endNumber(b.instruction) : apart;
 }
 function chosen({ instructions, instructionsTakenBack }: RunState, which: Which): readonly (Instruction | InstructionTakenBack)[] {
-  if (which === "unsettled") return instructions.filter(({ settled }) => settled === null);
+  if (which === "unsettled") return instructions.filter(needsAHome);
   return which === "standing" ? instructions : [...instructions, ...instructionsTakenBack].toSorted(inOrder);
 }
 export async function list(which: Which, called: Called): Promise<ToolAnswer> {

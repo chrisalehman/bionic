@@ -271,7 +271,7 @@ async function commitsRepository(folder: string, repository: string, commit: str
   return bare;
 }
 /** Removes a folder this file made in the run's own, and what was closed in it too. */
-async function remove(run: string, name: string): Promise<void> {
+export async function remove(run: string, name: string): Promise<void> {
   const owner = sandboxFolder(run, name);
   if (owner.ok) spawnSync("/bin/chmod", ["-R", "u+rwX", owner.value.path]);
   const gone = owner.ok ? await removeOwned({ owner: owner.value, names: [] }) : owner;

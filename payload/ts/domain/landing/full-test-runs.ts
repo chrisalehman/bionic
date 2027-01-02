@@ -3,16 +3,19 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { folderOf } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
+import { typedIn } from "../../core/text/typed-command.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
 import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
+import { matching } from "../plan/files.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
-import { RUNNER } from "../shell-command/kinds.ts";
+import { RUNNER, THESE_ALONE } from "../shell-command/kinds.ts";
 import { isOver } from "../steps/questions.ts";
 import type { TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
@@ -39,9 +42,48 @@ export const commandOfAFullTestRun = chooses({
   decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
   appliesTo: "tool",
   decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
-    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `sh -c ${shellWord(`${testCommand} ${file}`)}`).join(" && "), by: "files" };
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: typedIn(files.map((file) => ["sh", "-c", `${testCommand} ${file}`])), by: "files" };
     if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
     return hasRunner ? { command: RUNNER, by: "runner" } : null;
+  },
+});
+
+// ---- the command of a task's own test run
+
+interface OfATask {
+  /** The paths of the task, as the plan has them. */
+  readonly files: readonly string[];
+  /** What the project names as its tests. Null where it names none. */
+  readonly named: readonly string[] | null;
+  readonly testCommand: string | null;
+  /** Whether the project's own runner is there and takes the files it is to run alone. */
+  readonly runsTheseAlone: boolean;
+}
+const isShellTest = (file: string): boolean => file.endsWith(".test.sh");
+/** The runner takes a file by its name, and only one that lies beside it. */
+export const BESIDE_THE_RUNNER = folderOf(RUNNER);
+const OF_THE_RUNNER = new RegExp(`^${BESIDE_THE_RUNNER}/([^/]+)$`);
+/**
+ * A test of the shell is the runner's where it takes it, and runs by itself where it does not. Any other is run by the project's command for
+ * one file. A task whose tests cannot all be run so has no command: one that left some out would be taken for a pass of them all.
+ */
+export const commandOfATasksTestRun = chooses({
+  name: "command-of-a-tasks-test-run",
+  decides: "The test run of a task is one command for the test files the task names, and for no others: the project's runner for those it takes, and the project's command for one file for each of the rest.",
+  appliesTo: "tool",
+  decide: ({ files, named, testCommand, runsTheseAlone }: OfATask): { readonly command: string | null; readonly tests: readonly string[] } => {
+    const patterns = (named ?? []).map(matching);
+    // A path with a mark that stands for any name is of no one file.
+    const tests = [...new Set(files)].filter((file) => !/[*?]/.test(file) && (isShellTest(file) || patterns.some((one) => one.test(file))));
+    const command = testCommand === null || isBlank(testCommand) ? null : testCommand;
+    const isTaken = (file: string): boolean => runsTheseAlone && OF_THE_RUNNER.test(file) && (isShellTest(file) || command === null);
+    const ofTheRunner = tests.filter(isTaken).map((file) => file.replace(OF_THE_RUNNER, "$1"));
+    const alone = tests.filter((file) => !isTaken(file)).map((file) => {
+      if (isShellTest(file)) return ["bash", file];
+      return command === null ? null : ["sh", "-c", `${command} ${shellWord(file)}`];
+    });
+    const parts = [...(ofTheRunner.length === 0 ? [] : [[RUNNER, THESE_ALONE, ...ofTheRunner]]), ...alone.filter((one) => one !== null)];
+    return { command: parts.length === 0 || alone.includes(null) ? null : typedIn(parts), tests };
   },
 });
 
@@ -220,4 +262,4 @@ export const noStartPastTheNextFullTestRun = refuses({
   },
 });
 
-export const fullTestRunRules = [commandOfAFullTestRun, fullTestRunIsDue, fullTestRunIsTold, noStartWhileAFullTestRunIsDue, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun] as const;
+export const fullTestRunRules = [commandOfAFullTestRun, commandOfATasksTestRun, fullTestRunIsDue, fullTestRunIsTold, noStartWhileAFullTestRunIsDue, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun] as const;

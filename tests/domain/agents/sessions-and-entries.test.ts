@@ -290,6 +290,10 @@ describe("MESSAGE", () => {
     expect(reached({ own: others, joined: all }, "writer")).toBe("a2");
     expect([reached({ own: others, joined: all }, "a5"), reached({ own: others, joined: all }, "a5", OTHER_RUN)]).toEqual([null, "a5"]);
   });
+  test("the harness's reference after a name or an id takes nothing from it, and a name that is written with one is that name", () => {
+    expect([reached({ own, joined }, "writer [3fa9c1]"), reached({ own, joined }, "a1 [3fa9c1]"), reached({ own, joined }, "nobody [3fa9c1]")]).toEqual(["a2", "a1", null]);
+    expect(reached({ own: [...own, [5, started("five", { name: "writer [3fa9c1]" })]], joined: [...joined, ["five", "a5", 1]] }, "writer [3fa9c1]")).toBe("a5");
+  });
   test("an id goes before a name that is written like it", () => {
     expect(reached({ own: [...own, [5, started("five", { name: "a1" })]], joined: [...joined, ["five", "a5", 30]] }, "a1")).toBe("a1");
   });
@@ -320,7 +324,7 @@ const brief = { raw: "do it" };
 const start = (more: Partial<Extract<AgentStartCall, { readonly how: "new" }>> = {}): AgentStartCall => ({
   kind: "agent-start", how: "new", agentType: "bionic:implementor", name: "writer", model: null, brief, background: true, ...more,
 });
-const message: AgentStartCall = { kind: "agent-start", how: "message", recipient: "writer", message: brief };
+const message: AgentStartCall = { kind: "agent-start", how: "message", recipient: "writer", message: brief, isText: true };
 const failed: ChangeResult = { gave: "failed", why: "no space left" };
 const done: ChangeResult = { gave: "done" };
 const A1 = agent("a1");
@@ -352,6 +356,9 @@ describe("activation", () => {
     [["a page whose activation was kept", { page: "canonical-sdlc", kept: done }]]);
   rule(declared.noActivationWithoutFolder, wordings["no-activation-without-folder"],
     [["an activation for what is no folder", { folder: "/gone", found: false }, { folder: "/gone" }, ["/gone"]]], [["one for a folder", { folder: "/here", found: true }]]);
+  rule(declared.activationIsForThisProject, wordings["activation-is-for-this-project"],
+    [["an activation for a folder of another project", { folder: "/other", project: "/own", isOfProject: false }, { folder: "/other", project: "/own" }, ["/other", "/own", "Open a session there"]]],
+    [["one for a folder of the session's own", { folder: "/own/src", project: "/own", isOfProject: true }]]);
   rule(declared.noWorkInInactiveSession, wordings["no-work-in-inactive-session"],
     [["a tool that works for a session in which bionic is not active", { session: stateOf({}) }, { session: "own" }, ["/bionic:canonical-sdlc"]]],
     [["one in an active session", { session: stateOf({ own: [[1, { kind: "session-activated", page: "canonical-sdlc" }]] }) }]]);

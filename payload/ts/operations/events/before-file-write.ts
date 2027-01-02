@@ -3,7 +3,6 @@
 import type { FileWriteCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
-import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import { folderOf, nameIn, pathIn } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
@@ -17,20 +16,22 @@ import { noWriteIntoMemoryStore, noWriteIntoProtectedStore } from "../../domain/
 import {
   decisionRecordsAreThere, designIsStated, documentOpensOnItsGoal, documentStandsInItsFolder, planIsWrittenInTheMainCheckout, requirementsStandUnderThemes,
 } from "../../domain/plan/document-rules.ts";
+import { PLAN_ENDING } from "../../domain/plan/documents.ts";
+import { isPlanOfARun } from "../../domain/run/rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { askGit, COMMANDS } from "../../system/git.ts";
-import { holds, namedFrom, resolved, standing } from "../../system/paths.ts";
+import { namedFrom, resolved, standing } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
+import { changed, settingsWritten } from "../actions-asked.ts";
 import type { Working } from "../apply.ts";
-import { askedBy, type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
+import { type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
 import { checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
-import { CONFIGURATION } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -109,7 +110,8 @@ const listsOnDocument = (judged: Judged): readonly Asked[] => {
   const { from, plan, whole } = judged;
   return [
     () => onItsHead(judged, "at-first-refusal"),
-    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal"), () => onItsSettings(judged, "at-first-refusal")]),
+    ...(from === null ? [] : [() => consult(FROM, from, [], "at-first-refusal")]),
+    () => onItsSettings(judged, "at-first-refusal"),
     ...(plan === null ? [] : listsOnPlan(plan, "at-first-refusal")),
     ...(whole?.design == null ? [] : [whole.design].map((design) => () => consult(DESIGN, design, [], "at-first-refusal"))),
     ...(whole?.owesItsGoal === true ? [() => consult(GOAL, judged, [], "at-first-refusal")] : []),
@@ -132,16 +134,6 @@ async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
   return { store: ofStore, active: { who, memory: memoryWritten([at], project.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
-/** What the change would make of a text, and null where it does not fit it. The harness then makes no change at all. */
-function changed(change: FileWriteCall["change"], text: string): string | null {
-  if (change.how === "whole") return change.content.raw;
-  if (change.how === "notebook-cell") return null;
-  const [from, to] = [change.from.raw, change.to.raw];
-  if (from === "") return text === "" ? to : null;
-  const parts = text.split(from);
-  return parts.length === 2 || (parts.length > 2 && change.every) ? parts.join(to) : null;
-}
-
 // ---- who writes
 
 async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Place, { agents }: ActiveSession, store: Store): Promise<NonNullable<Found["active"]>["who"]> {
@@ -150,25 +142,11 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
   const isHeld = entry !== null && roleOf(agentType) !== null;
   return { agent, agentType, agents, guarded: true, entry, needsEntry: worktree !== null, worktree: worktree === null || !isHeld ? null : await ownerOf(worktree, store) };
 }
-// ---- what the principal is asked about
 
-async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
-  const file = known(resolved(pathIn(main, CONFIGURATION)));
-  if (!spots.some((spot) => holds(file, spot))) return null;
-  const text = known(await readAnyText(file)) ?? "";
-  const then = changed(change, text);
-  if (then === null) return null;
-  const [before, after] = [askedBy(text), askedBy(then)];
-  const isAgent = agent !== null;
-  // Nothing says yet whether the principal confirmed that the question is off, so it stands. What an agent changes is the file's own word.
-  const holdsNow = { ...before, asks: isAgent ? before.asks : true };
-  return saidBy(holdsNow) === saidBy(after) ? null : { before: holdsNow, after, faults: after.faults, isAgent, prompt: before.asks ? "on" : "off-unconfirmed" };
-}
-const saidBy = ({ asks, commands, faults }: ReturnType<typeof askedBy>): Digest => digestOfValue({ asks, commands: commands.map((one) => ({ ...one })), faults: faults.map((one) => ({ ...one })) });
 // ---- the documents of a run
 
-const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
-const isPlan = (name: string): boolean => name.endsWith(".plan.md");
+const isRuns = (name: string): boolean => [PLAN_ENDING, ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
+const isPlan = (name: string): boolean => name.endsWith(PLAN_ENDING);
 const isRecord = (name: string): boolean => name.startsWith("adr-");
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
@@ -208,8 +186,7 @@ async function documentIn(spot: string, write: ReportedWrite, at: Place, store: 
     return { place: { file, folder, stands }, document: isTracked ? await judged(write, at, { name, text, then, present }, store) : null, newPlan: null };
   }
   const isNew = present === null && change.how === "whole" && write.agent === null;
-  const startsARun = isPlan(name) && (kind === "plans" || kind === "incidents") && below.length <= 2;
-  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && startsARun ? pathIn(place, name) : null };
+  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && isPlanOfARun([kind, ...below]) ? pathIn(place, name) : null };
 }
 
 /** A file belongs to the nearest project over it, which may be one that stands inside this one. */
