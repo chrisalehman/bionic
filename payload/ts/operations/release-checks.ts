@@ -1,6 +1,6 @@
 // What a check of the project's own is taken from: the last release with what stands before it, and a folder that holds the commit the
 // check is read from. A landing is checked by it, and a release.
-import { parseId, type WorktreeId } from "../core/ids.ts";
+import { type OwnedPath, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { ReleaseHistory } from "../domain/close-out/release-check.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";
@@ -43,18 +43,24 @@ export interface CopyOfChecks {
   /** The files git keeps there that are not as they were committed. What a check leaves beside them is none of its own. */
   readonly changed: readonly string[];
 }
+/** Where the worktree of a commit's checks stands, or would. A command names it before it is made. */
+export function placeOfTheChecks(project: string, commit: Commit): Result<{ readonly at: OwnedPath; readonly folder: string; readonly isThere: boolean }, NotAnswered> {
+  const [owner, id] = [worktreesFolder(project), parseId("worktree", `checks-${commit}`)];
+  if (!owner.ok) return owner;
+  if (!id.ok) throw new Error(`no name for a folder can be made from the commit ${commit}`);
+  const at = { owner: owner.value, names: [id.value] };
+  const place = locate(at);
+  return place.ok ? succeeded({ at, folder: place.value.path, isThere: place.value.facts !== null }) : place;
+}
 /**
  * The worktree that holds a commit for the checks read from it, which is made where there is none. Each commit has one, so it is the same
  * for every landing and for the release, and whoever closes the run removes it.
  */
 export async function copyOfChecks(project: string, commit: Commit): Promise<Result<CopyOfChecks, NotAnswered>> {
-  const owner = worktreesFolder(project);
-  if (!owner.ok) return owner;
-  const at = { owner: owner.value, names: [nameOfCopy(commit)] };
-  const place = locate(at);
+  const place = placeOfTheChecks(project, commit);
   if (!place.ok) return place;
-  const folder = place.value.path;
-  if (place.value.facts === null) {
+  const { at, folder, isThere } = place.value;
+  if (!isThere) {
     const made = await askInTime(COMMANDS.addWorktree(project, { at, branch: null, commit }));
     if (!made.ok) return made;
   }
@@ -65,9 +71,4 @@ export async function copyOfChecks(project: string, commit: Commit): Promise<Res
   if (!now.ok) return now;
   if (!status.ok) return status;
   return succeeded({ folder, commit, now: now.value, changed: status.value.flatMap(({ path, state }) => (state === "untracked" ? [] : [path])) });
-}
-function nameOfCopy(commit: Commit): WorktreeId {
-  const id = parseId("worktree", `checks-${commit}`);
-  if (!id.ok) throw new Error(`no name for a folder can be made from the commit ${commit}`);
-  return id.value;
 }
