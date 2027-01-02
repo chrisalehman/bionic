@@ -37,6 +37,7 @@ import { takesInProtected } from "../../domain/permissions/pushes.ts";
 import { writesCode } from "../../domain/plan/files.ts";
 import { questionsOf } from "../../domain/plan/readers.ts";
 import { STEP_OF_THE_REVIEWS } from "../../domain/plan/steps.ts";
+import { isARecord } from "../../domain/plan/task-rules.ts";
 import type { Task } from "../../domain/plan/types.ts";
 import { stateOfTask, tasksOfCauses } from "../../domain/report/work.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
@@ -56,7 +57,7 @@ import { ask, askInTime, askOrFault, faultOfGit } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
-  answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, recordsAmong, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
+  answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
@@ -64,7 +65,7 @@ import {
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
-import { CONFIGURATION } from "../run-read.ts";
+import { CONFIGURATION, isUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
 
 type Entry = RunEntry["entry"];
@@ -573,10 +574,10 @@ async function notPassed({ at: { under: { run, store } } }: ReadyToLand, refused
 
 /** The test runs of this session's turn that were begun in a checkout and have no result. Of another session's nobody knows whether they still run. */
 async function testsUnderWayIn(folder: string | null, { under }: AtWork): Promise<readonly MaskedText[]> {
-  const { begun: { project }, session: { session, turn }, turnBeganAt } = under;
-  if (folder === null || turn === null || turnBeganAt === null) return [];
+  const { begun: { project } } = under;
+  if (folder === null) return [];
   const made = await testRunsMadeIn(testRunsKeptUnder(holds(project, folder) && holds(folder, project) ? null : folder), under);
-  return made.flatMap(({ run }) => (run.session === session && run.reported === null && run.intended.at >= turnBeganAt ? [run.intended.command] : []));
+  return made.flatMap(({ run }) => (isUnderWay(under, run) ? [run.intended.command] : []));
 }
 
 // ---- once it landed
@@ -617,7 +618,7 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
   const { at, task, how } = landing;
   const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch } } } } = at;
   const { id, kind, step, artifact } = task;
-  const records = recordsAmong(task, at);
+  const records = task.files.flatMap(({ path }) => (isARecord(path) ? [path] : []));
   const unnamed = consult(ONE_RECORD, { task: id, worktree: null, writesCode: writesCode(task), artifact, records }, openedIn(ONE_RECORD, called), "at-first-refusal");
   const named = artifact ?? records[0];
   if (unnamed.length > 0 || named === undefined) return not(...unnamed);

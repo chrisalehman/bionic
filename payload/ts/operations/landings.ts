@@ -5,7 +5,7 @@ import { type Result, succeeded } from "../core/result.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { nameIn } from "../core/text/paths.ts";
-import { type MadeTestRun, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type MadeTestRun, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commandOfALandingCheck, type NeededCheck } from "../domain/landing/check.ts";
 import type { CodeHostCopy, MergeStatus } from "../domain/landing/types.ts";
 import type { PlanHeader } from "../domain/plan/types.ts";
@@ -16,10 +16,9 @@ import { type Commit, COMMANDS, MERGED_IN, type NotAnswered, REMOTE } from "../s
 import { locate, worktreesFolder } from "../system/owned.ts";
 import { holds } from "../system/paths.ts";
 import { ask, askInTime, askOrFault } from "./git-answers.ts";
-import { failsOnUnread, recordAt, valuesOf } from "./kept.ts";
+import { failsOnUnread, recordAt } from "./kept.ts";
 import { composedReleaseCheck } from "./release-checks.ts";
-import type { RunUnderWay } from "./run-read.ts";
-import { sessionOf } from "./sessions.ts";
+import { type RunUnderWay, withWhatWasShown } from "./run-read.ts";
 
 /** A commit that joins a task's work and a head of the working branch, and that head. */
 export interface Joined extends Pick<Extract<RunEntry["entry"], { readonly kind: "landing-prepared" }>, "task" | "commit" | "base"> {}
@@ -134,11 +133,8 @@ export async function checkOfALanding({ run, begun, configuration, header, joine
 export const checkIsSet = ({ values }: RunUnderWay["configuration"]): string | null => [values["release-check"], values["landing-command"]].find((command) => command != null && !isBlank(command)) ?? null;
 
 /** The test runs made in a worktree, in the order of their results, each with whether its session's shell has shown a failure. */
-export async function testRunsMadeIn(worktree: WorktreeId, { session, store }: Pick<RunUnderWay, "session" | "store">): Promise<readonly MadeTestRun[]> {
-  const runs = testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread));
-  const shown = await valuesOf(runs.map((run) => run.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
-  return runs.flatMap((run) => { const by = shown.get(run.session); return by === undefined ? [] : [{ run, shown: by }]; });
-}
+export const testRunsMadeIn = async (worktree: WorktreeId, under: Pick<RunUnderWay, "session" | "store">): Promise<readonly MadeTestRun[]> =>
+  withWhatWasShown(testRunsOf(worktree, await recordAt(testRuns, { worktree }, under.store, failsOnUnread)), under);
 /** What a landing needs of its check, for the rule on it. */
 export const neededCheck = async (joined: Pick<Joined, "task" | "commit">, { id, folder }: LandingPlace, command: string, under: RunUnderWay): Promise<NeededCheck> => ({
   check: { task: joined.task, worktree: id, commit: joined.commit, command }, folder, configuration: digestOf(under.configuration.bytes), made: await testRunsMadeIn(id, under),

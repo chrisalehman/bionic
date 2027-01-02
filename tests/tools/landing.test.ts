@@ -6,6 +6,7 @@ import { appendFileSync, chmodSync, existsSync, readdirSync, readFileSync, symli
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { nameIn } from "../../payload/ts/core/text/paths.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { write } from "../../payload/ts/formats/format.ts";
@@ -15,6 +16,7 @@ import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.t
 import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { clearLandings, joinedBy } from "../../payload/ts/operations/landings.ts";
+import type { Commit } from "../../payload/ts/system/git.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { Called, Caller, ClaudeCode } from "../stub/claude-code.ts";
@@ -231,8 +233,7 @@ async function typed(claude: ClaudeCode, one: World, as: "passed" | "failed", { 
   givenBack(one, id);
 }
 /** What the harness reports of the test run that was typed last in a checkout. */
-function ended(one: World, worktree: string, as: "passed" | "failed"): void {
-  const last = testEntries(one, worktree).at(-1);
+function ended(one: World, worktree: string, as: "passed" | "failed", last = testEntries(one, worktree).at(-1)): void {
   if (last?.entry.kind !== "test-run-intended") throw new Error("the check was not known again");
   const report = as === "passed" ? { as } : { as, exitLine: "Exit code 1" };
   appendFileSync(keptAt(one, testRuns.place, { worktree }), `\n${write(testRuns, { ...last, at: nowish(), entry: { kind: "test-run-reported", ran: last.entry.command, state: last.entry.state, report } })}`);
@@ -348,6 +349,19 @@ describe("SUBMIT", () => {
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
   }, LIMIT);
 
+  test("a pass of another session counts once that session has shown a failure, whatever this one has shown", async () => {
+    const one = await prepared();
+    const ready = headOf(treeOf(one));
+    await using claude = open(one);
+    await typed(claude, one, "passed");
+    const { commit, base } = preparedOf(one);
+    const kept = keptAt(one, testRuns.place, { worktree: nameIn(madeAt(one, base, ready)) });
+    put(kept, readFileSync(kept, "utf8").replaceAll(SESSION, "another"));
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(notChecked(one, "no-evidence", ready), ["passing-test-run-needs-a-shown-failure", { commit, type: "false", shell: "not-shown" }]));
+    keepLines(one, [lineOf(at(2), SHOWN)], "another");
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit)));
+  }, LIMIT);
+
   test("a check that failed gives the task back once, and a later run that passes lands it", async () => {
     const one = await prepared();
     const ready = headOf(treeOf(one));
@@ -385,21 +399,26 @@ const NO_LANDING = ["task-ready", "landing-prepared", "landed", "landing-returne
 const recordOfT1 = ({ project }: World): string => join(project, ".bionic/docs/record/T1.md");
 const edited = (one: World, change: (text: string) => string): void => put(planAt(one), change(readFileSync(planAt(one), "utf8")));
 const TASK = (id: string, kind: string, files: string, { step = 4, artifact = "-" } = {}): string => `| ${id} | ${step} | ${kind} | Dig the pond | - | 30 | - | ${files} | ${artifact} |`;
-/** A finding of a review whose question fails, which a task is to mend. */
-const mendedBy = (one: World, task: typeof T1): readonly Entry[] => {
-  const [file, base] = [join(one.project, ".bionic/docs/record/review.md"), headOf(one.project)];
-  const commit = idOf("commit", committed(one.project, { "c.ts": "1\n" }));
+/** One reading of the structure of what was committed between two commits, each cause with the task that is to mend it, or null where nothing was decided of it. */
+const readAs = ({ project }: World, name: string, result: "pass" | "flag" | "fail", [base, commit]: readonly [Commit, Commit], ...causes: readonly (typeof T1 | null)[]): readonly Entry[] => {
+  const file = join(project, `.bionic/docs/record/${name}.md`);
   put(file, [
-    `reviewed: ${base}..${commit}`, "question: structure", "result: fail", "scope: whole", "causes: 1", "cause: 1 S2 on the pond", "met-by: 1 whoever swims", "by-mistake: 1 no", "sentence: 1 The pond leaks.",
-    "shown: 1 bun test a", "refutes: 1 AC-1.1", "finding: 1 a.ts:1 the edge", "",
+    `reviewed: ${base}..${commit}`, "question: structure", `result: ${result}`, "scope: whole", `causes: ${causes.length}`,
+    ...causes.flatMap((_, at) => [`cause: ${at + 1} S2 on the pond ${at + 1}`, `met-by: ${at + 1} whoever swims`, `by-mistake: ${at + 1} no`, `sentence: ${at + 1} The pond leaks.`, `shown: ${at + 1} bun test a`, `refutes: ${at + 1} AC-1.1`, `finding: ${at + 1} a.ts:${at + 1} the edge`]), "",
   ].join("\n"));
   const review = digestOf(new Uint8Array(readFileSync(file)));
   return [
-    { kind: "review-recorded", question: "structure", commit, reviewer: null, file, digest: review, result: "fail" },
-    { kind: "finding-recorded", review, finding: 1, cause: 1, severity: "high", reach: "likely", title: "the pond leaks" },
-    { kind: "cause-resolved", review, cause: 1, resolution: "fix", reason: "it leaks", task, direction: null },
+    { kind: "review-recorded", question: "structure", commit, reviewer: null, file, digest: review, result },
+    ...causes.flatMap((task, at): readonly Entry[] => [
+      { kind: "finding-recorded", review, finding: at + 1, cause: at + 1, severity: "high", reach: "likely", title: "the pond leaks" },
+      ...(task === null ? [] : [{ kind: "cause-resolved", review, cause: at + 1, resolution: "fix", reason: "it leaks", task, direction: null } as const]),
+    ]),
   ];
 };
+/** What was committed last on the working branch, for a review to read. */
+const dug = (one: World, file = "c.ts"): readonly [Commit, Commit] => [headOf(one.project), idOf("commit", committed(one.project, { [file]: "1\n" }))];
+/** A cause of a review whose question fails, which a task is to mend. */
+const mendedBy = (one: World, task: typeof T1): readonly Entry[] => readAs(one, "review", "fail", dug(one), task);
 const INSTRUCTION: Entry = { kind: "instruction-given", instruction: idOf("instruction", "I-1"), words: "dig it deeper", task: null, agent: null, direction: byTheCall("toolu_0"), own: null };
 
 describe("SUBMIT REFUSES", () => {
@@ -416,7 +435,9 @@ describe("SUBMIT REFUSES", () => {
     "a task nobody began": { given: { task: "T2" }, says: () => ["no-landing-of-task-not-at-work", { task: "T2", is: "pending" }] },
     "a task that was dropped": { then: (one) => keep(one, { kind: "task-dropped", task: T1, reason: "no pond", direction: null }), says: () => ["no-landing-of-task-not-at-work", { task: "T1", is: "dropped" }] },
     "the task that brings the work together, after the reviews": { step: 8, tasks: [TASK("T1", "integrate", "a.ts", { step: 8 })], says: () => ["no-landing-of-integration-task", { task: "T1" }] },
-    "other work after the reviews": { step: 8, says: () => ["no-landing-past-the-reviewed-head", { task: "T1", step: 8 }] },
+    "other work after the reviews, also where one failed whose cause another task is to mend": {
+      step: 8, tasks: [TASK("T1", "build", "a.ts"), TASK("T2", "build", "d.ts")], then: (world) => keep(world, ...mendedBy(world, T2)), says: () => ["no-landing-past-the-reviewed-head", { task: "T1", step: 8 }],
+    },
     "a place left open": {
       then: (one) => put(recordOfT1(one), "# T1\n\n## Open\n- fixed: the edge\n- the depth\n- ruled I-9: the width\n"),
       says: (one) => ["no-landing-with-open-places", { task: "T1", record: recordOfT1(one), open: ["the depth", "ruled I-9: the width"], unknown: ["I-9"] }],
@@ -458,8 +479,22 @@ describe("SUBMIT REFUSES", () => {
     }, LIMIT);
   }
 
-  test("other work after the reviews, and the fix of what a failed review found lands then too", async () => {
-    const one = atWork({ step: 8, then: (world) => keep(world, ...mendedBy(world, T1)) });
+  const FIXES: Readonly<Record<string, (one: World) => readonly Entry[]>> = {
+    "what a failed review found": (one) => mendedBy(one, T1),
+    "a failed review that a later one with no cause did not confirm, as it read none of the other fixes": (one) => {
+      const read = dug(one);
+      const [, commit] = dug(one, "d.ts");
+      return [...readAs(one, "first", "fail", read, T1, T2), started(T2, null), { kind: "landed", task: T2, commit, how: "queue" }, ...readAs(one, "second", "flag", read)];
+    },
+    "a review that is recorded as passed and has a cause that is to be mended": (one) => readAs(one, "review", "pass", dug(one), T1),
+    "a cause that a later review says again, as what was decided of it holds on": (one) => { const read = dug(one); return [...readAs(one, "first", "fail", read, T1), ...readAs(one, "second", "fail", read, null, null)]; },
+    "a cause the task was linked to afterwards": (one) => {
+      const read = readAs(one, "review", "fail", dug(one), null);
+      return [...read, ...read.flatMap((entry) => (entry.kind === "review-recorded" ? [{ kind: "cause-linked", review: entry.digest, cause: 1, task: T1 } as const] : []))];
+    },
+  };
+  for (const [what, recorded] of Object.entries(FIXES)) test(`other work after the reviews, and the fix of ${what} lands then too`, async () => {
+    const one = atWork({ step: 8, tasks: [TASK("T1", "build", "a.ts"), TASK("T2", "build", "d.ts")], then: (world) => keep(world, ...recorded(world)) });
     put(recordOfT1(one), "# T1\n\nclass: what leaks\nplanted: the other edge\n");
     await using claude = open(one);
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(headOf(one.project))));
@@ -537,14 +572,23 @@ describe("SUBMIT REFUSES", () => {
     }, LIMIT);
   }
 
-  test("a move while tests of this turn run in the folder that has the branch", async () => {
+  test("a move while tests of this turn run in the folder that has the branch, until their end is reported", async () => {
     const one = atWork({ configuration: `regression-command: ${TESTS}\n` });
     appendFileSync(keptAt(one, sessionRecord.place, { session: SESSION }), `\n${lineOf(nowish(), { kind: "turn-started", turn: 1 })}`);
     const before = headOf(one.project);
     await using claude = open(one);
     await heardOf(claude, one, TESTS);
+    const own = testEntries(one, "main-checkout").at(-1);
+    if (own === undefined) throw new Error("the test run was not kept");
+    // One of another session and one of an earlier turn, of which nobody knows an end, hold nothing.
+    for (const [call, other] of [["toolu_2", { session: idOf("session", "another") }], ["toolu_3", { at: valueOf(timestampAt(Date.now() / 1000 - 3600)) }]] as const) {
+      appendFileSync(keptAt(one, testRuns.place, { worktree: "main-checkout" }), `\n${write(testRuns, { ...own, ...other, call: idOf("tool-call", call) })}`);
+    }
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-move-under-a-test-run", { task: "T1", branch: "work", folder: one.project, running: [TESTS] }]));
     expect(headOf(one.project)).toBe(before);
+    ended(one, "main-checkout", "failed", own);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result.text).toContain("T1 landed");
+    expect(headOf(one.project)).not.toBe(before);
   }, LIMIT);
 
   test("a session that directs no run, which may not call it", async () => {
@@ -833,8 +877,8 @@ describe("SUBMIT A RECORD", () => {
     }, LIMIT);
   }
 
-  test("where the plan names no artifact, the record is the one among its files, and neither its progress nor the judgment calls are one", async () => {
-    const one = ofARecord("doc", { artifact: "-", files: `record/T1.progress.md, ${POND_PAGE}, record/assumptions.md` });
+  test("where the plan names no artifact, the record is the one among its files, and neither its progress, the judgment calls nor a log are one", async () => {
+    const one = ofARecord("doc", { artifact: "-", files: `record/T1.progress.md, ${POND_PAGE}, record/assumptions.md, record/T1-tests.log` });
     const { answer, entry } = landedAt(one);
     await using claude = open(one);
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(answer);

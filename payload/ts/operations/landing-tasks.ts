@@ -8,10 +8,12 @@ import type { AgentEntry, TaskWorktree } from "../domain/agents/types.ts";
 import type { Brought } from "../domain/agents/worktrees.ts";
 import { CHANGELOG, listedIn } from "../domain/close-out/list-of-changes.ts";
 import type { EvidenceFile } from "../domain/evidence/rules.ts";
+import { questionNow } from "../domain/evidence/reviews.ts";
 import { headState } from "../domain/evidence/test-runs.ts";
 import { taskRecordIn } from "../domain/landing/task-record.ts";
 import type { Goal, Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import type { Refusal } from "../domain/declared.ts";
+import { tasksOf } from "../domain/report/open-questions.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
@@ -75,11 +77,9 @@ export async function standingOf({ under, read: { plan } }: AtWork): Promise<Sta
   const agents = agentsHeld([session, ...await otherSessionsOf(session.session, store)]).flatMap(({ entry }) => (entry.run === run.run ? [entry] : []));
   return { ...await followedBranchOf(under, plan, agents), agents };
 }
-/** Whether a task mends what a review found whose question fails as it stands now. Of several readings of a question it is the last one with something to mend that fails. */
-export function answersAFailedReview(task: TaskId, { resolutions, causeLinks, reviews }: RunState, { atStart: { questions } }: Standing): boolean {
-  const failing = new Set([...questions].flatMap(([question, { is }]) => (is === "failing" ? reviews.findLast((one) => one.question === question && one.result !== "pass")?.file ?? [] : [])));
-  return [...resolutions, ...causeLinks].some((one) => one.task === task && reviews.some(({ digest, file }) => digest === one.review && failing.has(file)));
-}
+/** Whether a task mends a cause of a reading by which its question fails as it stands now. */
+export const answersAFailedReview = (task: TaskId, run: RunState, { reviewed }: Standing): boolean =>
+  reviewed.map(questionNow).some((state) => state.is === "failing" && state.by.causes.some((cause) => tasksOf(cause, state.by.file, run).includes(task)));
 /** Whether the branch the release goes into was seen to hold the head. */
 export const isMerged = async ({ under: { begun }, read: { plan } }: AtWork, head: Commit | null): Promise<boolean> =>
   head !== null && (await mergeOf({ main: begun.project, head, integration: plan.header.integrationBranch })) === "seen";
@@ -134,13 +134,6 @@ export async function broughtBy(project: string, { branch, commit, head }: { rea
 
 // ---- a task that leaves a record alone
 
-/** Beside its record a task keeps its progress, and the run its judgment calls, and neither shows that the work was done. */
-const SHOWS_NOTHING = /(?:\.progress\.md|(?:^|\/)assumptions\.md)$/;
-/** The records among the files of a task, as the plan names them. */
-export function recordsAmong({ files }: Pick<Task, "files">, at: AtWork): readonly string[] {
-  const records = recordFolders(at);
-  return files.flatMap(({ path }) => (!SHOWS_NOTHING.test(path) && placeOf(path, at).startsWith(`${records}/`) ? [path] : []));
-}
 /** The folder that holds the record folder of each run. */
 const recordFolders = ({ under: { begun } }: AtWork): string => pathIn(documentsOf({ main: begun.project }), "record");
 /** A record as evidence of its task. */

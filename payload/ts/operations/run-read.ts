@@ -193,7 +193,7 @@ export interface FullTestRuns {
   readonly nothing: ShowsNothing | null;
 }
 /** Whether a run was begun in the turn the session is in and was not reported. One goes on only as long as its turn does. */
-const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "turnBeganAt">, one: TestRun): boolean =>
+export const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "turnBeganAt">, one: TestRun): boolean =>
   session.turn !== null && one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt;
 export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
   const { run } = under;
@@ -216,8 +216,12 @@ export async function fullTestRunsIn(under: RunUnderWay, command: string | null,
 export async function madeRunsOf({ session, store }: Pick<RunUnderWay, "session" | "store">, isAskedFor: (typed: string) => boolean): Promise<readonly MadeTestRun[]> {
   const all = (await Promise.all((await idsKept(testRuns.place, store)).map(async (worktree) => testRunsOf(worktree, await recordAt(testRuns, { worktree }, store, failsOnUnread))))).flat();
   const own = all.filter(({ intended }) => isAskedFor(intended.command)).toSorted((one, other) => secondsBetween(other.reported?.at ?? other.intended.at, one.reported?.at ?? one.intended.at));
-  const shown = await valuesOf(own.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
-  return own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
+  return withWhatWasShown(own, { session, store });
+}
+/** These runs, each with whether its session's shell has shown a failure. */
+export async function withWhatWasShown(runs: readonly TestRun[], { session, store }: Pick<RunUnderWay, "session" | "store">): Promise<readonly MadeTestRun[]> {
+  const shown = await valuesOf(runs.map((one) => one.session), async (id) => shownFailure(id === session.session ? session : await sessionOf(id, store)));
+  return runs.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
 }
 
 // ---- the working branch a run follows
