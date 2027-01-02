@@ -65,8 +65,8 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
 
 /** The one line of the status report, and each question with what it holds back. */
 async function reportOf(run: RunName, { session, now, store }: Pick<ToRead, "session" | "now" | "store">): Promise<{ readonly line: string; readonly questions: readonly string[] }> {
-  const { stands, sheet, words } = await readReport({ recorded: await recordedRun(run, now, store), session, now, store });
-  return { line: statusLine(stands, sheet, words), questions: sheet.questions.map((question) => heldQuestionSaid(question, words)) };
+  const { stands, sheet, words, lacks } = await readReport({ recorded: await recordedRun(run, now, store), session, now, store });
+  return { line: statusLine(stands, sheet, words, lacks), questions: sheet.questions.map((question) => heldQuestionSaid(question, words)) };
 }
 
 /** As a person in the project's folder names it. */

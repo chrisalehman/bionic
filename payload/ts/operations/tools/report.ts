@@ -38,7 +38,7 @@ import { type Lack, lackSaid, type ReportWords, sheetSaid, standsSaid, statusLin
 import { localTime } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
 import { readKept, type Store } from "../../system/store.ts";
-import type { Called, Said, ToolAnswer } from "../caller.ts";
+import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { designOf, documentAt, listsOnPlan, planOfRun, pointedFrom } from "../plan-written.ts";
@@ -57,13 +57,14 @@ export async function reportStatus({ line }: { readonly line: boolean }, called:
   if (!of.ok) return of.error;
   const { recorded } = of.value;
   const made = await tried(readReport({ recorded, session: called.caller.session, now: called.clock.now(), store: called.store }));
-  if (!made.ok) return { did: false, says: [{ message: "report-not-made", facts: { run: recorded.state.run, why: made.error } }] };
+  if (!made.ok) return not({ message: "report-not-made", facts: { run: recorded.state.run, why: made.error } });
   const { stands, sheet, words, lacks, needs, uncounted, purpose } = made.value;
-  if (line) return { did: true, says: [{ message: "report-in-one-line", facts: { lines: [statusLine(stands, sheet, words)] } }] };
+  if (line) return did({ message: "report-in-one-line", facts: { lines: [statusLine(stands, sheet, words, lacks)] } });
   const says: Said[] = [{ message: "report-stands", facts: { lines: standsSaid(stands, purpose, words) } }];
   if (needs !== null) says.push({ message: "report-needs", facts: { step: needs.step, asked: needs.asked, missing: needs.lacks.length } }, ...needs.lacks, ...needs.faults);
   says.push(...uncounted, { message: "report-figures", facts: { lines: sheetSaid(sheet, words) } });
-  return { did: true, says: lacks.length === 0 ? says : [...says, { message: "report-not-whole", facts: { lines: lacks.map((one) => lackSaid(one, words)) } }] };
+  if (lacks.length > 0) says.push({ message: "report-not-whole", facts: { lines: lacks.map((one) => lackSaid(one, words)) } });
+  return did(...says);
 }
 
 // ---- all that is read for it

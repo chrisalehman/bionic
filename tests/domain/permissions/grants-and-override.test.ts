@@ -96,7 +96,7 @@ describe("the tools each caller is let through to", () => {
   test("the orchestrator to all, an agent to those for anyone and its own two, another session to what touches no run", () => {
     expect(through(ORCHESTRATOR)).toBe(TOOL_NAMES.length);
     expect([through(AGENT), through(AGENT, { agent: "builder" }), through(UNLISTED, { agent: "builder", task: "T3" })]).toEqual([43, 45, 43]);
-    expect([through(OTHER), through(null)]).toEqual([32 + 7 + 2, 32 + 7]);
+    expect([through(OTHER), through(null)]).toEqual([32 + 7 + 3, 32 + 7]);
   });
   test("an agent whose entry has no name and no task has nothing of its own, and one that names another's beside its own asks for both", () => {
     expect(through(AGENT, { agent: "builder", task: "T4" })).toBe(43);

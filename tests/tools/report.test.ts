@@ -168,6 +168,7 @@ describe("a run at work", () => {
     const text = await statusOf(one);
     expect(text).toMatch(/could not read all of it[^]*- the plan has 1 fault, /);
     expect(told(text, "Tasks (")[0]).toBe("Tasks (3):");
+    expect(await statusOf(one, { line: true })).toMatch(/ · not all of it could be read$/);
     expect(text).toMatch(/the plan it is judged by has one fault, told with this[^]*no-kind/);
   }, LIMIT);
 });

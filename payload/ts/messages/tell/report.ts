@@ -306,8 +306,8 @@ export const sheetSaid = (sheet: RunSheet, words: ReportWords): readonly string[
 
 // ---- in one line
 
-/** Where the run stands, as one line: how much is done, who is owed an answer, and when it ends. */
-export function statusLine({ run, queue, fullTestRunDue }: StatusReport, { landed, left, questions, expectedEnd, time: { turnEnds } }: RunSheet, { when }: ReportWords): string {
+/** Where the run stands, as one line: how much is done, who is owed an answer, when it ends, and whether anything of it could not be read. */
+export function statusLine({ run, queue, fullTestRunDue }: StatusReport, { landed, left, questions, expectedEnd, time: { turnEnds } }: RunSheet, { when }: ReportWords, lacks: readonly Lack[]): string {
   const onThePrincipal = questions.filter(({ wait }) => wait.waitsOn === "principal").length;
   const end = expectedEnd.is === "ended" ? `ended ${when(expectedEnd.at)}` : expectedEnd.is === "expected" ? `expected to end ${when(expectedEnd.at)}` : "no end expected yet";
   const [first] = queue;
@@ -316,5 +316,6 @@ export function statusLine({ run, queue, fullTestRunDue }: StatusReport, { lande
     ...(turnEnds.all === 0 ? [] : [`ends of turns out of time: ${turnEnds.late} of ${turnEnds.all}`]),
     ...(first === undefined ? [] : [`${first.task} lands next, ${queue.length - 1} behind it`]),
     ...(fullTestRunDue.due === true ? ["a full test run is due"] : []),
+    ...(lacks.length === 0 ? [] : ["not all of it could be read"]),
   ].join(" · ");
 }
