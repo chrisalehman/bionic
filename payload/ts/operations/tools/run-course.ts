@@ -106,7 +106,7 @@ async function takeUp(run: RunState, by: TakingUp, page = ""): Promise<ToolAnswe
   const taken = await mayTakeUp(now.run, { ...by, put: null });
   if (taken.mayNot.length > 0) return not(...taken.mayNot);
   const waiting = await waitingIn(now.run, by);
-  return did(takenUp(now.run, { plan, page, waiting: waiting.ok ? waiting.value : [] }), ...(waiting.ok ? [] : [{ message: "waiting-not-known", facts: { fault: waiting.error } } as const]), ...toldOfUnread(taken.unread));
+  return did(takenUp(now.run, { plan, page, waiting: waiting.ok ? waiting.value : [] }), ...(waiting.ok ? [] : [{ message: "questions-not-known", facts: { run: run.run, fault: waiting.error } } as const]), ...toldOfUnread(taken.unread));
 }
 /** The questions that wait for the principal and for nothing else, or in words why that is not known. A run that is closed waits for nobody. */
 async function waitingIn(run: RunState, { session, store }: TakingUp): Promise<Result<readonly string[], string>> {

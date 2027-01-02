@@ -142,7 +142,7 @@ describe("run bind", () => {
     await using claude = inSession(where, ALONE);
     unlinkSync(join(where.project, OWN_PLAN));
     const { text, failed } = await call(claude, "run_bind", { plan: OWN_PLAN });
-    expect([failed, text]).toEqual([false, says(takenUp(where, PAYMENTS, OWN_PLAN).text, String(wordingOfMessage({ message: "waiting-not-known", facts: { fault: "the plan of the run payments was taken away while it was read" } })))]);
+    expect([failed, text]).toEqual([false, says(takenUp(where, PAYMENTS, OWN_PLAN).text, String(wordingOfMessage({ message: "questions-not-known", facts: { run: PAYMENTS, fault: "the plan of the run payments was taken away while it was read" } })))]);
     expect(lastOf(where)?.entry).toMatchObject({ kind: "orchestrator-named", session: ALONE });
   });
 
@@ -408,7 +408,9 @@ describe("run set", () => {
     expect(await call(claude, "run_set", { setting: "design", undo: true })).toEqual(refused({ rule: "setting-choice-stands-to-be-taken-back", facts: { setting: "design", standing: ["rigor"] } }));
     expect(await call(claude, "run_set", { setting: "rigor", undo: true })).toEqual(done({ message: "setting-taken-back", facts: { run: PAYMENTS, setting: "rigor", document: "plan", lines } }));
     expect(lastOf(where)?.entry).toMatchObject({ kind: "setting-withdrawn", setting: "rigor", direction: { how: "permission-prompt" } });
+    const then = entries(where);
     expect(await call(claude, "run_set", { setting: "rigor", undo: true })).toEqual(refused({ rule: "setting-choice-stands-to-be-taken-back", facts: { setting: "rigor", standing: [] } }));
+    expect(entries(where)).toEqual(then);
   });
 });
 
