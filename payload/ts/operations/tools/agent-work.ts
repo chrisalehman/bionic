@@ -1,0 +1,233 @@
+// What the tools on an agent's start and its work do: whether an agent can be started, the agents earlier sessions left and their takeover,
+// more time and more files for an agent, and whether an agent delivered what its brief asks.
+import { consult } from "../../core/consult.ts";
+import type { RunName, SessionId, TaskId } from "../../core/ids.ts";
+import { parseSpan } from "../../core/text/span.ts";
+import { secondsIn } from "../../core/time.ts";
+import { filesIn } from "../../domain/agents/brief-reader.ts";
+import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../../domain/agents/briefs.ts";
+import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
+import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
+import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
+import { readPlan } from "../../domain/plan/reader.ts";
+import { stateOfTask } from "../../domain/report/work.ts";
+import { callHasAnOpenRun, runOfACall } from "../../domain/run/rules.ts";
+import type { RunState } from "../../domain/run/types.ts";
+import { isAtWork } from "../../domain/steps/asked.ts";
+import { notKept } from "../../formats/change.ts";
+import { readEnvironment } from "../../system/environment.ts";
+import { agentNamed, agentsHeldBy } from "../agents-named.ts";
+import type { Called, ToolAnswer } from "../caller.ts";
+import { checkoutOf, projectOf } from "../checkout.ts";
+import { probedNow } from "../readiness.ts";
+import { runAskedAbout, runNamed, runsOf } from "../runs.ts";
+import { briefOf, deliveryNow } from "../seen.ts";
+import { addToSession, otherSessionsOf, sessionOf } from "../sessions.ts";
+
+type Says = ToolAnswer["says"];
+const did = (...says: Says): ToolAnswer => ({ did: true, says });
+const didNot = (...says: Says): ToolAnswer => ({ did: false, says });
+
+/** The folder of the project's main checkout. */
+function mainFolder(): string {
+  const project = projectOf(readEnvironment());
+  if (!project.ok) throw new Error(`${project.error.name} holds no whole path in the environment`);
+  return checkoutOf(project.value).main;
+}
+
+/** The sessions of which not every entry could be read, as they are told of. */
+const notReadTold = (sessions: ReadonlySet<SessionId>): Says => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
+interface AllSessions {
+  readonly session: SessionState;
+  readonly others: readonly SessionState[];
+  readonly notRead: ReadonlySet<SessionId>;
+}
+async function allSessions({ caller: { session: id }, store }: Pick<Called, "caller" | "store">): Promise<AllSessions> {
+  const notRead = new Set<SessionId>();
+  const [session, others] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store, (one) => notRead.add(one))]);
+  return { session, others, notRead };
+}
+
+// ---- whether an agent can be started
+
+/** What was found is recorded also where no agent can be started on it, for it takes the place of what was found before. */
+export async function checkReadiness(isDryRun: boolean, { call, caller: { session }, ...working }: Called): Promise<ToolAnswer> {
+  const probe = await probedNow({ session, project: mainFolder() }, working.store);
+  const fault = isDryRun ? null : notKept(await addToSession(session, probe, working, call));
+  const refusals = consult([noStartWhereNothingCanBeWritten] as const, { probe }, [], "never");
+  const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
+  if (refusals.length > 0 || fault !== null) return didNot(...refusals, ...notRecorded);
+  const { branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } = probe;
+  return did({ message: "readiness-seen", facts: { isRecorded: !isDryRun, branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } });
+}
+
+// ---- the agents earlier sessions left
+
+interface ByOthers extends Pick<AllSessions, "session" | "others"> {
+  /** The run this session directs. Null where it directs none. */
+  readonly run: RunState | null;
+}
+/** What is taken over and what is left. Where the task of a reader that has ended is still at work, nobody has registered its reading. */
+export function takenOver({ session, others, run }: ByOthers): ReturnType<typeof openAgentsTakenOver.decide> {
+  const waitsForIt = ({ run: of, task }: AgentEntry): boolean => run !== null && of === run.run && task !== null && isAtWork(stateOfTask(run, task).is);
+  const unregistered = new Set(agentsHeld([session, ...others]).flatMap(({ entry }) => (waitsForIt(entry) ? [entry.agentCall] : [])));
+  return openAgentsTakenOver.decide({ session, others, run: run?.run ?? null, unregistered });
+}
+
+interface Adoption {
+  readonly isDryRun: boolean;
+  readonly why: string | null;
+}
+export async function adopt({ isDryRun, why }: Adoption, called: Called): Promise<ToolAnswer> {
+  const { call, caller: { session: id }, ...working } = called;
+  const [{ session, others, notRead }, { runs, unread }] = await Promise.all([allSessions(called), runsOf(called.store)]);
+  const refusals = consult([noWorkInInactiveSession] as const, { session }, [], "never");
+  if (refusals.length > 0) return didNot(...refusals);
+
+  // A session with no run takes the agents of every run, so that it has none must be known.
+  const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
+  if (of.found === "several") return didNot(...consult([callHasAnOpenRun] as const, { of, runs }, [], "never"));
+  if (of.found === "none" && unread.length > 0) return didNot({ message: "runs-not-read", facts: { runs: unread } });
+  const { take, leave } = takenOver({ session, others, run: of.found === "one" ? runs.find(({ run }) => run === of.run) ?? null : null });
+
+  const taken: HeldAgent[] = [];
+  const faults: Says[number][] = [];
+  for (const one of take) {
+    const fault = isDryRun ? null : notKept(await addToSession(id, { kind: "agent-adopted", agentCall: one.entry.agentCall, from: one.holder, reason: why }, working, call));
+    if (fault === null) taken.push(one);
+    else faults.push({ message: "agent-not-taken-over", facts: { agent: agentName(one.entry), from: one.holder, fault } });
+  }
+  // Another session may have taken one in the same moment, and only the records say which of the two has it.
+  const after = isDryRun ? null : await allSessions(called);
+  const holders = new Map(after === null ? [] : agentsHeld([after.session, ...after.others]).map(({ entry, holder }) => [entry.agentCall, holder]));
+  const main = mainFolder();
+  const told = await Promise.all(taken.map((one) => takeoverTold(one, holders.get(one.entry.agentCall) ?? id, { isDryRun, session: id, main, called })));
+  const says: Says = [
+    ...told.flat(), ...faults,
+    ...leave.map(({ entry, holder, because }) => ({ message: "agent-left-to-others", facts: { agent: agentName(entry), role: entry.role, from: holder, because, run: entry.run } }) as const),
+  ];
+  return { did: faults.length === 0, says: [...(says.length === 0 ? [{ message: "nothing-to-take-over", facts: {} } as const] : says), ...notReadTold(notRead)] };
+}
+interface InAdoption {
+  readonly isDryRun: boolean;
+  readonly session: SessionId;
+  readonly main: string;
+  readonly called: Called;
+}
+async function takeoverTold({ entry, holder: from }: HeldAgent, by: SessionId, { isDryRun, session, main, called }: InAdoption): Promise<Says> {
+  const [agent, { role, task, name, joined }] = [agentName(entry), entry];
+  if (by !== session) return [{ message: "agent-taken-by-another", facts: { agent, by } }];
+  if (joined === null) throw new Error(`${agent} was taken over though its id is not known`);
+  return [{ message: "agent-taken-over", facts: { isDryRun, agent, role, task, from, id: joined.agent, address: name ?? joined.agent } }, await deliveryTold(entry, main, called)];
+}
+
+// ---- what an agent delivered
+
+/** What is said of an agent's delivery, as the disk has it now. */
+async function deliveryTold(entry: AgentEntry, project: string, { clock, store }: Pick<Called, "clock" | "store">): Promise<Says[number]> {
+  const { state, task } = entry;
+  const of = { agent: agentName(entry), task, closed: "at" in state ? { how: state.is, at: state.at } : null };
+  const brief = await briefOf(entry, store);
+  if (brief === null) {
+    const lastSign = "at" in state ? state.at : entry.joined?.at ?? entry.at;
+    return { message: "agent-delivery", facts: { ...of, is: entry.brief === null ? "no-brief" : "brief-not-read", artifact: "", because: null, why: "", progress: null, lastSign } };
+  }
+  const { delivery, lastSign } = await deliveryNow({ entry, brief, project, now: clock.now(), turnHasJustEnded: false });
+  return {
+    message: "agent-delivery",
+    facts: {
+      ...of, is: delivery.is, artifact: "artifact" in delivery ? delivery.artifact ?? "" : "", because: "because" in delivery ? delivery.because : null,
+      why: "why" in delivery ? delivery.why : "", progress: brief.progress, lastSign,
+    },
+  };
+}
+
+interface AgentsOfRun {
+  readonly run: RunState;
+  /** Whichever session holds them. */
+  readonly agents: readonly AgentEntry[];
+  readonly notRead: Says;
+}
+/** The agents of the run a call is about, or what is answered where nothing can be said of it. */
+async function agentsAskedAbout(called: Called): Promise<AgentsOfRun | ToolAnswer> {
+  const about = await runAskedAbout(called);
+  if (!about.ok) return about.error;
+  const { session, others, notRead } = await allSessions(called);
+  const { run } = about.value;
+  return { run, agents: agentsHeld([session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run), notRead: notReadTold(notRead) };
+}
+const notOfRun = (given: string, { run: { run }, agents, notRead }: AgentsOfRun): ToolAnswer => didNot({ message: "agent-not-of-run", facts: { agent: given, run, agents: agents.map(agentName) } }, ...notRead);
+
+export async function checkDelivery(given: string | null, called: Called): Promise<ToolAnswer> {
+  const asked = await agentsAskedAbout(called);
+  if ("says" in asked) return asked;
+  const { run: { run }, agents, notRead } = asked;
+  const one = given === null ? null : agentNamed(given, agents);
+  if (given !== null && one === null) return notOfRun(given, asked);
+  const main = mainFolder();
+  const told = await Promise.all((one === null ? agents : [one]).map((entry) => deliveryTold(entry, main, called)));
+  return did(...(told.length === 0 ? [{ message: "run-without-agents", facts: { run } } as const] : told), ...notRead);
+}
+
+// ---- more time
+
+const TIME_RULES = [noWorkInInactiveSession, noChangeToUnlistedAgent] as const;
+
+interface MoreTime {
+  readonly agent: string;
+  readonly why: string;
+  /** A span of time in words. Null where the time it had begins again. */
+  readonly to: string | null;
+}
+export async function extend({ agent: given, why, to }: MoreTime, { call, caller: { session: id }, ...working }: Called): Promise<ToolAnswer> {
+  const { session, agents } = await agentsHeldBy(id, working.store);
+  const entry = agentNamed(given, agents);
+  const refusals = consult(TIME_RULES, { session, given, entry }, [], "at-first-refusal");
+  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+
+  const span = to === null ? null : parseSpan(to);
+  if (span?.ok === false) throw new Error(`${to} was taken for a span of time and is none`);
+  const minutes = span === null ? null : Math.ceil(span.value / secondsIn(0, 1, 0));
+  const { agentCall } = entry;
+  const [agent, wasOpened] = [agentName(entry), !isOpen(entry)];
+  const notOpened = wasOpened ? notKept(await addToSession(id, { kind: "agent-entry-opened-again", agentCall }, working, call)) : null;
+  if (notOpened !== null) return didNot({ message: "agent-not-opened", facts: { agent, fault: notOpened } });
+  const fault = notKept(await addToSession(id, { kind: "agent-time-extended", agentCall, minutes, reason: why }, working, call));
+  if (fault !== null) return didNot({ message: "agent-not-given-time", facts: { agent, wasOpened, fault } });
+  return did({ message: "agent-given-time", facts: { agent, minutes, wasOpened, why } });
+}
+
+// ---- more files
+
+/** In the order a call is judged: whether it names paths is asked before whose they are to be. */
+const FILE_RULES = [noWorkInInactiveSession, noAddedFilesNotUnderstood, noFilesForTaskNotStarted, noChangeToUnlistedAgent, noFilesForClosedEntry, noFilesAlreadyHeld] as const;
+
+interface MoreFiles {
+  readonly agent: string;
+  readonly files: readonly string[];
+  readonly why: string;
+}
+export async function addFiles({ agent: given, files: named, why }: MoreFiles, { call, caller: { session: id, run }, ...working }: Called): Promise<ToolAnswer> {
+  const { store } = working;
+  const { session, agents } = await agentsHeldBy(id, store);
+  const entry = agentNamed(given, agents);
+  const [brief, task] = entry === null ? [null, await taskNotStarted(given, run, agents, store)] : [await briefOf(entry, store), null];
+  const { paths, notPaths } = filesIn(named);
+  const briefed = brief?.files ?? [];
+  const refusals = consult(FILE_RULES, { session, notPaths, task, given, entry, briefed, files: paths }, [], "at-first-refusal");
+  if (refusals.length > 0 || entry === null) return didNot(...refusals);
+
+  const held = [...new Set([...briefed, ...filesAdded(entry)])];
+  const added = paths.filter((file) => !held.includes(file));
+  const agent = agentName(entry);
+  const fault = notKept(await addToSession(id, { kind: "agent-files-added", agentCall: entry.agentCall, files: added, reason: why }, working, call));
+  if (fault !== null) return didNot({ message: "agent-not-given-files", facts: { agent, files: added, fault } });
+  return did({ message: "agent-given-files", facts: { agent, added, all: [...held, ...added], isBriefRead: entry.brief === null || brief !== null, why } });
+}
+/** The task of the run's plan that is named, where this session holds no agent for it. A plan that cannot be read names none. */
+async function taskNotStarted(given: string, run: RunName | null, agents: readonly AgentEntry[], store: Called["store"]): Promise<TaskId | null> {
+  const found = run === null ? null : await runNamed(run, store);
+  if (found?.is !== "read" || found.plan === null || agents.some(({ task }) => task === given)) return null;
+  const reading = readPlan(found.plan);
+  return [...(reading.valid ? reading.plan : reading.sound).tasks.keys()].find((task) => task === given) ?? null;
+}
