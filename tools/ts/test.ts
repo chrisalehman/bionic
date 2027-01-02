@@ -82,8 +82,8 @@ const HOLDS = "a count is of every program started on the machine during the run
 export const SHELL_SUITE: Cost & { readonly where: string } = {
   seconds: 2_551, starts: 8_118_058, where: "on the 24GB Mac on 2 January 2027, outside the sandbox and without the one file that is run on its own for its times",
 };
-/** Two files at a time: some tests are held to a time, and with more at once they go over it. */
-export const IN_SANDBOX: readonly string[] = [process.execPath, join(ROOT, "tools/ts/sandbox.ts"), "bun", "test", "--parallel=2"];
+/** One file at a time: the recorder puts its worlds at the same places of the run's folder each time, so of two files at once one would take the other's. */
+export const IN_SANDBOX: readonly string[] = [process.execPath, join(ROOT, "tools/ts/sandbox.ts"), "bun", "test"];
 export const EVERY_TEST: readonly string[] = [...IN_SANDBOX, "./tests/"];
 
 /** What Bun says last of a run, or null where the run did not come to that. */

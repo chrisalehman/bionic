@@ -28,8 +28,7 @@ describe("ALL", () => {
   test("it is the script `test`, it runs every test file, and it starts them in the sandbox", async () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { readonly scripts: Readonly<Record<string, string>> };
     expect(scripts["test"]).toBe('"$npm_execpath" tools/ts/test.ts');
-    expect(IN_SANDBOX.slice(1, 4)).toEqual([join(ROOT, "tools/ts/sandbox.ts"), "bun", "test"]);
-    expect(IN_SANDBOX[4]).toBe("--parallel=2");
+    expect(IN_SANDBOX.slice(1)).toEqual([join(ROOT, "tools/ts/sandbox.ts"), "bun", "test"]);
     expect(EVERY_TEST).toEqual([...IN_SANDBOX, "./tests/"]);
     const asked = testsOf(`test("where", () => { expect(process.env["BIONIC_SANDBOX_KEEP"]).toBeString(); expect(process.cwd()).toBe(${JSON.stringify(ROOT)}); });`);
     expect(await run(calls(), asked)).toEqual([0, "test: 1 passed, 0 failed, 0 not run, in 1 files", []]);
