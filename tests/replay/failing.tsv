@@ -90,7 +90,6 @@ canonical-sdlc-evidence-gate	101	before a shell command	refused by no-commit-by-
 canonical-sdlc-evidence-gate	102	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	103	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	104	before a shell command	none -> refused by work-has-a-branch-and-a-base
-canonical-sdlc-evidence-gate	108	before a shell command	refused by no-landing-of-unadmitted-commit, override-is-offered, step-of-a-commit -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-evidence-gate	110	before a shell command	none -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-governing-skill	105	before a file write	none -> refused by setting-choice-is-recorded
 canonical-sdlc-governing-skill	127	before a file write	refused by override-is-offered -> refused by task-has-an-id-of-its-own

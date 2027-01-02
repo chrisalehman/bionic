@@ -602,6 +602,7 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   hand: (line, run) => {
     const what = line.get("what") ?? "";
     if (what === "bypass") return run.say({ kind: "manual-action", action: words(run, line.get("act")), reason: words(run, line.get("why")) });
+    if (what === "commit-unjudged") return run.say({ kind: "commit-not-admitted", commit: commitOf(line.get("commit")) });
     if (what === "extend") {
       const { call } = run.agent(line.get("name")) ?? lost("line that names an agent of no list");
       return run.saySession({ kind: "agent-time-extended", agentCall: call, minutes: null, reason: words(run, line.get("why")) });

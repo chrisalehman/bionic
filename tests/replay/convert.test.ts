@@ -164,6 +164,7 @@ describe("CONVERT", () => {
       ["ev=returned|row=T1|why=red|detail=two fail", [{ kind: "landing-returned", task: "T1", reason: "red · two fail" }]],
       ["ev=opinion|id=o1|form=plan|answer=object", [{ kind: "opinion-asked", opinion: "o1", question: "plan", documents: [] }, { kind: "opinion-given", opinion: "o1", result: "objects", file: null }]],
       ["ev=hand|what=bypass|act=push|why=the wall was late", [{ kind: "manual-action", action: "push", reason: "the wall was late" }]],
+      [`ev=hand|what=commit-unjudged|act=no wall admitted the call that made it|commit=${COMMIT}|tool_use_id=toolu_1`, [{ kind: "commit-not-admitted", commit: COMMIT }]],
       [`ev=proof|kind=criterion|ac=AC-1.1|head=${COMMIT}|evidence=record/review.md`, [{ kind: "evidence-recorded", step: 0, name: "criterion", value: "AC-1.1", failed: [], commit: COMMIT, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
       [`ev=proof|kind=regression|rc=1|head=${COMMIT}`, [{ kind: "evidence-recorded", step: 0, name: "full-test-run", value: "failed", failed: [], commit: COMMIT, file: null }]],
       [`ev=proof|kind=walk|head=${COMMIT}|evidence=record/review.md`, [{ kind: "walk-recorded", criteria: [], environments: [], commit: COMMIT, passed: true, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
