@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
-import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
@@ -278,6 +278,17 @@ describe("approval record", () => {
     await using claude = session(where);
     await expectRefusedBefore(claude, "approval_record", { name: "deploy-window", undo: true }, ruled("approval-stands-to-be-taken-back", { of: "deploy-window", standing: [] }));
     expect(inRun(where, "approval-given", "approval-withdrawn")).toEqual([early]);
+  }, LIMIT);
+  test("where the record can be written no more, it is said that taking an approval back was not recorded", async () => {
+    const where = runToApprove();
+    await using claude = session(where);
+    await approve(claude, "step1");
+    const file = keptAt(where, runRecord.place, { run: RUN });
+    chmodSync(file, 0o400);
+    const [words, failed] = answerOf(await record(claude, "step1", { undo: true }));
+    chmodSync(file, 0o600);
+    expect([failed, words.startsWith(message("approval-not-recorded", { of: "step1", what: "taken-back", fault: "§" }).split("§")[0] ?? "-")]).toEqual([true, true]);
+    expect([inRun(where, "approval-given").length, inRun(where, "approval-withdrawn")]).toEqual([1, []]);
   }, LIMIT);
   test("where no copy of the text can be kept nothing is approved, and the question waits on", async () => {
     const where = runToApprove();

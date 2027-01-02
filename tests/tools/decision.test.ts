@@ -114,6 +114,12 @@ describe("decision put", () => {
     const [words] = await putOf(claude, { decision: "D2", again: true });
     expect(words).toContain("Round 2: its ruling is undone.");
   }, LIMIT);
+  test("one that holds no work is put again as one that holds none", async () => {
+    const where = runToApprove();
+    await using claude = session(where);
+    expect([(await putOf(claude, ofYesOrNo()))[1], (await putOf(claude, { decision: "D2", again: true }))[1]]).toEqual([false, false]);
+    expect(inRun(where, "decision-put").map((one) => one.whole?.holds)).toEqual([[], []]);
+  }, LIMIT);
   test("one that was never put, or whose words the record does not hold, is not put again", async () => {
     const where = runToApprove([{ kind: "decision-put", decision: D(4), question: "Old", options: ["a", "b"], recommended: null, whole: null }]);
     await using claude = session(where);
@@ -170,11 +176,13 @@ describe("decision put", () => {
   test("an answer adopts the change to the plan that was put as an amendment, and the record keeps which", async () => {
     const where = runToApprove();
     await using claude = session(where);
+    const given = between({ grants: [{ what: "plan", answer: 1 }] });
     await answer(claude, "approval_request", { name: "plan" });
+    // The plan itself was put, which is no change of it.
+    expect(offered(await putOf(claude, given)).answer).toEqual(not(ruled("granted-plan-change-was-shown", { decision: "D2" })));
     await call(claude, "approval_record", { name: "plan" });
     put(planAt(where), planText(headOf(where)).replace("| 30 |", "| 45 |"));
     expect((await answer(claude, "approval_request", { name: "plan", amend: true, why: "it is deeper" }))[1]).toBe(false);
-    const given = between({ grants: [{ what: "plan", answer: 1 }] });
     const [words, failed] = await putOf(claude, given);
     expect([failed, words.includes("- A yes also grants: the change to the plan\n"), words.includes("- A yes also grants: nothing\n")]).toEqual([false, true, true]);
     expect(inRun(where, "decision-put")[0]?.whole?.grants).toEqual([{ what: "plan", answer: 1, shown: digestAt(planAt(where)) }]);
