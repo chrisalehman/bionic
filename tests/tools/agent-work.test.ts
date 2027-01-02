@@ -471,6 +471,8 @@ describe("agent add-files", () => {
     await using claude = inSession(one, SESSION);
     const [words, failed] = await answer(claude, "agent_add-files", given("digger", "b.ts"));
     expect([failed, words.startsWith("bionic: the entry of agent digger is closed (ended, at")]).toEqual([true, true]);
+    // An override may have the same call carried out after all, so a refused one has given nothing.
+    expect<unknown>(kept(one, ADDED)).toEqual([]);
     await answer(claude, "agent_extend", { agent: "digger", why });
     expect(await answer(claude, "agent_add-files", given("digger", "b.ts"))).toEqual(gave("digger", ["b.ts"], ["b.ts"]));
   }, LIMIT);
@@ -631,7 +633,7 @@ describe("agent rule", () => {
     start(one, "digger", { id: null });
     start(one, "filler", { id: null, task: "T2" });
     await using claude = inSession(one, SESSION);
-    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(not(message("agent-not-reached", { agent: "digger" })));
+    expect(await answer(claude, "agent_rule", { agent: "digger", ...RULED })).toEqual(not(ruled("no-ruling-for-agent-not-reached", { agent: "digger" })));
     expect([given(one), opinions(one)]).toEqual([[], []]);
     expect(await answer(claude, "agent_rule", { agent: "filler", ...RULED })).toEqual(done(UNASKED, toldOf("filler", "I1", { task: "T2" })));
   }, LIMIT);
@@ -653,6 +655,22 @@ describe("agent rule", () => {
     expect(answerOf(yes)).toEqual(done(toldOf("digger", "I1", { task: "T1", byPrincipal: true })));
     expect(given(one)).toEqual([instruction("I1", { ...T1, own: null, direction: { how: "permission-prompt", call: idOf("tool-call", yes.id) } })]);
     expect(opinions(one)).toEqual([]);
+  }, LIMIT);
+  test("the principal is not asked for a yes to what would be refused: an agent on no list, one that is not reached, and one of a run that is closed", async () => {
+    const one = underWay();
+    start(one, "digger", { id: null });
+    start(one, "stranger", { task: "T1", run: "refunds" });
+    await using claude = inSession(one, SESSION);
+    const asked = async (agent: string): Promise<readonly unknown[]> => {
+      const { heard } = await before(claude, "agent_rule", { agent, ...RULED, byPrincipal: true });
+      return [heard.decision, heard.reasons];
+    };
+    expect(await asked("nobody")).toEqual(["refused", [ruled("no-change-to-unlisted-agent", { agent: "nobody" })]]);
+    expect(await asked("digger")).toEqual(["refused", [ruled("no-ruling-for-agent-not-reached", { agent: "digger" })]]);
+    expect(await asked("stranger")).toEqual(["refused", [ruled("call-has-an-open-run", { why: "none", runs: ["refunds"] })]]);
+    start(one, "filler", { task: "T1" });
+    expect((await asked("filler"))[0]).toBe("asked");
+    expect(given(one)).toEqual([]);
   }, LIMIT);
   test("what is promised is what happens: the agent is shown it as it commits", async () => {
     const one = underWay();

@@ -465,6 +465,10 @@ describe("the start of an agent", () => {
 describe("the work of an agent", () => {
   rule(declared.noChangeToUnlistedAgent, wordings["no-change-to-unlisted-agent"],
     [["a change to an agent that is not on the list", { given: "a9", entry: null }, { agent: "a9" }, ["a9", "take"]]], [["a change to one that is", { given: "a1", entry: joinedEntry }], ["a change to a closed one", { given: "a1", entry: closedEntry }]]);
+  const [waiting, waitingForTask] = [entryOf(stateOf({ own: [[1, started("one")]] }), "one"), entryOf(stateOf({ own: [[1, started("one", { task: task("T1") })]] }), "one")];
+  rule(declared.noRulingForAgentNotReached, wordings["no-ruling-for-agent-not-reached"],
+    [["a ruling for an agent of no task whose id is not known", { entry: waiting }, { agent: "one" }, ["one", "every agent"]]],
+    [["one for an agent whose id is known", { entry: joinedEntry }], ["one for an agent of a task, which is kept for the task", { entry: waitingForTask }], ["one for an agent not on the list", { entry: null }]]);
   rule(declared.noFilesForTaskNotStarted, wordings["no-files-for-task-not-started"],
     [["files for a task no agent was started for", { entry: null, task: task("T1") }, { task: "T1" }, ["T1", "plan"]]], [["files for an agent", { entry: joinedEntry, task: task("T1") }], ["what is no task of the plan", { entry: null, task: null }]]);
   rule(declared.noFilesForClosedEntry, wordings["no-files-for-closed-entry"],

@@ -10,7 +10,7 @@ import { filesIn } from "../../domain/agents/brief-reader.ts";
 import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../../domain/agents/briefs.ts";
 import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
 import { binds } from "../../domain/agents/instructions.ts";
-import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
+import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noRulingForAgentNotReached, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import { readPlan, soundOf } from "../../domain/plan/reader.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
@@ -21,12 +21,13 @@ import type { AskForOpinion } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions, notReadTold } from "../agents-named.ts";
-import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
+import { type BeforeAsking, type Called, type CallToCome, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectHere } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
+import { isRefusal } from "../overrides.ts";
 import { probedNow } from "../readiness.ts";
-import { openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread } from "../runs.ts";
+import { type OpenRun, openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
 
@@ -243,7 +244,7 @@ async function taskNotStarted(given: string, run: RunName | null, agents: readon
 
 // ---- rulings
 
-const RULING_RULES = [noChangeToUnlistedAgent] as const;
+const RULING_RULES = [noChangeToUnlistedAgent, noRulingForAgentNotReached] as const;
 
 interface Ruling {
   readonly agent: string;
@@ -255,24 +256,39 @@ interface Ruling {
   /** Why it stands over an objection. Null where that is not said. */
   readonly keep: string | null;
 }
+interface ToBeRuled {
+  readonly entry: AgentEntry;
+  /** The one the agent works for, which need not be the run its session directs. */
+  readonly run: OpenRun["run"];
+  readonly doubt: Says;
+}
+/** Whom a ruling is for and in which run, or what is answered where none can be recorded. */
+async function toBeRuled(given: string, call: CallToCome): Promise<Result<ToBeRuled, ToolAnswer>> {
+  const { caller, store } = call;
+  const { agents, notRead } = await agentsHeldBy(caller.session, store);
+  const entry = agentNamed(given, agents);
+  const doubt = doubtOf(entry, notRead);
+  const refusals = consult(RULING_RULES, { given, entry }, openedIn(RULING_RULES, call), "never");
+  if (refusals.length > 0 || entry === null) return failed(not(...refusals, ...doubt));
+  const own = await openRunOf({ store, caller: { ...caller, run: entry.run ?? caller.run } });
+  return own.ok ? succeeded({ entry, run: own.value.run, doubt }) : failed(own.error);
+}
+/** Why a ruling under the principal's name would not be recorded, before they are asked for their yes to it. */
+export async function beforeRule(given: string, call: CallToCome): Promise<BeforeAsking> {
+  const judged = await toBeRuled(given, call);
+  return { refusals: judged.ok ? [] : judged.error.says.filter(isRefusal), shows: [] };
+}
 /**
  * A ruling is an instruction. It is kept for the agent's task, so that the next agent of the task has it too, and for the one agent where it
  * has none. The orchestrator's own is put to a second opinion first. What the principal said yes to is theirs, and nobody is asked about it.
  */
 export async function rule({ agent: given, text, cause, belongs, adds, keep }: Ruling, called: Called, ask: AskForOpinion): Promise<ToolAnswer> {
-  const { caller, direction, store } = called;
-  const { agents, notRead } = await agentsHeldBy(caller.session, store);
-  const entry = agentNamed(given, agents);
-  const doubt = doubtOf(entry, notRead);
-  const refusals = consult(RULING_RULES, { given, entry }, openedIn(RULING_RULES, called), "never");
-  if (refusals.length > 0 || entry === null) return not(...refusals, ...doubt);
-  const { task, joined, run: itsRun } = entry;
+  const { direction } = called;
+  const judged = await toBeRuled(given, called);
+  if (!judged.ok) return judged.error;
+  const { entry, run, doubt } = judged.value;
+  const { task, joined } = entry;
   const [agent, to] = [agentName(entry), task === null ? joined?.agent ?? null : null];
-  if (task === null && to === null) return not({ message: "agent-not-reached", facts: { agent } });
-
-  const own = await openRunOf({ store, caller: { ...caller, run: itsRun ?? caller.run } });
-  if (!own.ok) return own.error;
-  const { run } = own.value;
   const decided = { decided: text, cause, belongs };
   const opinion = direction !== null ? null
     : await secondOpinionOn({ of: "call", documents: [digestOfValue(decided)], whole: false, keep, isKept: () => false, question: () => Promise.resolve({ of: "call", ...decided }) }, run, called, ask);

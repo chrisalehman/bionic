@@ -5,7 +5,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { type ChangeResult, notKept } from "../../formats/change.ts";
 import { startRules } from "./at-start.ts";
 import { briefRules } from "./briefs.ts";
-import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
+import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";
@@ -238,6 +238,13 @@ export const noChangeToUnlistedAgent = refuses({
   decide: ({ given, entry }: OnList): OfAgent | null => (entry === null ? { agent: given } : null),
 });
 
+export const noRulingForAgentNotReached = refuses({
+  name: "no-ruling-for-agent-not-reached",
+  decides: "An agent that was started for no task is given no ruling while its id is not known, for the ruling would bind every agent of the run.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ entry }: Pick<OnList, "entry">): OfAgent | null => (entry !== null && entry.task === null && entry.joined === null ? { agent: agentName(entry) } : null),
+});
+
 type OfTask = { readonly task: string };
 export const noFilesForTaskNotStarted = refuses({
   name: "no-files-for-task-not-started",
@@ -356,7 +363,7 @@ export const rules = [
   noToolWithAgentsNotToldApart, noWriteWithAgentsNotToldApart, noCommandWithAgentsNotToldApart,
   noToolWithoutRecordedStart, noWriteWithoutRecordedStart, noCommandWithoutRecordedStart, noWriteByReadOnlyAgent, noCommitByReadOnlyAgent,
   noWritingAgentStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWritingAgentForTask,noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
-  noChangeToUnlistedAgent, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
+  noChangeToUnlistedAgent, noRulingForAgentNotReached, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
   openAgentsTakenOver, deadSessionsCleanedUp, noCleanupWithNothingDead, agentsOfEarlierSessions,
   ...briefRules, ...stopRules, ...worktreeRules, ...startRules,
 ] as const;

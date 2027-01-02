@@ -48,8 +48,6 @@ export type Facts = {
   readonly "agent-not-given-files": { readonly agent: string; readonly files: readonly string[]; readonly fault: string };
 
   readonly "agent-ruled": { readonly agent: string; readonly ruling: string; readonly task: string; readonly byPrincipal: boolean; readonly isClosed: boolean };
-  /** It was started for no task and its id is not known yet, so there is nothing to keep a ruling for it under. */
-  readonly "agent-not-reached": { readonly agent: string };
   readonly "agent-not-ruled": { readonly agent: string; readonly fault: string };
   readonly "ruling-of-agent": { readonly ruling: string; readonly words: string; readonly to: "every-agent" | "the-task" | "the-agent"; readonly byPrincipal: boolean; readonly isShown: boolean };
   readonly "no-rulings-for-agent": { readonly agent: string; readonly run: string };
@@ -149,7 +147,6 @@ export const wordings: Wordings<Facts> = {
   "agent-not-given-files": ({ agent, files, fault }) => `bionic: ${agent} was not given ${files.join(", ")}, because that could not be recorded: ${fault}. Mend the cause and give them again.`,
 
   "agent-ruled": ruled,
-  "agent-not-reached": ({ agent }) => `bionic: no ruling was recorded for ${agent}: it was started for no task and its id is not known yet, so the ruling would bind every agent of the run. Rule again once it has begun.`,
   "agent-not-ruled": ({ agent, fault }) => `bionic: no ruling was recorded for ${agent}: ${fault}. Mend the cause and rule again.`,
   "ruling-of-agent": ({ ruling, words, to, byPrincipal, isShown }) => `${ruling}, ${BINDS[to]}${byPrincipal ? ", by the principal's direction" : ""}, ${isShown ? "shown to the agent" : "not shown to the agent yet"}: ${words}`,
   "no-rulings-for-agent": ({ agent, run }) => `bionic: no ruling and no instruction of the run ${run} binds ${agent}.`,
