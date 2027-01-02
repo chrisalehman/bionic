@@ -117,6 +117,16 @@ describe("JOIN", () => {
     }
   });
 
+  test("what an operation says in an order of its own goes out as context before everything else, each kind in its words, and a refusal in it refuses nothing", () => {
+    const late = { message: "event-late", facts: { seconds: 7 } } as const;
+    const found = { message: "landed-task-is-told", facts: { task: "T-9", commit: "a".repeat(40) } } as const;
+    const [no] = refusals("it was not done");
+    if (no === undefined) throw new Error("no refusal was made");
+    const outcome = join({ ...SILENT, says: [{ found }, no, late], context: context("the rule's"), messages: [late] });
+    const said: readonly unknown[] = [outcome.decision, outcome.reasons, outcome.context];
+    expect(said).toEqual(["none", [], [containing("task T-9 has landed"), "it was not done", containing("within 7 seconds"), "the rule's", containing("within 7 seconds")]]);
+  });
+
   test("with nothing said the answer is nothing, and a permission request may be allowed", () => {
     expect(join(SILENT)).toEqual(NOTHING);
     expect(join("allow")).toEqual({ ...NOTHING, decision: "allowed" });
