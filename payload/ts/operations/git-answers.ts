@@ -47,11 +47,10 @@ interface Integration {
    */
   readonly neverFetched: "not-known" | "the-local-branch";
 }
-/** The commit at which the branch stands that a release goes to, as it was last fetched. A project without an `origin` has the local one alone. Null where git does not say. */
+/** The commit at which the branch stands that a release goes to, as it was last fetched. A project without an `origin` has the local one alone. Null where the one that counts is not there. It throws where git does not say. */
 export async function tipOfIntegration(main: string, { branch, neverFetched }: Integration): Promise<Commit | null> {
-  const at = (start: string): Promise<Commit | null> => ask(COMMANDS.commitAt(main, { name: `${start}/${branch}` }));
+  const at = (start: string): Promise<Commit | null> => toldByGit(COMMANDS.commitAt(main, { name: `${start}/${branch}` }));
   const fetched = await at("refs/remotes/origin");
   if (neverFetched === "the-local-branch") return fetched ?? at("refs/heads");
-  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
-  return !remote.ok ? null : remote.value === null ? at("refs/heads") : fetched;
+  return (await toldByGit(COMMANDS.remoteAddress(main, { remote: "origin" }))) === null ? at("refs/heads") : fetched;
 }

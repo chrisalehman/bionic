@@ -21,7 +21,7 @@ import { PASS_OVER } from "../../system/store.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, known, projectHere } from "../checkout.ts";
 import { documentsOf } from "../plan-written.ts";
-import { addToRun, runNamed, runsOf } from "../runs.ts";
+import { addToRun, runNamed, runsOf, whatIsUnread } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
 import { type RunToHand, stateToHand } from "./handoff-state.ts";
 
@@ -82,7 +82,7 @@ async function runToHand(called: Called): Promise<Result<RunToHand | null, ToolA
   }
   const found = last === null ? { is: "none" } as const : await runNamed(last, store);
   if (found.is === "none") return succeeded(null);
-  const unread = found.is === "not-read" ? found.reading : found.run.closed === null && found.plan === null ? { run: found.run.run, record: "read", plan: "absent" } as const : null;
+  const unread = whatIsUnread(found);
   if (unread !== null) return failed(not(...consult(READ_RUN, unread, openedIn(READ_RUN, called), "never")));
   if (found.is !== "read" || found.run.orchestrator !== session || found.run.closed?.how === "abandoned") return succeeded(null);
   return succeeded({ state: found.run, plan: found.plan });

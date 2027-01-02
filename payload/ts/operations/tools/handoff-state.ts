@@ -8,7 +8,6 @@ import { agentName, agentsHeld, type HeldAgent, isOpen } from "../../domain/agen
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import { isPutOff } from "../../domain/close-out/put-off.ts";
 import { readHeader } from "../../domain/plan/header.ts";
-import type { Plan } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { isOver } from "../../domain/steps/questions.ts";
@@ -17,9 +16,9 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
 import { heldQuestionSaid, lackSaid, statusLine } from "../../messages/tell/report.ts";
-import type { HandedAgent, HandedBranch, HandedFolder, HandedIntegration, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
+import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
-import { isFile } from "../../system/paths.ts";
+import { standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { lastOfWorktree } from "../asked.ts";
 import type { Checkout } from "../checkout.ts";
@@ -35,7 +34,7 @@ import { inWords, readReport } from "./report.ts";
 /** The run a handoff is of, as it was read, with its plan. */
 export interface RunToHand {
   readonly state: RunState;
-  /** Null where no file is there. */
+  /** Null where no file is there, which is so of closed runs alone, and for those also where it cannot be read. */
   readonly plan: WrittenDocument | null;
 }
 export interface ToRead {
@@ -101,19 +100,21 @@ async function branchToHand(main: string, name: string | null): Promise<HandedBr
 }
 
 /** As everybody has it: what stands on the local branch alone may never have left this machine. */
-async function integrationToHand(main: string, name: string | null): Promise<HandedIntegration> {
-  return { name, head: name === null ? null : await tipOfIntegration(main, { branch: name, neverFetched: "not-known" }) };
+async function integrationToHand(main: string, name: string | null): Promise<HandedBranch> {
+  const head = name === null ? null : await tried(tipOfIntegration(main, { branch: name, neverFetched: "not-known" }));
+  return { name, head: head?.ok === true ? head.value : null, isRead: head?.ok !== false };
 }
 
 async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: string): Promise<HandedRun> {
   const { run, begun, store } = under;
   const { plan } = await planUnderWay(under);
   const agents = held.map(({ entry }) => entry).filter((entry) => entry.run === run.run);
-  const tested = await tried(isBeingTested(under, plan, agents));
+  // Settings nobody can read may name another command than the usual one, so without them it is not known whether a full test run goes on.
+  const tested = await tried((async () => { mustBeRead(under.configuration); return followedBranchOf(under, plan, agents); })());
   const ids = new Set([...plan.tasks.keys(), ...run.tasks.keys()]);
   const tasks = [...ids].map((task) => ({ task, state: stateOfTask(run, task) })).filter(({ state }) => !isOver(state.is));
   return {
-    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value : { unread: tested.error },
+    is: "open", plan: shown(begun.plan, main), step: run.step, isTested: tested.ok ? tested.value.followed.underWay : { unread: tested.error },
     working: await branchToHand(main, plan.header.workingBranch), integration: await integrationToHand(main, plan.header.integrationBranch),
     landings: tasks.flatMap(({ task, state }): readonly HandedLanding[] => (state.is === "ready" && state.prepared !== null ? [{ task, commit: state.prepared.commit }] : [])),
     tasks: await Promise.all(tasks.map(async ({ task, state }): Promise<HandedTask> => {
@@ -121,12 +122,6 @@ async function openRun(under: RunUnderWay, held: readonly HeldAgent[], main: str
       return { task, is: state.is, agents: agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName), worktree: worktree === null ? null : await worktreeToHand(worktree, main, store) };
     })),
   };
-}
-
-/** Whether a full test run goes on. Settings nobody can read may name another command than the usual one, so without them it is not known. */
-async function isBeingTested(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<boolean> {
-  mustBeRead(under.configuration);
-  return (await followedBranchOf(under, plan, agents)).followed.underWay;
 }
 
 async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promise<HandedTask["worktree"]> {
@@ -137,10 +132,11 @@ async function worktreeToHand(id: WorktreeId, main: string, store: Store): Promi
 async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, plan: WrittenDocument | null, main: string): Promise<HandedRun> {
   const header = plan === null ? null : readHeader(withChoices(plan, run.settings)).header;
   const [working, integration] = await Promise.all([branchToHand(main, header?.workingBranch ?? null), integrationToHand(main, header?.integrationBranch ?? null)]);
-  const continuation = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
+  const page = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
+  const there = standing(page);
   return {
     is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
     merge: working.head === null ? null : await mergeOf({ main, head: working.head, integration: integration.name }),
-    continuation: isFile(continuation) ? shown(continuation, main) : null,
+    continuation: !there.ok ? { is: "not-read" } : there.value?.isFile() === true ? { is: "there", page: shown(page, main) } : { is: "absent" },
   };
 }

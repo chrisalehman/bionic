@@ -19,6 +19,7 @@ import { storeOf, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { type Admission, admissionAt, admissionOf, keepInAdmission, lineIn, quiet, slotOf } from "./support/admission-record.ts";
 import { kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-command.ts";
+import { git } from "./support/host.ts";
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { committed, planAt, RUN } from "./support/run-on-disk.ts";
@@ -227,6 +228,14 @@ describe("THE SLOT", () => {
       then: ({ project }) => { committed(project, { "c.ts": "c" }); },
     });
     haveEnded(one, "a1");
+    await using claude = open(one);
+    expect(came(await sent(claude, "digger"))).toEqual(PASSED);
+    expect(slotsIn(one).standing).toEqual(["toolu_1"]);
+  }, LIMIT);
+  test("where git cannot be asked whether a full test run goes on a message goes on, since no such run holds one back", async () => {
+    const one = ready({ head: ["regression: 1"] });
+    haveEnded(one, "a1");
+    git(one.project, "config", "filter.one.clean", "cat");
     await using claude = open(one);
     expect(came(await sent(claude, "digger"))).toEqual(PASSED);
     expect(slotsIn(one).standing).toEqual(["toolu_1"]);

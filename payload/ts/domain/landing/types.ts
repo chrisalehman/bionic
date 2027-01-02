@@ -63,8 +63,10 @@ export type FullTestRunDue =
    * the project has no command for one.
    */
   | { readonly due: false; readonly why: "ran-here" | "under-way" | "no-landing-since" | "later" | "never" | "no-command" }
-  /** Git could not be asked. */
-  | { readonly due: "not-known" };
+  /** Git did not list what landed. */
+  | { readonly due: "not-known" }
+  /** Git could not be asked of the branch at all, so one may even be under way. */
+  | { readonly due: "not-asked"; readonly why: string };
 
 /** The working branch here and at the code host. */
 export interface CodeHostCopy {

@@ -21,6 +21,7 @@ import type { Commit } from "../payload/ts/system/git.ts";
 import type { Store } from "../payload/ts/system/store.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf } from "./start/planted.ts";
+import { git } from "./support/host.ts";
 import { CORE, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { beginRun, committed, planAt, put, repositoryWorld, RUN } from "./support/run-on-disk.ts";
@@ -180,6 +181,16 @@ test("where the plan is gone it is not known what a question waits on or holds, 
   const ofThat = await storeOf(gone);
   expect((await questionsNow(run, idOf("session", SESSION), store)).map(back)).toEqual(["T1"]);
   expect(await tried(questionsNow(run, idOf("session", SESSION), ofThat))).toEqual({ ok: false, error: `the plan of the run ${RUN} was taken away while it was read` });
+});
+
+test("where git cannot be asked each question is told as before, with the task it holds, for none rests on whether a full test run goes on", async () => {
+  const asked = [asks({ is: "decision", decision: idOf("decision", "D1") }), asks(null, "other")];
+  const before = await open(...asked);
+  expect(before.map(back)).toEqual(["T1", "nothing"]);
+  git(one.project, "config", "filter.one.clean", "cat");
+  const then = await tried(open(...asked));
+  git(one.project, "config", "--unset", "filter.one.clean");
+  expect(then).toEqual({ ok: true, value: before });
 });
 
 // ---- the next reading of a review

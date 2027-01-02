@@ -119,6 +119,7 @@ const STATE: { readonly [Is in OpenCause["state"]]: string } = { "undecided": "n
 function fullTestRunSaid(due: StatusReport["fullTestRunDue"]): readonly string[] {
   const [is, ...more] = ((): readonly string[] => {
     if (due.due === "not-known") return ["whether one is due is not known, because git did not say what stands on the working branch"];
+    if (due.due === "not-asked") return [`whether one goes on or is due is not known: ${due.why}`];
     if (due.due) {
       const since = due.landed === null ? "" : `, ${counted(due.landed, "commit")} after the ${due.last === null ? "one the run began on" : "last one that gave a result"}`;
       return [`due now, on the commit ${short(due.commit)}${since}, ${due.because === "landings" ? "for as much has landed as the plan lets land between two" : "for nothing else can go on"}. Check that commit out and type this command, to the letter:`, due.command];

@@ -27,6 +27,7 @@ import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
+import { git } from "./support/host.ts";
 import { admissionAt, admissionOf, keepInAdmission, lineIn, quiet } from "./support/admission-record.ts";
 import { type Entry, headOf, kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-command.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
@@ -610,6 +611,16 @@ describe("WHAT CANNOT BE READ", () => {
       expect(kept(one, "agent-started").map(({ agentCall }) => String(agentCall))).toEqual(["toolu_1", "toolu_3"]);
     }, LIMIT);
   }
+  test("no agent starts where git cannot be asked, for a full test run may then be under way, and one starts once it can be again", async () => {
+    const one = ready({ start: LOOKS });
+    await using claude = open(one);
+    git(one.project, "config", "filter.one.clean", "cat");
+    const heard = await heardOf(claude, one, LOOKS);
+    expect(heard.decision).toBe("refused");
+    expect(heard.reasons.join()).toMatch(/^bionic: no agent was started, because a full test run may be under way, and whether one is cannot be told: .*filter\.one\.clean/);
+    git(one.project, "config", "--unset", "filter.one.clean");
+    expect((await heardOf(claude, one, { ...LOOKS, call: "toolu_2" })).decision).toBe("none");
+  }, LIMIT);
 });
 
 // ---- beside the released shell

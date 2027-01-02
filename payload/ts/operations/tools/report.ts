@@ -2,7 +2,6 @@
 // read, the domain is asked what follows, and the words are made of its answers. No figure is worked out here and nothing is decided, and none of it is kept.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId } from "../../core/ids.ts";
-import { maskCommand } from "../../core/mask.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import type { Timestamp } from "../../core/time.ts";
 import { agentName, agentsHeld, isOpen } from "../../domain/agents/entries.ts";
@@ -37,7 +36,7 @@ import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts"
 import { known } from "../checkout.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
 import { designOf, documentAt, listsOnPlan, planOfRun, pointedFrom } from "../plan-written.ts";
-import { plansApproved, runReportedOn, timeOf } from "../recorded-run.ts";
+import { fullTestRunBy, plansApproved, runReportedOn, timeOf } from "../recorded-run.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { factsOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
@@ -102,6 +101,8 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
   const sessions = [under.session, ...others];
   const agents = agentsHeld(sessions).map(({ entry }) => entry).filter((entry) => entry.run === run.run);
   const [branch, reports] = await Promise.all([followedBranchOf(under, plan, agents), reportsOf(agents, store)]);
+  const { underWay } = branch.followed;
+  if (typeof underWay !== "boolean") throw new Error(underWay.unread);
   const { header } = plan;
   const [requirements, design] = await Promise.all([header.requirements === null ? null : documentAt(pointedFrom(header.requirements, { main })), designOf(document, under.begun.plan, (pointer) => pointedFrom(pointer, { main }))]);
 
@@ -155,7 +156,7 @@ async function figuresOf({ under, recorded, plan, document, branch, reportEvery,
   const { store, configuration } = under;
   const { state: run, entries, until: now } = recorded;
   const { command } = branch.followed;
-  const named: NamedTestRun | null = command === null ? null : { command: maskCommand({ raw: command }), configuration: digestOf(configuration.bytes) };
+  const named = command === null ? null : fullTestRunBy(command, configuration);
   const [time, approvedPlans, records] = await Promise.all([timeOf(recorded, plan, store), plansApproved(entries, store), resultsOf(plan, main)]);
   return {
     plan, run, entries, now, next: branch.order, approvedAt: approvedAt(recorded, PLAN), forecast: document.head.values.forecast, approvedPlans, reportEvery, time,

@@ -13,6 +13,7 @@ import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { stateFolder } from "../system/owned.ts";
 import { ask } from "./git-answers.ts";
+import { tried } from "./kept.ts";
 import { releaseHistoryOf } from "./release-checks.ts";
 
 /** The folder a project's timed tests write their output in, which the core makes as it starts. */
@@ -35,7 +36,7 @@ interface AskedVersion extends Pick<NamedTestRun, "configuration"> {
   readonly made: readonly MadeTestRun[];
   /** The newest of them that goes on. */
   readonly underWay: MadeTestRun | null;
-  /** The command of a full test run there. Null where the project has none, or git does not say. */
+  /** The command of a full test run there. Null where the project has none. It throws where git does not say. */
   readonly commandAt: (commit: Commit) => Promise<string | null>;
 }
 /** The newest run of a command that is still to be read, and where and when it wrote what it printed. */
@@ -80,8 +81,9 @@ export async function timedTestsOf({ run, project, configuration, header, head, 
     return found === null || found.shows === "nothing" ? null : found.shows === "passed";
   }
   async function hasTimedTests(at: Commit): Promise<boolean | null> {
-    const command = await commandAt(at);
-    return command === RUNNER ? ask(COMMANDS.holdsLine(project, { commit: at, ...TIMED_TEST })) : command === null ? null : false;
+    const command = await tried(commandAt(at));
+    if (!command.ok) return null;
+    return command.value === RUNNER ? ask(COMMANDS.holdsLine(project, { commit: at, ...TIMED_TEST })) : false;
   }
   async function lastRelease(at: Commit): Promise<Commit | null | "not-read"> {
     const history = await releaseHistoryOf({ project, header, settings: run.settings, head: at });

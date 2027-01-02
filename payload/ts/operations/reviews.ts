@@ -26,6 +26,7 @@ import { type Called, not, openedIn, type ToolAnswer } from "./caller.ts";
 import { known } from "./checkout.ts";
 import { textsOf } from "./context-pages.ts";
 import { ask, tipOfIntegration } from "./git-answers.ts";
+import { tried } from "./kept.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 
 export interface AskedReviews {
@@ -98,8 +99,8 @@ async function cleanMerges({ main, base, head, integration }: { readonly main: s
   if (merges.length === 0) return new Set();
   // Whether anybody wrote in a merge is asked of git's own making of it, and that is the same for the local branch. So that one counts where the
   // branch of `origin` was never fetched.
-  const tip = await tipOfIntegration(main, { branch: integration, neverFetched: "the-local-branch" });
-  const line = tip === null ? null : await ask(COMMANDS.lineage(main, { from: tip, since: base }));
+  const tip = await tried(tipOfIntegration(main, { branch: integration, neverFetched: "the-local-branch" }));
+  const line = !tip.ok || tip.value === null ? null : await ask(COMMANDS.lineage(main, { from: tip.value, since: base }));
   const isOfTheLine = new Set(line?.map(({ commit }) => commit));
   const clean = await Promise.all(merges.map(async ({ commit, tree, parents: [into, from] }): Promise<readonly Commit[]> => {
     if (into === undefined || from === undefined || !isOfTheLine.has(from)) return [];

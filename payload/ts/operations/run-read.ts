@@ -40,10 +40,11 @@ import { sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { bytesOf, readBytes } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
-import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
+import { changedAt, filesUnder, gitFolderOver, holds, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { ask } from "./git-answers.ts";
-import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
+import { known } from "./checkout.ts";
+import { ask, toldByGit } from "./git-answers.ts";
+import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
 import { sessionOf } from "./sessions.ts";
@@ -157,8 +158,11 @@ export interface SeenBranch {
   readonly head: Commit | null;
   readonly sinceTheBase: CommitsSince;
 }
+/** A commit is null where it is not there, as in a project that is no repository. It throws where git does not say that, for then nothing of the branch is known. */
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
-  const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
+  const isRepository = known(gitFolderOver(project)) !== null;
+  const commitAt = (named: string | null): Promise<Commit | null> | null => (named === null || !isRepository ? null : toldByGit(COMMANDS.commitAt(project, { name: named })));
+  const [head, from] = await Promise.all([commitAt(name === null ? null : `refs/heads/${name}`), commitAt(base)]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
   return { base: from, head, sinceTheBase: changes === null ? "not-read" : commitsSinceOf(changes, prose) };
 }
@@ -171,10 +175,9 @@ export function committedAfter(commit: Commit, { base, sinceTheBase }: Pick<Seen
 
 // ---- the full test runs
 
-/** The command of a full test run, as the tool that names it gives it. Null where the project has none, or git does not say which files there are. */
+/** The command of a full test run, as the tool that names it gives it. Null where the project has none. It throws where git does not say which files there are, for the command may name them. */
 export async function commandOf(project: string, head: Commit, settings: Settings): Promise<string | null> {
-  const files = await ask(COMMANDS.filesAt(project, { commit: head }));
-  if (files === null) return null;
+  const files = await toldByGit(COMMANDS.filesAt(project, { commit: head }));
   const named = settings["test-files"] ?? null;
   const patterns = named?.map(matching);
   return commandOfAFullTestRun.decide({
@@ -239,16 +242,19 @@ export interface BranchFollowed {
   /** Each question the plan has reviewed, with all that bears on it. */
   readonly reviewed: readonly QuestionAsRead[];
 }
-/** `agents` are those of the run, each once, whoever holds them. */
+/** `agents` are those of the run, each once, whoever holds them. Where git could not be asked of the branch and its command, what is given is as of a branch that is not there, and `underWay` says that it is not known. */
 export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<BranchFollowed> {
   const { run, begun, configuration } = under;
   const { header } = plan;
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
   const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
-  const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
+  const asked = await tried((async () => {
+    const seen = await branchOf(begun.project, header.workingBranch, header.base, prose);
+    return { branch: seen, command: seen.head === null ? null : await commandOf(begun.project, seen.head, configuration.values) };
+  })());
+  const { branch, command }: { readonly branch: SeenBranch; readonly command: string | null } = asked.ok ? asked.value : { branch: { base: null, head: null, sinceTheBase: "not-read" }, command: null };
   const { base, head, sinceTheBase } = branch;
-  const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
   const { said, underWay, nothing } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
   // Which test shows a criterion turns no question, so none is named.
   const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
@@ -258,7 +264,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   };
   const order = orderOfTaskStarts.decide(atStart);
   const followed: FollowedBranch = {
-    setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
+    setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head, command, underWay: asked.ok ? underWay : { unread: asked.error }, said, sinceTheBase, step: run.step, planIsApproved: approved.has(PLAN),
     buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: order.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
   };
   const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));

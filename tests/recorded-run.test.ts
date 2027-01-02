@@ -132,5 +132,5 @@ test("the account of a run's time holds the landed tasks against the minutes of 
   chmodSync(join(one.project, ".bionic/config.yaml"), 0o600);
   expect(await account(["working-branch: main"])).toEqual([1, 60, 30, null]);
   git(one.project, "config", "filter.one.clean", "cat");
-  await expect(account(["working-branch: main"])).rejects.toThrow("no answer of git");
+  await expect(account(["working-branch: main"])).rejects.toThrow("name a program that git would run: filter.one.clean");
 });

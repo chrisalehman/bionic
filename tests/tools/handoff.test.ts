@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
@@ -242,6 +243,19 @@ describe("the forms a page has", () => {
     expect(state).toEqual([`- Status: not known, for not all of the run can be read: ${why}`, `- Full test run: whether one goes on is not known: ${why}`]);
   }, LIMIT);
 
+  test("where git cannot be asked the page is written, and no full test run, commit or branch is told of as one that is not there", async () => {
+    const one = atWork();
+    git(one.project, "config", "filter.one.clean", "cat");
+    await using claude = claudeIn(one);
+    expect(await handedOn(claude)).toMatchObject({ result: { failed: false } });
+    const state = under(pageOf(one).text, "State").filter((line) => /^- (?:Status|Branch|Full test run|Working|Integration)/.test(line));
+    const why = `the project's own settings of git name a program that git would run: filter.one.clean in ${join(one.project, ".git/config")}. bionic starts no such program. Take the setting out of the project, or the principal puts it into their own settings of git`;
+    expect(state).toEqual([
+      `- Status: not known, for not all of the run can be read: ${why}`, "- Branch, head and uncommitted files: git did not say", `- Full test run: whether one goes on is not known: ${why}`,
+      "- Working branch: main, and git did not say where it stands", "- Integration branch: trunk, and git did not say where it stands",
+    ]);
+  }, LIMIT);
+
   test("a worktree whose record is damaged is named by its id beside the task that is at work there, as one that cannot be read", async () => {
     const one = atWork();
     put(keptAt(one, worktreeOwner.place, { worktree: "w2" }), "\n{ damaged\n\n{ more\n");
@@ -257,7 +271,7 @@ describe("the forms a page has", () => {
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").at(-1)).toBe("- Monitor: when its last pass was cannot be read");
     const unread = { name: "main", head: null, isRead: false };
-    const page = stateOfAHandoff({ status: null, lacks: [], questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { name: "main", head: null }, isTested: false, landings: [], tasks: [] } });
+    const page = stateOfAHandoff({ status: null, lacks: [], questions: [], folder: { is: "not-read" }, agents: [], monitored: { is: "never" }, run: { is: "open", plan: "a.plan.md", step: 4, working: unread, integration: { name: "main", head: null, isRead: true }, isTested: false, landings: [], tasks: [] } });
     expect(page).toContain("- Working branch: main, and git did not say where it stands\n- Integration branch: main, of which git knows no commit here");
     expect(page).toContain("- Branch, head and uncommitted files: git did not say");
   }, LIMIT);
@@ -284,8 +298,22 @@ describe("the forms a page has", () => {
     await using claude = claudeIn(one);
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").filter((line) => /^- (?:Plan|Closed|Nothing|Working|On its end)/.test(line))).toEqual([
-      "- Plan: .bionic/docs/plans/a.plan.md, which is not there. Its branches and whether it was put off are not known.", `- Closed: ${inWords(at(3))}`, "- On its end: no page is there",
+      "- Plan: .bionic/docs/plans/a.plan.md, which is gone or cannot be read. Its branches and whether it was put off are not known.", `- Closed: ${inWords(at(3))}`, "- On its end: no page is there",
     ]);
+  }, LIMIT);
+
+  test("a page on the end of the run that cannot be looked at is not said to be none", async () => {
+    const one = atWork();
+    const [beginning, folder] = [keptAt(one, runBegun.place, { run: RUN }), join(one.project, ".bionic/docs/record")];
+    writeFileSync(beginning, readFileSync(beginning, "utf8").replace(JSON.stringify(folder), JSON.stringify(join(folder, "wave-1"))));
+    put(join(folder, "wave-1/continuation.md"), "# The end\n");
+    keepInRun(one, at(3), [{ kind: "run-closed", how: "finished", reason: null }]);
+    await using claude = claudeIn(one);
+    const end = async (): Promise<string | undefined> => { await handedOn(claude); return under(pageOf(one).text, "State").find((line) => line.startsWith("- On its end")); };
+    expect(await end()).toBe("- On its end: .bionic/docs/record/wave-1/continuation.md");
+    chmodSync(join(folder, "wave-1"), 0);
+    expect(await end()).toBe("- On its end: whether a page is there cannot be told");
+    chmodSync(join(folder, "wave-1"), 0o700);
   }, LIMIT);
 
   test("a closed run whose branch was taken away after it was merged is said to have that branch no more", async () => {

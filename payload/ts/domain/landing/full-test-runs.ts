@@ -108,11 +108,15 @@ export function workUnderWay({ tasks }: Pick<RunState, "tasks">, agents: readonl
 /** The working branch of a run, and what the run's record and git say of it. */
 export interface FollowedBranch {
   readonly setting: FullTestRuns;
-  /** Null where the branch has none that could be read. */
+  /** Null where the branch is not there, and where git could not be asked. */
   readonly head: Commit | null;
+  /** Null where the project has none, and where git could not be asked. */
   readonly command: string | null;
-  /** Whether a full test run of this branch was begun and has not ended. */
-  readonly underWay: boolean;
+  /**
+   * Whether a full test run of this branch was begun and has not ended. Where git could not be asked it says why: nobody knows then which
+   * command such a run has, and so neither whether one goes on nor what any showed.
+   */
+  readonly underWay: boolean | { readonly unread: string };
   /** In the order of the record. */
   readonly said: readonly SaidOfHead[];
   /** The commits of the branch since the one the run began from. */
@@ -143,6 +147,7 @@ function landedSinceARun({ said, sinceTheBase }: FollowedBranch): number | null 
 function dueOn(branch: FollowedBranch): FullTestRunDue {
   const { setting, head, command, said, buildIsOpen, taskCanStart, work } = branch;
   if (setting.when === "never") return { due: false, why: "never" };
+  if (typeof branch.underWay !== "boolean") return { due: "not-asked", why: branch.underWay.unread };
   if (branch.underWay) return { due: false, why: "under-way" };
   if (command === null) return { due: false, why: "no-command" };
   if (head === null) return { due: "not-known" };
@@ -197,16 +202,20 @@ export const fullTestRunIsTold = tells({
   },
 });
 
-type Held = { readonly run: ToRun["run"] | "under-way"; /** Empty where it is not known. */ readonly commit: string; readonly landed: number };
+type Held =
+  | { readonly run: ToRun["run"] | "under-way"; /** Empty where it is not known. */ readonly commit: string; readonly landed: number }
+  /** One may be under way, and git could not be asked. */
+  | { readonly run: "not-known"; readonly why: string };
 /** Where a run is due only since nothing else can go on, a start would be something that can, so it is held by that run no longer. */
 export const noStartWhileAFullTestRunIsDue = refuses({
   name: "no-start-while-a-full-test-run-is-due",
-  decides: "While a full test run or the timed tests are under way, or are due for what has landed, no agent of any role is started: the run has the machine to itself, and new work would put it off for ever.",
+  decides: "While a full test run or the timed tests are under way, or are due for what has landed, no agent of any role is started: the run has the machine to itself, and new work would put it off for ever. Nor is one while git cannot be asked, for a run may then be under way and nobody knows.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: (runs: DueRuns): Held | null => {
     const { due, timed } = runs;
     if (timed.is === "under-way" && !isNever(due)) return { run: "under-way", commit: timed.commit, landed: 0 };
     if (due.due === false && due.why === "under-way") return { run: "under-way", commit: "", landed: 0 };
+    if (due.due === "not-asked") return { run: "not-known", why: due.why };
     const now = due.due === true && due.because !== "landings" ? null : toRunNow(runs);
     return now === null ? null : { run: now.run, commit: now.commit, landed: due.due === true ? due.landed ?? 0 : 0 };
   },

@@ -428,7 +428,18 @@ describe("test measure-again", () => {
     const one = project();
     await using claude = open(one);
     chmodSync(join(one.project, ".bionic/config.yaml"), 0);
-    for (const ask of [regressionStatus, measureAgain]) expect(await ask(claude)).toEqual(not(message("test-commands-not-known", { run: RUN })));
+    for (const ask of [regressionStatus, measureAgain]) expect(await ask(claude)).toEqual(not(message("test-commands-not-known", { run: RUN, why: "the configuration of the project, .bionic/config.yaml, cannot be read" })));
+  }, LIMIT);
+  test("where git cannot be asked neither says that no test run was made or that none can be, for that is not known", async () => {
+    const one = project();
+    await using claude = open(one);
+    git(one.project, "config", "filter.one.clean", "cat");
+    for (const ask of [regressionStatus, measureAgain]) {
+      const [said, failed] = await ask(claude);
+      expect([said.startsWith(`bionic: which command tests the run ${RUN} is not known, so none is named: the project's own settings of git name a program`), said.includes("filter.one.clean"), failed]).toEqual([true, true, true]);
+    }
+    git(one.project, "config", "--unset", "filter.one.clean");
+    expect((await regressionStatus(claude))[0]).toContain(status(one, {}));
   }, LIMIT);
   test("another session and an agent may not", async () => {
     await expectOnlyTheOrchestrator(twoRuns(), "test_measure-again", {});

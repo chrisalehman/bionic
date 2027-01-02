@@ -225,6 +225,8 @@ describe(fullTestRunIsDue.name, () => {
     ["at the end, with a task still to build: later", { ...BRANCH, ...QUIET, setting: { when: "end" } }, { due: false, why: "later" }],
     ["at the end, with every task built", { ...BRANCH, setting: { when: "end" }, buildIsOpen: false, said: [ran(B, code(C))] }, due("landings", 1, { ...last, commit: B })],
     ["where the branch has no head that can be read", { ...BRANCH, head: null }, { due: "not-known" }],
+    ["where git could not be asked, so that one may be under way", { ...BRANCH, head: null, command: null, underWay: { unread: "timed-out" } }, { due: "not-asked", why: "timed-out" }],
+    ["where git could not be asked, and the plan has none: never", { ...BRANCH, setting: { when: "never" }, underWay: { unread: "timed-out" } }, { due: false, why: "never" }],
     ["where git did not list what landed since a pass", { ...BRANCH, said: [ran(A, "not-read")] }, { due: "not-known" }],
     ["where git did not list what landed since a failure", { ...BRANCH, said: [ran(A, "not-read", false)] }, { due: "not-known" }],
     ["where git did not list what landed, and there is nothing else to do", { ...BRANCH, ...QUIET, said: [ran(A, "not-read")] }, due("nothing-else", null)],
@@ -530,6 +532,7 @@ rule(noStartWhileAFullTestRunIsDue, wordings["no-start-while-a-full-test-run-is-
     ["a start while the timed tests are to run", { due: NOT_DUE, timed: FIRST }, { run: "first", commit: B, landed: 0 }, [short(B), "timed tests"]],
     ["a start while missed limits are to be measured again", { due: NOT_DUE, timed: AGAIN }, { run: "again", commit: B, landed: 0 }, [short(B), "time limit"]],
     ["a start while the timed tests are running", { due: NOT_DUE, timed: { is: "under-way", commit: B } }, { run: "under-way", commit: B, landed: 0 }, ["under way"]],
+    ["a start while git cannot be asked whether a run is under way", { due: { due: "not-asked", why: "git timed out" }, timed: NO_TIMED }, { run: "not-known", why: "git timed out" }, ["may be under way", "git timed out"]],
   ],
   [
     ["a start before enough has landed", { due: NOT_DUE, timed: NO_TIMED }],

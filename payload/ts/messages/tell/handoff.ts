@@ -34,8 +34,6 @@ export interface HandedBranch {
   /** Whether git said where it stands, or that it is not there. */
   readonly isRead: boolean;
 }
-/** The branch a release goes to. Its head is that of everybody's copy, and null where git knows none: the branch is not there, or origin's was never fetched. */
-export type HandedIntegration = Pick<HandedBranch, "name" | "head">;
 export interface HandedAgent {
   readonly name: string;
   /** Null where its start named none. */
@@ -65,7 +63,7 @@ export type HandedRun =
     readonly plan: string;
     readonly step: Step;
     readonly working: HandedBranch;
-    readonly integration: HandedIntegration;
+    readonly integration: HandedBranch;
     /** Whether a full test run goes on, or why that is not known. */
     readonly isTested: boolean | { readonly unread: string };
     readonly landings: readonly HandedLanding[];
@@ -76,14 +74,14 @@ export type HandedRun =
     readonly plan: string;
     /** When it was closed, as the machine's own zone has it. */
     readonly when: string;
-    /** Null where its plan is not there. That names the branches too. */
+    /** Null where its plan is gone or cannot be read. That names the branches too. */
     readonly isPutOff: boolean | null;
     readonly working: HandedBranch;
-    readonly integration: HandedIntegration;
-    /** Whether the second holds the first. Null where the first is not there. */
+    readonly integration: HandedBranch;
+    /** Whether the second holds the first. Null where no commit of the first is known. */
     readonly merge: MergedStep["merge"] | null;
-    /** The page on the end of the run. Null where it is not there. */
-    readonly continuation: string | null;
+    /** The page on the end of the run. */
+    readonly continuation: { readonly is: "there"; readonly page: string } | { readonly is: "absent" | "not-read" };
   };
 export interface HandedState {
   /** Where the open run stands, in one line, or why that could not be worked out. Null outside one. */
@@ -103,9 +101,11 @@ export interface HandedState {
 
 /** A point of the page with what it is about, and under it each of them. */
 const all = (name: string, each: readonly string[], about = ""): readonly string[] => itemized(`- ${name}`, each, about);
-const branchAt = ({ name, head }: HandedIntegration, unknown: string): string => (name === null ? "the plan names none" : `${name}${head === null ? `, ${unknown}` : ` at ${short(head)}`}`);
-const branch = (one: HandedBranch): string => branchAt(one, one.isRead ? "which is not there" : "and git did not say where it stands");
-const branchOfRelease = (one: HandedIntegration): string => branchAt(one, "of which git knows no commit here");
+const branchAt = ({ name, head, isRead }: HandedBranch, hasNone: string): string =>
+  (name === null ? "the plan names none" : `${name}${head !== null ? ` at ${short(head)}` : isRead ? `, ${hasNone}` : ", and git did not say where it stands"}`);
+const branch = (one: HandedBranch): string => branchAt(one, "which is not there");
+/** Its head is that of everybody's copy, and there is none to tell where the branch is not there or origin's was never fetched. */
+const branchOfRelease = (one: HandedBranch): string => branchAt(one, "of which git knows no commit here");
 const CHANGED = { "changed": "changed", "untracked": "untracked", "conflict": "in conflict" } as const;
 function folderSaid(folder: HandedFolder): readonly string[] {
   if (folder.is !== "read") return [`- Branch, head and uncommitted files: ${folder.is === "not-read" ? "git did not say" : "none, for this is no repository of git"}`];
@@ -128,8 +128,8 @@ function runSaid(run: HandedRun): readonly string[] {
     ];
   }
   const { when, isPutOff, merge, continuation } = run;
-  const end = `- On its end: ${continuation ?? "no page is there"}`;
-  if (isPutOff === null) return [`- Plan: ${plan}, which is not there. Its branches and whether it was put off are not known.`, `- Closed: ${when}`, end];
+  const end = `- On its end: ${continuation.is === "there" ? continuation.page : continuation.is === "absent" ? "no page is there" : "whether a page is there cannot be told"}`;
+  if (isPutOff === null) return [`- Plan: ${plan}, which is gone or cannot be read. Its branches and whether it was put off are not known.`, `- Closed: ${when}`, end];
   const into = integration.name ?? "the integration branch";
   const merged = merge === null ? "" : { "seen": `, merged into ${into}`, "not-seen": `, not merged into ${into}`, "not-known": `. Git did not say whether ${into} holds it`, "no-branch": "" }[merge];
   const went = integration.name === null ? ". Its plan names no branch that it went to" : `, into ${branchOfRelease(integration)}`;

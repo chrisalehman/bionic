@@ -27,9 +27,9 @@ import { testRuns } from "../formats/records/test-runs.ts";
 import { COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { type Called, not, type ToolAnswer } from "./caller.ts";
-import { askOrThrow } from "./git-answers.ts";
+import { toldByGit } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
-import { commandOf, configurationOf, mustBeRead, withChoices } from "./run-read.ts";
+import { commandOf, configurationOf, mustBeRead, type ReadConfiguration, withChoices } from "./run-read.ts";
 import { factsOf, runAskedAbout, runsOf, toldOfUnread } from "./runs.ts";
 import { keptOf } from "./sessions.ts";
 
@@ -109,7 +109,9 @@ export async function timeOf(recorded: RecordedRun, plan: Plan | null, store: St
   return accountOfTheTime.decide({ run: recorded, planned: [...plan?.tasks.values() ?? []], fullTestRun, waitsForRoom: null });
 }
 
-/** The run of all the tests as it is named now. The command may name the project's test files, and those are the ones at the run's newest commit that is still there. */
+/** The run of all the tests by its command, as the records name it. */
+export const fullTestRunBy = (command: string, { bytes }: Pick<ReadConfiguration, "bytes">): NamedTestRun => ({ command: maskCommand({ raw: command }), configuration: digestOf(bytes) });
+/** The same as the project has it now, null where it has none. The command may name the project's test files, and those are the ones at the run's newest commit that is still there. */
 async function fullTestRunOf({ state: { run, tasks } }: RecordedRun, plan: Plan | null, store: Store): Promise<NamedTestRun | null> {
   const begun = await valueAt(runBegun, { run }, store, failsOnUnread);
   if (begun === null) throw new Error(`the run ${run} was taken away while it was read`);
@@ -118,11 +120,10 @@ async function fullTestRunOf({ state: { run, tasks } }: RecordedRun, plan: Plan 
   const branch = plan?.header.workingBranch ?? null;
   const [configuration, commits] = await Promise.all([
     configurationOf(project).then(mustBeRead),
-    Promise.all([branch === null ? null : `refs/heads/${branch}`, newest, plan?.header.base ?? null].map((name) => (name === null ? null : askOrThrow(COMMANDS.commitAt(project, { name }))))),
+    Promise.all([branch === null ? null : `refs/heads/${branch}`, newest, plan?.header.base ?? null].map((name) => (name === null ? null : toldByGit(COMMANDS.commitAt(project, { name }))))),
   ]);
   const commit = commits.find((one) => one !== null) ?? null;
-  const files = commit === null ? null : await askOrThrow(COMMANDS.filesAt(project, { commit }));
-  if (commit === null || files === null) throw new Error("git does not say which files the run's commits hold, so which test runs were of all the tests is not known");
+  if (commit === null) throw new Error("git knows none of the run's commits, so which test runs were of all the tests is not known");
   const command = await commandOf(project, commit, configuration.values);
-  return command === null ? null : { command: maskCommand({ raw: command }), configuration: digestOf(configuration.bytes) };
+  return command === null ? null : fullTestRunBy(command, configuration);
 }

@@ -33,7 +33,7 @@ import { standing } from "../system/paths.ts";
 import { lastOfWorktree } from "./asked.ts";
 import { known } from "./checkout.ts";
 import { ask, tipOfIntegration, toldByGit } from "./git-answers.ts";
-import { idsKept } from "./kept.ts";
+import { idsKept, tried } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
 import { approvalsOf, branchOf, commandOf, committedAfter, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
@@ -164,8 +164,8 @@ export async function mergeOf({ main, head, integration }: { readonly main: stri
   if (integration === null) return "no-branch";
   // A release is merged once it stands on the branch that everybody has. So where there is an `origin`, its branch alone says so: the local one
   // may hold a merge that was never pushed.
-  const tip = await tipOfIntegration(main, { branch: integration, neverFetched: "not-known" });
-  const isHeld = tip === null ? null : head !== null && await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
+  const tip = await tried(tipOfIntegration(main, { branch: integration, neverFetched: "not-known" }));
+  const isHeld = !tip.ok || tip.value === null ? null : head !== null && await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip.value }));
   return isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen";
 }
 

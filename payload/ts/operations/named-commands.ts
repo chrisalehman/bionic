@@ -17,6 +17,7 @@ import { type Commit, COMMANDS } from "../system/git.ts";
 import { repositoryOver, resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
+import { tried } from "./kept.ts";
 import { commandOf, type RunUnderWay } from "./run-read.ts";
 import { planUnderWay } from "./step-facts.ts";
 import { folderOfOutputs } from "./timed-tests.ts";
@@ -72,8 +73,13 @@ export async function namedTestRun({ command: { raw }, folder, checkout, setting
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
   const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks((await run())?.run ?? null, settings).includes(raw)) || (isOfTestFiles(raw) && (await commandsForTestFiles(await run(), at, settings)).includes(raw)) ||
-    isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
+    isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || await runsAllTests(raw, at, commit, settings);
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
+}
+/** Whether it is the command of a full test run there. One is none of them where git does not say which files there are. */
+async function runsAllTests(raw: string, ...at: Parameters<typeof commandOf>): Promise<boolean> {
+  const command = await tried(commandOf(...at));
+  return command.ok && raw === command.value;
 }
 
 /** Whether a command could be one for some test files alone. */

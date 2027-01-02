@@ -24,15 +24,19 @@ type Known = Pick<Called, "caller" | "store">;
 
 /**
  * The working branch as the run's own session follows it, whoever asks: a run of its tests goes on in that session's turn. Where the
- * project's configuration cannot be read it may name another command than the one that would be told, so none is.
+ * project's configuration cannot be read it may name another command than the one that would be told, and where git cannot be asked a run may
+ * be under way already, so none is.
  */
 async function branchNow(run: RunState, { caller, store }: Known): Promise<Result<BranchFollowed & { readonly branch: string | null }, ToolAnswer>> {
   const under = await runUnderWay(run, run.orchestrator ?? caller.session, store);
-  if (!under.configuration.isRead) return failed(not({ message: "test-commands-not-known", facts: { run: run.run } }));
+  const notKnown = (why: string) => failed(not({ message: "test-commands-not-known", facts: { run: run.run, why } }));
+  if (!under.configuration.isRead) return notKnown("the configuration of the project, .bionic/config.yaml, cannot be read");
   let isWhole = true;
   const others = await otherSessionsOf(under.session.session, store, () => { isWhole = false; });
   const { plan } = await planUnderWay(under);
   const seen = await followedBranchOf(under, plan, agentsHeld([under.session, ...others]).map(({ entry }) => entry));
+  const { underWay } = seen.followed;
+  if (typeof underWay !== "boolean") return notKnown(underWay.unread);
   // An agent of a session that cannot be read may be at work.
   const followed = isWhole ? seen.followed : { ...seen.followed, work: null };
   return succeeded({ ...seen, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) }, branch: plan.header.workingBranch });

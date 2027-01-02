@@ -332,6 +332,13 @@ describe("the run a report is of", () => {
     expect(text).not.toContain("no run to report on");
   }, LIMIT);
 
+  test("one of which git cannot be asked gets no report, and the answer says what keeps git back", async () => {
+    const one = atWork();
+    await using claude = claudeIn(one);
+    git(one.project, "config", "filter.one.clean", "cat");
+    expect(await refusedIn(claude, { run: RUN })).toMatch(/no report of wave-1 was made.*filter\.one\.clean/s);
+  }, LIMIT);
+
   test("an open run whose plan was taken away is not reported on as one with no tasks", async () => {
     const one = atWork();
     renameSync(planAt(one), `${planAt(one)}.away`);

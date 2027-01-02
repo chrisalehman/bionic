@@ -572,6 +572,16 @@ describe("TEST RUNS", () => {
     keepLines(one, [lineOf(at(130), { kind: "turn-ended", turn: 1 })]);
     expect(await dueIn(one, 140)).toMatchObject({ due: true, commit: merged, command: TESTS });
   });
+  test("where git cannot be asked no run is asked for and none is said not to be due, and the pass does all else", async () => {
+    const { one } = withALanding();
+    git(one.project, "config", "filter.one.clean", "cat");
+    expect(await dueIn(one, 60)).toMatchObject({ due: "not-asked" });
+    expect((await readAt(one, 60)).work?.startNow.map(({ task }) => String(task))).toEqual(["T2"]);
+    keepLines(one, [lineOf(at(60), LATE)]);
+    await passAt(one, 130);
+    expect((await lastPassOf(one))?.pendingActions).toContain(LATE_ACTION);
+    expect((await lastPassOf(one))?.pendingActions.filter((action) => action.startsWith(RUN_ACTION))).toEqual([]);
+  });
   test("what changes prose alone owes none, and the next commit of code does", async () => {
     const { one, merged } = withALanding();
     keepTestRun(one, merged, 100, "passed");
