@@ -1,5 +1,5 @@
 // What is asked of the agent list: whether an entry is open, whose entry an agent's is, and which agent a message reaches.
-import type { AgentId, RunName, SessionId } from "../../core/ids.ts";
+import type { AgentId, RunName, SessionId, ToolCallId } from "../../core/ids.ts";
 import { byBytes } from "../../core/text/order.ts";
 import type { AgentEntry, JoinedAgentEntry, SessionState } from "./types.ts";
 
@@ -59,3 +59,14 @@ export function agentsHeld(sessions: readonly SessionState[]): readonly HeldAgen
 /** The agents other sessions hold that are still wanted, also one they took from this session. */
 export const leftByOthers = (session: SessionState, others: readonly SessionState[], isWanted: (entry: AgentEntry) => boolean): readonly HeldAgent[] =>
   agentsHeld([session, ...others]).filter(({ entry, holder }) => holder !== session.session && isWanted(entry));
+
+/**
+ * A session as its record had it before one start was added. Two starts that were asked about at one moment see each other's entries, and
+ * by the order of the record alone both say which of them came first.
+ */
+export function beforeTheStart(agentCall: ToolCallId, session: SessionState): SessionState {
+  const entries = [...session.agents.entries];
+  const place = entries.findIndex(([call]) => call === agentCall);
+  if (place < 0) throw new Error(`the record of the session holds no start under ${agentCall}`);
+  return { ...session, agents: { ...session.agents, entries: new Map(entries.slice(0, place)) } };
+}

@@ -213,7 +213,7 @@ describe("LATE", () => {
 
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
     // Of a closed event whose handler is written, the sample breaks no rule.
-    const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
+    const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-agent-start", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
     // A session hears the one line on decisions as it opens, also in a project with no run.
     const opens: readonly EventName[] = ["session-start-again"];
     const opening = wordingOfMessage({ message: "decisions-go-through-the-skill", facts: {} });

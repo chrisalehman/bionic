@@ -97,7 +97,7 @@ describe("NO-PROJECT-CODE", () => {
       if (!path.startsWith("payload/ts/system/")) found.push(`${path}: starts a process from outside the system folder`);
       for (const [, names = ""] of imports) if (!/[{,]\s*start\s*[},]/.test(names)) found.push(`${path}: takes the one function under another name`);
       const rest = imports.reduce((left, [line]) => left.replace(line, ""), text);
-      for (const [, program] of rest.matchAll(/\bstart\b(\((?:"git"|"ps"|\{ gh: gh\.program, tokens \}), )?/g)) {
+      for (const [, program] of rest.matchAll(/\bstart\b(\((?:"git"|"ps"|"memory_pressure"|\{ gh: gh\.program, tokens \}), )?/g)) {
         if (program === undefined) found.push(`${path}: hands the one function a program that is not of the list`);
       }
     }
