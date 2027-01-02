@@ -87,9 +87,8 @@ export interface PlanText {
 }
 export async function planWritten(text: PlanText, store: Store): Promise<PlanWritten> {
   const found = await runOfPlan(text.at, store);
-  const plan = await planOfRun(text, found.is === "read" ? found.run : null);
-  // How far the tasks of a run that cannot be read have come is not known, which is not the same as not begun.
-  return found.is === "not-read" ? { ...plan, progress: null } : plan;
+  const written = await planOfRun(text, found.is === "read" ? found.run : null);
+  return found.is === "not-read" ? { ...written, progress: null } : written;
 }
 /** The same for whoever has read the run that was begun for it. */
 export async function planOfRun({ file, document, present, at, pointsTo }: PlanText, run: RunState | null): Promise<PlanWritten> {
