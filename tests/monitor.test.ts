@@ -734,7 +734,7 @@ describe("TEST RUNS", () => {
       const [reply, digest] = [idOf("reply", step), digestOf(new Uint8Array(readFileSync(file)))];
       keepInRun(one, at(2), [
         { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May it be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
-        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+        { kind: "approval-given", of: step, documents: [digest], commit: null, early: false, number: null, direction: { how: "waiting-reply", reply, said: "approve" } },
       ]);
     }
     expect(await waits()).toEqual([]);

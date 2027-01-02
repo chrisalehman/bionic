@@ -265,6 +265,8 @@ const ADDED: readonly {
     kind: "approval-given", member: "commit", absent: null, takes: COMMIT_OF,
     refuses: ["main", "HEAD", COMMIT_OF.slice(0, 12), "", 7, [COMMIT_OF], {}].map((wrong) => [wrong, ""] as const),
   },
+  { kind: "approval-given", member: "number", absent: null, takes: "standing-4", refuses: ["", "standing.4", 4, [], {}].map((wrong) => [wrong, ""] as const) },
+  { kind: "standing-permission-given", member: "words", absent: null, takes: "that one, yes", refuses: [7, [], {}].map((wrong) => [wrong, ""] as const) },
   {
     kind: "decision-put", member: "whole", absent: null, takes: WHOLE,
     refuses: [

@@ -200,7 +200,7 @@ describe("BRANCH", () => {
     const one = atWork(MERGED);
     expect(await factsOf(one)).toMatchObject({ approvedAt: null, since: [] });
     const approved = head(one);
-    keepInRun(one, at(2), [{ kind: "approval-given", of: "release", documents: [], commit: approved, early: false, direction: PROMPT }]);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "release", documents: [], commit: approved, early: false, number: null, direction: PROMPT }]);
     const prose = committed(one.project, { "README.md": "1" });
     const code = idOf("commit", committed(one.project, { "a.ts": "1" }));
     expect(await factsOf(one)).toMatchObject({ approvedAt: approved, head: code, since: [{ commit: prose, changes: "prose" }, { commit: code, changes: "code" }] });
@@ -283,7 +283,7 @@ describe("CRITERIA", () => {
   test("one a person is to see is seen once the principal said so", async () => {
     const one = atWork({ criteria: [shows("AC-1", "human", "-", "T1")] });
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ tier: "human", isSeen: false, owes: "ruling" });
-    keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents: [], commit: head(one), early: false, direction: PROMPT }]);
+    keepInRun(one, at(2), [{ kind: "approval-given", of: "AC-1", documents: [], commit: head(one), early: false, number: null, direction: PROMPT }]);
     expect(criterion(await factsOf(one, { step: 8 }), "AC-1")).toMatchObject({ isSeen: true, owes: "nothing" });
   }, LIMIT);
   test("a corrected test shows the criterion once an evidence review confirmed it by that test, and until then none does", async () => {

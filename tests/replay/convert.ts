@@ -440,7 +440,7 @@ function approval(line: Line, run: Run): void {
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
-  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, direction });
+  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, number: null, direction });
 }
 function standing(line: Line, run: Run, number: string, direction: AtPrompt): void {
   const permission = idOf(parseId("permission", `standing-${number}`), NO_ID);
@@ -451,9 +451,9 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   const early = /^approval:([^,*]+)$/.exec(scope)?.[1];
   const kind = act !== null ? "standing-permission-given" : scope === "ruling" ? "standing-ruling-given" : "approval-given";
   run.so.standing.set(number, kind);
-  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", direction });
+  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", words: line.get("said"), direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
-  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, direction });
+  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, number: idOf(parseId("early-approval", `standing-${number}`), NO_ID), direction });
 }
 function endStanding(run: Run, number: string, direction: AtPrompt): void {
   const given = run.so.standing.get(number);

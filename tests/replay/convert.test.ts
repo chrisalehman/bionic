@@ -148,12 +148,12 @@ describe("CONVERT", () => {
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
       [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
-      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, direction: byPrompt }]],
+      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, number: null, direction: byPrompt }]],
       ["ev=cancel|of=approval|key=step3|use=toolu_9", [{ kind: "approval-withdrawn", of: "plan", early: false, direction: byPrompt }]],
       ["ev=approval|key=D7|said=the first|use=toolu_9", [{ kind: "decision-ruled", decision: "D7", ruling: "the first", settled: null, direction: byPrompt }]],
-      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", direction: byPrompt }]],
+      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|said=merge it|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", words: "merge it", direction: byPrompt }]],
       ["ev=approval|key=standing.2|scope=ruling|said=go on|use=toolu_9", [{ kind: "standing-ruling-given", ruling: "standing-2", words: "go on", direction: byPrompt }]],
-      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, direction: byPrompt }]],
+      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, number: "standing-3", direction: byPrompt }]],
       ["ev=approval|key=size-room|n=1,200|use=toolu_9", [{ kind: "allowance-raised", allowance: "landing-size", to: 1200, adds: null, direction: byPrompt }]],
       ["ev=raise|allowance=overrun-code|to=300|adds=40|use=toolu_9", [{ kind: "allowance-raised", allowance: "code", to: 300, adds: 40, direction: byPrompt }]],
       ["ev=raise|allowance=passes|to=3|use=toolu_9", [{ kind: "allowance-raised", allowance: "review-passes", to: 3, adds: null, direction: byPrompt }]],
@@ -234,7 +234,7 @@ describe("CONVERT", () => {
     const sum = checksum(Buffer.from(text));
     const files = { ...log(`ev=approval|key=step3|doc=${sum}|use=toolu_9`), [`${SEAL}/${NAME}.plan.md.approved.${sum.replace(" ", "-")}`]: text };
     const found = carried({ files });
-    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], commit: null, early: false, direction: byPrompt }]);
+    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], commit: null, early: false, number: null, direction: byPrompt }]);
     expect(stored(found.changes).get(`document-copy ${digestOf(Buffer.from(text))}`)).toEqual([text]);
   });
 
