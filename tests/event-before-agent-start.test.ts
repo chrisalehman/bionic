@@ -164,6 +164,10 @@ const CASES: Readonly<Record<string, Case>> = {
     head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2")], run: [begun("T2")], refused: [["no-more-writing-agents-than-allowed", { atMost: 1, by: "principal", atWork: ["T2"] }]],
   },
   "as many as the principal allows, with its own task begun": { head: ["parallel-budget: source=user writers=1"], run: [begun("T1")] },
+  "one where a task that takes no place was begun": { head: ["parallel-budget: source=user writers=1"], tasks: [row("T1"), row("T2", "-", "review").replace("T2.ts", "-")], run: [begun("T2")] },
+  "a begun task and its agent of another session are one at work": {
+    head: ["parallel-budget: source=user writers=2"], tasks: [row("T1"), row("T2")], run: [begun("T2")], then: ofAnother(agent("theirs", { task: task("T2") })),
+  },
   "a read-only agent beside as many as are allowed": { head: ["parallel-budget: source=user writers=1"], entries: [agent("digger-T2")], start: LOOKS },
 
   "an agent starts one that only reads for a task of one that writes, beside as many as are allowed": {
