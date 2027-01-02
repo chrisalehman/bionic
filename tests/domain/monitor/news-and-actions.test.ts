@@ -566,7 +566,7 @@ describe("the turn-end rules hold a turn while an action is due", () => {
 
 describe(actionIsToldAtAPrompt.name, () => {
   tried.add(actionIsToldAtAPrompt.name);
-  const toldBefore = (...seconds: readonly number[]) => seconds.map((second) => ({ at: ago(second), action: "ready-task-is-started", about: "T1" }));
+  const toldBefore = (...seconds: readonly number[]) => seconds.map((second): { readonly at: Timestamp; readonly action: string; readonly about: string } => ({ at: ago(second), action: "ready-task-is-started", about: "T1" }));
   const decide = (action: ReturnType<typeof actionDue>, told: ReturnType<typeof toldBefore> = []): boolean => actionIsToldAtAPrompt.decide({ now: NOW, action, told });
   test("an action that no turn was told of is told at once, also before an idle session would be started for it, and also where a question holds it", () => {
     expect([decide(actionDue(5)), decide(actionDue(-50)), decide(actionDue(5, "ready-task-is-started", true))]).toEqual([true, true, true]);
@@ -577,7 +577,7 @@ describe(actionIsToldAtAPrompt.name, () => {
   test("one that a question holds is told once", () => expect(decide(actionDue(5, "ready-task-is-started", true), toldBefore(40))).toBe(false));
   test("what was told of the same subject before it came about, or of another, is no telling of it", () => {
     expect(decide(actionDue(-50), toldBefore(4000))).toBe(true);
-    expect(decide(actionDue(-50), [{ at: ago(1), action: "ready-task-is-started", about: "T2" as "T1" }])).toBe(true);
+    expect(decide(actionDue(-50), [{ at: ago(1), action: "ready-task-is-started", about: "T2" }])).toBe(true);
   });
 });
 rule(promptIsToldWhatStands, wordings["prompt-is-told-what-stands"], [

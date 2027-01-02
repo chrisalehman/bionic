@@ -403,6 +403,7 @@ describe("the places of the shell", () => {
     "name-of-a-run": "AC-2.1",
     "run-name-is-free": "AC-2.4",
     "several-steps-are-only-tried": "AC-2.1",
+    "session-hears-its-opening": "AC-2.1",
   };
   test("each rule carries a place or comes from a criterion", () => {
     const carrying = new Set(lines.map(carriedBy));

@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import {
   abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, nameOfARun, openRunsAreTold,
-  runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
+  runCanBeRead, runNameIsFree, runOfACall, runOfAReading, runOfATypedCommand, sessionDirectsOneOpenRun, sessionHearsItsOpening, sessionIsToldItsRun, severalStepsAreOnlyTried, whoTakesItBack, yesCoversTheMove,
 } from "../../../payload/ts/domain/run/rules.ts";
 import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/run.ts";
@@ -202,6 +202,16 @@ describe("several-steps-are-only-tried", () => {
     expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: false })).toBeNull();
     expect(severalStepsAreOnlyTried.decide({ steps: [5], isOnlyTried: true })).toBeNull();
     expect(severalStepsAreOnlyTried.decide({ steps: [5, 6], isOnlyTried: true })).toBeNull();
+  });
+});
+
+describe("session-hears-its-opening", () => {
+  const core = (pid: number, secondsAgo = 9) => ({ pid, startedAt: ago(secondsAgo, NOW) });
+  test("at the first turn of a core, whatever was started in others, one that had the same number before among them", () => {
+    for (const before of [[], [core(1), core(2)], [core(7, 99)]]) expect(sessionHearsItsOpening.decide({ core: core(7), before })).toBe(true);
+  });
+  test("and not once a turn was started in it", () => {
+    for (const before of [[core(7)], [core(1), core(7), core(2)]]) expect(sessionHearsItsOpening.decide({ core: core(7), before })).toBe(false);
   });
 });
 

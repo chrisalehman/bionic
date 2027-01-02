@@ -1,5 +1,5 @@
 // The rules on what has happened in a run, which run a session works on, and what stands on the run by the principal's direction.
-import { parseId, type RunName, type SessionId } from "../../core/ids.ts";
+import { parseId, type ProcessIdentity, type RunName, type SessionId } from "../../core/ids.ts";
 import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
@@ -238,6 +238,16 @@ export const severalStepsAreOnlyTried = refuses({
 
 // ---- what a session is told of the project's runs
 
+/** The core a turn was just started in, and that of each turn noted before it. */
+type TurnsByCore = { readonly core: ProcessIdentity; readonly before: readonly ProcessIdentity[] };
+/** Claude Code starts a core with its process, and after a clear the same one serves a session of another id, which then started again and was told all of it. */
+export const sessionHearsItsOpening = chooses({
+  name: "session-hears-its-opening",
+  decides: "What a session hears as it opens is told at the first prompt of Claude Code's process, whichever of its sessions that prompt is in, and at no later one.",
+  appliesTo: "prompt",
+  decide: ({ core, before }: TurnsByCore): boolean => !before.some(({ pid, startedAt }) => pid === core.pid && startedAt === core.startedAt),
+});
+
 export const sessionIsToldItsRun = tells({
   name: "session-is-told-its-run",
   decides: "A session that starts is told which open run it directs and at which step that run stands, and of several that none is taken for the one that is meant.",
@@ -305,6 +315,6 @@ export const rules = [
   runOfACall, runOfAReading, callHasAnOpenRun,
   sessionDirectsOneOpenRun, movingARunAsks, yesCoversTheMove, namedRunIsOfTheProject, runOfATypedCommand, nameOfARun, runNameIsFree, abandonedRunIsNotResumed,
   severalStepsAreOnlyTried,
-  sessionIsToldItsRun, openRunsAreTold,
+  sessionHearsItsOpening, sessionIsToldItsRun, openRunsAreTold,
   directionHasWords, haltStandsToBeEnded, instructionStands, whoTakesItBack,
 ] as const;

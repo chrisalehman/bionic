@@ -69,7 +69,7 @@ async function submitted(one: World, prompt: string, { more = {}, env = ATTENDED
   return heard;
 }
 
-describe("§ PRINCIPAL-NAME", () => {
+describe("PRINCIPAL-NAME", () => {
   describe("an exact reply to a question that stood on the screen", () => {
     test("is recorded once under the principal's name with the digest of what was put, in either form and any letter case", async () => {
       for (const said of [LONG, SHORT, "Approve Plan", `${LONG}\n`]) {

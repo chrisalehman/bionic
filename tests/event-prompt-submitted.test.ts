@@ -273,7 +273,7 @@ describe("a run that cannot be read", () => {
 });
 
 describe("a store that cannot be read or written", () => {
-  const notDone = (...faults: readonly string[]): string => message({ message: "prompt-not-whole", facts: { faults } });
+  const notDone = (faults: { readonly request?: string; readonly turn?: string; readonly stands?: string }): string => message({ message: "prompt-not-whole", facts: { request: "", turn: "", stands: "", ...faults } });
   const recordOf = (one: World): string => keptAt(one, sessionRecord.place, { session: SESSION });
   test("with a damaged line in the session's record nothing is read as a reply or told of the run, and each is said", async () => {
     const one = between(LATE);
@@ -281,7 +281,7 @@ describe("a store that cannot be read or written", () => {
     const fault = `sessions/${SESSION}/record.jsonl is damaged at line 12`;
     await inWorld(one, async (claude) => {
       const { says } = saidIn(await prompted(claude, "D7: 2"));
-      expect(says).toContain([message({ message: "prompt-not-read", facts: { fault } }), notDone(fault)].join("\n\n"));
+      expect(says).toContain([message({ message: "prompt-not-read", facts: { fault } }), notDone({ stands: fault })].join("\n\n"));
       expect(says).toContain(DECISIONS);
     });
   }, LIMIT);
@@ -290,7 +290,7 @@ describe("a store that cannot be read or written", () => {
     await inWorld(one, async (claude) => {
       chmodSync(recordOf(one), 0o400);
       const { says } = saidIn(await prompted(claude));
-      expect(says).toContain("the start of this turn was not recorded: EACCES");
+      expect(says).toContain("The start of this turn was not recorded: EACCES");
       expect(says).toContain([stands({ actions: 1 }), LATE_IS_TOLD].join("\n\n"));
     });
     expect(turnsOf(one)).toEqual([3]);
@@ -303,7 +303,7 @@ describe("a store that cannot be read or written", () => {
       await requestAt(one, 5);
       chmodSync(dirname(request), 0o500);
       try {
-        expect(saidIn(await prompted(claude)).says).toContain("the request for this turn was not taken away: EACCES");
+        expect(saidIn(await prompted(claude)).says).toContain("The request for this turn was not taken away: EACCES");
         expect(turnsOf(one)).toEqual([3, 4, 5]);
       } finally {
         chmodSync(dirname(request), 0o700);
