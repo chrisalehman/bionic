@@ -39,6 +39,8 @@ export type Facts = {
   /** The questions of the reviews whose newest page is not there, or is not the one that was recorded. */
   readonly "release-reviews-unread": { readonly questions: readonly string[] };
   readonly "release-folder-left": { readonly folder: string };
+  readonly "release-known-limits-are-old": {};
+  readonly "release-to-be-approved-anew": {};
 
   /** `isShownAlone`: nothing is put to the principal by the call, whatever stands. The version is empty where the plan names none. */
   readonly "release-page": Put & { readonly is: "asked" | "approved" | "not-asked"; readonly isShownAlone: boolean };
@@ -152,5 +154,7 @@ export const wordings: Wordings<Facts> = {
   "release-published": ({ version, how, ...one }) => `bionic: ${version} was pushed: ${one.branch} at ${short(one.commit)}. ${PUBLISHED[how](one)}. ${toMerge(one)}`,
   "release-request-recorded": (one) => `bionic: the run's record names ${one.address} as the pull request that carries ${one.branch} at ${short(one.commit)} against ${one.into}. Nothing was pushed or opened. ${toMerge(one)}`,
   "release-entry-lacks-its-reviews": ({ version, branch }) => `bionic: the entry for ${version} does not name the reviews of this run. If that pull request is not merged yet, write them with \`release write-part\`, push ${branch} and make this call again.`,
+  "release-known-limits-are-old": () => "bionic: what was recorded stands, and the entry of the release does not list its known limits anew, for the reason told with this. Once that is put right, write them with `release write-part`.",
+  "release-to-be-approved-anew": () => "bionic: the principal approved the release with the known limits as they were, so that approval does not hold any more. Put the release to them again with `release propose`.",
   "release-folder-left": ({ folder }) => `bionic: ${folder}, in which that commit was made, could not be taken away. Nobody needs what is in it.`,
 };

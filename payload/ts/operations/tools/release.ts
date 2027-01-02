@@ -31,6 +31,7 @@ import type { RunState } from "../../domain/run/types.ts";
 import { releaseIsPutOnceOnlyThePrincipalHoldsIt } from "../../domain/steps/approval-rules.ts";
 import { approvalIn, RELEASE } from "../../domain/steps/approvals.ts";
 import { commitIsJudgedByASoundPlan, versionIsApprovedForRelease } from "../../domain/steps/condition-rules.ts";
+import { isOver } from "../../domain/steps/questions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
@@ -223,6 +224,27 @@ export async function writePart(called: Called & { readonly given: { readonly ta
   if (refused.length > 0) return not(...refused);
   const put = await putIntoTheEntry({ at, shown, part, into: { task: name } }, called);
   return put.did ? did(...put.says) : not(...put.says);
+}
+
+/**
+ * Writes the entry's known limits anew once something was recorded of a cause. It is asked by whatever records that, and does something
+ * only where the version has its entry and the task that makes the release is not over. The commit it makes is a change of the release,
+ * which an approval given before does not cover, and that is told.
+ */
+export async function knownLimitsAnew(called: Called): Promise<readonly Said[]> {
+  const own = await runOfTheCall(called);
+  if ("answer" in own) return own.answer.says;
+  const { at } = own;
+  const { under, plan: { header, tasks } } = at;
+  const task = [...tasks.values()].find(({ id, kind }) => kind === "integrate" && !isOver(stateOfTask(under.run, id).is))?.id;
+  if (task === undefined) return [];
+  const shown = await shownRelease(under);
+  const { head } = shown.branch;
+  const wasApproved = head !== null && (await unapprovedOf({ under, shown, header, head }, called)).length === 0;
+  const put = await putIntoTheEntry({ at, shown, part: "known-limits", into: { task } }, called);
+  if (put.commit !== null) return [...put.says, ...(wasApproved ? [{ message: "release-to-be-approved-anew", facts: {} } as const] : [])];
+  // Before the entry is written there is nothing to write anew: its own task takes the known limits into it.
+  return put.did || put.says.some((one) => "rule" in one && one.rule === "part-has-its-entry") ? [] : [{ message: "release-known-limits-are-old", facts: {} }, ...put.says];
 }
 
 interface PartOfTheEntry {

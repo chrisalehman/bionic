@@ -11,9 +11,13 @@ import { digestOfValue } from "../../payload/ts/core/text/digest.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
+import { wordingOfSaid } from "../../payload/ts/messages/said.ts";
+import type { Called } from "../../payload/ts/operations/caller.ts";
+import { knownLimitsAnew } from "../../payload/ts/operations/tools/release.ts";
+import { clock } from "../../payload/ts/system/clock.ts";
 import { CODE_HOST } from "../../payload/ts/system/gh.ts";
 import { idOf } from "../formats/samples.ts";
-import { session as sessionWith, SHIPPED, WITH_BUN, type World } from "../start/planted.ts";
+import { session as sessionWith, SHIPPED, storeOf, WITH_BUN, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { type Entry, headOf, heardOf, open, type Setting, testEntries, TESTS, worldOf } from "../support/guarded-command.ts";
 import { type Answer as GhAnswer, type Asked, ghStandIn, type StandIn } from "../support/gh-stand-in.ts";
@@ -786,6 +790,45 @@ describe("PROPOSE", () => {
     expect((await before(alone, TOOL, {})).heard.reasons).toEqual([turnedAway(TOOL, "another-session")]);
     await using own = inSession(runs.where, OF_PAYMENTS);
     expect((await before(own, TOOL, {}, runs.agents[0] ?? null)).heard.decision).toBe("none");
+  }, LIMIT);
+});
+
+describe("KNOWN LIMITS ANEW", () => {
+  /** What is said once something was recorded of a cause, each part in its words. */
+  async function after(one: World): Promise<readonly string[]> {
+    const called: Called = {
+      clock, store: await storeOf(one), over: new AbortController().signal, call: idOf("tool-call", "toolu_resolve"), caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) },
+      folder: one.project, asked: null, direction: null, opened: [],
+    };
+    return (await knownLimitsAnew(called)).map(wordingOfSaid);
+  }
+  const limited = (one: World): void => { keepReading(one, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds: 13 }); };
+
+  test("the entry lists them as they now are, and a release that was approved before is to be approved anew, once", async () => {
+    const one = readyWorld({ then: limited });
+    const said = await after(one);
+    expect(said).toEqual([message("release-part-in-entry", { part: "known-limits", version: VERSION, branch: "work", commit: headOf(one.project), items: 1 }), message("release-to-be-approved-anew", {})]);
+    expect(git(one.project, "show", "HEAD:CHANGELOG.md")).toContain("- The bank gives way.");
+    await using claude = open(one);
+    expect((await answer(claude, "release_publish", { version: VERSION }))[1]).toBe(true);
+    expect(await after(one)).toEqual([]);
+  }, LIMIT);
+  test("a release nobody approved yet loses no approval", async () => {
+    const one = readyWorld({ then: limited }, "approval");
+    expect(await after(one)).toEqual([message("release-part-in-entry", { part: "known-limits", version: VERSION, branch: "work", commit: headOf(one.project), items: 1 })]);
+  }, LIMIT);
+  test("nothing is done before the entry is written, once the release was made, or where the list is as it was", async () => {
+    const before = readyWorld({ then: (it) => { committed(it.project, { "CHANGELOG.md": "# Changes\n" }); limited(it); } });
+    const made = readyWorld({ then: limited, run: [{ kind: "task-started", task: idOf("task", "T8"), worktree: null }, { kind: "task-dropped", task: idOf("task", "T8"), reason: "made", direction: null }] });
+    for (const one of [before, made, readyWorld()]) {
+      const [head, count] = [headOf(one.project), runEntriesOf(one).length];
+      expect(await after(one)).toEqual([]);
+      expect([headOf(one.project), runEntriesOf(one).length]).toEqual([head, count]);
+    }
+  }, LIMIT);
+  test("where they cannot be written, what was recorded stands and why is told", async () => {
+    const one = readyWorld({ then: (it) => { limited(it); put(pageOf(it, "structure"), "another page\n"); } });
+    expect(await after(one)).toEqual([message("release-known-limits-are-old", {}), message("release-reviews-unread", { questions: ["structure"] })]);
   }, LIMIT);
 });
 
