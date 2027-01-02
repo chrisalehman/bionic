@@ -1,19 +1,18 @@
 // The tools on what the principal gives in advance, each from end to end: a call that does its job with the entries it wrote read back, a
 // call each of its rules refuses, a call by one who may not make it, and the same call to a core that was started again. Each goes
-// through the stub to the plugin as it ships. What a typed yes to an early approval records has no tool of its own, and is called as the
-// tool of that answer calls it.
+// through the stub to the plugin as it ships. What a typed yes to an early approval records has no tool of its own, and is recorded as the
+// event of the prompt records it.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ACTION_TABLE } from "../../payload/ts/domain/permissions/actions.ts";
-import type { Way } from "../../payload/ts/domain/steps/direction.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
-import type { Called, Said, ToolAnswer } from "../../payload/ts/operations/caller.ts";
-import { giveEarly } from "../../payload/ts/operations/early-approvals.ts";
+import type { Called, Said } from "../../payload/ts/operations/caller.ts";
+import { recordTypedAnswer } from "../../payload/ts/operations/principals-answers.ts";
 import { openRunOf, runOf } from "../../payload/ts/operations/runs.ts";
 import { refusalsOfPermit, refusalsOfRuling, refusalsOfWithdrawal } from "../../payload/ts/operations/tools/standing.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
@@ -168,9 +167,7 @@ describe("standing permit", () => {
 async function calledIn({ where }: TwoRuns, of = "toolu_give"): Promise<Called> {
   return { clock, store: await storeOf(where), over: new AbortController().signal, call: idOf("tool-call", of), folder: where.project, caller: { session: idOf("session", OF_PAYMENTS), agent: null, run: idOf("run", PAYMENTS) }, asked: null, direction: null, opened: [] };
 }
-const wordsOf = ({ says }: ToolAnswer): readonly string[] => says.map((one: Said) => ("message" in one ? wordingOfMessage(one) : "rule" in one ? wordingOfRule(one) : ""));
-/** Stands for the reading of the prompt, which alone makes a direction of what was typed. */
-const isTheirs = (said: Pick<Way<"waiting-reply">, "how" | "reply" | "said">): said is Way<"waiting-reply"> => said.said !== "";
+const wordsOf = (says: readonly Said[]): readonly string[] => says.map((one: Said) => ("message" in one ? wordingOfMessage(one) : "rule" in one ? wordingOfRule(one) : ""));
 /** What a typed yes to these names records: the reply of that name waited for it and was shown. */
 async function giving(both: TwoRuns, reply: string, names: readonly string[], more: Partial<Called> = {}): Promise<readonly [readonly string[], boolean]> {
   const called = { ...await calledIn(both), ...more };
@@ -178,10 +175,9 @@ async function giving(both: TwoRuns, reply: string, names: readonly string[], mo
   if (!own.ok) throw new Error("no open run");
   const shown: RunEntry = { at: at(9), core: CORE, session: idOf("session", OF_PAYMENTS), call: null, override: null, entry: { kind: "reply-shown", reply: idOf("reply", reply) } };
   appendFileSync(keptAt(both.where, runRecord.place, { run: PAYMENTS }), `\n${write(runRecord, shown)}`);
-  const said = { how: "waiting-reply", reply: idOf("reply", reply), said: `approve early ${names.join(", ")}` } as const;
-  if (!isTheirs(said)) throw new Error("no direction");
-  const given = await giveEarly(names, said, own.value, called);
-  return [wordsOf(given), !given.did];
+  const answer = `approve early ${names.join(", ")}`;
+  const came = await recordTypedAnswer(own.value.run, { fits: "waiting-reply", reply: idOf("reply", reply), said: answer, answer }, { clock: called.clock, store: called.store, over: called.over, session: called.caller.session });
+  return ["says" in came ? wordsOf(came.says) : [], came.is !== "recorded"];
 }
 
 describe("standing approve-early", () => {

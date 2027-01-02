@@ -1,17 +1,20 @@
 // An approval the principal gives before what it is of is there. It is of the tasks that wait for it, in the words they had when it was
 // asked for: so it is asked for and given with the text of those tasks, and where one of them changed between the two nothing is given.
 import { consult } from "../core/consult.ts";
+import type { Id } from "../core/ids.ts";
 import { type Digest, digestOfValue } from "../core/text/digest.ts";
 import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import type { Task } from "../domain/plan/types.ts";
 import { approvalAnswersARequest, approvalIsOfWhatWasPut } from "../domain/steps/approval-rules.ts";
 import { approvalsWaitedFor, tasksWaitingFor, textOfTask } from "../domain/steps/approvals.ts";
+import type { Refusal } from "../domain/declared.ts";
 import type { Way } from "../domain/steps/direction.ts";
 import { earlyApprovalIsOfWhatATaskWaitsFor, earlyApprovalLeavesOutWhatIsAskedEachTime } from "../domain/steps/question-rules.ts";
 import { earlyApprovalInWords } from "../messages/tell/standing.ts";
+import type { Said } from "../messages/said.ts";
 import { addAndRead } from "./added.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "./caller.ts";
-import { giveInAdvance } from "./numbered.ts";
+import { type Called, did, not, openedIn, type ToolAnswer } from "./caller.ts";
+import { type Adding, giveInAdvance } from "./numbered.ts";
 import { named, putToPrincipal } from "./put-to-principal.ts";
 import type { OpenRun } from "./runs.ts";
 
@@ -32,7 +35,7 @@ const replyTo = (waited: readonly Waited[]): string => `approve early ${waited.m
 const questionOf = (waited: readonly Waited[]) => named("open-question", `early-${digestOfValue(waited.map(({ of }) => of)).slice(0, 12)}`);
 
 const MAY = [earlyApprovalLeavesOutWhatIsAskedEachTime, earlyApprovalIsOfWhatATaskWaitsFor] as const;
-function refusedOf({ waited, waitedFor }: ReturnType<typeof waitedBy>, called: Called): readonly Said[] {
+function refusedOf({ waited, waitedFor }: ReturnType<typeof waitedBy>, called: Pick<Called, "opened">): readonly Refusal[] {
   return waited.flatMap(({ of }) => consult(MAY, { of, waitedFor }, openedIn(MAY, called), "at-first-refusal"));
 }
 
@@ -51,26 +54,29 @@ export async function askEarly(names: readonly string[], open: OpenRun, called: 
 }
 
 const COUNTS = [approvalAnswersARequest, approvalIsOfWhatWasPut] as const;
+type Judged = { readonly is: "give"; readonly waited: readonly Waited[] } | { readonly is: "refused"; readonly refusals: readonly Refusal[] };
 /**
- * Records the principal's yes to these names, each under a number of its own. What was put is known by the reply that answers it. Where the
- * plan has changed what waits for one of them since, nothing is recorded, for they said yes to something else.
+ * What stands against a yes to these names as the plan is now. What was put is known by the reply that answers it. Where the plan has
+ * changed what waits for one of them since, they said yes to something else.
  */
-export async function giveEarly(names: readonly string[], direction: Way<"waiting-reply">, open: OpenRun, called: Called): Promise<ToolAnswer> {
+export function judgedEarly(names: readonly string[], reply: Id<"reply">, open: OpenRun, by: Pick<Called, "opened">): Judged {
   const found = waitedBy(names, open);
   const { waited } = found;
-  const put = open.run.replies.get(direction.reply);
-  const refused = [
-    ...refusedOf(found, called),
-    ...consult(COUNTS, { of: waited.map(({ of }) => of).join(", "), put: put?.digest ?? null, now: digestOf(waited) }, openedIn(COUNTS, called), "at-first-refusal"),
+  const put = open.run.replies.get(reply);
+  const refusals = [
+    ...refusedOf(found, by),
+    ...consult(COUNTS, { of: waited.map(({ of }) => of).join(", "), put: put?.digest ?? null, now: digestOf(waited) }, openedIn(COUNTS, by), "at-first-refusal"),
   ];
-  if (refused.length > 0) return not(...refused);
-  const { run } = open.run;
+  return refusals.length > 0 ? { is: "refused", refusals } : { is: "give", waited };
+}
+/** Records the principal's yes to what was judged, each name under a number of its own. Whoever calls this used their reply up. */
+export async function giveEarly(waited: readonly Waited[], direction: Way<"waiting-reply">, { run }: Pick<OpenRun, "run">, by: Adding): Promise<{ readonly given: readonly Said[]; readonly fault: string | null }> {
   const given: Said[] = [];
   for (const { of, tasks } of waited) {
-    const added = await giveInAdvance("early-approval", (number) => ({ kind: "approval-given", of, documents: tasks.map(textOfTask), commit: null, early: true, number, direction }), run, called);
-    if (!added.ok) return not(...given, { message: "given-in-advance-not-recorded", facts: { what: "early-approval", fault: added.error } });
+    const added = await giveInAdvance("early-approval", (number) => ({ kind: "approval-given", of, documents: tasks.map(textOfTask), commit: null, early: true, number, direction }), run.run, by);
+    if (!added.ok) return { given, fault: added.error };
     given.push({ message: "early-approval-was-given", facts: { number: added.value, of, tasks: tasks.map(({ id }) => id) } });
   }
-  const closed = await addAndRead(open.run, { kind: "open-question-closed", question: questionOf(waited), how: "answered", reason: null, direction }, called);
-  return did(...given, ...(closed.ok ? [] : [{ message: "question-stays-open", facts: { question: questionOf(waited), fault: closed.error } } as const]));
+  const closed = await addAndRead(run, { kind: "open-question-closed", question: questionOf(waited), how: "answered", reason: null, direction }, by);
+  return { given: [...given, ...(closed.ok ? [] : [{ message: "question-stays-open", facts: { question: questionOf(waited), fault: closed.error } } as const])], fault: null };
 }
