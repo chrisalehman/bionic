@@ -162,3 +162,22 @@ describe("question close", () => {
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns([asked("q1", "a")]), "question_close", Q1));
   testRunsThatCannotGoOn({ tool: "question_close", given: Q1, standing: [asked("q1", "a")], added: closedIn, isSaid: (fault) => message("question-not-recorded-closed", { question: "q1", fault }) });
 });
+
+// ---- the words
+
+test("the answers say it in these words", () => {
+  const line = { question: "q1", words: "May it?", minutes: 1, waitsOn: "principal", entry: "", step: 0, change: "", tasks: [], ends: [] } as const;
+  const said = (more: Partial<FactsByMessage["question-of-run"]>): string => message("question-of-run", { ...line, ...more }).split("\n")[1] ?? "";
+  expect(message("question-of-run", line)).toBe("q1, asked 1 minute ago: May it?\nIt waits for the principal. It holds nothing back.");
+  expect(said({ tasks: ["T1", "T2"], ends: ["release", "merge"] })).toBe("It waits for the principal. It holds back T1, T2, the release and the merge.");
+  expect(said({ step: 4 })).toBe("It waits for the principal. It holds back step 4.");
+  expect(said({ change: "plan" })).toBe("It waits for the principal. It holds back the change to the plan.");
+  expect(said({ waitsOn: "entry", entry: "approval-given" })).toBe("It waits for the approval of the release, and for no word of the principal's until then. It holds nothing back.");
+  expect(said({ waitsOn: "entry", entry: "landed" })).toBe("It waits for the landing of its task, and for no word of the principal's until then. It holds nothing back.");
+  expect(said({ waitsOn: "nothing", entry: "approval-given" })).toBe("It waits for nobody any more: an approval settled it. It holds nothing back.");
+  expect(said({ waitsOn: "nothing", entry: "halt-ended" })).toBe("It waits for nobody any more: an entry of the kind halt-ended settled it. It holds nothing back.");
+  expect(message("no-questions", { run: "a", others: 0 })).toBe("bionic: no question is open on the run a.");
+  expect(message("no-questions", { run: "a", others: 2 })).toBe("bionic: no open question keeps the run a from going on. 2 questions are open all the same.");
+  expect(message("question-was-closed", { question: "q1", why: "no need" })).toBe("bionic: q1 is closed without an answer. It is open again as soon as it is asked again. The reason kept with it: no need");
+  expect(message("question-not-recorded-closed", { question: "q1", fault: "EACCES" })).toBe("bionic: it could not be made sure that q1 was closed: EACCES. List the questions before you try again.");
+});
