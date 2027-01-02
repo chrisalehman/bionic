@@ -7,7 +7,7 @@ import type { Role } from "../agents/types.ts";
 import { kindsIn, RUNNER, THESE_ALONE, weightOf } from "../shell-command/kinds.ts";
 import type { CommandKind } from "../shell-command/types.ts";
 import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritingAgentsAsked, writingAgentsWithRoom, type WritingAgentsFit } from "./capacity.ts";
-import { fetchesIn, hasFullRun, heavyCommandsIn, isInTheBackground, testFilesIn, type TypedCommand } from "./heavy-commands.ts";
+import { fetchesIn, heavyCommandsIn, isInTheBackground, isWhole, testScriptsIn, type TypedCommand } from "./heavy-commands.ts";
 import { type CommandToPromise, coresOfCommand, coresOfWritingAgent } from "./promised-cores.ts";
 import type { HeavyCommandAnswer, SlotRequest } from "./types.ts";
 
@@ -176,19 +176,22 @@ const runOf = (files: readonly string[]): string => [RUNNER, THESE_ALONE, ...fil
 interface WithARunner extends FromAThread {
   /** The worktree it runs in has the runner, and that takes files to run alone. */
   readonly hasRunner: boolean;
+  /** The project's folder. */
+  readonly project: string;
 }
 export const noFullTestRunByAnAgent = refuses({
   name: "no-full-test-run-by-an-agent",
-  decides: "No agent runs every test of a project whose runner takes single files: it shows its change by the files that cover it.",
+  decides: "No agent runs every test of a project, as its runner does where no file is named or where it takes no single files: an agent shows its change by the files that cover it.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly instead: string } | null => (byAgent && hasRunner && hasFullRun(typed) ? { instead: runOf(["<file>", "<file>"]) } : null),
+  decide: ({ typed, byAgent, hasRunner, project }: WithARunner): { readonly instead: string } | null =>
+    (byAgent && testScriptsIn(typed, project).some((script) => isWhole(script) || (script.is === "runner" && !hasRunner)) ? { instead: runOf(["<file>", "<file>"]) } : null),
 });
 export const testFileRunsThroughTheRunner = refuses({
   name: "test-file-runs-through-the-runner",
   decides: "An agent runs a file of tests through the project's runner where there is one, for that gives the tests the surroundings they are written for.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly instead: string } | null => {
-    const files = byAgent && hasRunner ? testFilesIn(typed) : [];
+  decide: ({ typed, byAgent, hasRunner, project }: WithARunner): { readonly instead: string } | null => {
+    const files = byAgent && hasRunner ? testScriptsIn(typed, project).flatMap((script) => (script.is === "file" ? [script.name ?? "<file>"] : [])) : [];
     return files.length === 0 ? null : { instead: runOf(files) };
   },
 });
