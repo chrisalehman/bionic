@@ -43,8 +43,7 @@ export function countingStarts(between = BETWEEN_LOOKS, newest: () => number = n
 
 interface Cost {
   readonly seconds: number;
-  /** Null where nobody has measured it. */
-  readonly starts: number | null;
+  readonly starts: number;
 }
 interface Ended extends Cost {
   readonly code: number;
@@ -71,17 +70,18 @@ export function costOf([program = "", ...words]: readonly string[], folder: stri
     });
   });
 }
-const costSaid = ({ seconds, starts }: Cost): string => `${Math.round(seconds)} seconds, ${starts === null ? "programs started not measured" : `${starts} programs started`}`;
-const HOLDS = "the count is of every program started on the machine during the run, so it holds on a quiet machine only";
+const costSaid = ({ seconds, starts }: Cost): string => `${Math.round(seconds)} seconds, ${starts} programs started`;
+const HOLDS = "a count is of every program started on the machine during the run, so it holds on a quiet machine only, and beside a count of the same machine";
 
 // ---- the run of the tests
 
 /**
- * What the shell's suite cost: the time by the head of its own table of times at the released commit. Its starts are put here only from a run
- * that was counted as this one is, on a machine that did nothing else, and with the machine and the day beside them: counts of two machines,
- * or one of a busy machine, are no comparison.
+ * What the shell's suite cost, whole and at its released commit, counted as this file counts. The machine and the day stand with it, and so
+ * does what was not in it: a count that is put in its place is taken in the same way, of a machine that did nothing else.
  */
-export const SHELL_SUITE: Cost = { seconds: 2_265, starts: null };
+export const SHELL_SUITE: Cost & { readonly where: string } = {
+  seconds: 2_551, starts: 8_118_058, where: "on the 24GB Mac on 2 January 2027, outside the sandbox and without the one file that is run on its own for its times",
+};
 /** Two files at a time: some tests are held to a time, and with more at once they go over it. */
 export const IN_SANDBOX: readonly string[] = [process.execPath, join(ROOT, "tools/ts/sandbox.ts"), "bun", "test", "--parallel=2"];
 export const EVERY_TEST: readonly string[] = [...IN_SANDBOX, "./tests/"];
@@ -124,7 +124,7 @@ export async function testRun({ command = EVERY_TEST, recordings = recordingsOf(
     code: faults.length === 0 ? 0 : 1,
     lines: [
       ...(tally === null ? [] : [`test: ${tally.of("pass")} passed, ${tally.of("fail")} failed, ${notRun} not run, in ${tally.files} files`]),
-      `test: this run: ${costSaid(ended)}`, `test: the shell's suite: ${costSaid(SHELL_SUITE)}`, `test: ${HOLDS}`,
+      `test: this run: ${costSaid(ended)}`, `test: the shell's suite: ${costSaid(SHELL_SUITE)}, ${SHELL_SUITE.where}`, `test: ${HOLDS}`,
       ...faults.map((why) => `test: refused — ${why}`),
     ],
   };

@@ -14,8 +14,10 @@ export function namedCommit(repository: string): string {
 /** The commit of the shell that is recorded and that the new code is compared with. */
 export const FINAL_BUILD = namedCommit(ROOT);
 
+/** The lines of what a program prints, or of a table, without the empty ones. */
+export const linesOf = (text: string): readonly string[] => text.split("\n").filter((line) => line !== "");
 /** The path of every file the repository holds at a commit. */
-export const filesAt = (commit: string): readonly string[] => git("ls-tree", "-r", "--name-only", commit).split("\n").filter((path) => path !== "");
+export const filesAt = (commit: string): readonly string[] => linesOf(git("ls-tree", "-r", "--name-only", commit));
 /** A file as the repository holds it at a commit. */
 export const fileAt = (commit: string, path: string): string => git("show", `${commit}:${path}`);
 /** Writes every file of a commit into a new folder: the files alone, with no git directory, and so no remote. */

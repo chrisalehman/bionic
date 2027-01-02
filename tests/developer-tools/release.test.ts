@@ -172,6 +172,26 @@ describe("RELEASE", () => {
     });
   }
 
+  const ofSymbols = (many: number): string => "#".repeat(many);
+  const written: readonly (readonly [text: string, isFound: boolean])[] = [
+    ["Marvella Quandt", true], ["xMARVELLA\u00a0\t quandtx", true], ["Marvella\nQuandt", true], ["Marvella\r\n\tQuandt", true], ["Marvella\u2028Quandt", true], ["marvella, \" \\\n  // quandt", true],
+    [`Marvella ${ofSymbols(24)}\n${ofSymbols(24)} Quandt`, true], [`Marvella${ofSymbols(25)}\nQuandt`, false], [`Marvella\n${ofSymbols(25)}Quandt`, false],
+    [`Marvella</a></b><c d="1">\n<e> <f>${ofSymbols(24)}<g>Quandt`, true], ["Marvella</a></b></c></d>\nQuandt", false], ["Marvella\n<a><b><c><d>Quandt", false],
+    // What stands between `<` and `>` with no letter is a tag or symbols, whichever lets the entry be found.
+    [`Marvella<${ofSymbols(30)}>\nQuandt`, true], [`Marvella<->${`<${ofSymbols(30)}>`.repeat(3)}\nQuandt`, true], [`Marvella${`<${ofSymbols(30)}>`.repeat(4)}\nQuandt`, false], [`Marvella<a>${`<${ofSymbols(30)}>`.repeat(3)}\nQuandt`, false],
+    [`Marvella ${"<".repeat(24)}\nQuandt`, true], ["Marvella\n<Quandt>", true], ["Marvella\n<a Quandt>", false],
+    ["Marvella\n\nQuandt", false], ["Marvella # Quandt", false], ["MarvellaQuandt", false], ["Marvella\na Quandt", false], ["Marvella and Quandt", false], ["Marvella Marvella Quandt", true],
+    ["an der GROSSEN Straße ς", true], ["an der großen STRASSE Σ", true], ["an der grosen Strase σ", false],
+  ];
+  test("a name is found in every form it is written in, and two words that stand near each other are none", () => {
+    const made = version(Object.fromEntries(written.map(([text], at) => [`forms/${String(at).padStart(2, "0")}`, text])));
+    const entries = entriesIn("\ufeffMarvella   Quandt \n#Marvella\n\nan der großen Strasse σ\n");
+    expect(entries.map(({ line, text }) => [line, text])).toEqual([[1, "Marvella   Quandt"], [4, "an der großen Strasse σ"]]);
+    const places = new Set(search(entries, rangeOf(made.folder, given())).hits.map(({ where }) => /^blob ([0-9a-f]{12}) line 1$/.exec(where)?.[1] ?? where));
+    const blobs = git(made.folder, "ls-tree", "-r", "HEAD", "forms/").split("\n").map((line) => line.slice(12, 24));
+    expect(written.filter((_, at) => places.has(blobs[at] ?? "")).map(([text]) => text)).toEqual(written.filter(([, isFound]) => isFound).map(([text]) => text));
+  });
+
   test("the find names the commit that brought it, and how it is taken out of the files or of the history", async () => {
     const made = version();
     commit(made, { "b.ts": KEPT });

@@ -6,7 +6,8 @@
 // branch is told only where no entry stands in it.
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { run } from "./recorded.ts";
+import { short } from "../../payload/ts/core/text/commit.ts";
+import { linesOf, run } from "./recorded.ts";
 
 /** The search could not be made whole, so it has found out nothing. */
 export class NotSearched extends Error {}
@@ -183,16 +184,14 @@ export function rangeOf(folder: string, { BIONIC_CHECK_BASE: since, BIONIC_CHECK
     if (base === null) throw new NotSearched("the base names no commit");
     return { repository, base, head, branch };
   }
-  const here = lines(gitText(repository, "tag", "--points-at", head)).map((tag) => `--exclude=${tag}`);
+  const here = linesOf(gitText(repository, "tag", "--points-at", head)).map((tag) => `--exclude=${tag}`);
   const tag = gitAnswer(repository, "describe", "--tags", "--abbrev=0", ...here, head)?.trim();
   return { repository, base: tag === undefined ? null : commitNamed(repository, `refs/tags/${tag}`), head, branch };
 }
 /** A name that is set to nothing is not given. */
 export const isGiven = (value: string | undefined): value is string => value !== undefined && value !== "";
 
-const short = (id: string): string => id.slice(0, 12);
 const ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const lines = (text: string): readonly string[] => text.split("\n").filter((one) => one !== "");
 
 interface Named {
   readonly path: string;
@@ -240,16 +239,16 @@ function publishedBy({ repository, base, head }: Range): Published {
   const git = (...words: readonly string[]): string => gitText(repository, ...words);
   const files = filesOf(repository, head);
   const changed = changesIn(git("-c", "log.showSignature=false", "log", "-z", "--raw", "--no-abbrev", "--no-color", "--format=%H", "--diff-merges=separate", "--root", "--no-renames", "--reverse", ...since, "--"));
-  const range = lines(git("rev-list", ...since));
+  const range = linesOf(git("rev-list", ...since));
   const commits = new Set([...range, head]);
-  const tags = lines(git("for-each-ref", "--format=%(objecttype) %(objectname) %(refname:lstrip=2) %(*objectname)", "refs/tags")).flatMap((line) => {
+  const tags = linesOf(git("for-each-ref", "--format=%(objecttype) %(objectname) %(refname:lstrip=2) %(*objectname)", "refs/tags")).flatMap((line) => {
     const [, type, id = "", name = "", of = ""] = /^(\S+) (\S+) (.*) (\S*)$/.exec(line) ?? [];
     return commits.has(type === "tag" ? of : id) ? [{ name, id, isObject: type === "tag" }] : [];
   });
   const own = tags.filter(({ isObject }) => isObject).map(({ id }) => id);
   const ofTags = own.length === 0 ? "" : gitBytes(repository, ["rev-list", "--objects", "--no-object-names", "--stdin"], [...own, "--not", head, ""].join("\n")).toString();
-  const objects = new Set([...files.flatMap(({ blob }) => blob ?? []), ...lines(git("rev-list", "--objects", "--no-object-names", "--filter=object:type=blob", ...since)), ...range, ...lines(ofTags)]);
-  return { files, changed, tags, objects: [...objects].sort(), roots: new Set(lines(git("rev-list", "--max-parents=0", head))) };
+  const objects = new Set([...files.flatMap(({ blob }) => blob ?? []), ...linesOf(git("rev-list", "--objects", "--no-object-names", "--filter=object:type=blob", ...since)), ...range, ...linesOf(ofTags)]);
+  return { files, changed, tags, objects: [...objects].sort(), roots: new Set(linesOf(git("rev-list", "--max-parents=0", head))) };
 }
 
 // ---- the search

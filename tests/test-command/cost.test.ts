@@ -5,9 +5,8 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileAt, FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
-import { costOf, countingStarts, SHELL_SUITE, startsBetween, testRun } from "../../tools/ts/test.ts";
+import { costOf, countingStarts, startsBetween, testRun } from "../../tools/ts/test.ts";
 import { command, recordingOf } from "../replay/made.ts";
 
 const STARTS = 200;
@@ -24,12 +23,8 @@ describe("COST", () => {
     const [, seconds, starts] = /^test: this run: (\d+) seconds, (\d+) programs started$/.exec(lines[1] ?? "") ?? [];
     expect(Number(seconds)).toBeGreaterThanOrEqual(1);
     expect(Number(starts)).toBeGreaterThanOrEqual(STARTS);
-    expect(lines[2]).toBe(`test: the shell's suite: ${SHELL_SUITE.seconds} seconds, ${SHELL_SUITE.starts === null ? "programs started not measured" : `${SHELL_SUITE.starts} programs started`}`);
-    expect(lines[3]).toBe("test: the count is of every program started on the machine during the run, so it holds on a quiet machine only");
-  });
-
-  test("the time of the shell's suite is the one the released commit's own table states", () => {
-    expect(fileAt(FINAL_BUILD, "tests/timing.tsv").split("\n")[0]).toContain(`(Wall ${SHELL_SUITE.seconds}s, `);
+    expect(lines[2]).toMatch(/^test: the shell's suite: 2551 seconds, 8118058 programs started, on the \S+ Mac on 2 January 2027, /);
+    expect(lines[3]).toBe("test: a count is of every program started on the machine during the run, so it holds on a quiet machine only, and beside a count of the same machine");
   });
 
   test("the count goes on where the numbers of processes begin again", () => {
@@ -56,7 +51,7 @@ describe("COST", () => {
     const { status, stdout } = spawnSync(process.execPath, [join(ROOT, "tools/ts/test.ts"), "--count", "/bin/sh", "-c", `/bin/pwd; ${MANY}; exit 3`], { cwd: folder, encoding: "utf8" });
     const [said, counted = ""] = stdout.split("\n");
     expect([status, said]).toEqual([3, folder]);
-    expect(Number(/^count: \d+ seconds, (\d+) programs started, ended with 3; the count is of every program started on the machine /.exec(counted)?.[1])).toBeGreaterThanOrEqual(STARTS);
+    expect(Number(/^count: \d+ seconds, (\d+) programs started, ended with 3; a count is of every program started on the machine /.exec(counted)?.[1])).toBeGreaterThanOrEqual(STARTS);
     await expect(costOf([join(folder, "no-such-program")], folder)).rejects.toThrow("ENOENT");
   });
 });
