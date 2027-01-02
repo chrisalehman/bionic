@@ -163,6 +163,13 @@ describe("ENTRIES", () => {
     }
   });
 
+  test("an entry whose start was refused after it was made is no agent's, in this session and for every other", () => {
+    const own: Entries = [...two, [3, closed("two", "not-started")]];
+    expect(entriesOf({ own: two }).map(({ agentCall }) => agentCall)).toEqual([call("call-one"), call("call-two")]);
+    expect(entriesOf({ own }).map(({ agentCall }) => agentCall)).toEqual([call("call-one")]);
+    expect(agentsHeld([stateOf({ own: [] }), stateOf({ first: own }, FIRST)]).map(({ entry }) => entry.agentCall)).toEqual([call("call-one")]);
+  });
+
   test("more time and more files are each kept in their order, and the files they add up to are named once", () => {
     const state = stateOf({ own: [...two, [3, moreTime("one", 90)], [4, moreFiles("one", ["a", "b"])], [5, moreTime("one", null)], [6, moreFiles("one", ["b", "c"])]] });
     expect(entryOf(state, "one").moreTime).toEqual([{ at: at(3), agentCall: call("call-one"), minutes: 90, reason: "slow" }, { at: at(5), agentCall: call("call-one"), minutes: null, reason: "slow" }]);
