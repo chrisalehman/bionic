@@ -13,9 +13,6 @@ import { secondsBetween } from "../../core/time.ts";
 import { noChangeToWhatIsNoWorktree, noLandingWithStateFolder } from "../../domain/agents/worktrees.ts";
 import { releaseCheckLeavesItsCopy } from "../../domain/close-out/release-check.ts";
 import type { Refusal } from "../../domain/declared.ts";
-import {
-  passingTestRunNeedsAShownFailure,
-} from "../../domain/evidence/rules.ts";
 import { testRunAt, typedAs } from "../../domain/evidence/test-runs.ts";
 import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
 import { branchToLandOntoIsThere, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
@@ -67,7 +64,7 @@ import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
 import { CONFIGURATION, isUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
-import { TEST_RUN } from "../shell-call-ended.ts";
+import { SHOWS_NOTHING } from "../shell-call-ended.ts";
 import { unadmittedCommitsAt } from "../unadmitted-commits.ts";
 
 type Entry = RunEntry["entry"];
@@ -560,7 +557,6 @@ async function checkAndMove(landing: ReadyToLand, { place, own, move }: Prepared
   return gone.ok ? landedNow({ ...landing, at: { ...landing.at, under: { ...under, run: gone.value.run } } }, entry, called) : notRecorded("landed", task, gone.error);
 }
 
-const RUN = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;
 const FAILED = "landing check failed";
 /** What a landing answers whose check did not pass. One that was not made yet is what the landing waits for now, and was asked for by this very call. */
 async function notPassed({ at: { under: { run, store } } }: ReadyToLand, refused: Extract<Refusal, { readonly rule: "landing-check-passed" }>, { check: { task, commit, command }, configuration, made }: NeededCheck, called: Called): Promise<ToolAnswer> {
@@ -568,7 +564,7 @@ async function notPassed({ at: { under: { run, store } } }: ReadyToLand, refused
   if (found === "no-run") return did(refused);
   const typed = typedAs(command, made);
   const last = typed.at(-1);
-  if (found === "no-evidence" && last !== undefined) return not(refused, ...consult(RUN, last, openedIn(RUN, called), "never"));
+  if (found === "no-evidence" && last !== undefined) return not(refused, ...consult(SHOWS_NOTHING, last, openedIn(SHOWS_NOTHING, called), "never"));
   const showed = testRunAt({ command: maskCommand({ raw: command }), configuration }, commit, typed);
   if (found !== "failed" || showed?.shows !== "failed") return not(refused);
   // A task that was given back for this failure and is said ready again waits for the check to be run once more.
