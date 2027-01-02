@@ -28,10 +28,9 @@ import {
 } from "../../domain/plan/task-rules.ts";
 import type { Progress } from "../../domain/plan/waits.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { addEntry, notKept } from "../../formats/change.ts";
+import { notKept } from "../../formats/change.ts";
 import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
 import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
-import { sessionRecord } from "../../formats/records/session-record.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { bytesOf, readBytes } from "../../system/files.ts";
@@ -41,12 +40,11 @@ import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
-import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import { documentsOf, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
 import { runOfPlan } from "../runs.ts";
-import { sessionOf } from "../sessions.ts";
+import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
   readonly session: SessionId;
@@ -400,7 +398,6 @@ function progressOf(run: RunState | null): Progress {
 
 /** Before the write, so that a plan whose report is lost is the session's all the same. Where it cannot be recorded the plan is not written. */
 async function recordPlan(plan: string, { session, toolCall }: ReportedWrite, working: Working): Promise<void> {
-  const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: null, entry: { kind: "session-plan-set", plan: pathIn("/", plan), run: null } }));
-  const fault = notKept(kept);
+  const fault = notKept(await addToSession(session, { kind: "session-plan-set", plan: pathIn("/", plan), run: null }, working, toolCall));
   if (fault !== null) throw new Error(`the session's plan was not recorded: ${fault}`);
 }
