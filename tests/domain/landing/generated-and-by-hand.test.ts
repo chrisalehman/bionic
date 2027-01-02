@@ -128,7 +128,7 @@ describe(landingByHandSaysItsTaskReady.name, () => {
   const START: Said = { kind: "task-started", task: T1, worktree: TREE };
   test("starts a task no agent was started for, and says it ready", () => expect(entries({ is: "pending" })).toEqual([START, ready(T1)]));
   test("says a task at work ready", () => expect(entries(taskIn(runOf(started(T1))))).toEqual([ready(T1)]));
-  test("says a task ready that came back", () => expect(entries(taskIn(runOf(started(T1), ready(T1), { kind: "landing-returned", task: T1, reason: "a check failed" })))).toEqual([ready(T1)]));
+  test("says a task ready that came back", () => expect(entries(taskIn(runOf(started(T1), ready(T1), { kind: "landing-returned", task: T1, reason: "a check failed", direction: null })))).toEqual([ready(T1)]));
   test("says one ready again that waits with another commit", () => expect(entries(taskIn(runOf(started(T1), ready(T1, C))))).toEqual([ready(T1)]));
   test("adds nothing for one that waits with this commit", () => expect(entries(taskIn(runOf(started(T1), ready(T1))))).toEqual([]));
   for (const [what, over] of [["landed", { kind: "landed", task: T1, commit: A, how: "queue" }], ["was dropped", { kind: "task-dropped", task: T1, reason: "not needed", direction: null }]] as const satisfies readonly (readonly [string, Said])[]) {
@@ -167,9 +167,13 @@ rule(testsNamedByHandPassedInTheWork, wordings["tests-named-by-hand-passed-in-th
 describe(landingByHandLeavesItsReason.name, () => {
   tried.add(landingByHandLeavesItsReason.name);
   const { decide } = landingByHandLeavesItsReason;
-  test("adds what was done and why beside the entry of the landing", () =>
-    expect(decide({ landed: { kind: "landed", task: T1, commit: MERGED, how: "by-hand" }, why: "the agent is gone" })).toEqual({ kind: "manual-action", action: "land T1", reason: "the agent is gone" }));
-  test("adds nothing where nothing landed", () => expect(decide({ landed: null, why: "the agent is gone" })).toBeNull());
+  const landed = { kind: "landed", task: T1, commit: MERGED, how: "by-hand" } as const;
+  test("adds what was done and why beside the entry of the landing, and whose word it was done on", () => {
+    for (const direction of [null, { how: "permission-prompt", call: idOf("tool-call", "toolu_1") }] as const) {
+      expect(decide({ landed, why: "the agent is gone", direction })).toEqual({ kind: "manual-action", action: "land T1", reason: "the agent is gone", direction });
+    }
+  });
+  test("adds nothing where nothing landed", () => expect(decide({ landed: null, why: "the agent is gone", direction: null })).toBeNull());
 });
 
 // ---- a merge somebody made with git

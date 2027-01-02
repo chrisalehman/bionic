@@ -5,6 +5,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
+import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { NamedTest } from "../../../payload/ts/domain/evidence/criterion.ts";
 import type { CutLine } from "../../../payload/ts/domain/evidence/rules.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
@@ -61,7 +62,7 @@ const started = (task: typeof T1, worktree: string | null = `tree-${task}`): Sai
 const ready = (task: typeof T1, commit = A): Said => ({ kind: "task-ready", task, commit });
 const prepared = (task: typeof T1, commit = MERGED, base = B): Said => ({ kind: "landing-prepared", task, commit, base, how: "queue" });
 const landed = (task: typeof T1): Said => ({ kind: "landed", task, commit: MERGED, how: "queue" });
-const returned = (task: typeof T1): Said => ({ kind: "landing-returned", task, reason: "its landing check failed" });
+const returned = (task: typeof T1): Said => ({ kind: "landing-returned", task, reason: "its landing check failed", direction: null });
 const queued = (run: RunState): readonly string[] => landingQueueOf(run).map(({ task }) => task);
 
 // ---- the queue
@@ -117,10 +118,10 @@ rule(noWithdrawalOfTaskNotQueued, wordings["no-withdrawal-of-task-not-queued"],
 
 rule(landingNamesATaskOfThePlan, wordings["landing-names-a-task-of-the-plan"],
   [
-    ["a task the plan does not have", { named: "T9", tasks: ["T1", "T2"] }, { named: "T9", tasks: ["T1", "T2"] }, ["T9", "T1, T2"]],
-    ["a call that names none from a worktree of no task", { named: null, tasks: ["T1"] }, { named: "", tasks: ["T1"] }, ["no task", "T1"]],
+    ["a task the plan does not have", { named: "T9", plan: { tasks: new Set([T1, T2]) } }, { named: "T9", tasks: ["T1", "T2"] }, ["T9", "T1, T2"]],
+    ["a call that names none from a worktree of no task", { named: null, plan: { tasks: new Set([T1]) } }, { named: "", tasks: ["T1"] }, ["no task", "T1"]],
   ],
-  [["a task of the plan", { named: "T1", tasks: ["T1"] }]]);
+  [["a task of the plan", { named: "T1", plan: { tasks: new Set([T1]) } }]]);
 
 const AT_WORK = { task: T1, leaves: "commits" } as const;
 rule(noLandingOfTaskNotAtWork, wordings["no-landing-of-task-not-at-work"],
@@ -425,7 +426,8 @@ rule(noLandingCheckUnderAHalt, wordings["no-landing-check-under-a-halt"],
   [["the landing check where none stands", { task: T1, halt: null, command: "bun run check" }], ["a landing that needs no check", { task: T1, halt: HALTED, command: null }]]);
 
 const TREE = idOf("worktree", "tree-T1");
-const CHECK = maskCommand({ raw: `BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${MERGED} bun run check` });
+const checkOf = (commit: typeof MERGED): string => `BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${commit} bun run check`;
+const CHECK = checkOf(MERGED);
 const APPROVED = idOf("digest", "1".repeat(64));
 const OTHER = idOf("digest", "2".repeat(64));
 type State = { readonly commit: typeof A; readonly clean: boolean } | null;
@@ -434,12 +436,13 @@ const shown = (by: "a-failure" | "nothing" | "a-lost-failure", session = OWN) =>
   failureShown: by === "a-failure" ? { at: at(0), shellCall: idOf("tool-call", "f"), exitLine: "Exit code 1" } : null,
   failingCommandReported: by === "a-lost-failure" ? { at: at(0), shellCall: idOf("tool-call", "f"), as: "passed" } : null,
 });
-interface Ran { readonly second?: number; readonly command?: typeof CHECK; readonly configuration?: typeof APPROVED; readonly before?: State; readonly after?: State; readonly as?: "passed" | "failed" | null; readonly by?: MadeTestRun["shown"] }
+interface Ran { readonly second?: number; readonly command?: string; /** That of a record which does not say it. */ readonly typed?: null; readonly configuration?: typeof APPROVED; readonly before?: State; readonly after?: State; readonly as?: "passed" | "failed" | null; readonly by?: MadeTestRun["shown"] }
 /** One run of the landing check as the two events beside the shell call kept it. */
-function ran({ second = 1, command = CHECK, configuration = APPROVED, before = { commit: MERGED, clean: true }, after = before, as = "passed", by = shown("a-failure") }: Ran = {}): MadeTestRun {
+function ran({ second = 1, command: raw = CHECK, typed, configuration = APPROVED, before = { commit: MERGED, clean: true }, after = before, as = "passed", by = shown("a-failure") }: Ran = {}): MadeTestRun {
   const entry = { core: { pid: 1, startedAt: at(0) }, session: OWN, override: null, call: idOf("tool-call", `run-${second}`) };
+  const command = maskCommand({ raw });
   const record: readonly TestRunEntry[] = [
-    { ...entry, at: at(second), entry: { kind: "test-run-intended", command, configuration, state: before } },
+    { ...entry, at: at(second), entry: { kind: "test-run-intended", command, typed: typed === undefined ? digestOf(raw) : typed, configuration, state: before } },
     ...(as === null ? [] : [{ ...entry, at: at(second + 1), entry: { kind: "test-run-reported" as const, ran: command, state: after, report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" } } }]),
   ];
   const [run] = testRunsOf(TREE, record);
@@ -457,8 +460,10 @@ rule(landingCheckPassed, wordings["landing-check-passed"],
     ["a check made on the head of the branch and not on the merged commit", needed(ran({ before: { commit: B, clean: true } })), { ...facts, found: "another-commit" }, ["another commit", ...TYPED]],
     ["a check made on the task's own commit", needed(ran({ before: { commit: A, clean: true } })), { ...facts, found: "another-commit" }, ["another commit"]],
     ["a check under a configuration that is no longer the approved one", needed(ran({ configuration: OTHER })), { ...facts, found: "another-configuration" }, ["configuration"]],
-    ["a run of another command, which is none of this check", needed(ran({ command: maskCommand({ raw: "bun run check" }) })), { ...facts, found: "no-run" }, TYPED],
-    ["a run of a longer command that holds it", needed(ran({ command: maskCommand({ raw: `${CHECK} || true` }) })), { ...facts, found: "no-run" }, TYPED],
+    ["a run of another command, which is none of this check", needed(ran({ command: "bun run check" })), { ...facts, found: "no-run" }, TYPED],
+    ["a run of a longer command that holds it", needed(ran({ command: `${CHECK} || true` })), { ...facts, found: "no-run" }, TYPED],
+    ["a run of the check of another landing, whose kept text reads alike", needed(ran({ command: checkOf(A) })), { ...facts, found: "no-run" }, TYPED],
+    ["a run of which nobody kept what was typed", needed(ran({ typed: null })), { ...facts, found: "no-run" }, TYPED],
     ["a check that is still running", needed(ran({ as: null })), { ...facts, found: "no-evidence" }, ["evidence of nothing"]],
     ["a check over a change that was not committed", needed(ran({ before: { commit: MERGED, clean: false } })), { ...facts, found: "no-evidence" }, ["evidence of nothing"]],
     ["a check that left a change behind", needed(ran({ after: { commit: MERGED, clean: false } })), { ...facts, found: "no-evidence" }, ["evidence of nothing"]],

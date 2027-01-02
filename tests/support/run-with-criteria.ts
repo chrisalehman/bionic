@@ -98,7 +98,7 @@ export function keepTestRun(where: World, { command, when, report, commit = head
   const configuration = digestOf(new Uint8Array(readFileSync(join(where.project, ".bionic/config.yaml"))));
   const place = keptAt(where, testRuns.place, { worktree: "w1" });
   if (!existsSync(place)) put(place, "");
-  appendFileSync(place, [line({ kind: "test-run-intended", command: ran, configuration, state }), line({ kind: "test-run-reported", report, ran, state })].map((text) => `\n${text}`).join(""));
+  appendFileSync(place, [line({ kind: "test-run-intended", command: ran, typed: digestOf(command), configuration, state }), line({ kind: "test-run-reported", report, ran, state })].map((text) => `\n${text}`).join(""));
 }
 /** The shell of a session was seen to report a command that failed. */
 export const keepShownFailure = (where: World, when: Timestamp, session: string = OF_PAYMENTS): void =>
