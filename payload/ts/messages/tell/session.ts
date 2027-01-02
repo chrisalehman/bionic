@@ -14,6 +14,7 @@ export type Facts = {
   /** What stands in the run. `held`: an open question holds it. `news`: it is there to be known, and no turn is held for it. */
   readonly "pending-action": { readonly action: string; readonly about: string; readonly stands: "to-do" | "held" | "news" };
   readonly "action-acknowledged": { readonly action: string; readonly about: string; readonly why: string };
+  readonly "objection-was-given": { readonly about: string; readonly task: string; readonly why: string };
   readonly "action-not-acknowledged": { readonly action: string; readonly about: string; readonly fault: string };
 
   readonly "no-turn-was-held": { readonly run: string };
@@ -55,6 +56,7 @@ export const wordings: Wordings<Facts> = {
   "nothing-pending": ({ run }) => `bionic: nothing waits to be done in the run ${run}.`,
   "pending-action": ({ action, about, stands }) => `${STANDS[stands]}: ${named(action, about)}.`,
   "action-acknowledged": ({ action, about, why }) => `bionic: recorded that nothing is done for ${named(action, about)}: ${why}. It is told no more until what it says changes or it comes about again.`,
+  "objection-was-given": ({ about, task, why }) => `bionic: recorded that task ${task} answers the objection to what ${about} landed: ${why}. It is pending again if ${task} is dropped.`,
   "action-not-acknowledged": ({ action, about, fault }) => `bionic: ${named(action, about)} was not recorded as seen, and it is pending still: ${fault}.`,
 
   "no-turn-was-held": ({ run }) => `bionic: no turn of this session was held for the run ${run}.`,

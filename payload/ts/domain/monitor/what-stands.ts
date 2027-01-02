@@ -16,7 +16,7 @@ import type { NextForAReview } from "../evidence/reviews.ts";
 import { failedTestsAt, type HeadState } from "../evidence/test-runs.ts";
 import type { Goal, Step, Task } from "../plan/types.ts";
 import { stateOfTask } from "../report/work.ts";
-import type { EntryOf, RunState, TaskState } from "../run/types.ts";
+import type { EntryOf, LandingObjection, RunState, TaskState } from "../run/types.ts";
 
 type Commit = Id<"commit">;
 type OfTask = { readonly task: TaskId };
@@ -223,6 +223,21 @@ export const landedTaskIsTold = tells({
     (state.is === "landed" && state.landed.at >= takenUpAt ? { task, commit: state.landed.commit } : null),
 });
 
+interface ObjectedLanding {
+  readonly objection: LandingObjection;
+  readonly opinion: RunState["opinions"][number] | undefined;
+  /** How the task stands that the objection was given to. Null where it was given to none. */
+  readonly to: TaskState | null;
+}
+type Objected = { readonly task: string; readonly commit: string; readonly reason: string; readonly dropped: string };
+export const objectionToALandingIsAnswered = tells({
+  name: "objection-to-a-landing-is-answered",
+  decides: "A change that landed though a second opinion objects to it is answered: a task mends it, or the reason is given why the objection does not hold. A task that was dropped mends nothing.",
+  appliesTo: "monitor",
+  decide: ({ objection: { task, commit, givenTo }, opinion, to }: ObjectedLanding): Objected | null =>
+    ((opinion !== undefined && opinion.kept !== null) || (to !== null && to.is !== "dropped") ? null : { task, commit, reason: opinion?.given?.reason ?? "", dropped: givenTo?.task ?? "" }),
+});
+
 interface Places {
   /** How many more agents that write may start. Null where nothing limits them. */
   readonly free: number | null;
@@ -398,7 +413,7 @@ export const restingRunGoesOn = tells({
 
 export const whatStandsRules = [
   lateAgentIsAtWork, lateAgentIsLookedAt, endedAgentOwesItsWork, finishedAgentIsStopped, goneAgentIsRecorded, agentOnNoListIsLookedAt,
-  addedTaskIsRegistered, readyTaskIsStarted, startedTaskHasItsAgent, returnedTaskIsMended, finishedTaskIsLanded, landedTaskIsTold, freePlacesAreTold,
+  addedTaskIsRegistered, readyTaskIsStarted, startedTaskHasItsAgent, returnedTaskIsMended, finishedTaskIsLanded, landedTaskIsTold, objectionToALandingIsAnswered, freePlacesAreTold,
   failedTestRunIsMended, reviewIsTheOrchestrators, missedGoalIsPut, timeBetweenPasses, intervalCanBeTaken,
   refusedActionIsPut, lateAnswerIsTold, mergedRunIsClosed, restingRunGoesOn,
 ] as const;

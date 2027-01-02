@@ -10,6 +10,7 @@ import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { factsOf } from "../../payload/ts/domain/monitor/news-and-actions.ts";
 import { clearFolder } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
+import { TASK_COLUMNS } from "../../payload/ts/formats/documents/tasks-table.ts";
 import { liveSession } from "../../payload/ts/formats/home-store/live-session.ts";
 import { turnRequest } from "../../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -202,6 +203,54 @@ describe("session acknowledge", () => {
     expect([failed, words.includes("EACCES")]).toEqual([true, true]);
     chmodSync(record, 0o600);
     expect(kept(one)).toEqual([]);
+  }, LIMIT);
+});
+
+describe("an objection to a change that landed", () => {
+  const [T1, T2, T3] = [idOf("task", "T1"), idOf("task", "T2"), idOf("task", "T3")];
+  const [LANDED, O1] = [idOf("commit", "1".repeat(40)), idOf("opinion", "o1")];
+  const ACTION = "objection-to-a-landing-is-answered";
+  const why = "T2 gives the queue one owner";
+  const facts = { task: "T1", commit: LANDED, reason: "The queue has two owners", dropped: "" };
+  /** A run whose plan has three tasks: what T1 landed is objected to, and T3 was dropped. */
+  function objectedRun(): World {
+    const one = underWay();
+    const line = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
+    const row = (name: string): string => line([name, "4", "build", "dig", "-", "30m", "REQ-1", `${name}.ts`, "none"]);
+    put(planAt(one), ["---", "canonical_sdlc_version: 15", "rigor: double", "scale: epic", "integration-branch: main", "working-branch: main", "---", "", "## Tasks", "", line(TASK_COLUMNS), line(TASK_COLUMNS.map(() => "---")), row("T1"), row("T2"), row("T3"), ""].join("\n"));
+    keepInRun(one, ago(4 * MINUTE), [
+      { kind: "task-dropped", task: T3, reason: "no use", direction: null }, { kind: "opinion-asked", opinion: O1, question: "T1", documents: [] }, { kind: "opinion-given", opinion: O1, result: "objects", reason: facts.reason, file: null },
+      { kind: "landed", task: T1, commit: LANDED, how: "queue" }, { kind: "landing-objected-to", task: T1, commit: LANDED, opinion: O1 },
+    ]);
+    return one;
+  }
+  const pending = async (claude: ClaudeCode): Promise<boolean> => (await answer(claude, "session_pending"))[0].includes(message("pending-action", { action: ACTION, about: "T1", stands: "to-do" }));
+
+  test("is pending until it is given to a task that can answer it, and again once that task is dropped", async () => {
+    const one = objectedRun();
+    await using claude = inWorld(one);
+    expect((await answer(claude, "session_pending"))[0]).toContain(ruled(ACTION, facts));
+    for (const [task, no] of [["T1", "itself"], ["T3", "dropped"], ["T9", "not-in-the-plan"]] as const) {
+      expect(await answer(claude, "session_acknowledge", { action: ACTION, subjects: ["T1"], task, why })).toEqual(not(ruled("objection-goes-to-a-task-that-can-answer-it", { action: ACTION, about: "T1", task, why: no })));
+    }
+    expect(await pending(claude)).toBe(true);
+    expect(await answer(claude, "session_acknowledge", { action: ACTION, subjects: ["T1"], task: "T2", why })).toEqual(done(message("objection-was-given", { about: "T1", task: "T2", why })));
+    expect(runEntriesOf(one).at(-1)).toEqual({ kind: "objection-given-to-task", opinion: O1, task: T2, reason: why });
+    expect(await pending(claude)).toBe(false);
+    keepInRun(one, ago(0), [{ kind: "task-dropped", task: T2, reason: "no use either", direction: null }]);
+    expect((await answer(claude, "session_pending"))[0]).toContain(ruled(ACTION, { ...facts, dropped: "T2" }));
+  }, LIMIT);
+  test("is answered by a reason alone, which is acknowledged as any other action is", async () => {
+    const one = objectedRun();
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_acknowledge", { action: ACTION, subjects: ["T1"], why: "it has one" })).toEqual(done(message("action-acknowledged", { action: ACTION, about: "T1", why: "it has one" })));
+    expect([runEntriesOf(one).at(-1)?.kind, await pending(claude)]).toEqual(["pending-action-acknowledged", false]);
+  }, LIMIT);
+  test("is the one action that is given to a task", async () => {
+    const one = underWay(LATE);
+    await using claude = inWorld(one);
+    const given = { action: LATE_NAME, subjects: [LATE_FACTS.event], task: "T2", why };
+    expect(await answer(claude, "session_acknowledge", given)).toEqual(not(ruled("objection-goes-to-a-task-that-can-answer-it", { action: LATE_NAME, about: LATE_FACTS.event, task: "T2", why: "no-objection" })));
   }, LIMIT);
 });
 

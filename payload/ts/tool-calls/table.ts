@@ -132,6 +132,7 @@ export const TABLE = {
   session_acknowledge: writes("orchestrator", "Records that a pending action was seen and that nothing is done for it.", {
     action: needed(wordedText, "The pending action, by the name `session pending` gives it."),
     subjects: maybe(listOf(wordedText), "What it is about, where it is about something."),
+    task: maybe(task, "The task that answers it, by its id in the plan. Only an objection to a change that landed is given to one."),
     why,
   }),
   session_list: reads("Lists the sessions that worked on a run.", { run }),

@@ -7,6 +7,6 @@ export const session = {
   session_cleanup: ({ given: { dryRun }, ...called }) => cleanUp(dryRun === true, called),
   session_pending: pendingIn,
   session_notice: lastNoticeIn,
-  session_acknowledge: ({ given: { action, subjects, why }, ...called }) => acknowledge({ action, subjects: subjects ?? [], why }, called),
+  session_acknowledge: ({ given: { action, subjects, task, why }, ...called }) => acknowledge({ action, subjects: subjects ?? [], task: task ?? null, why }, called),
   session_list: sessionsOfRun,
 } as const satisfies HandlersIn<"session">;
