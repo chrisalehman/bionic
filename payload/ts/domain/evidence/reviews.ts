@@ -68,7 +68,7 @@ export interface RecordedCause extends Cause, WrittenCause {
 }
 
 /** One reading that stands in the record, with what its page says. */
-export interface Reading extends Review, Pick<ReviewPage, "scope" | "verdicts"> {
+export interface Reading extends Review, Pick<ReviewPage, "scope" | "criterionResults"> {
   readonly from: WrittenCommit;
   readonly causes: readonly RecordedCause[];
 }
@@ -323,7 +323,7 @@ function answerTo(found: readonly Found[], cause: Found, branch: Branch): Answer
  */
 export function standingRefutations(readings: readonly Reading[], branch: Branch): readonly Refutation[] {
   const refuted = readings.flatMap((by) =>
-    [...new Set([...by.causes.flatMap(({ refutes }) => refutes), ...by.verdicts.filter(({ result }) => result === "refuted").map(({ criterion }) => criterion)])]
+    [...new Set([...by.causes.flatMap(({ refutes }) => refutes), ...by.criterionResults.filter(({ result }) => result === "refuted").map(({ criterion }) => criterion)])]
       .map((criterion): Refutation => ({ criterion, by })));
   // Said again by a later reading on the same page it is one refutation, as that page now has it.
   const newest = refuted.filter((one, at) => !refuted.slice(at + 1).some((other) => other.criterion === one.criterion && other.by.file === one.by.file));
@@ -337,11 +337,11 @@ export function standingRefutations(readings: readonly Reading[], branch: Branch
     const past = [by.commit, ...answers.flatMap((one) => one.past)];
     const fixes = answers.flatMap((one) => one.fixes);
     const hasCodeSince = ({ commit }: Reading, since: Id<"commit">): boolean => between(branch, since, commit)?.some((one) => !needsNoReading(one, "reading")) === true;
-    const gaveItAWord = by.verdicts.some((verdict) => verdict.criterion === criterion && verdict.result === "refuted");
+    const gaveItAWord = by.criterionResults.some((criterionResult) => criterionResult.criterion === criterion && criterionResult.result === "refuted");
     return !readings.some((later) => {
       const speaks = gaveItAWord
-        ? later.verdicts.some((verdict) => verdict.criterion === criterion && verdict.result !== "refuted")
-          || (later.question === by.question && later.result === "pass" && later.scope === "whole" && later.verdicts.length === 0)
+        ? later.criterionResults.some((criterionResult) => criterionResult.criterion === criterion && criterionResult.result !== "refuted")
+          || (later.question === by.question && later.result === "pass" && later.scope === "whole" && later.criterionResults.length === 0)
         : later.question === by.question;
       return later !== by && speaks && past.every((since) => hasCodeSince(later, since)) && fixes.every((fix) => holds(branch, later.commit, fix));
     });
@@ -356,9 +356,9 @@ export function standingRefutations(readings: readonly Reading[], branch: Branch
 export function wordOfTheEvidenceReview(criterion: string, readings: readonly Reading[], branch: Branch, refutes: readonly Refutation[]): CriterionResult | null {
   if (refutes.some((one) => one.criterion === criterion)) return "refuted";
   const covering = readings.filter(({ question, commit }) => question === "evidence" && between(branch, commit)?.every((one) => needsNoReading(one, "reading")) === true);
-  const newest = covering.findLast(({ verdicts }) => verdicts.length === 0 || verdicts.some((verdict) => verdict.criterion === criterion));
+  const newest = covering.findLast(({ criterionResults }) => criterionResults.length === 0 || criterionResults.some((criterionResult) => criterionResult.criterion === criterion));
   if (newest === undefined) return null;
-  const own = newest.verdicts.findLast((verdict) => verdict.criterion === criterion);
+  const own = newest.criterionResults.findLast((criterionResult) => criterionResult.criterion === criterion);
   if (own !== undefined) return own.result;
   return newest.result === "pass" ? "confirmed" : newest.result === "fail" ? "refuted" : null;
 }
@@ -388,8 +388,8 @@ export function wordOwed({ step, rigor, tier, state, word, seenByThePrincipal }:
 
 /** Whether an evidence review found the criterion met and named this test beside it, so that the test may stand for it. */
 export const confirmsTheTest = ({ criterion, test, readings }: { readonly criterion: string; readonly test: NamedTest; readonly readings: readonly Reading[] }): boolean =>
-  readings.some(({ question, verdicts }) => question === "evidence"
-    && verdicts.some((verdict) => verdict.criterion === criterion && verdict.result === "confirmed" && verdict.test !== null && isSameTest(verdict.test, test)));
+  readings.some(({ question, criterionResults }) => question === "evidence"
+    && criterionResults.some((criterionResult) => criterionResult.criterion === criterion && criterionResult.result === "confirmed" && criterionResult.test !== null && isSameTest(criterionResult.test, test)));
 
 // ---- how often a question is read
 

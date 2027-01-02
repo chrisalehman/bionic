@@ -80,7 +80,7 @@ const made = (commit: Commit, task = T1): LandedFix => ({ task, commit, is: "mad
 const linked = (commit: Commit, task = T1): LandedFix => ({ task, commit, is: "linked" });
 
 const READING: Reading = {
-  at: at(10), question: "evidence", commit: B, reviewer: null, file: "/run/T9.md", digest: idOf("digest", "1".repeat(64)), result: "flag", findings: [], causes: [], from: written(A), scope: "piece", verdicts: [],
+  at: at(10), question: "evidence", commit: B, reviewer: null, file: "/run/T9.md", digest: idOf("digest", "1".repeat(64)), result: "flag", findings: [], causes: [], from: written(A), scope: "piece", criterionResults:[],
 };
 const reading = (other: Partial<Reading> = {}): Reading => ({ ...READING, ...other });
 const link = (one: Partial<Reading> = {}): ReviewLink => ({ is: "reading", reading: reading(one) });
@@ -95,7 +95,7 @@ const NO_NAMES: readonly string[] = [];
 const PAGE: ReviewAsRead = {
   file: "T9.md", ranges: [{ from: written(A), to: written(B) }],
   head: [{ name: "question", says: "evidence" }, { name: "result", says: "flag" }, { name: "scope", says: "piece" }],
-  answers: [], verdicts: [{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
+  answers: [], criterionResults:[{ criterion: "AC-1.1", says: "CONFIRMED", test: null }], counts: ["1"],
   causes: [{ cause: "1", severity: "S2", reach: "on", title: "the total is not rounded" }],
   places: [{ cause: "1", place: "src/bill.ts:14", seen: "the sum is returned as it is" }],
   parts: [
@@ -207,7 +207,7 @@ cases(ruleOf("review-result-follows-from-what-it-found"), wordings["review-resul
   ["with no scale, a flag beside a flagged check", structure(ANSWERED, "flag", {}, NO_SCALE)],
 ]);
 
-const REFUTED: Partial<ReviewAsRead> = { verdicts: [{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
+const REFUTED: Partial<ReviewAsRead> = { criterionResults:[{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
 cases(ruleOf("refuted-criterion-has-its-cause"), wordings["refuted-criterion-has-its-cause"], [
   ["a refuted criterion no cause shows", page(REFUTED), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
   ["one beside a cause that shows another", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }]) }), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
@@ -225,7 +225,7 @@ describe("the review a page gives", () => {
     }).page, EVIDENCE);
     expect(given).toEqual({
       question: "evidence", result: "flag", scope: "piece", from: written(A), to: written(B),
-      verdicts: [{ criterion: "AC-1.1", result: "refuted", test: null }, { criterion: "AC-1.2", result: "confirmed", test: null }],
+      criterionResults:[{ criterion: "AC-1.1", result: "refuted", test: null }, { criterion: "AC-1.2", result: "confirmed", test: null }],
       causes: [{
         cause: 1, severity: "S2", reach: "on", title: "the total is not rounded", sentence: "A bill may be a cent too high", byMistake: false,
         files: ["src/bill.ts"], refutes: ["AC-1.1", "AC-2.1"], restates: { file: "/run/T8.md", cause: 3 },
@@ -385,7 +385,7 @@ cases(ruleOf("landed-fix-is-taken-back-with-a-reason"), wordings["landed-fix-is-
 const limit = (one: Partial<RecordedCause>, state: StandingCause["state"]) => ({ reading: FILE, cause: cause(one), state });
 cases(ruleOf("known-limit-is-of-a-cause-left-unfixed"), wordings["known-limit-is-of-a-cause-left-unfixed"], [
   ["a cause with its task", limit({ resolution: decided("fix", "orchestrator", T1) }, "to-fix"), { cause: "T9.md#1", fault: "has-its-task" }, "has its task"],
-  ["a cause the principal has fixed", limit({ resolution: decided("fix", "principal") }, "to-fix"), { cause: "T9.md#1", fault: "the-principal-has-it-fixed" }, "the principal's word"],
+  ["a cause the principal has fixed", limit({ resolution: decided("fix", "principal") }, "to-fix"), { cause: "T9.md#1", fault: "the-principal-has-it-fixed" }, "the principal's direction"],
   ["a fixed cause", limit({}, "fixed"), { cause: "T9.md#1", fault: "fixed" }, "T9.md#1 is fixed"],
 ], [
   ["a cause left as it is", limit({ resolution: decided("defer") }, "deferred")],
@@ -576,7 +576,7 @@ const said = (criterion: string, result: "confirmed" | "refuted" | "unverifiable
 const refuting = (readings: readonly Reading[], branch = BRANCH) =>
   standingRefutations(readings, branch);
 const byCause = (other: Partial<RecordedCause> = {}) => reading({ causes: [cause({ ...REFUTES, ...other })] });
-const byWord = reading({ verdicts: [said("AC-1.1", "refuted"), said("AC-1.2", "confirmed")] });
+const byWord = reading({ criterionResults:[said("AC-1.1", "refuted"), said("AC-1.2", "confirmed")] });
 const later = (other: Partial<Reading>) => reading({ file: "/run/T9-2.md", commit: D, result: "pass", ...other });
 const third = (other: Partial<Reading> = {}) => later({ file: "/run/T9-3.md", commit: F, ...other });
 /** A cause that refutes the criterion and has its fix, and another beside it. */
@@ -612,34 +612,34 @@ describe("the refutations that stand", () => {
     ["its page read again with the fix", [byCause({ fixes: [made(C)] }), reading({ commit: D, result: "pass" })], []],
     ["a cause with its fix, and a later page that refutes it by another with none", [byCause({ fixes: [made(C)] }), later({ causes: [cause({ title: "other", ...REFUTES })] }), third()], ["AC-1.1"]],
     ["a later reading of another question", [byCause({ fixes: [made(C)] }), later({ question: "structure" })], ["AC-1.1"]],
-    ["a word, and a later one that confirms it", [byWord, later({ verdicts: [said("AC-1.1", "confirmed")] })], []],
-    ["a word, and a later one that does not know", [byWord, later({ verdicts: [said("AC-1.1", "unverifiable")] })], []],
-    ["a word, and a later reading that gives others one", [byWord, later({ verdicts: [said("AC-1.2", "confirmed")] })], ["AC-1.1"]],
+    ["a word, and a later one that confirms it", [byWord, later({ criterionResults:[said("AC-1.1", "confirmed")] })], []],
+    ["a word, and a later one that does not know", [byWord, later({ criterionResults:[said("AC-1.1", "unverifiable")] })], []],
+    ["a word, and a later reading that gives others one", [byWord, later({ criterionResults:[said("AC-1.2", "confirmed")] })], ["AC-1.1"]],
     ["a word, and a later pass of the whole with none", [byWord, later({ scope: "whole" })], []],
     ["a word, and a later pass of a piece with none", [byWord, later({})], ["AC-1.1"]],
     ["a word, and a later flag of the whole", [byWord, later({ scope: "whole", result: "flag" })], ["AC-1.1"]],
-    ["a word, and one that confirms it at the same commit", [byWord, later({ commit: B, verdicts: [said("AC-1.1", "confirmed")] })], ["AC-1.1"]],
-    ["a later reading that refutes it again", [byWord, later({ verdicts: [said("AC-1.1", "refuted")] })], ["AC-1.1", "AC-1.1"]],
+    ["a word, and one that confirms it at the same commit", [byWord, later({ commit: B, criterionResults:[said("AC-1.1", "confirmed")] })], ["AC-1.1"]],
+    ["a later reading that refutes it again", [byWord, later({ criterionResults:[said("AC-1.1", "refuted")] })], ["AC-1.1", "AC-1.1"]],
   ];
   test.each(STAND)("%s", (_, readings, criteria) => {
     expect(refuting(readings).map(({ criterion }) => criterion)).toEqual([...criteria]);
   });
   test("prose since the refutation is no fix", () => {
     const branch = [...upTo(B), code(C, { changes: "prose" }), code(D, { changes: "prose" })];
-    expect(refuting([byWord, later({ verdicts: [said("AC-1.1", "confirmed")] })], branch).map(({ criterion }) => criterion)).toEqual(["AC-1.1"]);
+    expect(refuting([byWord, later({ criterionResults:[said("AC-1.1", "confirmed")] })], branch).map(({ criterion }) => criterion)).toEqual(["AC-1.1"]);
   });
 });
 
 describe("what the evidence review says of a criterion at the head", () => {
   const word = (readings: readonly Reading[], branch = upTo(D)) => wordOfTheEvidenceReview("AC-1.1", readings, branch, []);
-  const confirmedAtD = later({ verdicts: [said("AC-1.1", "confirmed")] });
+  const confirmedAtD = later({ criterionResults:[said("AC-1.1", "confirmed")] });
   test("is its newest word", () => {
     expect(word([confirmedAtD])).toBe("confirmed");
-    expect(word([confirmedAtD, later({ verdicts: [said("AC-1.1", "unverifiable")] })])).toBe("unverifiable");
-    expect(word([confirmedAtD, later({ verdicts: [said("AC-1.2", "refuted")] })])).toBe("confirmed");
+    expect(word([confirmedAtD, later({ criterionResults:[said("AC-1.1", "unverifiable")] })])).toBe("unverifiable");
+    expect(word([confirmedAtD, later({ criterionResults:[said("AC-1.2", "refuted")] })])).toBe("confirmed");
   });
   test("is the result of a later review that gave no criterion a word", () => {
-    expect(word([later({ verdicts: [said("AC-1.1", "refuted")] }), later({})])).toBe("confirmed");
+    expect(word([later({ criterionResults:[said("AC-1.1", "refuted")] }), later({})])).toBe("confirmed");
     expect(word([confirmedAtD, later({ result: "fail" })])).toBe("refuted");
     expect(word([confirmedAtD, later({ result: "flag" })])).toBeNull();
   });
@@ -843,7 +843,7 @@ const CHOOSING = {
   "correction-confirmed-by-a-review": () => {
     const own = { file: "tests/bill.test.ts", title: "rounds a bill" };
     const confirmed = (result: "confirmed" | "refuted", named: typeof own | null, asks: Reading["question"] = "evidence") =>
-      ruleOf("correction-confirmed-by-a-review").decide({ criterion: "AC-1.1", test: own, readings: [reading({ question: asks, verdicts: [said("AC-1.1", result, named)] })] });
+      ruleOf("correction-confirmed-by-a-review").decide({ criterion: "AC-1.1", test: own, readings: [reading({ question: asks, criterionResults:[said("AC-1.1", result, named)] })] });
     expect(confirmed("confirmed", own)).toBe(true);
     expect([confirmed("confirmed", null), confirmed("confirmed", { ...own, title: "rounds" }), confirmed("refuted", own), confirmed("confirmed", own, "structure")]).toEqual([false, false, false, false]);
   },
