@@ -4,7 +4,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { later, type Timestamp } from "../../core/time.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import type { Role } from "../agents/types.ts";
-import { kindsIn, weightOf } from "../shell-command/kinds.ts";
+import { kindsIn, RUNNER, THESE_ALONE, weightOf } from "../shell-command/kinds.ts";
 import type { CommandKind } from "../shell-command/types.ts";
 import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritingAgentsAsked, writingAgentsWithRoom, type WritingAgentsFit } from "./capacity.ts";
 import { fetchesIn, hasFullRun, heavyCommandsIn, isInTheBackground, testFilesIn, type TypedCommand } from "./heavy-commands.ts";
@@ -127,12 +127,13 @@ interface OnTheMainThread extends FromAThread {
 }
 /** A call that ends within so many milliseconds may stay on the orchestrator's thread, where the configuration says nothing else. */
 const SHORT_MS = 120_000;
+const kindsOf = (commands: readonly { readonly kind: CommandKind }[]): readonly CommandKind[] => [...new Set(commands.map(({ kind }) => kind))];
 const roleFor = (kinds: readonly CommandKind[]): Role => (kinds.includes("test-run") ? "test-runner" : "implementor");
 
 type ForAnAgent = { readonly kinds: readonly CommandKind[]; readonly role: Role; readonly shortMs: number; readonly inTheBackground: boolean };
 /** The work of a text that would keep the orchestrator from hearing its agents. What is perhaps a test is none of it. */
 function forAnAgent({ typed, byAgent, settings, namedByATool }: OnTheMainThread): ForAnAgent | null {
-  const kinds = [...new Set(kindsIn(typed.run, typed.declared).map(({ kind }) => kind))].filter((kind) => weightOf(kind) !== "perhaps-heavy");
+  const kinds = kindsOf(kindsIn(typed.run, typed.declared)).filter((kind) => weightOf(kind) !== "perhaps-heavy");
   if (byAgent || namedByATool || settings["farm-out-mode"] === "off" || kinds.length === 0) return null;
   const shortMs = settings["farm-out-short-ms"] ?? SHORT_MS;
   // The harness ends the shell at the call's limit, and not what the shell sent to the background.
@@ -165,15 +166,15 @@ export const heavyCommandRunsInTheForeground = refuses({
   decides: "A test run is not sent to the background, and no heavy command of an agent's is: how it ended would be told to nobody, and it would be evidence of nothing.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
   decide: ({ typed, byAgent }: FromAThread): { readonly kinds: readonly CommandKind[] } | null => {
-    const kinds = [...new Set(heavyCommandsIn(typed).map(({ kind }) => kind))].filter((kind) => kind === "test-run" || (byAgent && weightOf(kind) === "heavy"));
+    const kinds = kindsOf(heavyCommandsIn(typed)).filter((kind) => kind === "test-run" || (byAgent && weightOf(kind) === "heavy"));
     return kinds.length > 0 && isInTheBackground(typed) ? { kinds } : null;
   },
 });
 
 /** The command that has the project's runner run these files alone. */
-const runOf = (files: readonly string[]): string => `tests/run.sh --only ${files.join(" ")}`;
+const runOf = (files: readonly string[]): string => [RUNNER, THESE_ALONE, ...files].join(" ");
 interface WithARunner extends FromAThread {
-  /** The worktree it runs in has `tests/run.sh`, and that takes the files to run behind `--only`. */
+  /** The worktree it runs in has the runner, and that takes files to run alone. */
   readonly hasRunner: boolean;
 }
 export const noFullTestRunByAnAgent = refuses({

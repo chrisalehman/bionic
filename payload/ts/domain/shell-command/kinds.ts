@@ -34,11 +34,14 @@ const inTable = (program: string, word: string): CommandKind | null | undefined 
   KINDS.find(([, programs, first]) => programs.split(" ").includes(program) && (first === "" || first === word || (first === "*" && !/^(?:-h|--version|--help)$/.test(word))))?.[0];
 
 export const isTestFile = (path: string): boolean => /(?:^|\/)(?:[^/]*\.)?test\.sh$/i.test(path);
-/** The runner of a project's test files. */
-const isRunner = (path: string): boolean => /\/tests\/run\.sh$/i.test(path);
+/** The runner of a project's test files, by its path in the project. A project that names no command for its tests may have this one. */
+export const RUNNER = "tests/run.sh";
+/** What the runner is told before the files it is to run, and no others. */
+export const THESE_ALONE = "--only";
+const isRunner = (path: string): boolean => path.toLowerCase().endsWith(`/${RUNNER}`);
 /** With one of these it runs no test, and so it does where it is told to run some and none is named. */
 const runsNone = (words: readonly string[]): boolean => {
-  const only = words.indexOf("--only");
+  const only = words.indexOf(THESE_ALONE);
   return words.some((word) => /^(?:--dry-run|-h|--help|--list)$/.test(word)) || (only !== -1 && (words[only + 1] ?? "-").startsWith("-"));
 };
 

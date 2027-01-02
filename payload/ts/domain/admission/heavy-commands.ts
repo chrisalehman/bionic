@@ -2,8 +2,9 @@
 // the call has ended, and which files of tests it runs. Nothing is looked up: what the text does not say is handed in.
 import { maskCommand } from "../../core/mask.ts";
 import { trimmed } from "../../core/text/blanks.ts";
+import { nameIn } from "../../core/text/paths.ts";
 import { gitCommandsIn } from "../shell-command/git-commands.ts";
-import { type DeclaredCommands, isTestFile, kindsIn, weightOf } from "../shell-command/kinds.ts";
+import { type DeclaredCommands, isTestFile, kindsIn, RUNNER, THESE_ALONE, weightOf } from "../shell-command/kinds.ts";
 import { textOf } from "../shell-command/options.ts";
 import { shellWords } from "../shell-command/shell-words.ts";
 import type { CommandKind, CommandsRun, RunCommand } from "../shell-command/types.ts";
@@ -31,11 +32,10 @@ const wordsOf = ({ command: { program, arguments: words } }: RunCommand): readon
   (program === null ? [] : [program, ...words]).map((word) => (word.is === "given" ? word.value : "?"));
 /** A secret is covered before the words are cut, for half of one is no longer known as one. */
 const keyOf = (run: RunCommand): AskedCommand["key"] => maskCommand({ raw: maskCommand({ raw: wordsOf(run).join(" ") }).slice(0, KEY_LENGTH) });
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 type OfAKind = ReturnType<typeof kindsIn>[number];
 /** The script of a test run: the runner of the project's tests with what it is told, or one file of tests. Null where it is neither.
- * A run of tests by a `run.sh` is by that runner: where the script stands was asked when its kind was found. */
+ * A run of tests by a script of the runner's name is by the runner: where the script stands was asked when its kind was found. */
 type Script = { readonly is: "runner"; readonly namesFiles: boolean } | { readonly is: "file"; readonly name: string };
 function scriptOf({ command: { command }, kind }: OfAKind): Script | null {
   const { name, words } = doer(command);
@@ -43,8 +43,8 @@ function scriptOf({ command: { command }, kind }: OfAKind): Script | null {
   const script = told === undefined ? { file: command.program, words } : told.script;
   const path = textOf(script?.file);
   if (script === null || kind !== "test-run") return null;
-  if (isTestFile(path)) return { is: "file", name: nameOf(path) };
-  return /^run\.sh$/i.test(nameOf(path)) ? { is: "runner", namesFiles: script.words.some((word) => textOf(word) === "--only") } : null;
+  if (isTestFile(path)) return { is: "file", name: nameIn(path) };
+  return nameIn(path).toLowerCase() === nameIn(RUNNER) ? { is: "runner", namesFiles: script.words.some((word) => textOf(word) === THESE_ALONE) } : null;
 }
 
 const isWhole = (one: OfAKind, { "test-command": tests }: DeclaredCommands): boolean => {
