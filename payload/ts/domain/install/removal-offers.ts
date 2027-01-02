@@ -1,4 +1,5 @@
 // What is taken off a machine with bionic, and why each thing stands as it does: all from what was found there.
+import { folderOf } from "../../core/text/paths.ts";
 import { readCommand } from "../shell-command/command-text.ts";
 import { BIONIC, type DependencyName, dependencyNames, drawsOurStatusLine, isPlugin, pluginNamed, removalOf } from "./dependencies.ts";
 import { type ClearText, linesOf } from "./marked-text.ts";
@@ -134,7 +135,7 @@ function exportOffer(at: FileAt): State {
 function toolOffer(name: DependencyName, { plugins, programs, settings, disk }: Machine, isOurStatusLine: boolean): State {
   const removal = removalOf({
     name, plugins, there: isPlugin(name) ? "not-known" : programs[name], byBionic: false,
-    statusLine: isOurStatusLine ? null : settings?.statusLine ?? null, disk: { skills: disk.skills, layoutFolder: disk.layout.path.slice(0, disk.layout.path.lastIndexOf("/")) },
+    statusLine: isOurStatusLine ? null : settings?.statusLine ?? null, disk: { skills: disk.skills, layoutFolder: folderOf(disk.layout.path) },
   });
   switch (removal.is) {
     case "offered": return toDo(removal.changes);
