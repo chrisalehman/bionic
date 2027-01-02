@@ -5,14 +5,17 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
 import { commandsOf, readOf, type Word } from "../payload/ts/core/command-words.ts";
-import { maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
+import { isCovered, maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { short } from "../payload/ts/core/text/commit.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
+import { counted } from "../payload/ts/core/text/count.ts";
+import { together } from "../payload/ts/core/text/lists.ts";
+import { endNumber } from "../payload/ts/core/text/numbers.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
-import { climbs, folderOf, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
+import { climbs, folderOf, isUnder, isWithin, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
@@ -27,6 +30,10 @@ const masked = (raw: string): string => maskCommand({ raw });
 const PLAIN = "hunter-two";
 
 describe("MASKED", () => {
+  test("a text says of itself whether a part of it was covered", () => {
+    for (const [raw, is] of [[`deploy --token ${PLAIN} --to live`, true], ["deploy --to live", false], ["", false]] as const) expect([raw, isCovered(masked(raw))]).toEqual([raw, is]);
+    expect(isCovered(maskPage("write to a@b.invalid"))).toBe(true);
+  });
   /** The place, a command with a secret there, and what is kept of it. */
   const PLACES: readonly (readonly [string, string, string])[] = [
     ["after an option, with a space", `deploy --token ${PLAIN} --to live`, "deploy --token [masked] --to live"],
@@ -485,6 +492,15 @@ describe("BLANK", () => {
   });
 });
 
+// ---- a number with its word
+
+describe("COUNTED", () => {
+  test("one thing has its own word, and none and several share the other, which is the first with an s where it is not given", () => {
+    expect([0, 1, 2].map((number) => counted(number, "file"))).toEqual(["0 files", "1 file", "2 files"]);
+    expect([0, 1, 2].map((number) => counted(number, "sentence is", "sentences are"))).toEqual(["0 sentences are", "1 sentence is", "2 sentences are"]);
+  });
+});
+
 // ---- the paragraphs
 
 describe("PARAGRAPHS", () => {
@@ -494,14 +510,30 @@ describe("PARAGRAPHS", () => {
   });
 });
 
+// ---- the lists
+
+describe("LISTS", () => {
+  test("names in a sentence have a comma between them, and “and” before the last", () => {
+    for (const [names, said] of [[[], ""], [["T1"], "T1"], [["T1", "T2"], "T1 and T2"], [["T1", "T2", "T3"], "T1, T2 and T3"]] as const) expect([names, together(names)]).toEqual([names, said]);
+  });
+});
+
 // ---- the paths
 
 describe("PATHS", () => {
+  test("the number a text ends in, by its digits alone", () => {
+    for (const [text, number] of [["T12", 12], ["7", 7], ["3-10", 10], ["T-09", 9], ["", 0], ["T", 0], ["12a", 0]] as const) expect([text, endNumber(text)]).toEqual([text, number]);
+  });
   test("a path that goes up at any place climbs", () => {
     for (const path of ["..", "../a", "a/..", "a/../b", "/a/../b", "a//../b", "./.."]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: true });
   });
   test("two dots within a name do not, and nor does a folder that means itself", () => {
     for (const path of ["", "a", "/a/b", "./a/.", "a..b", "..a/b", "a../b", "a/...", "a/.. /b"]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: false });
+  });
+  test("a path lies under a folder by its whole name, and within it too where it is the folder", () => {
+    for (const [folder, path, under, within] of [
+      ["/a", "/a/b", true, true], ["/a", "/a", false, true], ["/a", "/ab", false, false], ["/a/b", "/a", false, false], ["/a/", "/a/b", true, true], ["/a/", "/a", false, false], ["/", "/a", true, true], ["/", "/", false, true], ["a", "a/b", true, true], ["a", "b/a/b", false, false],
+    ] as const) expect([folder, path, isUnder(folder, path), isWithin(folder, path)]).toEqual([folder, path, under, within]);
   });
   test("the name in a path is its last part, and a path that ends in a slash has none", () => {
     for (const [path, name] of [["a.md", "a.md"], ["/a/b c.md", "b c.md"], ["a//b", "b"], ["a/.b", ".b"], ["a/", ""], ["", ""]] as const) expect({ path, name: nameIn(path) }).toEqual({ path, name });

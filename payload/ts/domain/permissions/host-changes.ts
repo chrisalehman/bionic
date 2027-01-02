@@ -5,11 +5,13 @@ import { isListed } from "../shell-command/options.ts";
 /** What such a command changes. The first four the host's own program alone does; the last stands for whatever has no name of its own. */
 export type HostChange = "pull-request" | "issue" | "merge" | "merge-by-request" | "rewrite-or-delete" | "publish" | "change-protection" | "change-code-host";
 
+/** The programs that act on machines and services elsewhere. */
+export const INFRASTRUCTURE = ["terraform", "kubectl", "vercel", "aws", "gcloud", "az"] as const;
 /** The programs that reach the world outside. The words of the last two kinds are not read here: they are only looked for where a text cannot be read. */
 export const OUTWARD_PROGRAMS: ReadonlySet<string> = new Set([
   ...["gh"],
   ...["npm", "pnpm", "yarn", "cargo", "gem", "twine"],
-  ...["terraform", "kubectl", "vercel", "aws", "gcloud", "az"],
+  ...INFRASTRUCTURE,
   ...["security"],
 ]);
 
@@ -56,8 +58,15 @@ const PUBLISHES: ReadonlySet<string> = new Set(["create", "new", "edit", "upload
 const PROTECTS_A_REPOSITORY: ReadonlySet<string> = new Set(["edit", "rename", "archive", "unarchive", "deploy-key", "autolink"]);
 const PROTECTS: ReadonlySet<string> = new Set(["secret", "variable", "ssh-key", "gpg-key"]);
 
-/** The words after the program's name: the command, what it is told, and the rest. An option before either takes a word only where it names the repository. */
-function hostWords(words: readonly string[]): { readonly command: string; readonly told: string; readonly rest: readonly string[] } {
+/** The words after the program's name. */
+interface HostWords {
+  readonly command: string;
+  /** What it is told to do. */
+  readonly told: string;
+  readonly rest: readonly string[];
+}
+/** An option before the command, or before what it is told, takes a word only where it names the repository. */
+export function hostWords(words: readonly string[]): HostWords {
   const past = (from: number, takes: string): number => {
     let at = from;
     for (let word = words[at]; word?.startsWith("-") === true; word = words[at]) at += isListed(takes, word.toLowerCase()) ? 2 : 1;
@@ -156,7 +165,14 @@ const KINDS: readonly (readonly [HostChange, readonly string[]])[] = [
   ["rewrite-or-delete", ["unpublish", "yank"]],
 ];
 
-function registryChange(program: string, typed: readonly string[]): HostChange | null {
+interface RegistryCommand {
+  readonly command: string;
+  /** What it would change at the registry. Null where it changes nothing there. */
+  readonly change: HostChange | null;
+}
+/** The command a registry's program is given. Null where the program is none, or is given no command. */
+export function registryCommand(program: string, typed: readonly string[]): RegistryCommand | null {
+  if (!WRITES.has(program)) return null;
   const words = typed.map((word) => word.toLowerCase());
   const [writes = [], passes] = [WRITES.get(program), PASSES[program]];
   const bare = (word: string): string => word.replaceAll("-", "");
@@ -176,13 +192,13 @@ function registryChange(program: string, typed: readonly string[]): HostChange |
     else if (told === "") told = word;
   }
   if (command === "") return null;
-  if (!(mayBeTaken && isWrite(command)) && (passes === undefined ? !writes.includes(command) : passing(command))) return null;
-  if (RUN_SCRIPTS.has(program) && isListed(WRITES_THAT_READ, `${command}:${told}`)) return null;
-  return KINDS.find(([, listed]) => listed.includes(command))?.[0] ?? "change-code-host";
+  const goesFree = (!(mayBeTaken && isWrite(command)) && (passes === undefined ? !writes.includes(command) : passing(command)))
+    || (RUN_SCRIPTS.has(program) && isListed(WRITES_THAT_READ, `${command}:${told}`));
+  return { command, change: goesFree ? null : KINDS.find(([, listed]) => listed.includes(command))?.[0] ?? "change-code-host" };
 }
 
 /** What a program would change at a code host or a registry. Null where it only reads there, or is none of theirs. */
 export function hostChange(program: string, words: readonly string[]): HostChange | null {
   if (program === "gh") return codeHostChange(words);
-  return WRITES.has(program) ? registryChange(program, words) : null;
+  return registryCommand(program, words)?.change ?? null;
 }

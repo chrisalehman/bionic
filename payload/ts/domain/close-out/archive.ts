@@ -2,7 +2,7 @@
 // what other work still reads and what no run owns stays where it is.
 import type { RunName } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { climbs, nameIn } from "../../core/text/paths.ts";
+import { climbs, isUnder, nameIn } from "../../core/text/paths.ts";
 
 /** A file that belongs to the run, and what was read of it. */
 export interface FileOfARun {
@@ -47,7 +47,7 @@ function keptBy({ path, of, isTracked, namedBy }: FileOfARun, { plan, record, is
   if (isTracked) return because("tracked");
   if (of === "run" && isEpics(path) && !isEpics(plan)) return because("epics-own");
   const folders = of === "run" ? FOLDERS : of === "charter" ? [IDEAS] : [`${record}/`];
-  if (climbs(path) || !folders.some((folder) => path.startsWith(folder))) return because("outside");
+  if (climbs(path) || !folders.some((folder) => isUnder(folder, path))) return because("outside");
   if (!isWanted) return because("not-wanted");
   if (of === "run" && epic !== null && epic.isOpen) return because("epic-open", epic.name);
   if (of === "run" && epic !== null && epic.waitsFor !== null) return because("wave-to-come", epic.waitsFor);

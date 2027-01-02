@@ -87,8 +87,8 @@ const asks = (id: string): Entry => ({ kind: "open-question-asked", question: id
 const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered" });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
-const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1 });
-const lands: Entry = { kind: "landed", task: T4, commit: C2 };
+const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
+const lands: Entry = { kind: "landed", task: T4, commit: C2, how: "queue" };
 const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });

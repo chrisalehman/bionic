@@ -277,6 +277,7 @@ const CAUSES: readonly Cause[] = [
   { of: "git", name: "the shell gives a remote only the shell knows as it was typed", shown: 1, without: both((lines) => lines.map((line) => line.replace(/^push \$\w+ /, "push  "))) },
   { of: "git", name: "the shell gives a reference only the shell knows as it was typed, beside the one it cannot name", shown: 20, without: ({ shell, own }) => ({ shell: shell.map((line) => line.replace(/ (\$\w+):\1 /, " ")), own }) },
   { of: "git", name: NOT_READ, shown: 1, without: where(isUnread) },
+  { of: "git", name: "the shell does not know a command of git's that is typed in another case", shown: 1, without: where(({ text, shell }) => /\bgit PUSH\b/.test(text) && shell.length === 0) },
   { of: "git", name: MISSED, shown: 12, without: isMissed },
 ];
 

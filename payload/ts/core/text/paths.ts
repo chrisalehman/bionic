@@ -5,6 +5,10 @@ export const isRooted = (path: string): boolean => path.startsWith("/");
 export const pathIn = (folder: string, path: string): string => `/${(isRooted(path) ? path : `${folder}/${path}`).split("/").filter((part) => part !== "" && part !== ".").join("/")}`;
 /** Every path a name may stand for, from each of these folders. Null where that is not known. */
 export const pathsOf = (folders: readonly string[] | null, named: string): readonly string[] | null => (isRooted(named) ? [pathIn("/", named)] : folders?.map((folder) => pathIn(folder, named)) ?? null);
+/** Whether a path lies under a folder, which does not lie under itself. Both are written from the same place. */
+export const isUnder = (folder: string, path: string): boolean => path !== folder && path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+/** Whether a path is a folder or lies under it. */
+export const isWithin = (folder: string, path: string): boolean => path === folder || isUnder(folder, path);
 /** The last part of a path: the name of a file without its folders. Empty where the path ends in a slash. */
 export const nameIn = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 /** The folder a whole path lies in, by its text. The top of the disk lies in itself. */

@@ -1,9 +1,8 @@
 // The rules on stopping an agent: the stop itself, a request for one, and that an agent is gone. The harness does the stopping, so a stop is
 // asked for, then made by the harness, and then confirmed.
 import { chooses, refuses } from "../../core/rule.ts";
-import type { ChangeResult } from "../../formats/change.ts";
+import { type ChangeResult, notKept } from "../../formats/change.ts";
 import { agentsHeld, isJoined, isOpen } from "./entries.ts";
-import { notKept } from "./not-kept.ts";
 import { isReadOnly } from "./roles.ts";
 import type { StopTarget } from "./stop-target.ts";
 import type { AgentEntry, Delivery, Liveness, SessionState } from "./types.ts";

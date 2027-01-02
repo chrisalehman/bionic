@@ -1,4 +1,5 @@
 // How many lines a plan says its tasks add and remove: in the program, in its tests and in the tools its makers use.
+import { sum } from "../../core/numbers.ts";
 
 /** What of the repository a task states lines of, with what stands before `adds:` and `removes:` for it. */
 const STATED_AS = { code: "", tests: "tests-", tools: "tools-" } as const;
@@ -21,6 +22,5 @@ export interface Growth {
 export function growthOf(measured: Measured, tasks: readonly string[]): Growth {
   const figures = (mark: string): readonly number[] => tasks.flatMap((does) => figureAt(`${STATED_AS[measured]}${mark}`, does) ?? []);
   const [added, removed] = [figures("adds"), figures("removes")];
-  const sum = (all: readonly number[]): number => all.reduce((total, one) => total + one, 0);
   return { isStated: added.length + removed.length > 0, net: sum(added) - sum(removed) };
 }
