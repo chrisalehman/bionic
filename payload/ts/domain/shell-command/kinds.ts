@@ -83,14 +83,16 @@ function endOf({ read: { text, places }, holds }: Word): string {
   const filled = Math.max(0, ...holds.map(({ to }) => to));
   return text.slice([...places.slice(0, text.length), Infinity].findIndex((place) => place >= filled));
 }
+/** Whether a path has the name of a file of tests, or of the runner. */
+const namesTest = (path: string): boolean => isTestFile(path) || /(?:^|\/)run\.sh$/i.test(path);
 /** Whether a word that only the shell knows may name a test: as far as its end is typed. */
 function mayNameTest(word: Word): boolean {
   const end = endOf(word);
-  return end.includes("/") ? isTestFile(end) || /\/run\.sh$/i.test(end) : end === "" || /\.sh$/i.test(end);
+  return end.includes("/") ? namesTest(end) : end === "" || /\.sh$/i.test(end);
 }
 /** Whether a value the text gives may name a test. The file `mktemp` makes is a new one, and has no such name. */
 const mayBeTest = (value: Argument): boolean =>
-  value.is === "given" ? isTestFile(value.value) || /(?:^|\/)run\.sh$/i.test(value.value) : !/^(?:\$\(mktemp\b[^()`;&|]*\)|`mktemp\b[^()`;&|]*`)$/.test(value.word.read.text) && mayNameTest(value.word);
+  value.is === "given" ? namesTest(value.value) : !/^(?:\$\(mktemp\b[^()`;&|]*\)|`mktemp\b[^()`;&|]*`)$/.test(value.word.read.text) && mayNameTest(value.word);
 
 /** The name of the variable that is all of a path, or all of it behind the last folder. */
 const VARIABLE = /(?:^|\/)\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})$/;
