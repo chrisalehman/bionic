@@ -38,8 +38,15 @@ export interface TakenCall extends Pick<ToolCallFile, "folder"> {
   /** The principal's yes to this very call. Null where they were not asked, and then nothing of it stands under their name. */
   readonly direction: ReturnType<typeof directionFoundIn>;
 }
-/** What a call is worked with, who makes it, and the principal's direction where they were asked. */
-export interface Called extends Working, TakenCall {}
+/** What a call is worked with, who makes it, the principal's direction where they were asked, and what they let through of it. */
+export interface Called extends Working, TakenCall {
+  /** The refusals of this very call that an override of theirs opens. A tool hands them on by `openedIn` with each list of rules it consults, and reads no override itself. */
+  readonly opened: readonly Refusal[];
+}
+type RefusalsOf<Rules extends readonly { readonly name: string }[]> = Extract<Refusal, { readonly rule: Rules[number]["name"] }>;
+/** Those of them that the rules of one list gave, as `consult` takes them. */
+export const openedIn = <const Rules extends readonly { readonly name: string }[]>(rules: Rules, { opened }: Pick<Called, "opened">): readonly RefusalsOf<Rules>[] =>
+  opened.filter((one): one is RefusalsOf<Rules> => rules.some(({ name }) => name === one.rule));
 /** One thing a tool says: a message of its own, what a rule said, or what a pass over the run found, which is marked, for it is told from a message by nothing else. */
 export type Said = DeclaredMessage | Refusal | AddedContext | { readonly found: FoundMessage };
 /** What a tool did, or why it did not, in the order it is to be read. */
