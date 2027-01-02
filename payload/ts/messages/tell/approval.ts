@@ -3,7 +3,7 @@ import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import type { Question } from "../../domain/declared.ts";
 import { wordingOfRule } from "../rule.ts";
-import { CALLED } from "../rules/steps.ts";
+import { amount, CALLED } from "../rules/steps.ts";
 import type { Wordings } from "../wording.ts";
 
 /** Lists of one length say of one thing what stands at the same place in each. */
@@ -49,7 +49,7 @@ export type Facts = {
   /** The minutes are 0 where the call named none. */
   readonly "limit-was-raised": { readonly allowance: string; readonly to: number; readonly adds: number };
 
-  /** `at` when and at which commit it was given. Both are empty for one that was not. `early`: it is one given in advance, or there is such a one that does not count now. */
+  /** `at`, in the machine's own zone, and `commit`: when and at which commit it was given. Both are empty for one that was not. `early`: it is one given in advance, or there is such a one that does not count now. */
   readonly "approval-state": { readonly of: string; readonly is: "absent" | "standing" | "out-of-date"; readonly at: string; readonly commit: string; readonly early: boolean; readonly waits: boolean };
 };
 
@@ -116,7 +116,7 @@ export const wordings: Wordings<Facts> = {
   "answer-used-already": ({ of }) => `bionic: this reply about ${called(of)} was recorded once already, and it counts once.`,
   "answer-not-read": ({ answer }) => `bionic: nothing was recorded. “${answer}” answers a question no tool of this version records by a typed reply. Make the call of the tool that records it: it asks the principal at the approval prompt.`,
   "question-not-closed": ({ question, fault }) => `bionic: the answer is recorded, but the question “${question}” still stands open in the run's record: ${fault}. Close it with question_close.`,
-  "limit-was-raised": ({ allowance, to, adds }) => `bionic: the limit “${allowance}” is raised to ${to}${adds === 0 ? "" : `, which adds ${counted(adds, "minute")} to the run`}. Go on with what it held.`,
+  "limit-was-raised": ({ allowance, to, adds }) => `bionic: the limit “${allowance}” is raised to ${amount({ allowance, of: to })}${adds === 0 ? "" : `, which adds ${counted(adds, "minute")} to the run`}. Go on with what it held.`,
 
   "approval-state": (facts) => lines(STATE[facts.is](facts), facts.waits && "A question for it is put to the principal and waits for their answer."),
 };

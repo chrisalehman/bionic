@@ -3,6 +3,7 @@ import { short } from "../../core/text/commit.ts";
 import { isNone } from "../../core/text/lists.ts";
 import type { BadResult } from "../../domain/evidence/version-results.ts";
 import type { Putting } from "../../domain/run/types.ts";
+import { amount } from "../rules/steps.ts";
 import type { Wordings } from "../wording.ts";
 
 /** Lists of one length say of one thing what stands at the same place in each. */
@@ -50,8 +51,8 @@ export function grantInWords(grant: Recorded, { causes, limits }: KnownOfGrants)
     case "release-over": return `the release of ${short(grant.commit)} over: ${grant.bad.map(({ says }) => says).join("; ")}`;
     case "cause": return `“${unended({ words: causes.get(grant.cause) ?? grant.cause })}” ${ENDS_A_CAUSE[grant.resolution]}`;
     case "allowance": {
-      const [unit, from] = [grant.allowance === "live-spend" ? "$" : "", limits.get(grant.allowance)];
-      return `the limit “${grant.allowance}”${from === undefined ? "" : ` from ${unit}${from}`} to ${unit}${grant.to}`;
+      const from = limits.get(grant.allowance);
+      return `the limit “${grant.allowance}”${from === undefined ? "" : ` from ${amount({ ...grant, of: from })}`} to ${amount({ ...grant, of: grant.to })}`;
     }
   }
 }

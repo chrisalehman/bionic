@@ -12,9 +12,7 @@ import {
 } from "../domain/steps/approval-rules.ts";
 import { approvalIn, approvalsByName, APPROVED_AT, PLAN, RELEASE } from "../domain/steps/approvals.ts";
 import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
-import { standingOpinion } from "../domain/steps/opinions.ts";
 import { objectionIsAnsweredBeforeACall } from "../domain/steps/question-rules.ts";
-import { opinionsOn } from "../domain/steps/recorded-decisions.ts";
 import type { TypedReply } from "../domain/steps/types.ts";
 import { claimName, notKept } from "../formats/change.ts";
 import { replyUse } from "../formats/claims/reply-use.ts";
@@ -23,7 +21,7 @@ import type { Said } from "../messages/said.ts";
 import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
 import type { Commit } from "../system/git.ts";
 import type { Working } from "./apply.ts";
-import { type DocumentName, type DocumentToPut, documentToPut, faultsOf, isDocumentName, keepDocument, readWithADesign } from "./approved-documents.ts";
+import { type DocumentName, type DocumentToPut, documentToPut, faultsOf, isDocumentName, keepDocument, opinionOnADesign } from "./approved-documents.ts";
 import { byThisCore, not, openedIn, type ToolAnswer } from "./caller.ts";
 import { changeOfPlan } from "./plan-change.ts";
 import { digestOfCommit } from "./put-to-principal.ts";
@@ -112,10 +110,7 @@ async function ofADocument(of: DocumentName, under: RunUnderWay, by: Pick<Answer
 /** What the checks of a document find, in the one refusal that lets it through with them. */
 export const faultsAgainst = async (doc: DocumentToPut, by: Pick<AnswerBy, "opened">): Promise<readonly Refusal[]> =>
   consult(SOUND, { of: doc.of, faults: (await faultsOf(doc)).map((fault) => wordingToKeep(fault)) }, openedIn(SOUND, by), "never");
-async function objectionTo(doc: DocumentToPut): Promise<readonly Refusal[]> {
-  const read = (await readWithADesign(doc)).map(({ digest }) => digest);
-  return consult(ON_ITS_OPINION, { of: "design", stands: standingOpinion(opinionsOn("design", doc.under.run), read) }, [], "never");
-}
+const objectionTo = async (doc: DocumentToPut): Promise<readonly Refusal[]> => consult(ON_ITS_OPINION, { of: "design", stands: await opinionOnADesign(doc) }, [], "never");
 
 const WAITED_FOR = [approvalIsWaitedFor, approvalIsGivenOnceAtACommit] as const;
 const OF_A_CRITERION = [principalConfirmsWhatAPersonSees] as const;
@@ -163,7 +158,7 @@ export async function approve(of: string, { documents, commit, says }: ToGive, r
   const fault = notKept(await addToRun(run.run, by.session, { kind: "approval-given", of, documents, commit, early: false, number: null, direction }, by, by.call));
   if (fault !== null) return { is: "not-recorded", fault };
   const amends = putFor(of, run)?.amends === true;
-  const closed = await closeQuestions((about) => about.is === "approval" && isAnsweredWith(about.approval, of, amends), run, direction, by);
+  const closed = await closeQuestions((about) => about.is === "approval" && isAnsweredWith(about.approval, of, amends), run, { ...by, direction });
   return { is: "recorded", says: [...says, { message: "approval-was-given", facts: { of, commit: commit ?? "", amends } }, ...closed] };
 }
 /** A yes to the whole plan answers what was asked of the steps before it, which it is made of. */
@@ -191,13 +186,18 @@ export async function takenUp(answered: Answered, waiting: Id<"reply"> | null, {
   return claimed.gave === "failed" ? { is: "not-recorded", fault: claimed.why } : { is: "used-already" };
 }
 
-/** Closes each open question the answer settles. One that could not be closed is told of: the answer is recorded all the same. */
-export async function closeQuestions(isSettled: (about: NonNullable<RunQuestion["about"]>) => boolean, { run, questions }: Pick<RunState, "run" | "questions">, direction: Direction | null, by: Omit<AnswerBy, "opened">): Promise<readonly Said[]> {
+interface Closing extends Omit<AnswerBy, "opened"> {
+  /** What answered it. Null where a later question stands for it. */
+  readonly direction: Direction | null;
+}
+/** Closes an open question that was answered. One that could not be closed is told of: the answer is recorded all the same. */
+export async function closeQuestion(question: RunQuestion["question"], { run }: Pick<RunState, "run">, { direction, ...by }: Closing): Promise<readonly Said[]> {
+  const fault = notKept(await addToRun(run, by.session, { kind: "open-question-closed", question, how: "answered", reason: null, direction }, by, by.call));
+  return fault === null ? [] : [{ message: "question-not-closed", facts: { question, fault } }];
+}
+/** Closes each open question the answer settles. */
+export async function closeQuestions(isSettled: (about: NonNullable<RunQuestion["about"]>) => boolean, run: Pick<RunState, "run" | "questions">, closing: Closing): Promise<readonly Said[]> {
   const says: Said[] = [];
-  for (const { question, about } of questions) {
-    if (about === null || !isSettled(about)) continue;
-    const fault = notKept(await addToRun(run, by.session, { kind: "open-question-closed", question, how: "answered", reason: null, direction }, by, by.call));
-    if (fault !== null) says.push({ message: "question-not-closed", facts: { question, fault } });
-  }
+  for (const { question, about } of run.questions) if (about !== null && isSettled(about)) says.push(...await closeQuestion(question, run, closing));
   return says;
 }

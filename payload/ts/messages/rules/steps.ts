@@ -18,6 +18,8 @@ const faultsOf = (count: number): string => (count === 1 ? "one fault" : `${coun
 const said = (...sentences: readonly string[]): string => sentences.filter((one) => one !== "").join(" ");
 const ifAny = (names: readonly string[], sentence: (names: string) => string): string => (names.length === 0 ? "" : sentence(listed(names)));
 
+/** What a limit stands at, or is raised to. What may be spent is money. */
+export const amount = ({ allowance, of }: { readonly allowance: string; readonly of: number }): string => `${allowance === "live-spend" ? "$" : ""}${of}`;
 /** What a person calls what an approval is of. Any other has the name the plan gives it. */
 export const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
 const called = (of: string): string => CALLED[of] ?? of;
@@ -149,7 +151,7 @@ export const wordings: Wordings<Facts> = {
   "setting-choice-stands-to-be-taken-back": ({ setting, standing }) =>
     `${NOTHING} The principal made no choice of the setting “${setting}”, so there is none to take back. ${standing.length === 0 ? "They chose no setting of this run." : `They chose these: ${listed(standing)}.`}`,
   "limit-has-a-value-to-raise": ({ allowance }) => `${NOTHING} The approved plan states no limit “${allowance}”, so there is nothing to raise. Put the limit into the plan and the change to the principal.`,
-  "raise-goes-above-the-limit": ({ allowance, now, to }) => `${NOTHING} The limit “${allowance}” stands at ${now}, and ${to} is not above it. Ask the principal for a number above ${now}.`,
+  "raise-goes-above-the-limit": ({ allowance, now, to }) => `${NOTHING} The limit “${allowance}” stands at ${amount({ allowance, of: now })}, and ${amount({ allowance, of: to })} is not above it. Ask the principal for more than ${amount({ allowance, of: now })}.`,
   "release-is-put-once-only-the-principal-holds-it": ({ why, of }) => `The release was not put to the principal. ${HELD[why](listed(of))}.`,
 
   "task-of-a-commit-is-not-ahead": ({ task, itsStep, step }) =>

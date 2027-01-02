@@ -10,10 +10,10 @@ import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import { readAnyText } from "../system/files.ts";
-import { type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
+import { type Commit, COMMANDS } from "../system/git.ts";
 import { holds, resolved, standing } from "../system/paths.ts";
 import { type Checkout, known } from "./checkout.ts";
-import { askInTime } from "./git-answers.ts";
+import { toldByGit } from "./git-answers.ts";
 import { documentsOf, pointedFrom } from "./plan-written.ts";
 
 /** What the rules on a file of evidence ask, and the file's own path, with every link followed: an entry names it by this one. */
@@ -59,13 +59,8 @@ export interface NamedCommit extends Pick<GivenEvidence, "commit" | "between"> {
 const IS_AN_ID = /^[0-9a-f]{5,}$/i;
 /** What lies between a commit that a file names and the head of the branch. It throws where git cannot be asked. */
 export async function commitNamed(written: string, { main, branch, head, prose }: HeadOfBranch): Promise<NamedCommit> {
-  const found = IS_AN_ID.test(written) ? await told(COMMANDS.commitAt(main, { name: written })) : null;
-  if (found === null || !await told(COMMANDS.isHeldBy(main, { commit: found, by: head }))) return { commit: found ?? written, between: "another-branch", found };
-  const since = found === head ? [] : commitsSinceOf(await told(COMMANDS.changesSince(main, { branch, since: found })), prose);
+  const found = IS_AN_ID.test(written) ? await toldByGit(COMMANDS.commitAt(main, { name: written })) : null;
+  if (found === null || !await toldByGit(COMMANDS.isHeldBy(main, { commit: found, by: head }))) return { commit: found ?? written, between: "another-branch", found };
+  const since = found === head ? [] : commitsSinceOf(await toldByGit(COMMANDS.changesSince(main, { branch, since: found })), prose);
   return { commit: found, between: since.every(({ changes }) => changes === "prose") ? "no-code" : "code", found };
-}
-async function told<Gives>(command: GitCommand<Gives>): Promise<Gives> {
-  const answer = await askInTime(command);
-  if (!answer.ok) throw new Error(`git did not say what the evidence is of: ${answer.error.why}`);
-  return answer.value;
 }

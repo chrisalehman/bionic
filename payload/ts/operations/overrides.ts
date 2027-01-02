@@ -13,14 +13,13 @@ import { overrideUse } from "../formats/claims/override-use.ts";
 import { runRecord } from "../formats/records/run-record.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
-import { COMMANDS } from "../system/git.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
 import { type BeforeAsking, byThisCore, type CallToCome, type Said, type ToolAnswer, type ToolToCome } from "./caller.ts";
-import { ask } from "./git-answers.ts";
+import { headOfBranch } from "./git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { type RunUnderWay, runUnderWay } from "./run-read.ts";
-import { runOf } from "./runs.ts";
+import { openRunNamed } from "./runs.ts";
 import { addToSession } from "./sessions.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -47,7 +46,7 @@ export interface PastRefusals {
 /** The commit an override holds at: where the run's working branch stands. Null where there is none, or where it cannot be read. */
 export async function commitOfOverrides(under: RunUnderWay): Promise<Id<"commit"> | null> {
   const { plan: { header: { workingBranch } } } = await planUnderWay(under);
-  return workingBranch === null ? null : ask(COMMANDS.commitAt(under.begun.project, { name: `refs/heads/${workingBranch}` }));
+  return headOfBranch(under.begun.project, workingBranch);
 }
 
 /** What some refusals are known by, and the override that stands for them. */
@@ -99,8 +98,8 @@ async function callToPass({ tool, shown }: Pick<CalledTool, "tool" | "shown">, {
   return { action: { kind: "tool", digest: digestOfValue({ tool, given: shown.toSorted(), folder }) }, shown: maskCommand({ raw: [tool, ...shown].join("\n") }), session, call, run: under.ok ? under.value : null };
 }
 async function openRunUnderWay(name: RunName, session: SessionId, store: Store): Promise<RunUnderWay | null> {
-  const run = await runOf(name, store);
-  return run?.closed === null ? runUnderWay(run, session, store) : null;
+  const run = await openRunNamed(name, store);
+  return run === null ? null : runUnderWay(run, session, store);
 }
 
 /** A refusal is kept only for the override it may be passed by, and there is none outside a run. */

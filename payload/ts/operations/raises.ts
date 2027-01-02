@@ -42,9 +42,9 @@ async function approvedHeader(under: RunUnderWay): Promise<PlanHeader> {
   return was === null ? (await planUnderWay(under)).plan.header : soundOf(readPlan(documentOf(was))).header;
 }
 /** Raises the limit and closes what was asked about it. A task held by another limit too is held again when it is next tried. */
-export async function recordRaise({ allowance, to, adds }: Raise, run: RunState, direction: Direction, by: Parameters<typeof closeQuestions>[3]): Promise<WhatCame> {
+export async function recordRaise({ allowance, to, adds }: Raise, run: RunState, direction: Direction, by: Omit<AnswerBy, "opened">): Promise<WhatCame> {
   const fault = notKept(await addToRun(run.run, by.session, { kind: "allowance-raised", allowance, to, adds, direction }, by, by.call));
   if (fault !== null) return { is: "not-recorded", fault };
-  const closed = await closeQuestions(({ is }) => (allowance === "review-passes" ? is === "review-passes" : allowance !== "live-spend" && is === "limit"), run, direction, by);
+  const closed = await closeQuestions(({ is }) => (allowance === "review-passes" ? is === "review-passes" : allowance !== "live-spend" && is === "limit"), run, { ...by, direction });
   return { is: "recorded", says: [{ message: "limit-was-raised", facts: { allowance, to, adds: adds ?? 0 } }, ...closed] };
 }

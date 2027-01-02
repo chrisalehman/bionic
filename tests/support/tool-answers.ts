@@ -10,6 +10,7 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { Called, Caller } from "../stub/claude-code.ts";
 import { keptAt } from "./recorded-session.ts";
@@ -42,11 +43,14 @@ export async function twice(where: World, of: string, tool: ToolName, given: Arg
   return [await once(), await once()];
 }
 
-type Entry = RunEntry["entry"];
+export type Entry = RunEntry["entry"];
+export type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
+/** What a yes at the prompt of this call is recorded with. */
+export const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 /** The entries of these kinds in a run's record, in its order. */
-export const entriesIn = <Kind extends Entry["kind"]>(where: World, run: string, ...kinds: readonly Kind[]): readonly Extract<Entry, { readonly kind: Kind }>[] =>
+export const entriesIn = <Kind extends Entry["kind"]>(where: World, run: string, ...kinds: readonly Kind[]): readonly Of<Kind>[] =>
   valueOf(read(runRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(where, runRecord.place, { run }))) })).entries
-    .map(({ entry }) => entry).filter((entry): entry is Extract<Entry, { readonly kind: Kind }> => kinds.some((kind) => kind === entry.kind));
+    .map(({ entry }) => entry).filter((entry): entry is Of<Kind> => kinds.some((kind) => kind === entry.kind));
 
 /** A tool of the orchestrator's alone is refused to a session that directs no run and to an agent of the run, before anything is done. */
 export async function expectOnlyTheOrchestrator({ where, agents: [agent] }: TwoRuns, tool: ToolName, given: Arguments): Promise<void> {

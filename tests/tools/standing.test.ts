@@ -22,14 +22,11 @@ import { storeOf, type World } from "../start/planted.ts";
 import { CORE, keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { answer, type Answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
+import { answer, type Answer, answerOf, atPrompt, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, type Of, ruled, testRunsThatCannotGoOn, twice } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, OF_PAYMENTS, PAYMENTS, REFUNDS, type TwoRuns, twoRuns } from "../support/two-runs.ts";
 
 /** For a test that starts three cores on a machine with much else to do. */
 const LIMIT = 60_000;
-type Entry = RunEntry["entry"];
-type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
-const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 const YES = atPrompt("toolu_0");
 const ruling = (number: number, words = "keep the old ledger", direction: Of<"standing-ruling-given">["direction"] = YES): Of<"standing-ruling-given"> =>
   ({ kind: "standing-ruling-given", ruling: idOf("ruling", `standing-${number}`), words, direction });
@@ -161,7 +158,7 @@ describe("standing permit", () => {
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o000);
     const said = await answer(claude, "standing_permit", TAG);
     chmodSync(join(both.where.project, ".bionic", "config.yaml"), 0o600);
-    expect([said, given(both.where)]).toEqual([not(message("permission-configuration-not-read", { file: ".bionic/config.yaml" })), []]);
+    expect([said, given(both.where)]).toEqual([not(message("configuration-not-read", { file: ".bionic/config.yaml" })), []]);
   });
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "standing_permit", TAG));
   testRunsThatCannotGoOn({ tool: "standing_permit", given: TAG, standing: [permission(1)], added: given, isSaid: (fault) => message("given-in-advance-not-recorded", { what: "permission", fault }) });
@@ -238,7 +235,7 @@ describe("standing approve-early", () => {
   });
   test("where the record can be written no more, it says what was recorded before that, and what was not", async () => {
     const wasGiven = [message("early-approval-was-given", { number: 1, of: "deploy-db", tasks: ["T6", "T8"] }), message("early-approval-was-given", { number: 2, of: "deploy-web", tasks: ["T7"] })];
-    for (const [entries, failed, says] of [[1, false, "that the approval in advance was recorded"], [2, false, "is answered, and could not be closed"]] as const) {
+    for (const [entries, failed, says] of [[1, false, "that the approval in advance was recorded"], [2, false, "still stands open in the run's record"]] as const) {
       const both = withPlan();
       await using claude = inSession(both.where, OF_PAYMENTS);
       const { id } = await call(claude, "standing_approve-early", BOTH);

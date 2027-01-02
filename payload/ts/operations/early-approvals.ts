@@ -1,7 +1,7 @@
 // An approval the principal gives before what it is of is there. It is of the tasks that wait for it, in the words they had when it was
 // asked for: so it is asked for and given with the text of those tasks, and where one of them changed between the two nothing is given.
 import { consult } from "../core/consult.ts";
-import type { Id } from "../core/ids.ts";
+import { type Id, named } from "../core/ids.ts";
 import { type Digest, digestOfValue } from "../core/text/digest.ts";
 import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import type { Task } from "../domain/plan/types.ts";
@@ -12,10 +12,10 @@ import type { Way } from "../domain/steps/direction.ts";
 import { earlyApprovalIsOfWhatATaskWaitsFor, earlyApprovalLeavesOutWhatIsAskedEachTime } from "../domain/steps/question-rules.ts";
 import { earlyApprovalInWords } from "../messages/tell/standing.ts";
 import type { Said } from "../messages/said.ts";
-import { addAndRead } from "./added.ts";
+import { closeQuestion } from "./approvals-given.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "./caller.ts";
 import { type Adding, giveInAdvance } from "./numbered.ts";
-import { named, putToPrincipal } from "./put-to-principal.ts";
+import { putToPrincipal } from "./put-to-principal.ts";
 import type { OpenRun } from "./runs.ts";
 
 /** A name that something is approved by, and the tasks of the plan that wait for it now. */
@@ -77,6 +77,5 @@ export async function giveEarly(waited: readonly Waited[], direction: Way<"waiti
     if (!added.ok) return { given, fault: added.error };
     given.push({ message: "early-approval-was-given", facts: { number: added.value, of, tasks: tasks.map(({ id }) => id) } });
   }
-  const closed = await addAndRead(run, { kind: "open-question-closed", question: questionOf(waited), how: "answered", reason: null, direction }, by);
-  return { given: [...given, ...(closed.ok ? [] : [{ message: "question-stays-open", facts: { question: questionOf(waited), fault: closed.error } } as const])], fault: null };
+  return { given: [...given, ...await closeQuestion(questionOf(waited), run, { ...by, session: by.caller.session, direction })], fault: null };
 }

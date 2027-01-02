@@ -4,7 +4,6 @@ import { consult } from "../../core/consult.ts";
 import { maskCommand } from "../../core/mask.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { endNumber } from "../../core/text/numbers.ts";
-import { pathIn } from "../../core/text/paths.ts";
 import type { Refusal } from "../../domain/declared.ts";
 import { projectActions } from "../../domain/permissions/actions.ts";
 import { permittedActionIsListed, permittedThingIsOne, standingWordIsThereToWithdraw, standingWordsAreOnOneLine } from "../../domain/permissions/standing.ts";
@@ -14,15 +13,16 @@ import type { RunState } from "../../domain/run/types.ts";
 import { isGivenFor, tasksWaitingFor, textOfTask } from "../../domain/steps/approvals.ts";
 import type { Way } from "../../domain/steps/direction.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import { localTime } from "../../system/clock.ts";
-import { readAnyText } from "../../system/files.ts";
+import { localMoment } from "../../system/clock.ts";
+import { textIn } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
+import { unlessRead } from "../approvals-given.ts";
 import { askedBy } from "../asked.ts";
 import { type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askEarly } from "../early-approvals.ts";
 import { giveInAdvance } from "../numbered.ts";
 import { isRefusal } from "../overrides.ts";
-import { CONFIGURATION, runUnderWay } from "../run-read.ts";
+import { runUnderWay } from "../run-read.ts";
 import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
 
 /** What a tool found before it does anything, or what it answers where it may not do it. The event before the call asks for the same. */
@@ -60,10 +60,10 @@ interface Permission {
 async function mayPermit({ text, action, on }: Permission, called: CallToCome): Promise<Judged<{ readonly open: OpenRun; readonly object: string }>> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
-  const { begun } = await runUnderWay(own.value.run, called.caller.session, called.store);
-  const configuration = await readAnyText(pathIn(begun.project, CONFIGURATION));
-  if (!configuration.ok) return failed(not({ message: "permission-configuration-not-read", facts: { file: CONFIGURATION } }));
-  const { commands, faults } = askedBy(configuration.value ?? "");
+  const under = await runUnderWay(own.value.run, called.caller.session, called.store);
+  const unread = unlessRead(under);
+  if (unread !== null) return failed(unread);
+  const { commands, faults } = askedBy(textIn(under.configuration.bytes));
   // A secret is covered before any rule sees the text, so no refusal shows it.
   const object = maskCommand({ raw: on });
   const input = { words: maskCommand({ raw: text }), text, action, on: object, own: projectActions(commands, faults) };
@@ -150,8 +150,7 @@ export async function list(called: Called): Promise<ToolAnswer> {
   return did(...standing.length === 0 ? [{ message: "nothing-given-in-advance", facts: { run: run.run } } as const] : standing.map((one) => told(one, plan)));
 }
 function told({ number, at, ...one }: Standing, plan: Plan | null): Said {
-  const { day, time } = localTime(at);
-  const when = { number: number ?? 0, given: `${day} ${time}` };
+  const when = { number: number ?? 0, given: localMoment(at) };
   switch (one.is) {
     case "ruling": return { message: "ruling-of-run", facts: { ...when, words: one.entry.words } };
     case "permission": return { message: "permission-of-run", facts: { ...when, action: one.entry.action, on: one.entry.object, words: one.entry.words ?? "" } };

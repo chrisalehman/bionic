@@ -7,6 +7,11 @@ const MARK = /[*?]/;
 const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
 /** What a path with marks in it may name. A mark goes over a `/` too. */
 export const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
+/** Whether a path fits one of some patterns, such as those the project has for its test files. */
+export function fittingOneOf(patterns: readonly string[]): (path: string) => boolean {
+  const all = patterns.map(matching);
+  return (path) => all.some((one) => one.test(path));
+}
 const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
 
 /** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */

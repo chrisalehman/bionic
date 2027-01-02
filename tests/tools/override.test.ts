@@ -2,27 +2,21 @@
 // once, and nothing else. Each call goes through the stub to the plugin as it ships.
 import "../preload.ts";
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { shortNameOf } from "../../payload/ts/domain/permissions/override.ts";
-import { read } from "../../payload/ts/formats/format.ts";
-import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
-import { keepLines, keptAt, lineOf } from "../support/recorded-session.ts";
+import { kept } from "../support/guarded-command.ts";
+import { keepLines, lineOf } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, planAt, put, RUN } from "../support/run-on-disk.ts";
 import { DESIGN, designAt, headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION } from "../support/run-to-approve.ts";
 import type { Arguments } from "../support/sample-calls.ts";
 import { type Answer, answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, ruled } from "../support/tool-answers.ts";
 import { inSession, twoRuns } from "../support/two-runs.ts";
-import { valueOf } from "../support/value-of.ts";
 
 const LIMIT = 60_000;
-type Kept = SessionEntry["entry"];
 const session = (where: World): ClaudeCode => inSession(where, SESSION);
-const keptIn = (where: World): readonly Kept[] =>
-  valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(where, sessionRecord.place, { session: SESSION }))) })).entries.map(({ entry }) => entry);
 const keyIn = (words: string): string => /override_request, key (\S+)\.(?:\n|$)/.exec(words)?.[1] ?? "no key";
 const given = (where: World) => entriesIn(where, RUN, "override-given");
 const wasGiven = (where: World): Answer => done(message("override-was-given", { commit: headOf(where) }));
@@ -56,7 +50,7 @@ test("the principal is shown what was refused and why, and their yes lets that v
   const [words, failed] = await ask(claude);
   expect([failed, words.includes("Reply **approve step1**, or say what to change.")]).toEqual([false, true]);
   expect(entriesIn(where, RUN, "reply-awaited")).toHaveLength(1);
-  expect(keptIn(where).filter(({ kind }) => kind === "action-let-through")).toHaveLength(1);
+  expect(kept(where, "action-let-through")).toHaveLength(1);
   // It was used up, so the same call is refused as it was, with the same key.
   const [again, failedAgain] = await ask(claude);
   expect([failedAgain, keyIn(again)]).toEqual([true, key]);
@@ -107,8 +101,8 @@ test("the same call to a core that was started again gives the same answer, and 
 test("where nobody can show what was refused the principal is not asked, and neither is one where the working branch has no commit", async () => {
   const where = withAFault();
   keepLines(where, [lineOf(at(1), { kind: "refused", rules: ["document-is-sound-before-it-is-approved"], key: { rules: ["document-is-sound-before-it-is-approved"], action: { kind: "tool", digest: idOf("digest", "a".repeat(64)) }, facts: idOf("digest", "b".repeat(64)) }, action: null, said: [] })]);
-  const last = keptIn(where).at(-1);
-  const lost = last?.kind === "refused" && last.key !== null ? shortNameOf(last.key) : "";
+  const unshowable = kept(where, "refused").at(-1)?.key ?? null;
+  const lost = unshowable === null ? "" : shortNameOf(unshowable);
   await using claude = session(where);
   for (const name of ["no-such-rule.000000000000", lost]) {
     const came = await request(claude, name);

@@ -9,7 +9,7 @@ import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { readPlan, soundOf } from "../../payload/ts/domain/plan/reader.ts";
 import { tasksWaitingFor, textOfTask } from "../../payload/ts/domain/steps/approvals.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
-import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { documentOf } from "../../payload/ts/operations/plan-written.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
@@ -17,17 +17,13 @@ import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { CONFIGURATION, configurationAt, DESIGN, designAt, digestAt, fileAt, headOf, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION, TASKS } from "../support/run-to-approve.ts";
+import { committed, digestAt, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
+import { CONFIGURATION, configurationAt, DESIGN, designAt, fileAt, headOf, inRun, planText, REQUIREMENTS, requirementsAt, runToApprove, SESSION, TASKS } from "../support/run-to-approve.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { type Answer, answer, answerOf, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled } from "../support/tool-answers.ts";
+import { type Answer, answer, answerOf, atPrompt, call, done, type Entry, expectOnlyTheOrchestrator, message, not, type Of, offered, ruled } from "../support/tool-answers.ts";
 import { ALONE, before, inSession, twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
-type Entry = RunEntry["entry"];
-type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
-const inRun = <Kind extends Entry["kind"]>(where: World, ...kinds: readonly Kind[]): readonly Of<Kind>[] => entriesIn(where, RUN, ...kinds);
-const atPrompt = (of: string) => ({ how: "permission-prompt", call: idOf("tool-call", of) }) as const;
 const session = (where: World): ClaudeCode => inSession(where, SESSION);
 
 type Document = keyof typeof fileAt;
@@ -362,6 +358,14 @@ describe("approval raise", () => {
     expect(answerOf(yes)).toEqual(done(message("limit-was-raised", { allowance: "landing-size", to: 400, adds: 0 })));
     expect(inRun(where, "allowance-raised")).toEqual([{ kind: "allowance-raised", allowance: "landing-size", to: 400, adds: null, direction: atPrompt(yes.id) }]);
   }, LIMIT);
+  test("what may be spent is told as money, where it is raised and where it is not", async () => {
+    const where = runToApprove([], { head: ["live-spend: 10"] });
+    await using claude = session(where);
+    const [raised] = answerOf(await raise(claude, { allowance: "live-spend", to: 25 }));
+    expect(raised).toStartWith("bionic: the limit “live-spend” is raised to $25.");
+    const again = await raise(claude, { allowance: "live-spend", to: 20 });
+    expect([again.before.decision, again.before.reasons[0]?.includes("stands at $25, and $20 is not above it")]).toEqual(["refused", true]);
+  }, LIMIT);
   test("another session and an agent may not", () => expectOnlyTheOrchestrator(twoRuns(), "approval_raise", { allowance: "landing-size", to: 9 }), LIMIT);
 });
 
@@ -382,6 +386,11 @@ describe("approval show", () => {
     put(requirementsAt(where), REQUIREMENTS.replace("two metres", "three metres"));
     const [changed] = await show(claude, "step1");
     expect([changed.includes("that approval no longer counts"), changed.includes("+- AC-1.1 It is three metres deep.")]).toEqual([true, true]);
+  }, LIMIT);
+  test("when it was given is told by the clock of the machine, and in no other zone", async () => {
+    const given = { kind: "approval-given", of: "deploy-window", documents: [], commit: null, early: false, number: null, direction: atPrompt("toolu_0") } as const;
+    await using claude = inSession(runToApprove([[at(0), given]]), SESSION, { env: { TZ: "America/Denver" } });
+    expect((await show(claude, "deploy-window"))[0]).toStartWith("The principal approved “deploy-window” on 2027-01-15 1:00 AM, and it stands.");
   }, LIMIT);
   test("one given in advance is shown as that while it covers what waits for it, and as one that counts no longer once a task is another", async () => {
     const where = runToApprove();

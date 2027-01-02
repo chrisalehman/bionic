@@ -14,6 +14,13 @@ export async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | nu
   return answer.ok ? answer.value : null;
 }
 
+/** For whoever has no use for a refusal: git refused and git could not be asked both end the work here, and it throws. */
+export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
+  const answer = await askInTime(command);
+  if (!answer.ok) throw new Error(`no answer of git in ${command.folder}: ${answer.error.why}`);
+  return answer.value;
+}
+
 /** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
 export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
   const answer = await askInTime(command);
@@ -21,6 +28,9 @@ export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Giv
   if (answer.error.why === "refused") return null;
   throw new Error(`no answer of git in ${command.folder}: ${answer.error.why}`);
 }
+
+/** The commit a branch of this repository is at. Null where none is named, where there is none of this name, or where git does not say. */
+export const headOfBranch = async (main: string, branch: string | null): Promise<Commit | null> => (branch === null ? null : ask(COMMANDS.commitAt(main, { name: `refs/heads/${branch}` })));
 
 interface Integration {
   readonly branch: string;

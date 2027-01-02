@@ -1,7 +1,7 @@
 // The numbers a run gives its own things, such as its instructions. A number names one thing for good, and two sessions may give the next
 // one at the same moment: so none is read and then added. The entry is added under the next number, and its place in the record says
 // whether the number is its own. Where an earlier entry has it, the thing is added again under the one after.
-import { type Id, parseId, type RunName, type ToolCallId } from "../core/ids.ts";
+import { type Id, named, type RunName, type ToolCallId } from "../core/ids.ts";
 import { numberAfter } from "../core/numbers.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOfValue } from "../core/text/digest.ts";
@@ -28,11 +28,7 @@ export interface Numbered<Kind extends string> {
   /** Names that are given away outside the run's record. */
   readonly elsewhere?: readonly Id<Kind>[];
 }
-function nameOf<Kind extends string>({ kind, letter }: Pick<Numbered<Kind>, "kind" | "letter">, number: number): Id<Kind> {
-  const name = parseId(kind, `${letter}${String(number)}`);
-  if (!name.ok) throw new Error(`${letter}${String(number)} is no name for one ${kind}`);
-  return name.value;
-}
+const nameOf = <Kind extends string>({ kind, letter }: Pick<Numbered<Kind>, "kind" | "letter">, number: number): Id<Kind> => named(kind, `${letter}${String(number)}`);
 /** What an entry is added by: a call of a tool, or the event of a prompt, which has none. */
 export interface Adding extends Pick<Called, "clock" | "store" | "over"> {
   readonly call: ToolCallId | null;

@@ -114,6 +114,6 @@ describe("COMMIT-NAMED", () => {
     const one = repositoryWorld();
     const at = { main: one.project, branch: "main", head: headOf(one), prose };
     for (const written of ["main", "HEAD", "abcd", "0123456789", ""]) expect(await commitNamed(written, at)).toEqual({ commit: written, between: "another-branch", found: null });
-    await expect(commitNamed(at.head, { ...at, main: join(one.project, "gone") })).rejects.toThrow("git did not say what the evidence is of");
+    await expect(commitNamed(at.head, { ...at, main: join(one.project, "gone") })).rejects.toThrow("no answer of git in");
   });
 });

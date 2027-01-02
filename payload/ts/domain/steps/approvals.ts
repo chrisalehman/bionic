@@ -11,6 +11,11 @@ import type { Approval } from "./types.ts";
 /** What is approved at the end of each of the first steps, by the name its approval has. */
 export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as const satisfies { readonly [At in Step]?: string };
 export { PLAN, RELEASE };
+/** The step that ends with the approval of this name. Null for one that no step ends with. */
+export function stepThatEndsWith(approval: string): number | null {
+  const step = Object.entries(APPROVED_AT).find(([, name]) => name === approval)?.[0];
+  return step === undefined ? null : Number(step);
+}
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
 /** The approval of this name as it was given last, whether or not it still stands. An early one is another. */

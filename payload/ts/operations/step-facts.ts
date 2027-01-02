@@ -20,12 +20,11 @@ import type { Plan, Step, Task } from "../domain/plan/types.ts";
 import { approvalsNamedBy } from "../domain/plan/waits.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
+import { APPROVED_AT, approvalIn, approvalOf, RELEASE } from "../domain/steps/approvals.ts";
 import { type AskedStep, environmentsIn, isDue } from "../domain/steps/asked.ts";
 import { GROWTH } from "../domain/steps/condition-rules.ts";
 import type { FactsOfAStep } from "../domain/steps/conditions.ts";
 import { isOver } from "../domain/steps/questions.ts";
-import type { Approval } from "../domain/steps/types.ts";
 import { listed } from "../formats/documents/settings.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readAnyText } from "../system/files.ts";
@@ -68,7 +67,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const values = document.head.values;
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
 
-  const judged = judgedCriteria({ asked, plan, criteria, isSeen: (criterion) => isSeen(approvalIn(approvals, criterion)) });
+  const judged = judgedCriteria({ asked, plan, criteria, isSeen: (criterion) => isSeen(criterion, run) });
   const states = judged.map(({ criterion, state }) => ({ criterion, state }));
 
   const tasks = [...plan.tasks.values()];
@@ -254,8 +253,8 @@ interface JudgedCriteria {
   /** Whether the principal said that they saw it. */
   readonly isSeen: (criterion: string) => boolean;
 }
-/** A yes that was given in advance says of nothing that they saw it. */
-const isSeen = (approval: Approval): boolean => approval.is === "standing" && !approval.given.early;
+/** Only the approval itself says so, and a yes that was given in advance is none. */
+const isSeen = (criterion: string, { approvals: given }: RunState): boolean => approvalOf({ of: criterion, given, now: [] }).is === "standing";
 type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
 const judgedCriteria = ({ asked: { run, step }, plan, criteria, isSeen }: JudgedCriteria): readonly JudgedFacts[] => criteria.map(({ criterion: { id, tier }, tasks, state, word }) => ({
   criterion: id, tier, state: state.is, isSeen: isSeen(id),

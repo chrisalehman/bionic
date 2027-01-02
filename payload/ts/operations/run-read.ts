@@ -20,7 +20,7 @@ import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnder
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { isOfTheTimedTests, type TimedTests } from "../domain/landing/timed-tests.ts";
-import { matching, writesCode } from "../domain/plan/files.ts";
+import { fittingOneOf, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { isBuilding } from "../domain/plan/steps.ts";
 import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
@@ -39,11 +39,11 @@ import { settled } from "../formats/documents/settings.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
-import { bytesOf, readBytes } from "../system/files.ts";
+import { bytesOf, readBytes, textIn } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
-import { ask } from "./git-answers.ts";
+import { ask, headOfBranch } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
 import { pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
@@ -102,7 +102,7 @@ export const CONFIGURATION = ".bionic/config.yaml";
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
   const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
-  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
+  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(textIn(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
   const values: Settings = configuration.values ?? {};
   const at = changeOf(path);
@@ -169,7 +169,7 @@ export interface SeenBranch {
   readonly sinceTheBase: CommitsSince;
 }
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
-  const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
+  const [head, from] = await Promise.all([headOfBranch(project, name), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
   return { base: from, head, sinceTheBase: changes === null ? "not-read" : commitsSinceOf(changes, prose) };
 }
@@ -187,9 +187,8 @@ export async function commandOf(project: string, head: Commit, settings: Setting
   const files = await ask(COMMANDS.filesAt(project, { commit: head }));
   if (files === null) return null;
   const named = settings["test-files"] ?? null;
-  const patterns = named?.map(matching);
   return commandOfAFullTestRun.decide({
-    testCommand: settings["test-command"] ?? null, files: patterns === undefined ? null : files.filter((file) => patterns.some((one) => one.test(file))).map(shellWord),
+    testCommand: settings["test-command"] ?? null, files: named === null ? null : files.filter(fittingOneOf(named)).map(shellWord),
     regressionCommand: settings["regression-command"] ?? null, hasRunner: files.includes(RUNNER),
   })?.command ?? null;
 }

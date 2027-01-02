@@ -1,6 +1,6 @@
 // A question put to the principal that they may answer with a reply they type. The run's record keeps the two texts a tool prints for it,
 // for the reply counts only once both stood in front of them: so the record and the answer of the tool have them from one value here.
-import { type Id, parseId, type RunName } from "../core/ids.ts";
+import { type DecisionId, type Id, named, parseId, type RunName } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { type Digest, digestOf, digestOfValue } from "../core/text/digest.ts";
 import type { RunQuestion } from "../domain/run/types.ts";
@@ -32,15 +32,9 @@ export function questionOfApproval(of: string): RunQuestion["question"] {
   const own = parseId("open-question", `approval-${of}`);
   return own.ok ? own.value : named("open-question", `approval-${digestOf(of)}`);
 }
+export const questionOfDecision = (decision: DecisionId): RunQuestion["question"] => named("open-question", `decision-${decision}`);
 /** What is bound to one commit has this digest. */
 export const digestOfCommit = (commit: Id<"commit">): Digest => digestOfValue({ commit });
-
-/** An id of a form of the program's own, which has to be one. */
-export function named<const Kind extends string>(kind: Kind, text: string): Id<Kind> {
-  const id = parseId(kind, text);
-  if (!id.ok) throw new Error(`${text} is no name for one ${kind}`);
-  return id.value;
-}
 
 /**
  * Keeps the question as open and the reply as waited for, and gives what the tool then prints: what the agent is to do with the two

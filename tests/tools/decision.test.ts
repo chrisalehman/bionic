@@ -4,21 +4,17 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync } from "node:fs";
-import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { at } from "../support/rule-cases.ts";
-import { keepInRun, planAt, put, RUN } from "../support/run-on-disk.ts";
-import { configurationAt, digestAt, headOf, planText, runToApprove, SESSION } from "../support/run-to-approve.ts";
+import { digestAt, keepInRun, planAt, put, RUN } from "../support/run-on-disk.ts";
+import { configurationAt, headOf, inRun, planText, runToApprove, SESSION } from "../support/run-to-approve.ts";
 import type { Arguments } from "../support/sample-calls.ts";
 import { type Answer, answer, call, done, entriesIn, expectOnlyTheOrchestrator, message, not, offered, ruled, testRunsThatCannotGoOn } from "../support/tool-answers.ts";
 import { inSession, keepAgent, PAYMENTS, twoRuns } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
-type Entry = RunEntry["entry"];
-type Of<Kind extends Entry["kind"]> = Extract<Entry, { readonly kind: Kind }>;
-const inRun = <Kind extends Entry["kind"]>(where: World, ...kinds: readonly Kind[]): readonly Of<Kind>[] => entriesIn(where, RUN, ...kinds);
 const session = (where: World): ClaudeCode => inSession(where, SESSION);
 const D = (number: number) => idOf("decision", `D${String(number)}`);
 

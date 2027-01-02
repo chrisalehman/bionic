@@ -1,7 +1,7 @@
 // What the tools on decisions do: one puts a decision to the principal in the one form every decision has, or puts it again as it was, and
 // the others show the decisions of a run and how each stands.
 import { consult } from "../../core/consult.ts";
-import type { DecisionId, TaskId } from "../../core/ids.ts";
+import { type DecisionId, named, type TaskId } from "../../core/ids.ts";
 import { isNone, NONE } from "../../core/text/lists.ts";
 import { writersAtWork } from "../../domain/admission/slots.ts";
 import type { Refusal } from "../../domain/declared.ts";
@@ -19,6 +19,7 @@ import { type Answer, type DecisionToPut, type GrantOf, type Granted, numbersInA
 import { decisionIn, isRejected, putAs } from "../../domain/steps/recorded-decisions.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { CHANGED, decisionFrame, decisionInAList, decisionReplyLine } from "../../messages/tell/decision.ts";
+import { textIn } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
 import { settledEntries } from "../admission.ts";
 import { unlessRead } from "../approvals-given.ts";
@@ -27,7 +28,7 @@ import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../
 import { againstGranting, causeNamed, digestOfDecision, grantsToKeep, knownOfGrants, type RunOfGrants, runOfGrants, shownChange } from "../decision-grants.ts";
 import { tried } from "../kept.ts";
 import { addNumbered } from "../numbered.ts";
-import { named, putToPrincipal } from "../put-to-principal.ts";
+import { putToPrincipal, questionOfDecision } from "../put-to-principal.ts";
 import { runNow } from "../questions.ts";
 import { openRunOf, runOf } from "../runs.ts";
 
@@ -120,7 +121,7 @@ export async function putAgain(decision: DecisionId, called: Called): Promise<To
   const was = decisionIn(before, roundOf(decision, of.run));
   if (was === null || before.whole === null) return not({ message: "decision-cannot-be-put-again", facts: { decision } });
   const change = shownChange(of);
-  const again = decisionPutAgainIsAsItWas.decide({ grants: was.grants, isOpen: before.ruled === null, planChangeIsShown: change !== null && change === of.planText.digest });
+  const again = decisionPutAgainIsAsItWas.decide({ grants: was.grants, isOpen: isOpen(before), planChangeIsShown: change !== null && change === of.planText.digest });
   const changed = CHANGED[again.changed];
   const stays = (grant: DecisionToPut["grants"][number]): boolean => again.grants.includes(grant);
   const same: DecisionToPut = was.form === "options" ? { ...was, changed, grants: was.grants.filter(stays) } : { ...was, changed, grants: was.grants.filter(stays) };
@@ -157,12 +158,12 @@ function kept(decision: DecisionId, { put: words, holds }: Putable, of: RunOfGra
 }
 const isOpen = ({ ruled }: Pick<PutDecision, "ruled">): boolean => ruled === null;
 /** The answers a decision is put with, each as the principal gives it. */
-const answersTo = ({ options }: Pick<Putting, "options">): readonly string[] => (options.length > 0 ? options.map((_, at) => String(at + 1)) : ["yes", "no"]);
+const answersTo = ({ options }: Pick<Putting, "options">): readonly string[] => (putAs({ options }).form === "options" ? options.map((_, at) => String(at + 1)) : ["yes", "no"]);
 
 async function putWhole(given: DecisionId | null, asked: Putable, of: RunOfGrants, called: Called): Promise<ToolAnswer> {
   const { run } = of;
   const design = (await documentToPut(APPROVED_AT[2], of.now.under)).stands;
-  const elsewhere = design === null ? [] : numbersInADesign(new TextDecoder().decode(design.bytes));
+  const elsewhere = design === null ? [] : numbersInADesign(textIn(design.bytes));
   const next = (used: readonly DecisionId[]): number => numberOfTheNextDecision.decide({ used });
   const expected = given ?? named("decision", `D${next([...elsewhere, ...run.decisions.keys()])}`);
   const working = await workIn(of, called);
@@ -183,7 +184,7 @@ async function putWhole(given: DecisionId | null, asked: Putable, of: RunOfGrant
   const answers = answersTo(put);
   const isAlone = ![...run.decisions.values()].some((one) => one.decision !== decision && isOpen(one));
   const shown = await putToPrincipal({
-    question: named("open-question", `decision-${decision}`), about: { is: "decision", decision }, words: decisionInAList({ decision, title }), digest: digestOfDecision(put, round),
+    question: questionOfDecision(decision), about: { is: "decision", decision }, words: decisionInAList({ decision, title }), digest: digestOfDecision(put, round),
     replies: isTyped ? answers.map((answer) => `${decision}: ${answer}`) : [], sentence: put.whole === null ? title : decisionFrame({ decision, round, title, whole: put.whole, ...knownOfGrants(of) }),
     replyLine: decisionReplyLine({ decision, answers, isAlone }),
   }, run.run, called);
@@ -206,7 +207,7 @@ async function movesWith({ decision, whole }: PutEntry, { run }: Pick<RunState, 
   // The decision is put whatever becomes of this reading, and what moves with it is then not known.
   if (!read.ok) return consult(MOVES, { decision, hasTasks: true, waiting: [], ends: [], chain: { is: "not-read" }, working }, [], "never");
   const { after, now: { plan, order: next, isSound, held } } = read.value;
-  const holds = held.find(({ wait: { question } }) => question.question === `decision-${decision}`)?.holds;
+  const holds = held.find(({ wait: { question } }) => question.question === questionOfDecision(decision))?.holds;
   const at = { plan, run: after, next };
   const open = (whole?.holds ?? []).flatMap((id) => [...plan.tasks.keys()].filter((task) => task === id && !isOver(stateOfTask(after, task).is)));
   const line = longestLineOf(at, minutesLeft({ ...at, worked: new Map(), now: clock.now(), reportEvery: new Map() }, null, new Set()));
