@@ -917,6 +917,19 @@ describe("SUBMIT A RECORD", () => {
     }, LIMIT);
   }
 
+  test("a walk that was recorded lands once a criterion of the run stands as shown", async () => {
+    const one = ofARecord("walk", { tasks: [
+      TASK("T1", "walk", "-", { artifact: POND_PAGE }), "", "## Test design", "", "| requirement | approach | criterion | test-type | test | fails-when | task |", "| --- | --- | --- | --- | --- | --- | --- |",
+      "| REQ-1 | fill it | AC-1.1 | live | the pond is full | it leaks | T1 |",
+    ] });
+    const recorded = { kind: "walk-recorded", environments: ["macOS"], commit: headOf(one.project), passed: true, file: pageOf(one) } as const;
+    keep(one, { ...recorded, criteria: [] });
+    await using claude = open(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["walk-task-has-its-walk", { task: "T1", record: POND_PAGE, isRecorded: true }]));
+    keep(one, { ...recorded, criteria: ["AC-1.1"] });
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(landedAt(one).answer);
+  }, LIMIT);
+
   test("where the plan names no artifact, the record is the one among its files, and neither its progress, the judgment calls nor a log are one", async () => {
     const one = ofARecord("doc", { artifact: "-", files: `record/T1.progress.md, ${POND_PAGE}, record/assumptions.md, record/T1-tests.log` });
     const { answer, entry } = landedAt(one);
