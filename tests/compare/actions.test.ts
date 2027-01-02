@@ -92,7 +92,7 @@ const inOrder = (lines: readonly string[]): string => [...new Set(lines)].toSort
 // ---- the rules' answers
 
 const PLACE: PushPlace = { branch: "feature", branches: new Set(["feature", "other", "main", "work"]), tags: new Set(["v1"]), settings: [] };
-const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], [{ line: 1, key: "screen-commands", how: "not-a-value", part: "wipe.sh" }]);
+const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], [{ line: 1, key: "screen-commands", how: "not-a-value", part: "wipe.sh", words: "wipe.sh" }]);
 const THERE = new Set(["/w", "/w/.bionic"]);
 const OF_SETTINGS = new Set(["/w", "/w/.bionic", "/w/.bionic/config.yaml"]);
 

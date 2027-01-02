@@ -38,9 +38,11 @@ function objectIn(text: string): Members | null {
 
 type CallOf<Kind extends Call["kind"]> = Extract<Call, { readonly kind: Kind }>;
 
+/** A limit in whole milliseconds. One that is written with more than digits is none. */
+const limitIn = (limit: unknown): number | null => (typeof limit === "number" && /^[0-9]+$/.test(String(limit)) ? limit : null);
 function shellCommand(command: unknown, background: boolean, limit: unknown): AsRead<CallOf<"shell-command">> {
   const text = textOrNull(command);
-  return text === null ? DAMAGED : succeeded({ kind: "shell-command", command: { raw: text }, background, timeLimitMs: typeof limit === "number" ? limit : null });
+  return text === null ? DAMAGED : succeeded({ kind: "shell-command", command: { raw: text }, background, timeLimitMs: limitIn(limit) });
 }
 function fileWrite(place: unknown, change: CallOf<"file-write">["change"] | null): AsRead<CallOf<"file-write">> {
   const path = textOrNull(place);
