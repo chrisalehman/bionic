@@ -109,7 +109,7 @@ interface Case {
   /** The entries that do not count, by their place. */
   readonly not?: Readonly<Record<number, NotCounted["why"]>>;
 }
-const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, shown: isShown, used: null }]]) });
+const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
 const decided = (decision: Held | undefined, by: Held | null | undefined): Gives => ({ decisions: new Map([[D1, { ...decision, ruled: by }]]) });
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
