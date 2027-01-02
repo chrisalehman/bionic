@@ -201,7 +201,7 @@ describe("TAKEN-BACK", () => {
 describe("WHOSE", () => {
   test("a ruling on a decision and an instruction are the principal's with their direction, and the orchestrator's own where there is none", () => {
     expect(allOf("decision-ruled", entries).map(({ decision, direction }) => [String(decision), direction?.how ?? null])).toEqual([["D3", "waiting-reply"], ["D4", null]]);
-    expect(allOf("instruction-given", entries).map(({ instruction, direction }) => [String(instruction), direction?.how ?? null])).toEqual([["I1", "permission-prompt"], ["I2", "permission-prompt"], ["I3", null]]);
+    expect(allOf("instruction-given", entries).map(({ instruction, direction }) => [String(instruction), direction?.how ?? null])).toEqual([["I1", "permission-prompt"], ["I2", "permission-prompt"], ["I3", null], ["I4", null], ["I5", null]]);
   });
 
   test("neither is taken for the orchestrator's own where the direction is not said at all, or is said and is none", () => {
@@ -219,7 +219,7 @@ describe("WHOSE", () => {
   });
 
   test("what the principal alone may say is not written without their direction", () => {
-    const theirs = entries.flatMap(({ entry }, index) => ("direction" in entry && !["decision-ruled", "instruction-given", "task-dropped", "landing-returned", "manual-action", "cause-resolved"].includes(entry.kind) ? [{ index, kind: entry.kind }] : []));
+    const theirs = entries.flatMap(({ entry }, index) => ("direction" in entry && !["decision-ruled", "instruction-given", "instruction-ended", "open-question-closed", "task-dropped", "landing-returned", "manual-action", "cause-resolved"].includes(entry.kind) ? [{ index, kind: entry.kind }] : []));
     expect(theirs.length).toBeGreaterThan(10);
     expect(theirs.filter(({ index }) => without(index, withMember("direction", null)).damaged.length === 0)).toEqual([]);
   });
@@ -272,7 +272,31 @@ const ADDED: readonly {
     kind: "evidence-recorded", member: "failed", absent: [], takes: ["tests/a.test.ts"],
     refuses: [...["tests/a.test.ts", null, 7, {}].map((wrong) => [wrong, ""] as const), [[7], "[0]"], [["tests/a.test.ts", null], "[1]"]],
   },
-  ...(["landing-returned", "manual-action"] as const).map((kind) => ({
+  {
+    kind: "instruction-given", member: "own", absent: null, takes: { cause: "it is rounded twice", belongs: "the ledger", adds: 5, kept: null },
+    refuses: [
+      ["it is rounded twice", ""], [7, ""], [[], ""], [{ cause: "c", belongs: "b", adds: 5 }, ".kept"], [{ cause: "c", belongs: "b", adds: -5, kept: null }, ".adds"],
+      [{ cause: "c", belongs: null, adds: 5, kept: null }, ".belongs"], [{ belongs: "b", adds: 5, kept: null }, ".cause"], [{ cause: "c", belongs: "b", adds: 5, kept: null, missed: "m" }, ".?"],
+    ],
+  },
+  { kind: "instruction-given", member: "agent", absent: null, takes: "a7f3c21", refuses: ["", 7, [], {}].map((wrong) => [wrong, ""] as const) },
+  {
+    kind: "instruction-ended", member: "home", absent: null, takes: { is: "task", task: "T1" },
+    refuses: [
+      ["task", ""], [7, ""], [[], ""], [{}, ".is"], [{ is: "elsewhere" }, ".is"], [{ is: "task" }, ".task"], [{ is: "task", task: "" }, ".task"],
+      [{ is: "requirement", requirement: " " }, ".requirement"], [{ is: "carried", path: "" }, ".path"], [{ is: "file", path: "a" }, ".?"],
+    ],
+  },
+  {
+    kind: "open-question-asked", member: "about", absent: null, takes: { is: "decision", decision: "D1" },
+    refuses: [
+      ["decision", ""], [7, ""], [[], ""], [{}, ".is"], [{ is: "elsewhere" }, ".is"], [{ is: "decision" }, ".decision"], [{ is: "approval", approval: "design" }, ".changes"],
+      [{ is: "approval", approval: "design", changes: "brief" }, ".changes"], [{ is: "approval", approval: " ", changes: null }, ".approval"], [{ is: "limit", task: null }, ".task"],
+      [{ is: "cause", review: "c3".repeat(32), cause: -1 }, ".cause"], [{ is: "waiver", of: "" }, ".of"], [{ is: "criterion", criterion: "" }, ".criterion"], [{ is: "held-merge", task: "T1" }, ".?"],
+    ],
+  },
+  { kind: "open-question-closed", member: "reason", absent: null, takes: "it is gone", refuses: ["", " ", 7, [], {}].map((wrong) => [wrong, ""] as const) },
+  ...(["instruction-ended", "open-question-closed", "landing-returned", "manual-action"] as const).map((kind) => ({
     kind, member: "direction", absent: null, takes: { how: "waiting-reply", reply: "r-0009", said: "yes" },
     refuses: [["yes", ""], [7, ""], [[], ""], [{}, ".how"], [{ how: "typed-command", said: "yes" }, ".how"], [{ how: "permission-prompt", call: 7 }, ".call"]] as const,
   })),
