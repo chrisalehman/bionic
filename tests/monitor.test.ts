@@ -406,14 +406,25 @@ interface Passing {
 }
 /** One pass of the session at a moment. */
 const passAt = async (one: World, seconds: number, { send = sender().send, transcript = null }: Passing = {}) =>
-  pass({ session, transcript }, { ...workingAt(await storeOf(one), seconds), send, longestCall: null });
+  pass({ session, transcript, heardAt: null }, { ...workingAt(await storeOf(one), seconds), send, longestCall: null, until: seconds + 1 });
 
 describe("PASS", () => {
   test("before an event has named the session a pass ends at once and reads nothing", async () => {
     const untouched = (): never => { throw new Error("it was read"); };
-    const means = { get clock() { return untouched(); }, get store() { return untouched(); }, get over() { return untouched(); }, get send() { return untouched(); }, longestCall: null };
+    const means = { get clock() { return untouched(); }, get store() { return untouched(); }, get over() { return untouched(); }, get send() { return untouched(); }, longestCall: null, until: 1 };
     expect(await pass(null, means)).toBeNull();
-    await expect(pass({ session, transcript: null }, means)).rejects.toThrow("it was read");
+    await expect(pass({ session, transcript: null, heardAt: null }, means)).rejects.toThrow("it was read");
+  });
+  test("a pass reads the clock between its steps, and past its time it takes no step more", async () => {
+    const one = await withPhone(runUnderWay({ session: [LATE], run: [question("q1"), question("q2")] }));
+    const [phone, working] = [sender(), workingAt(await storeOf(one), 61)];
+    const named = { session, transcript: null, heardAt: null };
+    await expect(pass(named, { ...working, send: phone.send, longestCall: null, until: 61 })).rejects.toThrow("longer than it may");
+    expect([phone.sent, await requestedIn(one), await lastPassOf(one)]).toEqual([[], null, null]);
+    // The time runs out while the first of two is sent.
+    const slow: Send = async (notification) => { working.clock.move(10); return phone.send(notification); };
+    await expect(pass(named, { ...working, send: slow, longestCall: null, until: 65 })).rejects.toThrow("longer than it may");
+    expect([phone.sent, await lastPassOf(one)]).toEqual([["question q1"], null]);
   });
   test("a pass with something due leaves the turn request and says when the next is, and one with none leaves nothing", async () => {
     const [due, none] = [runUnderWay({ session: [LATE], configuration: "watch-interval: 10m\n" }), atWork()];
@@ -727,11 +738,11 @@ describe("NOTIFICATIONS", () => {
     await passAt(closed, 10, phone);
     expect([phone.sent, (await lastPassOf(closed))?.at]).toEqual([[], at(10)]);
     const one = await withPhone(runUnderWay({ run: [question("q1"), question("q2")] }));
-    await expect(pass({ session, transcript: null }, { ...workingAt(await storeOf(one), 10), over: AbortSignal.abort(), send: phone.send, longestCall: null })).rejects.toThrow("no longer wanted");
+    await expect(pass({ session, transcript: null, heardAt: null }, { ...workingAt(await storeOf(one), 10), over: AbortSignal.abort(), send: phone.send, longestCall: null, until: 11 })).rejects.toThrow("no longer wanted");
     expect(phone.sent).toEqual([]);
     const wanted = new AbortController();
     const send: Send = async (notification) => { wanted.abort(); return phone.send(notification); };
-    await expect(pass({ session, transcript: null }, { ...workingAt(await storeOf(one), 10), over: wanted.signal, send, longestCall: null })).rejects.toThrow("no longer wanted");
+    await expect(pass({ session, transcript: null, heardAt: null }, { ...workingAt(await storeOf(one), 10), over: wanted.signal, send, longestCall: null, until: 11 })).rejects.toThrow("no longer wanted");
     expect(phone.sent).toEqual(["question q1"]);
   });
   test("after one that did not go the others wait for the next pass", async () => {
@@ -748,7 +759,7 @@ describe("NOTIFICATIONS", () => {
     await passAt(one, 10, phone);
     put(join(one.claudeHome, "bionic-3/settings.json"), "{");
     await expect(passAt(one, 61, phone)).rejects.toThrow("the monitor's pass was not made whole");
-    expect([phone.sent, await requestedIn(one), (await lastPassOf(one))?.at]).toEqual([[], at(61), at(61)]);
+    expect([phone.sent, await requestedIn(one), (await lastPassOf(one))?.at]).toEqual([[], at(61), at(10)]);
   });
 });
 
