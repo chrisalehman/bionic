@@ -3,15 +3,15 @@
 import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
 import { type FullAnswer, type RequestAnswer, SILENT } from "./handler.ts";
-import { NOTHING, type Outcome } from "./outcome.ts";
+import { type EventResult, NOTHING } from "./event-result.ts";
 
-export { NOTHING, type Outcome };
+export { type EventResult, NOTHING };
 
 /**
  * Any refusal refuses, and every refusal is told. It takes the questions and the change with it, for there is nothing left to permit
  * or to change. Where nothing refuses, any question asks. The added context and the notice go out in every case.
  */
-export function joined(answer: FullAnswer | RequestAnswer): Outcome {
+export function joined(answer: FullAnswer | RequestAnswer): EventResult {
   if (answer === "allow") return { ...NOTHING, decision: "allowed" };
   const { refusals, questions, context, messages, raisedTimeLimitMs, notice } = { ...SILENT, ...answer };
   const said = {

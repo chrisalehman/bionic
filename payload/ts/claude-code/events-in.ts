@@ -8,7 +8,7 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 import { answerEvent, type OnLate } from "../events/answering.ts";
 import type { EndedCall, Fields } from "../events/fields.ts";
 import type { Handlers } from "../events/handler.ts";
-import { type Outcome, undecided } from "../events/outcome.ts";
+import { type EventResult, undecided } from "../events/event-result.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
@@ -236,7 +236,7 @@ export async function answerEntrance(call: IncomingCall, handlers: Handlers, mea
   const name = call.tool;
   if (!isEventName(name)) return null;
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
-  const outcome = async <Name extends EventName>(one: Name): Promise<Outcome> => {
+  const outcome = async <Name extends EventName>(one: Name): Promise<EventResult> => {
     const read = readEvent(one, call.arguments);
     if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
     return answerEvent(one, handlers[one], read.value, means, unwanted, late);

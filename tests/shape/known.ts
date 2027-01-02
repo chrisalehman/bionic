@@ -12,8 +12,6 @@ export interface Known {
 }
 const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/core/command-words.ts", name: "Read", times: 1, why: "the type is a command's words as they were taken apart, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "Outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
-  { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "outcome", times: 1, why: "what a handler gives back, to be a result by its name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/close-out.ts", name: "spec", times: 1, why: "the heading of a column in the table of an epic's ended waves, to be design, or a lasting exception where tables that stand are read by it" },
   { section: "HARNESS-NAMES", path: "payload/ts/operations/events/before-task-stop.ts", name: "backgroundTaskId", times: 1, why: "it searches Claude Code's own conversation for the member; the adapter is to hand over the text to look for" },
   { section: "SHELL-STRINGS", path: "payload/ts/domain/landing/check.ts", name: "parts.join(\" && \")", times: 1, why: "each setting is a quoted word of its own shell, and the whole is for somebody to type; to go through the one function that writes such a text" },

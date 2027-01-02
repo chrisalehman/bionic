@@ -11,7 +11,7 @@ export interface FullAnswer extends EventAnswer<DeclaredMessage> {
   readonly messages: readonly DeclaredMessage[];
 }
 /**
- * A handler's answer that says nothing, in rules and messages, for a handler to add to. `NOTHING` of `outcome.ts` is what is made of it:
+ * A handler's answer that says nothing, in rules and messages, for a handler to add to. `NOTHING` of `event-result.ts` is what is made of it:
  * the joined outcome, in words, which a core also gives when no handler was asked.
  */
 export const SILENT = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
