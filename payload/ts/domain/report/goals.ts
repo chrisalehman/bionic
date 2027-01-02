@@ -39,7 +39,7 @@ export interface ThemesToRead {
   readonly requirements: WrittenDocument | null;
   readonly plan: WrittenDocument;
   readonly criteria: readonly Criterion[];
-  readonly states: ReadonlyMap<string, CriterionState>;
+  readonly states: ReadonlyMap<string, Pick<CriterionState, "is">>;
 }
 type Part = Pick<Theme, "title" | "requirements">;
 const named = (requirements: readonly string[]): readonly string[] => requirements.flatMap((one) => one.match(REQUIREMENT)?.[0] ?? []);
@@ -113,8 +113,11 @@ const notMeasured = (why: "no-target" | "nothing-yet" | "no-time"): GoalResult =
 const held = (reached: boolean, measured: Measured): GoalResult => ({ is: reached ? "met" : "not-met", measured });
 
 const RECORD = /record\/[^ ()]+\.md/;
+/** The record a goal is measured by, by the path the goal gives it. Null where it names none. */
+export const recordNamedBy = ({ readFrom }: Pick<Goal, "readFrom">): string | null => RECORD.exec(readFrom ?? "")?.[0] ?? null;
 
-function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): GoalResult | null {
+function readAt(goal: Goal, from: GoalSources): GoalResult | null {
+  const { theme, measure, readFrom } = goal;
   const where = readFrom ?? "";
   const words = measure ?? "";
   const isOfLandings = where.includes("landing-report");
@@ -138,8 +141,8 @@ function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): GoalResu
     const minutes = wholeMinutes(seconds);
     return held(meets(target, minutes), { in: "full-test-run", minutes, commit });
   }
-  const file = RECORD.exec(where)?.[0];
-  if (file !== undefined) {
+  const file = recordNamedBy(goal);
+  if (file !== null) {
     const result = from.records.get(file) ?? null;
     return result === null ? notMeasured("nothing-yet") : held(result === "reached", { in: "record", file });
   }

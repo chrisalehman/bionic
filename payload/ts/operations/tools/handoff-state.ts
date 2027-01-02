@@ -16,18 +16,20 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
+import { heldQuestionSaid, statusLine } from "../../messages/tell/report.ts";
 import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
-import { localTime } from "../../system/clock.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { isFile } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import type { Checkout } from "../checkout.ts";
 import { ask, askInTime } from "../git-answers.ts";
-import { failsOnUnread, recordAt, valueAt } from "../kept.ts";
+import { failsOnUnread, recordAt, tried, valueAt } from "../kept.ts";
+import { recordedRun } from "../recorded-run.ts";
 import { followedBranchOf, type RunUnderWay, runUnderWay, withChoices } from "../run-read.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
+import { inWords, readReport } from "./report.ts";
 
 /** The run a handoff is of, as it was read, with its plan. */
 export interface RunToHand {
@@ -42,8 +44,6 @@ export interface ToRead {
   readonly now: Timestamp;
   readonly store: Store;
 }
-/** A moment as a person names it who was there on that day or a few days after. */
-export const inWords = (at: Timestamp): string => { const { day, weekday, time } = localTime(at); return `${weekday} ${day} at ${time}`; };
 
 export async function stateToHand({ session: id, run, checkout, now, store }: ToRead): Promise<HandedState> {
   const { main } = checkout;
@@ -52,13 +52,21 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
   const pass = await valueAt(monitorPass, { session: id }, store, () => {});
   const own = held.filter(({ entry, holder }) => holder === id && isOpen(entry));
   const under = run === null ? null : await runUnderWay(run.state, id, store);
+  const reported = run === null || run.state.closed !== null ? null : await tried(reportOf(run.state.run, { session: id, now, store }));
   return {
-    questions: [...(run === null ? [] : run.state.questions), ...session.questions].map(({ words }) => words),
+    status: reported === null ? null : reported.ok ? reported.value.line : `not known, for not all of the run can be read: ${reported.error}`,
+    questions: [...(reported?.ok === true ? reported.value.questions : (run?.state.questions ?? []).map(({ words }) => words)), ...session.questions.map(({ words }) => words)],
     folder: await folderToHand(checkout),
     agents: await Promise.all(own.map(({ entry }) => agentToHand(entry, { main, now, store }))),
     monitored: pass === null ? null : inWords(pass.at),
     run: run === null || under === null ? null : run.state.closed === null ? await openRun(under, held, main) : await finishedRun(under, run.state.closed.at, run.plan, main),
   };
+}
+
+/** The one line of the status report, and each question with what it holds back. */
+async function reportOf(run: RunName, { session, now, store }: Pick<ToRead, "session" | "now" | "store">): Promise<{ readonly line: string; readonly questions: readonly string[] }> {
+  const { stands, sheet, words } = await readReport({ recorded: await recordedRun(run, now, store), session, now, store });
+  return { line: statusLine(stands, sheet, words), questions: sheet.questions.map((question) => heldQuestionSaid(question, words)) };
 }
 
 /** As a person in the project's folder names it. */

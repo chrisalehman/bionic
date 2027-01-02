@@ -1,6 +1,7 @@
 // The handler of the status report.
-import { type HandlersIn, NOT_BUILT } from "./handler.ts";
+import { reportStatus } from "../operations/tools/report.ts";
+import type { HandlersIn } from "./handler.ts";
 
 export const report = {
-  report_status: NOT_BUILT,
+  report_status: ({ given: { line }, ...called }) => reportStatus({ line: line === true }, called),
 } as const satisfies HandlersIn<"report">;

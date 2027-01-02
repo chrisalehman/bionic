@@ -7,8 +7,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSy
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
+import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { RULINGS_LISTED } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
+import { inWords } from "../../payload/ts/operations/tools/report.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { Called, ClaudeCode } from "../stub/claude-code.ts";
@@ -43,7 +45,8 @@ function atWork(): World {
   keepJoin(one, "toolu_reeds", "a0000000000000002", at(2));
   return one;
 }
-const claudeIn = (one: World, id = SESSION): ClaudeCode => session(SHIPPED, { session: id }, one);
+/** The tests have the zone UTC, which is that of the moments they name, and so has the program they start. */
+const claudeIn = (one: World, id = SESSION): ClaudeCode => session(SHIPPED, { session: id, env: { TZ: "UTC" } }, one);
 const SAID = [
   { heading: "summary", text: "- doing: the pond\n- learned: reeds need shade\n- open: the depth\n- first: ask for the depth" },
   { heading: "findings", text: "- the water is hard, by docs/water.md:12\n- frogs came" },
@@ -83,10 +86,12 @@ describe("a page of a run", () => {
     expect(under(text, "Goal")).toEqual(["- none."]);
 
     const head = git(one.project, "rev-parse", "HEAD").slice(0, 12);
-    const [monitor, ...stands] = under(text, "State").toReversed();
+    const [status, ...state] = under(text, "State");
+    expect(status).toMatch(/^- Status: wave-1: 1 of 3 tasks landed · 1 question on the principal · 0 on the run's own record · /);
+    const [monitor, ...stands] = state.toReversed();
     expect(monitor).toMatch(/^- Monitor: /);
     expect(stands.toReversed()).toEqual([
-      "- Questions open to the principal (1):", "  - How deep is the pond to be?",
+      "- Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(1))}): it holds nothing back; it waits on the principal, and the run goes on`,
       "- Branch: main", `- Head: ${head}`, "- Uncommitted (1):", "  - loose.txt · untracked",
       "- Agents (1), open on this session's list:",
       `  - reeds · bionic:implementor · at work · brief: .bionic/state/runs/wave-1/b2/document.md · progress: .bionic/docs/record/T2.progress.md`,
@@ -150,6 +155,16 @@ describe("the forms a page has", () => {
     keepInRun(one, at(3), [DECISION, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "round", direction: null }]);
     await handedOn(claude, { sections: [{ heading: "decisions", text: "the pond is round" }] });
     expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round", RULINGS_LISTED]);
+  }, LIMIT);
+
+  test("where not all that was recorded of the run can be read, the page is written and says that its status is not known, and why", async () => {
+    const one = atWork();
+    put(keptAt(one, testRuns.place, { worktree: "w2" }), "\n{ damaged\n\n{ more\n");
+    await using claude = claudeIn(one);
+    expect((await handedOn(claude)).result.failed).toBe(false);
+    const state = under(pageOf(one).text, "State");
+    expect(state[0]).toMatch(/^- Status: not known, for not all of the run can be read: .*w2/);
+    expect(state[2]).toBe("  - How deep is the pond to be?");
   }, LIMIT);
 
   test("git takes up no page, and no secret a session wrote stands on one", async () => {

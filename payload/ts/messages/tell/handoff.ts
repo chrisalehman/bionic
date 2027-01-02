@@ -75,7 +75,9 @@ export type HandedRun =
     readonly continuation: string | null;
   };
 export interface HandedState {
-  /** In the words they were asked in. */
+  /** Where the open run stands, in one line. Null outside one. */
+  readonly status: string | null;
+  /** In the words they were asked in, each of the run with what it holds back. */
   readonly questions: readonly string[];
   readonly folder: HandedFolder;
   /** Those this session holds. */
@@ -118,8 +120,8 @@ function runSaid(run: HandedRun): readonly string[] {
   ];
 }
 /** What bionic read, line by line. The moment it was read is the page's own, at its head. */
-export const stateOfAHandoff = ({ questions, folder, agents, monitored, run }: HandedState): string => [
-  ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
+export const stateOfAHandoff = ({ status, questions, folder, agents, monitored, run }: HandedState): string => [
+  ...(status === null ? [] : [`- Status: ${status}`]), ...all("Questions open to the principal", questions), ...folderSaid(folder), ...all("Agents", agents.map(agentSaid), ", open on this session's list"), ...(run === null ? [] : runSaid(run)),
   `- Monitor: ${monitored === null ? "no pass was made yet" : `its last pass was ${monitored}`}`,
 ].join("\n");
 /** Where the rulings of a run are found, for a page that does not hold them. */

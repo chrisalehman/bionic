@@ -47,7 +47,7 @@ export interface StatusReport {
   readonly agents: readonly JoinedAgentEntry[];
   readonly unjoined: readonly UnjoinedAgent[];
   readonly queue: LandingQueue;
-  readonly criteria: ReadonlyMap<string, CriterionState>;
+  readonly criteria: ReadonlyMap<string, Pick<CriterionState, "is">>;
   readonly causes: readonly OpenCause[];
   readonly lastFullTestRun: FullTestRun | null;
   readonly fullTestRunDue: FullTestRunDue;
