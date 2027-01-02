@@ -70,7 +70,7 @@ describe("NAMED", () => {
     }
   });
 
-  test("a plan is looked for from the folder the call is made in", async () => {
+  test("a plan is looked for from the folder the call is made in, by where its path leads", async () => {
     const { where } = twoRuns();
     planOf(where);
     mkdirSync(join(where.project, "docs/plans"), { recursive: true });
@@ -78,6 +78,8 @@ describe("NAMED", () => {
     const asked = async (cwd: string, plan: string): Promise<string> => (await claude.happened("PreToolUse", `${OWN_TOOL}run_bind`, { tool_input: { plan }, tool_use_id: `toolu_from_${plan.length}`, cwd })).reasons.join();
     expect(await asked(join(where.project, "docs/plans"), `../../${bind.plan}`)).toEndWith(`\n\n${moving}`);
     expect(await asked(join(where.project, "docs/plans"), bind.plan)).not.toContain(moving);
+    expect(await asked(where.project, `no-such-folder/../${bind.plan}`)).toEndWith(`\n\n${moving}`);
+    expect(await asked(where.project, `${bind.plan}/../another.plan.md`)).not.toContain(moving);
   });
 
   test("a run that cannot be read holds up no other: a run is begun or moved as before, and Claude is told which cannot be read", async () => {
