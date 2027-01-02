@@ -126,6 +126,14 @@ describe("the other sessions", () => {
     put(keptAt(one, agentJoin.place, { "tool-call": "call-c" }), "{}");
     expect((await otherSessionsOf(OWN, await storeOf(one))).map((other) => [other.session, agentsOf(other)])).toEqual([[FIRST, [["a", null, "starting", 0]]], [LAST, [["c", null, "starting", 0]]], [MIDDLE, []]]);
   });
+  test("those that could not be read whole are told of once each and in the order of their ids, whichever fault is met first", async () => {
+    // The first is at fault by what it leads to, which is read only after the records of all three.
+    const one = kept({ [FIRST]: [takenOver("c", LAST)], [LAST]: [started("c")], [MIDDLE]: [started("b")] });
+    for (const session of [LAST, MIDDLE]) keepLines(one, ["{}", "{}"], session);
+    const unread: string[] = [];
+    await otherSessionsOf(OWN, await storeOf(one), (session) => unread.push(session));
+    expect(unread).toEqual([FIRST, LAST, MIDDLE]);
+  });
   test("where it cannot be told which there are, none is given", async () => {
     const one = world();
     const store = await storeOf(one);

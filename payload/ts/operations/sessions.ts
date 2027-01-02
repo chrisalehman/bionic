@@ -30,8 +30,12 @@ export const sessionOf = (session: SessionId, store: Store): Promise<SessionStat
  * be: a session that left a damaged record behind would otherwise hold up every other one for good. Whoever asks may be told which it is.
  */
 export async function otherSessionsOf(session: SessionId, store: Store, unread: (session: SessionId) => void = () => {}): Promise<readonly SessionState[]> {
-  const ids = await idsKept(sessionRecord.place, store);
-  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => unread(id), () => unread(id))));
+  const ids = (await idsKept(sessionRecord.place, store)).filter((id) => id !== session);
+  const atFault = new Set<SessionId>();
+  const states = await Promise.all(ids.map((id) => stateOf(id, store, () => atFault.add(id), () => atFault.add(id))));
+  // Which file is read first is chance, and what is said of them must not be.
+  for (const id of ids) if (atFault.has(id)) unread(id);
+  return states;
 }
 
 /** The longest the system is waited for when it is asked which processes run, or how much of its memory is in use. */

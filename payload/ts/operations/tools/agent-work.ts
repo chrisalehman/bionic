@@ -21,7 +21,6 @@ import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions, notReadTold } from "../agents-named.ts";
 import { type BeforeAsking, type Called, type CallToCome, did, not, openedIn, type ToolAnswer } from "../caller.ts";
-import { checkoutOf, projectHere } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { refusalsMet } from "../overrides.ts";
@@ -29,6 +28,7 @@ import { probedNow } from "../readiness.ts";
 import { type OpenRun, openRunOf, runAskedAbout, runNamed, runOf, runsOf, toldOfUnread, whatIsUnread } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
 import { addToSession } from "../sessions.ts";
+import { mainCheckout } from "../taking-up.ts";
 
 type Says = ToolAnswer["says"];
 
@@ -43,7 +43,7 @@ const found = <T extends string | number>(value: T | null): Found<T> => value ??
 /** What was found is recorded also where no agent can be started on it, for it takes the place of what was found before. */
 export async function checkReadiness(isDryRun: boolean, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session }, ...working } = called;
-  const probe = await probedNow({ session, project: checkoutOf(projectHere()).main }, working.store);
+  const probe = await probedNow({ session, project: mainCheckout() }, working.store);
   const fault = isDryRun ? null : notKept(await addToSession(session, probe, working, call));
   const refusals = consult(START_RULES, { probe }, openedIn(START_RULES, called), "never");
   const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
@@ -97,7 +97,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
   // Another session may have taken one in the same moment, and only the records say which of the two has it.
   const after = isDryRun ? null : await allSessions(id, called.store);
   const holders = new Map(after === null ? [] : agentsHeld([after.session, ...after.others]).map(({ entry, holder }) => [entry.agentCall, holder]));
-  const main = checkoutOf(projectHere()).main;
+  const main = mainCheckout();
   const told = await Promise.all(taken.map((one) => takeoverTold(one, holders.get(one.entry.agentCall) ?? id, { isDryRun, session: id, main, called })));
   const says: Says = [
     ...told.flat(), ...faults,
@@ -154,7 +154,7 @@ export async function checkDelivery(given: string | null, called: Called): Promi
   const { run: { run }, agents, notRead } = asked;
   const one = given === null ? null : agentNamed(given, agents);
   if (given !== null && one === null) return notOfRun(given, asked);
-  const main = checkoutOf(projectHere()).main;
+  const main = mainCheckout();
   const told = await Promise.all((one === null ? agents : [one]).map((entry) => deliveryTold(entry, main, called)));
   return did(...(told.length === 0 ? [{ message: "run-without-agents", facts: { run } } as const] : told), ...notReadTold(notRead));
 }
