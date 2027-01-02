@@ -210,6 +210,8 @@ const CASES: Readonly<Record<string, Case>> = {
     path: CONFIG, change: { from: "paid", to: "public" }, files: { [CONFIG]: "screen-commands: a b | public | Ship?; fly deploy | paid\n" }, shell: "no-misstated-asked-command-written",
     refused: { rule: "no-misstated-asked-command-written", says: "refuse", facts: { command: "fly deploy" } },
   },
+  "a command that stood there without a class, with a second blank before it": { path: CONFIG, change: "screen-commands:  fly deploy\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
+  "a command that stood there without a class, in quotation marks": { path: CONFIG, change: "screen-commands: \"fly deploy\"\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
   "a command that stood there without a class, on a line put further down": { path: CONFIG, change: "\n  screen-commands: fly deploy\n", files: { [CONFIG]: "screen-commands: fly deploy\n" }, shell: null },
   "the configuration in a session that is not active": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, inactive: true, shell: null },
 

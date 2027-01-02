@@ -71,7 +71,8 @@ export type Outcome = Call & ({ readonly is: "not-carried"; readonly why: string
 
 /** By which rule each of these differences makes the new program stricter than the shell. What another rule refuses or asks about is none of the difference's. */
 export const STRICTER_BY: ReadonlyMap<string, number> = new Map([["directing-call-asks", 21], ["commit-is-judged-by-a-sound-plan", 12], ["head-has-its-settings", 1]]);
-const isStricter = (before: Decision, now: Decision): boolean => before !== "refused" && (now === "asked" || now === "refused");
+/** An answer is stricter than another only where its decision ranks higher. */
+const STRICTNESS: Readonly<Record<Decision, number>> = { none: 0, allowed: 0, asked: 1, refused: 2 };
 
 const shown = (decision: Decision, by: readonly string[]): string => `${decision}${by.length === 0 ? "" : ` by ${[...by].sort().join(", ")}`}`;
 
@@ -92,7 +93,7 @@ export function compared(before: Before, now: Now, listedWith: number | null = n
     return { is: "difference", numbers, what: `${shown(before.decision, [...numbers.map((number) => `difference ${String(number)}`), ...rules])}${beside} -> ${shown(now.decision, now.rules)}` };
   }
   const what = `${shown(before.decision, rules)} -> ${shown(now.decision, now.fault === null ? now.rules : [`no rule: ${now.fault}`])}`;
-  if (listedWith !== null && now.fault === null && isStricter(before.decision, now.decision) && now.rules.length > 0 && now.rules.every((rule) => STRICTER_BY.get(rule) === listedWith)) {
+  if (listedWith !== null && now.fault === null && STRICTNESS[now.decision] > STRICTNESS[before.decision] && now.rules.length > 0 && now.rules.every((rule) => STRICTER_BY.get(rule) === listedWith)) {
     return { is: "difference", numbers: [listedWith], what: `${what}, difference ${String(listedWith)}` };
   }
   return { is: "failing", what };

@@ -111,6 +111,7 @@ farm-out-reminder	136	before a shell command	refused by heavy-command-goes-to-an
 farm-out-reminder	137	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 fold	8	before a shell command	asked by actions-asked -> refused by tool-is-for-its-caller
 fold	14	before a shell command	none -> refused by merge-names-its-commit
+fold	39	before a shell command	asked by actions-asked -> asked by directing-call-asks
 fold	89	before a shell command	none -> refused by command-is-read-whole-to-be-asked
 fold	145	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
 fold	148	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
@@ -123,11 +124,31 @@ fold	199	before a shell command	none -> asked by actions-asked
 fold	209	before a shell command	none -> asked by actions-asked
 fold	224	before a shell command	none -> asked by actions-asked
 fold	225	before a shell command	none -> asked by actions-asked
+fold	231	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	264	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	267	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	302	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	306	before a shell command	asked by actions-asked -> asked by directing-call-asks
 fold	384	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 fold	385	before a shell command	none -> refused by heavy-command-goes-to-an-agent
+fold	462	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	474	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	481	before a shell command	asked by actions-asked -> asked by directing-call-asks
+fold	513	before a shell command	asked by actions-asked -> asked by directing-call-asks
 fold	669	before a shell command	none -> refused by tool-is-for-its-caller
 fold	671	before a shell command	none -> refused by tool-is-for-its-caller
+landing-line-2	56	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+lift	39	before a shell command	asked by decision-has-two-options, failed-review-is-released-over-by-a-decision, override-is-asked, release-follows-no-failed-review, release-holds-nothing-unread, words-of-a-decision-fit-its-frame -> asked by directing-call-asks
+lift	100	before a shell command	asked by no-landing-past-the-reviewed-head, override-is-asked -> asked by directing-call-asks
 notify	44	before a shell command	none -> refused by step-has-its-reviews
+notify	77	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+opinion	3	before a shell command	asked by actions-asked -> asked by directing-call-asks
+opinion	7	before a shell command	asked by actions-asked -> asked by directing-call-asks
+release-approval-3	19	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+release-approval-3	178	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+release-approval-3	188	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+release-approval-3	194	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+release-approval-3	199	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 run-mend	2	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	3	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	4	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
@@ -169,7 +190,28 @@ session-poker-3	1	before a shell command	none -> refused by requirements-are-the
 session-poker-3	5	before a shell command	none -> refused by requirements-are-there
 session-poker-3	46	before a shell command	none -> refused by requirements-are-there
 session-poker-3	65	before a shell command	none -> refused by requirements-are-there
+session-poker-3	120	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	320	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	325	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	330	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	960	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	962	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	967	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	970	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	975	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	985	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> none
+session-poker-5	994	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	997	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	1000	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	1008	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
+session-poker-5	1041	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1042	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1043	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1045	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1051	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1055	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1060	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
+session-poker-5	1064	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-6	1	before a shell command	none -> refused by requirements-are-there
 stash-wall	59	before a shell command	none -> refused by no-command-without-recorded-start
 stash-wall	63	before a shell command	none -> refused by no-command-without-recorded-start

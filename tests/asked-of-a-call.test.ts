@@ -75,6 +75,9 @@ test("the configuration says whether the principal is asked, for which commands 
   const one = askedBy("# a word\nscreen-commands: make ship | public | May it ship?; make more\n");
   expect(one.commands).toEqual([{ command: "make ship", class: "public", question: "May it ship?" }]);
   // Where the line stands is no part of what is wrong, so a line put above it makes it no other list. What it says is.
-  expect(one.faults).toEqual([{ line: 0, key: "screen-commands", how: "not-a-value", part: "make more", stated: "screen-commands: make ship | public | May it ship?; make more" }]);
+  expect(one.faults).toEqual([{ line: 0, key: "screen-commands", how: "not-a-value", part: "make more", words: "make ship | public | May it ship?; make more" }]);
+  const faults = (line: string): unknown => askedBy(`${line}\n`).faults;
+  expect(faults("screen-commands: make more | paid")).not.toEqual(faults("screen-commands: make more"));
+  for (const same of ["screen-commands:  make more", "screen-commands: \"make more\"", "screen-commands: 'make more'"]) expect([same, faults(same)]).toEqual([same, faults("screen-commands: make more")]);
   expect(askedBy("# a word\nwatch-interval: nonsense\n").faults).toEqual([]);
 });

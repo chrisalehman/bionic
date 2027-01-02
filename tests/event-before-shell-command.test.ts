@@ -440,6 +440,7 @@ describe("TESTS", () => {
   }, LIMIT);
   test.each<readonly [string, string, Typed, Setting, number | null]>([
     ["with no limit", TESTS, {}, {}, LONGEST], ["with a shorter one", TESTS, { timeout: 120_000 }, {}, LONGEST], ["with a longer one", TESTS, { timeout: LONGEST + 1 }, {}, null], ["with the longest", TESTS, { timeout: LONGEST }, {}, null],
+    ["with a longer one that is no whole number", TESTS, { timeout: 700_000.5 }, {}, LONGEST],
     ["where the harness allows more", TESTS, { timeout: LONGEST }, { env: { BASH_MAX_TIMEOUT_MS: "1800000" } }, 1_800_000], ["in the background", TESTS, { background: true }, {}, null],
     ["as any other command", `${TESTS} | tail`, { timeout: 1000 }, {}, null], ["in a session that is not active", TESTS, {}, { inactive: true }, null],
   ])("the limit of one %s", async (_, command, typed, setting, limit) => {

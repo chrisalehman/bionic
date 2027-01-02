@@ -63,8 +63,9 @@ describe("EVENTS", () => {
 
   test("a stricter answer is excused only for a call that is listed with a difference, and only by the rule that difference names", () => {
     expect(compared(shell("none"), program("asked", "directing-call-asks"), 21)).toEqual({ is: "difference", numbers: [21], what: "none -> asked by directing-call-asks, difference 21" });
+    expect(compared(shell("allowed"), program("asked", "directing-call-asks"), 21).is).toBe("difference");
     expect(compared(shell("allowed"), program("refused", "commit-is-judged-by-a-sound-plan"), 12)).toEqual({ is: "difference", numbers: [12], what: "allowed -> refused by commit-is-judged-by-a-sound-plan, difference 12" });
-    expect(compared(shell("asked", rule("actions-asked")), program("asked", "directing-call-asks"), 21)).toEqual({ is: "difference", numbers: [21], what: "asked by actions-asked -> asked by directing-call-asks, difference 21" });
+    expect(compared(shell("asked", rule("a")), program("refused", "commit-is-judged-by-a-sound-plan"), 12)).toEqual({ is: "difference", numbers: [12], what: "asked by a -> refused by commit-is-judged-by-a-sound-plan, difference 12" });
     // Not listed, listed with the difference of another rule, answered by a rule no difference names, and by one beside the one it names.
     expect(compared(shell("none"), program("asked", "directing-call-asks"))).toEqual({ is: "failing", what: "none -> asked by directing-call-asks" });
     expect(compared(shell("none"), program("asked", "directing-call-asks"), 12).is).toBe("failing");
@@ -74,7 +75,8 @@ describe("EVENTS", () => {
     expect(compared(shell("none"), program("refused"), 21).is).toBe("failing");
   });
 
-  test("a looser answer is excused by no difference a call is listed with", () => {
+  test("a looser answer, or one as strict that another rule gives, is excused by no difference a call is listed with", () => {
+    expect(compared(shell("asked", rule("actions-asked")), program("asked", "directing-call-asks"), 21)).toEqual({ is: "failing", what: "asked by actions-asked -> asked by directing-call-asks" });
     expect(compared(shell("refused", rule("a")), program("asked", "directing-call-asks"), 21)).toEqual({ is: "failing", what: "refused by a -> asked by directing-call-asks" });
     expect(compared(shell("refused", rule("a")), program("refused", "directing-call-asks"), 21).is).toBe("failing");
     expect(compared(shell("asked", rule("a")), program("none"), 21).is).toBe("failing");
@@ -98,7 +100,7 @@ describe("EVENTS", () => {
     const excused = [1, 2, 4, 5].map((n) => ["made.test.sh", String(n), "before a shell command", "none -> asked by directing-call-asks, difference 21"]);
     const comes = async (files: Parameters<typeof planted>[0]): Promise<readonly string[]> => shownOf(await replay({ recordings, excused, plugin: planted(files) }));
     expect(await comes({})).toEqual([
-      "difference", "difference", "failing: none -> asked by directing-call-asks", "failing: refused by no-forced-push -> asked by directing-call-asks",
+      "difference", "failing: asked by actions-asked -> asked by directing-call-asks", "failing: none -> asked by directing-call-asks", "failing: refused by no-forced-push -> asked by directing-call-asks",
       "failing: none -> refused by no-forced-push, no-push-to-protected-branch, push-runs-on-its-own-branch",
     ]);
     const callers = "ts/domain/permissions/callers.ts";

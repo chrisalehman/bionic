@@ -5,8 +5,8 @@
 #   n      its number there.
 #   event  the event it is put to.
 #   what   the shell's decision with the differences that carry it, and after "beside" the rules its words around the heading are of, and the new program's with its rules.
-#          A line that ends with a difference is of a call the shell let through or only asked about, and its answer got stricter by the one
-#          rule that difference stands for in run.ts. An answer by any other rule, and one that got looser, fails.
+#          A line that ends with a difference is of a call whose answer got stricter by the one rule that difference stands for in
+#          run.ts: a question where the shell said nothing, or a refusal where it did not refuse. Any other answer fails.
 # test	n	event	what
 background-suite-guard	92	before a shell command	refused by difference 18 -> none
 background-suite-guard	93	before a shell command	refused by difference 18 -> none
@@ -61,31 +61,21 @@ close-replay-single	8	before a shell command	none -> asked by directing-call-ask
 close-replay-single	12	before a shell command	none -> asked by directing-call-asks, difference 21
 close-replay-single	16	before a shell command	none -> asked by directing-call-asks, difference 21
 door-landing-3	27	before a shell command	none -> asked by directing-call-asks, difference 21
-fold	39	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 fold	49	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	51	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	53	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	54	before a shell command	none -> asked by directing-call-asks, difference 21
-fold	231	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 fold	246	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	248	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	250	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	252	before a shell command	none -> asked by directing-call-asks, difference 21
-fold	264	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-fold	267	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 fold	280	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	297	before a shell command	none -> asked by directing-call-asks, difference 21
-fold	302	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-fold	306	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-fold	462	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-fold	474	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-fold	481	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 fold	487	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	495	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	500	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	505	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	510	before a shell command	none -> asked by directing-call-asks, difference 21
-fold	513	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 fold	598	before a shell command	none -> asked by directing-call-asks, difference 21
 fold	600	before a shell command	none -> asked by directing-call-asks, difference 21
 hooks-closed	1	before a shell command	refused by difference 12, difference 5 -> none
@@ -94,23 +84,17 @@ hooks-closed	45	before a shell command	refused by difference 12 -> refused by no
 hooks-closed	65	before a shell command	refused by difference 12 -> refused by no-push-to-protected-branch
 hooks-closed	66	before a shell command	refused by difference 12 -> refused by no-push-to-protected-branch
 landing-line-2	53	before a shell command	none -> asked by directing-call-asks, difference 21
-landing-line-2	56	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 landing-line-2	62	before a shell command	none -> asked by directing-call-asks, difference 21
 landing-line-2	64	before a shell command	none -> asked by directing-call-asks, difference 21
 landing-line-2	67	before a shell command	none -> asked by directing-call-asks, difference 21
 landing-line-2	69	before a shell command	none -> asked by directing-call-asks, difference 21
-lift	39	before a shell command	asked by decision-has-two-options, failed-review-is-released-over-by-a-decision, override-is-asked, release-follows-no-failed-review, release-holds-nothing-unread, words-of-a-decision-fit-its-frame -> asked by directing-call-asks, difference 21
-lift	100	before a shell command	asked by no-landing-past-the-reviewed-head, override-is-asked -> asked by directing-call-asks, difference 21
 notify	18	before a shell command	none -> asked by directing-call-asks, difference 21
 notify	49	before a shell command	none -> asked by directing-call-asks, difference 21
 notify	51	before a shell command	none -> asked by directing-call-asks, difference 21
-notify	77	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 notify	80	before a shell command	none -> asked by directing-call-asks, difference 21
 notify	130	before a shell command	none -> asked by directing-call-asks, difference 21
 notify	134	before a shell command	none -> asked by directing-call-asks, difference 21
 opinion	1	before a shell command	none -> asked by directing-call-asks, difference 21
-opinion	3	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
-opinion	7	before a shell command	asked by actions-asked -> asked by directing-call-asks, difference 21
 plan-amend	2	before a shell command	none -> asked by directing-call-asks, difference 21
 plan-amend	6	before a shell command	none -> asked by directing-call-asks, difference 21
 plan-amend	8	before a shell command	none -> asked by directing-call-asks, difference 21
@@ -140,15 +124,10 @@ rehearsal-failed-review	8	before a shell command	none -> asked by directing-call
 rehearsal-failed-review	12	before a shell command	none -> asked by directing-call-asks, difference 21
 rehearsal-failed-review	16	before a shell command	none -> asked by directing-call-asks, difference 21
 release-approval-2	59	before a shell command	none -> asked by directing-call-asks, difference 21
-release-approval-3	19	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 release-approval-3	79	before a shell command	none -> asked by directing-call-asks, difference 21
 release-approval-3	81	before a shell command	none -> asked by directing-call-asks, difference 21
 release-approval-3	86	before a shell command	none -> asked by directing-call-asks, difference 21
 release-approval-3	91	before a shell command	none -> asked by directing-call-asks, difference 21
-release-approval-3	178	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-release-approval-3	188	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-release-approval-3	194	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-release-approval-3	199	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 release-check	16	before a shell command	none -> asked by directing-call-asks, difference 21
 run	4	before a shell command	none -> asked by directing-call-asks, difference 21
 run	10	before a shell command	none -> asked by directing-call-asks, difference 21
@@ -170,7 +149,6 @@ session-poker-3	87	before a shell command	none -> asked by directing-call-asks, 
 session-poker-3	89	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-3	91	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-3	94	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-3	120	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 session-poker-3	137	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	134	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	137	before a shell command	none -> asked by directing-call-asks, difference 21
@@ -199,9 +177,6 @@ session-poker-5	290	before a shell command	none -> asked by directing-call-asks,
 session-poker-5	295	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	312	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	314	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-5	320	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	325	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	330	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 session-poker-5	335	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	339	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	352	before a shell command	none -> asked by directing-call-asks, difference 21
@@ -260,16 +235,7 @@ session-poker-5	842	before a shell command	none -> asked by directing-call-asks,
 session-poker-5	918	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	953	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	956	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-5	960	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	962	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 session-poker-5	964	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-5	967	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	970	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	975	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	994	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	997	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	1000	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
-session-poker-5	1008	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks, difference 21
 session-poker-5	1009	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	1016	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	1019	before a shell command	none -> asked by directing-call-asks, difference 21
@@ -279,15 +245,7 @@ session-poker-5	1028	before a shell command	none -> asked by directing-call-asks
 session-poker-5	1031	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	1034	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-5	1037	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-5	1041	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1042	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1043	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
 session-poker-5	1044	before a shell command	none -> asked by directing-call-asks, difference 21
-session-poker-5	1045	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1051	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1055	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1060	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
-session-poker-5	1064	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks, difference 21
 session-poker-5	1068	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-6	49	before a shell command	none -> asked by directing-call-asks, difference 21
 session-poker-6	91	before a shell command	none -> asked by directing-call-asks, difference 21
