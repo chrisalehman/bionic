@@ -15,6 +15,7 @@ import type { Change } from "../../payload/ts/formats/change.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { isToolName, readCall } from "../../payload/ts/tool-calls/table.ts";
 import { contentsOf, lines } from "../record/recordings.ts";
+import { LISTED_AS } from "../support/shell-actions.ts";
 import { valueOf } from "../support/value-of.ts";
 import { checksum, type Converted, type Conversion, converter, listed, type RecordedCall } from "./convert.ts";
 import { type Asked, type Files, makerOf, PROJECT, SESSION, STATE, WORLD } from "./made.ts";
@@ -430,7 +431,7 @@ describe("CONVERT", () => {
   });
 
   test("each action 2.x let the principal permit is the one the program lists, by the name it has there, in a command and in the log", () => {
-    const names = ["gh pr merge", "pushes to the integration branch", "rewrites or deletes", "leaves the machine", "pushes a tag", "publishes", "changes protection", "changes the screen"].map((act) => {
+    const names = Object.keys(LISTED_AS).map((act) => {
       const typed = carried({ input: { tool_input: { command: `bash "/p/hooks/session-poker.sh" standing permit 'yes' --act '${act}' --on 'x'` } } }).sent["tool_input"];
       const [kept] = says(carried({ files: log(`ev=approval|key=standing.1|scope=act ${act} on x|said=yes|use=toolu_9`) }), RUN);
       const inCommand = typed !== null && typeof typed === "object" && "action" in typed ? typed.action : null;

@@ -10,7 +10,6 @@ import type { Result } from "../../payload/ts/core/result.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
-import type { ListedName } from "../../payload/ts/domain/permissions/actions.ts";
 import { readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
 import { SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import type { ParsedCommand, ShellCommand } from "../../payload/ts/domain/shell-command/types.ts";
@@ -34,6 +33,7 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 import { EVENTS, isEventKind, matches } from "../stub/events.ts";
 import { isList, isObject, isText, type Members, parsed } from "../stub/json.ts";
 import { handedOver } from "../support/listed-event.ts";
+import { LISTED_AS } from "../support/shell-actions.ts";
 
 /** A line of a recording's `calls/`, as far as it is read here. */
 export interface RecordedCall {
@@ -409,13 +409,8 @@ const NOT_KEPT = "not-kept-by-2x";
 /** The allowances that have another name in 2.x. Those of the growth limits are theirs with `overrun-` in front. */
 const LIMITS: Readonly<Record<string, string>> = { passes: "review-passes", "size-room": "landing-size" };
 const allowanceNamed = (allowance: string): string => LIMITS[allowance] ?? allowance.replace(/^overrun-/, "");
-/** What the list of actions calls each action that 2.x let the principal permit. */
-const ACTIONS: Readonly<Record<string, ListedName>> = {
-  "gh pr merge": "merge", "pushes to the integration branch": "push-to-integration-branch", "rewrites or deletes": "rewrite-or-delete", "leaves the machine": "change-code-host",
-  "pushes a tag": "push-tag", "publishes": "publish", "changes protection": "change-protection", "changes the screen": "change-permission-settings",
-};
-/** What is not in that list, as a command of the project's own, keeps its name. */
-const actionNamed = (act: string): string => ACTIONS[act] ?? act;
+/** An action by its name in the program's list. What is not listed, as a command of the project's own, keeps its name. */
+const actionNamed = (act: string): string => LISTED_AS[act] ?? act;
 /** The words by which 2.x closes a question whose cause is gone, and not because somebody answered. */
 const CAUSE_GONE = /^(?:withdrawn|drawn again|passing reading|witness|no longer failing|control|asks close|close-out refused|put |finding-move fixed)/;
 const STAGES: Readonly<Record<string, string>> = { regression: "full-test-run", check: "release-check", inherited: "earlier-failure", timed: "timed-test-run", task: "task" };
