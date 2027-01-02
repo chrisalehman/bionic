@@ -26,10 +26,25 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
     `The run ${asked} was not taken up: this session directs ${listed(open)}, which is open, and a session directs one open run at most. Finish or end that one first, or take ${asked} up in another session.`,
   "moving-a-run-asks": ({ run, from }) =>
     `The run ${run} is directed by the session ${from}. Move it to this session? From then on this session alone directs it.`,
+  "yes-covers-the-move": ({ run, why, from, asked }) => [
+    `The run ${run} was not taken up.`,
+    {
+      "not-asked": `The session ${from} directs it, and the principal was not asked whether it may be moved.`,
+      "another-session": `The session ${from} directs it by now, and the principal was asked to take it from ${asked}.`,
+      "another-run": `The principal was asked about the run ${asked}.`,
+    }[why],
+    "Call the tool again: it asks them first.",
+  ].join(" "),
+  "run-name-is-free": ({ plan, run, taken }) => `No run was begun for ${plan}. ${run === ""
+    ? "A run is named for its plan's file, and this file's name gives none that a run may have: one to 128 letters, digits, hyphens and underscores."
+    : `Its name would be ${run}, which is that of the run of ${taken}. Two runs of one name would share a record.`} Give the plan's file another name, then begin again.`,
   "named-run-is-of-the-project": ({ named, open }) =>
     `Nothing was done: ${named} is no run of this project, and no plan in its folder of documents. ${open.length === 0 ? "No run is open here." : `Open here: ${listed(open)}.`}`,
   "abandoned-run-is-not-resumed": ({ run }) =>
     `The run ${run} was not resumed: it was ended before it was finished. Only the session it was ended in can open it again.`,
+
+  "several-steps-are-only-tried": ({ steps }) =>
+    `Nothing was recorded: a run takes one step at a time, and ${listed(steps)} are ${steps.length}. Name the next one alone, or ask with dryRun whether the run could take each.`,
 
   "session-is-told-its-run": (told) => {
     if (told.directs === "several") return `Nothing can be done for a run from here: ${severalOpen(told.runs)}`;
