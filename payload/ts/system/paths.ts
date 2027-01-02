@@ -93,16 +93,16 @@ function entriesOf(folder: string): Result<readonly Dirent[], Unread> {
  * Where a path leads, every link followed, also one to what is not there, since a write through it makes the file it names. What is
  * not there is taken as written, behind the deepest folder that is.
  */
-export const resolved = (path: string): Result<string, Unread> => followed(path, []);
-/** The same, with each link it goes through added to these, by where the link stands on the disk. */
-function followed(path: string, through: string[]): Result<string, Unread> {
-  const links: string[] = [];
-  const end = walked(path, links);
-  for (const link of links) {
+export const resolved = (path: string): Result<string, Unread> => endOf(path, walked(path));
+const endOf = (path: string, { end }: Walk): Result<string, Unread> => (end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code }));
+/** The same, with each link it goes through, by where the link stands on the disk. */
+function followed(path: string): { readonly end: Result<string, Unread>; readonly links: readonly string[] } {
+  const walk = walked(path);
+  const links = walk.links.map((link) => {
     const above = asOnDisk(dirname(link));
-    through.push(above.ok ? join(above.value, basename(link)) : link);
-  }
-  return end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code });
+    return above.ok ? join(above.value, basename(link)) : link;
+  });
+  return { end: endOf(path, walk), links };
 }
 
 /**
@@ -111,24 +111,30 @@ function followed(path: string, through: string[]): Result<string, Unread> {
  */
 const MOST_LINKS = 40;
 
+interface Walk {
+  readonly end: Result<string, Unread>;
+  /** The links on the way, by the names they were met under. */
+  readonly links: readonly string[];
+}
 /** Where the names of a path lead, taken one by one. What a link says is taken before the names behind it, so each name is read once. */
-function walked(path: string, links: string[]): Result<string, Unread> {
+function walked(path: string): Walk {
+  const links: string[] = [];
   const left = namesOf(path);
   let at = isAbsolute(path) ? "/" : process.cwd();
   for (let name = left.pop(); name !== undefined; name = left.pop()) {
     const next = join(at, name);
     const link = linkAt(next);
-    if (!link.ok) return link;
+    if (!link.ok) return { end: link, links };
     if (link.value === null) {
       at = next;
       continue;
     }
     links.push(next);
-    if (links.length > MOST_LINKS) return failed({ path: next, code: "ELOOP" });
+    if (links.length > MOST_LINKS) return { end: failed({ path: next, code: "ELOOP" }), links };
     if (isAbsolute(link.value)) at = "/";
     left.push(...namesOf(link.value));
   }
-  return succeeded(at);
+  return { end: succeeded(at), links };
 }
 /** The names of a path, the first one last. */
 const namesOf = (path: string): string[] => path.split("/").toReversed();
@@ -280,7 +286,8 @@ export function lookForGitFolder(folder: string): GitLookup {
   const passed: string[] = [];
   const leads: string[] = [];
   const found = nearest(real.value, "/", (one) => {
-    const git = gitFolderBy(one, leads);
+    const { found: git, leads: its } = gitFolderBy(one);
+    leads.push(...its);
     const named = join(one, ".git");
     const there = standing(named);
     if (there.ok && there.value === null) passed.push(named, ...(git.ok && git.value === null ? [one] : []));
@@ -296,24 +303,42 @@ export function lookForGitFolder(folder: string): GitLookup {
 export const gitFolderOver = (folder: string): Result<string | null, Unread> => lookForGitFolder(folder).found;
 
 /** The same, asked at the top of a worktree alone, by a resolved path: null for any folder that is no top. */
-export const gitFolderAt = (folder: string): Result<string | null, Unread> => gitFolderBy(folder, []);
-/** The same, with what leads to it added to these. */
-function gitFolderBy(folder: string, leads: string[]): Result<string | null, Unread> {
+export const gitFolderAt = (folder: string): Result<string | null, Unread> => gitFolderBy(folder).found;
+/** The same, with what leads to it. */
+function gitFolderBy(folder: string): Pick<GitLookup, "found" | "leads"> {
+  const leads: string[] = [];
+  const found = gitFolderAlong(folder, {
+    follow: (path) => {
+      const { end, links } = followed(path);
+      leads.push(...links);
+      return end;
+    },
+    lineOf: (path) => {
+      leads.push(path);
+      return lineIn(path);
+    },
+  });
+  return { found, leads };
+}
+/** The two ways one place leads to another: by the links of its path, and by what a file of git's says. */
+interface Leading {
+  readonly follow: (path: string) => Result<string, Unread>;
+  readonly lineOf: (path: string) => Result<string | null, Unread>;
+}
+function gitFolderAlong(folder: string, by: Leading): Result<string | null, Unread> {
   const named = standing(join(folder, ".git"));
   if (!named.ok) return named;
   if (named.value === null) {
     const itself = isGitFolder(folder);
     return itself.ok ? succeeded(itself.value ? folder : null) : itself;
   }
-  const own = ownGitFolder(folder, leads);
+  const own = ownGitFolder(folder, by);
   if (!own.ok) return own;
-  const stands = followed(own.value, leads);
+  const stands = by.follow(own.value);
   if (!stands.ok) return stands;
-  const naming = join(stands.value, SHARED);
-  leads.push(naming);
-  const common = lineIn(naming);
+  const common = by.lineOf(join(stands.value, SHARED));
   if (!common.ok) return common;
-  const shared = followed(from(stands.value, common.value ?? "."), leads);
+  const shared = by.follow(from(stands.value, common.value ?? "."));
   if (!shared.ok) return shared;
   const git = isGitFolder(shared.value);
   if (!git.ok) return git;
@@ -321,16 +346,15 @@ function gitFolderBy(folder: string, leads: string[]): Result<string | null, Unr
 }
 
 /** What `.git` is or leads to: a folder, or a file with the folder's place in it, from the folder the file stands in. */
-function ownGitFolder(folder: string, leads: string[]): Result<string, Unread> {
+function ownGitFolder(folder: string, by: Leading): Result<string, Unread> {
   const named = join(folder, ".git");
-  const real = followed(named, leads);
+  const real = by.follow(named);
   if (!real.ok) return real;
   const there = standing(real.value);
   if (!there.ok) return there;
   if (there.value === null) return failed({ path: named, code: NOT_GIT });
   if (there.value.isDirectory()) return real;
-  leads.push(real.value);
-  const line = lineIn(real.value);
+  const line = by.lineOf(real.value);
   if (!line.ok) return line;
   const place = /^gitdir: (.+)$/s.exec(line.value ?? "")?.[1];
   return place === undefined ? failed({ path: real.value, code: NOT_GIT }) : succeeded(from(folder, place));
