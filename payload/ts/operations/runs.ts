@@ -1,10 +1,12 @@
-// What the store holds of a run, gathered for whoever handles an event or a tool call, and the one way an entry of an event is added to
+// What the store holds of a run, gathered for whoever handles an event or a tool call, and the one way an entry is added to
 // it. It reads the files; what the entries add up to is the domain's to say.
+import { consult } from "../core/consult.ts";
 import type { RunName, SessionId, ToolCallId } from "../core/ids.ts";
+import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
-import type { ReadingOfRun } from "../domain/run/rules.ts";
+import { callHasAnOpenRun, namedRunIsOfTheProject, type ReadingOfRun, runCanBeRead } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
@@ -17,7 +19,7 @@ import { readBytes } from "../system/files.ts";
 import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
-import { byThisCore } from "./caller.ts";
+import { byThisCore, type Called, type ToolAnswer } from "./caller.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
 /** A run that was read whole, with the moment of its last entry, or of its beginning where it has none yet. */
@@ -72,6 +74,34 @@ async function foundBegun(run: RunName, begun: RunBegun, store: Store): Promise<
   const plan = readWrittenDocument(file);
   if (kept.ok && (plan.ok || kept.value.state.closed !== null)) return { is: "read", run: kept.value.state, plan: plan.ok && plan.value.found ? plan.value.value : null };
   return { is: "not-read", reading: { run, record: kept.ok ? "read" : "not-read", plan: !plan.ok ? "not-read" : plan.value.found ? "read" : "absent" } };
+}
+
+/** The run a call of a tool that only reads is about, which may be closed. Where it is none that can be told of, what the tool answers. */
+export async function runAskedAbout({ caller: { run }, store }: Pick<Called, "caller" | "store">): Promise<Result<Extract<FoundRun, { readonly is: "read" }>, ToolAnswer>> {
+  const found = run === null ? null : await runNamed(run, store);
+  if (found?.is === "read") return succeeded(found);
+  if (found?.is === "not-read") return failed({ did: false, says: consult([runCanBeRead] as const, found.reading, [], "never") });
+  const { runs, unread } = await runsOf(store);
+  const open = runs.filter(({ closed }) => closed === null).map((one) => one.run);
+  // One that was there as the event before the call looked, and is gone.
+  if (run !== null) return failed({ did: false, says: consult([namedRunIsOfTheProject] as const, { named: run, isOfProject: false, open }, [], "never") });
+  return failed({ did: false, says: [{ message: "run-not-named", facts: { open } }, ...(unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const])] });
+}
+
+/** An open run that can be gone on with. */
+export interface OpenRun {
+  readonly run: RunState;
+  readonly plan: WrittenDocument;
+}
+/** The open run a tool's call is for, as the event before the call found it and as it stands now. Where there is none to go on with, what the tool answers. */
+export async function openRunOf({ caller: { run: of }, store }: Pick<Called, "caller" | "store">): Promise<Result<OpenRun, ToolAnswer>> {
+  const found: FoundRun = of === null ? { is: "none" } : await runNamed(of, store);
+  const [run, plan] = found.is === "read" ? [found.run, found.plan] : [null, null];
+  const unread = found.is === "not-read" ? found.reading : run?.closed === null && plan === null ? { run: run.run, record: "read", plan: "absent" } as const : null;
+  const says = unread === null
+    ? consult([callHasAnOpenRun] as const, { of: of === null ? { found: "none" } : { found: "one", run: of }, runs: run === null ? [] : [run] }, [], "never")
+    : consult([runCanBeRead] as const, unread, [], "never");
+  return says.length > 0 || run === null || plan === null ? failed({ did: false, says }) : succeeded({ run, plan });
 }
 
 export interface RunsOfProject {
