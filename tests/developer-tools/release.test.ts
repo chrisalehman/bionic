@@ -1,11 +1,13 @@
 // § RELEASE: the check a version passes before it is published. Each thing it refuses is planted once, in a repository of its own.
 import "../preload.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { type Environment, entriesIn, NotSearched, rangeOf, search } from "../../tools/ts/name-scan.ts";
+import { commonFolder } from "../../tools/ts/record.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { releaseCheck } from "../../tools/ts/release-check.ts";
 import { onDisk, rendering, SUMS, sumsOf } from "../../tools/ts/render.ts";
@@ -63,26 +65,28 @@ async function refusalsOf(one: Version, named?: Environment, ...words: readonly 
 const SCRATCH = join(tmpdir(), `bionic-3-scratch-${userInfo().uid}`);
 const inScratch = (): readonly string[] => (existsSync(SCRATCH) ? readdirSync(SCRATCH) : []);
 
-describe("RELEASE", () => {
-  // The released check of the shell reads every shell file this repository has, of three commits.
-  const LONG = 240_000;
+// Each test starts git many times over, and the released check of the shell reads every shell file of three commits.
+setDefaultTimeout(240_000);
 
+describe("RELEASE", () => {
   test("this version passes, and the released check is asked of it while it holds shell, with no name to look for", async () => {
-    // In a clone, for the shell of macOS cannot run in a folder that cannot be written, as the repository's own is in the sandbox.
+    // In a repository that reads the objects of this one, for the shell of macOS cannot run in a folder that cannot be written, as this one's is in the sandbox.
     const beside = realpathSync(mkdtempSync(join(tmpdir(), "version-")));
     const folder = join(beside, "repository");
-    git(beside, "clone", "-q", "--shared", ROOT, folder);
-    write(beside, { "names.list": "a name that nobody has, zyxwv\n" });
+    git(beside, "init", "-q", "--initial-branch=main", folder);
+    write(folder, { ".git/objects/info/alternates": `${join(commonFolder(ROOT), "objects")}\n` });
+    git(folder, "update-ref", "HEAD", git(ROOT, "rev-parse", "HEAD"));
+    write(beside, { "names.list": `a name nobody has ${randomUUID()}\n` });
     const before = inScratch();
     const { code, lines } = await releaseCheck(folder, [join(beside, "names.list")], given({ BIONIC_CHECK_RELEASE: FINAL_BUILD, BIONIC_CHECK_BASE: "HEAD^" }));
     expect(lines.filter((line) => /^(?:release-check: |HIT |name-scan: )/.test(line))).toEqual([]);
     expect(code).toBe(0);
-    const holdsShell = git(folder, "ls-files", "hooks/*.sh", "payload/scripts/*.sh") !== "";
+    const holdsShell = /^(?:hooks|payload\/scripts)\/.*\.sh$/m.test(git(folder, "ls-tree", "-r", "--name-only", "HEAD"));
     const ofSizes = holdsShell ? ["test-size: ", "tools-size: ", "size: executable ", "one-reader: ", "copies: ", "dead-tests: ", "starts: ", "words: ", "figures: "] : ["size: tests ", "size: tools ", "size: shipped "];
     for (const one of ["version: ", "render: every generated page ", "identity: ", ...ofSizes, "entries=1 hits=0 "]) expect(lines.filter((line) => line.startsWith(one))).toHaveLength(1);
     expect(lines.filter((line) => line.startsWith("entries="))).toHaveLength(1);
     expect(inScratch()).toEqual(before);
-  }, LONG);
+  });
 
   test("a version with nothing wrong passes, and each part says so", async () => {
     const { code, lines } = await checked(version());
@@ -270,7 +274,7 @@ describe("RELEASE", () => {
     ];
     expect(why.length).toBe(expected.length);
     for (const [at, one] of expected.entries()) expect(why[at]).toMatch(one);
-  }, LONG);
+  });
 
   test("refused: what the released check holds of an entry by the record of its run, in the project's folder", async () => {
     const made = version({}, SHELL);
