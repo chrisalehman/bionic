@@ -12,13 +12,13 @@ import { seeded } from "./support/seeded.ts";
 /** The most changes the shortest way is looked for. */
 const MOST_CHANGES = 2000;
 
-/** What the program says, without the two lines that name the files. */
+/** What the program says, without the two lines that name the files, and with the shorter words for a line that has no end. */
 function program(was: string, is: string, ...options: readonly string[]): string {
   const folder = mkdtempSync(join(tmpdir(), "changed-"));
   for (const [name, text] of [["was", was], ["is", is]] as const) writeFileSync(join(folder, name), text);
   const { status, stdout } = spawnSync("diff", ["-u", ...options, "was", "is"], { cwd: folder, encoding: "utf8" });
   if (status !== 0 && status !== 1) throw new Error("the two texts were not compared");
-  return stdout.split("\n").slice(2).join("\n");
+  return stdout.split("\n").slice(2).join("\n").replaceAll("\\ No newline at end of file", "\\ No newline here");
 }
 
 const task = (id: string, does: string, files: string): string => `| ${id} | ${does} | build | 20 | ${files} |\n`;

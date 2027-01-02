@@ -128,7 +128,7 @@ export function changedLines(was: string, is: string): string {
   return parts.map(({ from, to }) => {
     const start = Math.max(0, from - ABOUT);
     const [before, shown] = [lines.slice(0, start), lines.slice(start, to + ABOUT)];
-    const text = shown.map(({ mark, text: line }) => `${mark}${line}${line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n"}`).join("");
+    const text = shown.map(({ mark, text: line }) => `${mark}${line}${line.endsWith("\n") ? "" : "\n\\ No newline here\n"}`).join("");
     return `@@ -${span(without(before, "+"), without(shown, "+"))} +${span(without(before, "-"), without(shown, "-"))} @@\n${text}`;
   }).join("");
 }
