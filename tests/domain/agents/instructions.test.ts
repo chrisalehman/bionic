@@ -2,7 +2,7 @@
 // instruction for one agent beside that agent and another. Then which of them has to live on after the run, and which message to an agent is one.
 import "../../preload.ts";
 import { expect, test } from "bun:test";
-import { binds, isAnInstruction, needsAHome, type MessageToWrite } from "../../../payload/ts/domain/agents/instructions.ts";
+import { binds, boundBy, isAnInstruction, needsAHome, type MessageToWrite } from "../../../payload/ts/domain/agents/instructions.ts";
 import { idOf } from "../../formats/samples.ts";
 import { at } from "../../support/rule-cases.ts";
 
@@ -16,6 +16,11 @@ test("an instruction for no task binds every agent, one for a task that task's a
 test("an instruction for one agent binds that one, whatever its task is, and no other, also none of the same task", () => {
   const all = (task: typeof one | null): readonly boolean[] => [{ agent: ada, task: null }, { agent: ada, task: one }, { agent: bob, task: null }, { agent: bob, task: one }].map((of) => binds({ task, agent: ada }, of));
   expect({ none: all(null), one: all(one) }).toEqual({ none: [true, true, false, false], one: [true, true, false, false] });
+});
+
+test("whom an instruction is for is said by the agent first, and then by the task", () => {
+  const all = [[null, null], [one, null], [null, ada], [one, ada]] as const;
+  expect(all.map(([task, agent]) => boundBy({ task, agent }))).toEqual([{ to: "every-agent", of: "" }, { to: "task", of: "T1" }, { to: "agent", of: "a-ada" }, { to: "agent", of: "a-ada" }]);
 });
 
 test("an instruction that stands for more than one agent needs a home until it is settled, and one for a single agent, as a message or a ruling is, needs none", () => {

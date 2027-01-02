@@ -6,9 +6,8 @@ import { DECIDED, type NextForAReview, nextForAReview, passesAreSpent, type Ques
 import { questionsOf } from "../plan/readers.ts";
 import { USUAL_FULL_TEST_RUNS } from "../plan/scales.ts";
 import type { Plan } from "../plan/types.ts";
-import { approvalsNamedBy } from "../plan/waits.ts";
 import type { GivenApproval, RunQuestion, RunState } from "../run/types.ts";
-import { latestApproval, limitNow, RELEASE } from "../steps/approvals.ts";
+import { latestApproval, limitNow, RELEASE, tasksWaitingFor } from "../steps/approvals.ts";
 import { whatAnOpenQuestionWaitsOn } from "../steps/question-rules.ts";
 import { isOver, type QuestionAbout } from "../steps/questions.ts";
 import type { QuestionWait } from "../steps/types.ts";
@@ -93,7 +92,7 @@ const givenFor = (of: string, { run, approved }: RunWithQuestions): GivenApprova
 function aboutOf({ about }: RunQuestion, at: RunWithQuestions, waivers: readonly QuestionWait[]): QuestionAbout {
   const { run, plan, reviewed, approved } = at;
   const waiting = (name: string): readonly ReturnType<typeof stateOfTask>["is"][] =>
-    [...plan.tasks.values()].filter((task) => approvalsNamedBy(task).includes(name)).map(({ id }) => stateOfTask(run, id).is);
+    tasksWaitingFor(name, plan).map(({ id }) => stateOfTask(run, id).is);
   switch (about?.is) {
     case "carried-forward": case "delivery": return { about: about.is };
     case "decision": return { about: "decision", ruled: run.decisions.get(about.decision)?.ruled ?? null, isWaitedFor: !approved.has(about.decision) && waiting(about.decision).some((is) => !isOver(is)) };

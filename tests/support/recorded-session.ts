@@ -1,10 +1,10 @@
 // A world whose sessions have records, for a test that goes from end to end or reads a session's state from the disk. The lines are
 // put there as text, so that a test can leave one that was cut short.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { type AgentJoin, agentJoin } from "../../payload/ts/formats/claims/agent-join.ts";
-import { type Place, write } from "../../payload/ts/formats/format.ts";
+import { type Place, read, write } from "../../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World, world } from "../start/planted.ts";
@@ -28,6 +28,9 @@ export function keepLines(one: World, lines: readonly string[], of = SESSION): v
   mkdirSync(dirname(record), { recursive: true, mode: 0o700 });
   for (const line of lines) appendFileSync(record, `\n${line}`);
 }
+/** What a session's record holds. */
+export const keptLines = (one: World, of = SESSION): readonly SessionEntry[] =>
+  valueOf(read(sessionRecord, { ok: true, value: new Uint8Array(readFileSync(keptAt(one, sessionRecord.place, { session: of }))) })).entries;
 /** Joins an agent to the entry made for it at the call that started it. */
 export function keepJoin(one: World, agentCall: string, agent: string, at: Timestamp): void {
   const joined: AgentJoin = { at, core: CORE, session: idOf("session", SESSION), agent: idOf("agent", agent) };

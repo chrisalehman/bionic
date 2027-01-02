@@ -5,7 +5,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { type ChangeResult, notKept } from "../../formats/change.ts";
 import { startRules } from "./at-start.ts";
 import { briefRules } from "./briefs.ts";
-import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
+import { agentName, agentsHeld, filesHeld, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";
@@ -253,6 +253,13 @@ export const noChangeToUnlistedAgent = refuses({
   decide: ({ given, entry }: OnList): OfAgent | null => (entry === null ? { agent: given } : null),
 });
 
+export const noRulingForAgentNotReached = refuses({
+  name: "no-ruling-for-agent-not-reached",
+  decides: "An agent that was started for no task is given no ruling while its id is not known, for the ruling would bind every agent of the run.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ entry }: Pick<OnList, "entry">): OfAgent | null => (entry !== null && entry.task === null && entry.joined === null ? { agent: agentName(entry) } : null),
+});
+
 type OfTask = { readonly task: string };
 export const noFilesForTaskNotStarted = refuses({
   name: "no-files-for-task-not-started",
@@ -282,7 +289,7 @@ export const noFilesAlreadyHeld = refuses({
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ entry, briefed, files }: FilesToAdd): Files | null => {
     if (entry === null) return null;
-    const held = [...briefed, ...filesAdded(entry)];
+    const held = filesHeld(entry, briefed);
     return files.every((file) => held.includes(file)) ? { files } : null;
   },
 });
@@ -296,20 +303,24 @@ interface ToTakeOver {
   readonly run: RunName | null;
   /** The agents whose reading the run still waits for, by the calls that started them. */
   readonly unregistered: ReadonlySet<ToolCallId>;
+  /** The sessions of which not every entry could be read. */
+  readonly notRead: ReadonlySet<SessionId>;
 }
 interface TakenAndLeft {
   readonly take: readonly HeldAgent[];
-  readonly leave: readonly (HeldAgent & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
+  readonly leave: readonly (HeldAgent & { readonly because: "another-run" | "no-run" | "record-not-read" | "no-agent-id" })[];
 }
 export const openAgentsTakenOver = chooses({
   name: "open-agents-taken-over",
-  decides: "A session takes over the open agents other sessions left on its run, or on any run where it works on none, and a closed read-only one whose reading the run has not registered; an agent of another run, of none or with no id is named and left.",
+  decides: "A session takes over the open agents other sessions left on its run, or on any run where it works on none, and a closed read-only one whose reading the run has not registered; an agent of another run, of none, of a session whose record could not be read whole or with no id is named and left.",
   appliesTo: "tool",
-  decide: ({ session, others, run, unregistered }: ToTakeOver): TakenAndLeft => {
+  decide: ({ session, others, run, unregistered, notRead }: ToTakeOver): TakenAndLeft => {
     const isOwed = (entry: AgentEntry): boolean => isOpen(entry) || (isReadOnly(entry.role) && unregistered.has(entry.agentCall));
     const found = leftByOthers(session, others, isOwed);
-    const why = ({ entry }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
+    const why = ({ entry, holder }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
       if (run !== null && entry.run !== run) return entry.run === null ? "no-run" : "another-run";
+      // What is damaged there may be that the agent ended or what it was given to write, so nobody takes it over on the rest.
+      if (notRead.has(holder)) return "record-not-read";
       return entry.joined === null ? "no-agent-id" : null;
     };
     return {
@@ -367,7 +378,7 @@ export const rules = [
   noToolWithAgentsNotToldApart, noWriteWithAgentsNotToldApart, noCommandWithAgentsNotToldApart,
   noToolWithoutRecordedStart, noWriteWithoutRecordedStart, noCommandWithoutRecordedStart, noWriteByReadOnlyAgent, noCommitByReadOnlyAgent,
   noWritingAgentStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWritingAgentForTask,noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
-  noChangeToUnlistedAgent, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
+  noChangeToUnlistedAgent, noRulingForAgentNotReached, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
   openAgentsTakenOver, deadSessionsCleanedUp, noCleanupWithNothingDead, agentsOfEarlierSessions,
   ...briefRules, ...stopRules, ...worktreeRules, ...startRules,
 ] as const;
