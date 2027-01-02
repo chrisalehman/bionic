@@ -14,10 +14,8 @@ import { newsAndActions } from "../payload/ts/domain/monitor/news-and-actions.ts
 import { clearValue, replaceValue } from "../payload/ts/formats/change.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { write } from "../payload/ts/formats/format.ts";
-import { type MachineSettings, machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
-import { monitorPass } from "../payload/ts/formats/home-store/monitor-pass.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
-import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../payload/ts/formats/records/session-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { coresInUseKept } from "../payload/ts/operations/admission.ts";
@@ -36,26 +34,13 @@ import { idOf } from "./formats/samples.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
 import { admissionOf, keepInAdmission, lineIn, slotOf } from "./support/admission-record.ts";
 import { git } from "./support/host.ts";
+import { atWork, CONFIGURATION, handed, lastPassOf, LATE, LATE_ACTION, ownFile, planText, question, requestedIn, runUnderWay, sender, session, type Setting, started, TASKS, taskStarted, TESTS, type Told, withPhone, workingAt } from "./support/monitored-run.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
-import { approvalOfPlan, beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { beginRun, committed, keepBrief, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 import { at } from "./support/rule-cases.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const fresh = (): string => realpathSync(mkdtempSync(join(tmpdir(), "monitor-")));
-/** A clock that stands at a moment until it is moved. What waits by it is done once it was moved as far. */
-function handed(seconds: number): Clock & { readonly move: (by: number) => void } {
-  let now = seconds;
-  const waiting: { readonly until: number; readonly work: () => void }[] = [];
-  const take = (one: (typeof waiting)[number]): void => { waiting.splice(waiting.indexOf(one), 1); };
-  return {
-    now: () => at(now), passed: () => now,
-    after: (wait, work) => { const one = { until: now + wait, work }; waiting.push(one); return () => take(one); },
-    move: (by) => {
-      now += by;
-      for (const one of waiting.filter(({ until }) => until <= now)) { take(one); one.work(); }
-    },
-  };
-}
 /** Puts a file there as it stood at a moment. */
 function putAt(path: string, text: string, seconds: number): void {
   const moment = new Date(1000 * (1_800_000_000 + seconds));
@@ -247,41 +232,6 @@ describe("CHANGES", () => {
 
 // ---- what a pass sees
 
-const TESTS = "sh all-tests.sh";
-const CONFIGURATION = `regression-command: ${TESTS}\n`;
-const session = idOf("session", SESSION);
-type Told = RunEntry["entry"];
-
-/** Two tasks, of which the second waits for the first. */
-const TASKS = ["| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |", "| T2 | 4 | build | Fill it | T1 | 30 | - | b.ts | - |"];
-/** The plan of a run whose branch is the project's `main`. */
-function planText(base: string, head: readonly string[] = [], tasks: readonly string[] = TASKS): string {
-  return [
-    "---", "scale: wave", "rigor: single", "working-branch: main", `base-sha: ${base}`, ...head, "---", "## Tasks", "",
-    "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...tasks, "",
-  ].join("\n");
-}
-interface Setting {
-  /** Lines of the plan's head beside the usual ones. */
-  readonly head?: readonly string[];
-  /** The rows of its tasks, where they are not the usual two. */
-  readonly tasks?: readonly string[];
-  /** What the run's record holds after the yes to the plan. */
-  readonly run?: readonly Told[];
-  readonly session?: readonly SessionEntry["entry"][];
-  readonly configuration?: string;
-}
-/** A run at its fourth step, begun at the moment 0. Everything else that is given happened a second later. */
-function runUnderWay({ head = [], tasks = TASKS, run = [], session: entries = [], configuration = CONFIGURATION }: Setting = {}): World {
-  const one = repositoryWorld();
-  put(join(one.project, ".bionic/config.yaml"), configuration);
-  beginRun(one, at(0), planText(git(one.project, "rev-parse", "HEAD"), head, tasks));
-  keepInRun(one, at(1), [...approvalOfPlan(one), { kind: "step-taken", step: 4 }, ...run]);
-  keepLines(one, [lineOf(at(0), { kind: "session-plan-set", plan: planAt(one), run: idOf("run", RUN) }), ...entries.map((entry) => lineOf(at(1), entry))]);
-  return one;
-}
-const workingAt = (store: Store, seconds: number) => ({ clock: handed(seconds), store, over: new AbortController().signal });
 const seenAt = async (one: World, seconds: number, running: readonly string[] | null = null) =>
   whatIsSeen({ session, running: running === null ? null : new Set(running.map((agent) => idOf("agent", agent))) }, workingAt(await storeOf(one), seconds));
 /** What was seen of the session's run, which must be one that was read. */
@@ -290,11 +240,6 @@ async function readAt(one: World, seconds: number, running: readonly string[] | 
   if (of.is !== "read") throw new Error("the run was not read", { cause: of });
   return of.seen;
 }
-const started = (agentCall: string, task: string | null, brief: string | null = null): SessionEntry["entry"] => ({
-  kind: "agent-started", agentCall: idOf("tool-call", agentCall), name: null, role: "implementor", run: idOf("run", RUN),
-  task: task === null ? null : idOf("task", task), worktree: null, brief: brief === null ? null : idOf("document", brief),
-});
-const taskStarted = (task: string, worktree: string | null = null): Told => ({ kind: "task-started", task: idOf("task", task), worktree: worktree === null ? null : idOf("worktree", worktree) });
 const landed = (task: string, commit: string): Told => ({ kind: "landed", task: idOf("task", task), commit: idOf("commit", commit), how: "queue" });
 
 describe("WORK", () => {
@@ -455,13 +400,6 @@ describe("SEEN", () => {
 
 // ---- the pass
 
-/** The sender of a test: it keeps what it was given, and says of each why it did not go, or that it went. */
-function sender(...answers: readonly (string | null)[]) {
-  const sent: string[] = [];
-  const left = [...answers];
-  const send: Send = async ({ about }) => { sent.push(about.join()); return left.shift() ?? null; };
-  return { sent, send };
-}
 interface Passing {
   readonly send?: Send;
   readonly transcript?: string | null;
@@ -469,14 +407,6 @@ interface Passing {
 /** One pass of the session at a moment. */
 const passAt = async (one: World, seconds: number, { send = sender().send, transcript = null }: Passing = {}) =>
   pass({ session, transcript }, { ...workingAt(await storeOf(one), seconds), send, longestCall: null });
-const requestedIn = async (one: World) => (await valueAt(turnRequest, { session }, await storeOf(one), failsOnUnread))?.at ?? null;
-const lastPassOf = async (one: World) => valueAt(monitorPass, { session }, await storeOf(one), failsOnUnread);
-const ownFile = (one: World, name: string): string => join(one.project, ".bionic/state/sessions", SESSION, name);
-/** Something the session has to do from the first second on. */
-const LATE = { kind: "answer-was-late", event: "before-shell-command" } as const;
-const LATE_ACTION = `late-answer-is-told ${LATE.event}`;
-/** A run in which nothing is to be done: an agent is at its one task that can go on. */
-const atWork = (): World => runUnderWay({ run: [taskStarted("T1")], session: [started("c1", "T1")] });
 
 describe("PASS", () => {
   test("before an event has named the session a pass ends at once and reads nothing", async () => {
@@ -779,12 +709,6 @@ describe("TEST RUNS", () => {
 });
 
 describe("NOTIFICATIONS", () => {
-  const TO: NonNullable<MachineSettings["notifications"]> = { topicFile: "/none/topic", topicName: "TOPIC", titlePrefix: "", reader: { is: "confirmed", topic: digestOf(new Uint8Array()) } };
-  const question = (id: string): Told => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `May ${id}?` });
-  async function withPhone(one: World): Promise<World> {
-    await apply(replaceValue(machineSettings, {}, { sharePercent: 50, coresKeptBack: 1, notifications: TO }), workingAt(await storeOf(one), 0));
-    return one;
-  }
   const notified = (one: World) => runEntriesOf(one).filter(({ kind }) => kind === "notification-sent");
   const sentOf = (id: string, failure: string | null): Told => ({ kind: "notification-sent", about: `question ${id}`, failure });
 
