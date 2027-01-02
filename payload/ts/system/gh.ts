@@ -7,10 +7,9 @@ import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { makeFolder } from "./files.ts";
 import { repositoryOver } from "./paths.ts";
-import { type Deadline, type GhProgram, type NoAnswer, type NotRun, start } from "./start.ts";
+import { CODE_HOST, type Deadline, type GhProgram, type NoAnswer, type NotRun, start } from "./start.ts";
 
-/** The host a token of the project's account is for. gh is asked for one of this host, and sends it to no other. */
-export const CODE_HOST = "github.com";
+export { CODE_HOST };
 
 export interface Repository {
   readonly host: string;

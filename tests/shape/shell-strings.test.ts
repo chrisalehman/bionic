@@ -124,6 +124,7 @@ export const k = (all: readonly string[]): string => all.join("; and ") + all.jo
     ["the same by one letter", "a: (folder: string, { at }: { at: string }) => command(folder, (place) => [\"worktree\", \"remove\", \"-f\", place], nothing, { at }),", "a git command is forced"],
     ["force in one branch of a choice", "a: (folder: string, { at, hard }: { at: string; hard: boolean }) => command(folder, (place) => [\"worktree\", \"add\", ...(hard ? [\"--force\"] : []), place], nothing, { at }),", "a git command is forced"],
     ["a push that writes over", "a: (folder: string, { at, name }: { at: string; name: string }) => command(folder, (place) => [\"-C\", place, \"push\", \"origin\", `+${name}`], nothing, { at }),", "a git command is forced"],
+    ["a push that takes a branch away", "a: (folder: string, { name }: { name: string }) => command(folder, [\"push\", \"origin\", `:refs/heads/${name}`], nothing),", "a git command is forced"],
     ["force with a value", "a: (folder: string, { at, name }: { at: string; name: string }) => command(folder, (place) => [\"-C\", place, \"push\", `--force=${name}`], nothing, { at }),", "a git command is forced"],
     ["a commit in the place of another", "a: (folder: string) => command(folder, [\"commit\", \"--amend\"], nothing),", "a git command is forced"],
     ["a branch moved from anywhere", "a: (folder: string, to: string) => command(folder, [\"update-ref\", \"refs/heads/main\", to], nothing),", "a branch is moved from wherever it stands"],

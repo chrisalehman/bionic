@@ -9,7 +9,7 @@ import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
 import { gitFolderOver, holds, holdsGit, resolved } from "./paths.ts";
-import { type Deadline, type NoAnswer, type NotRun, start } from "./start.ts";
+import { type Deadline, type NoAnswer, type NotRun, type Sends, start } from "./start.ts";
 
 /** A commit by its whole id. */
 export type Commit = Id<"commit">;
@@ -119,10 +119,12 @@ export interface GitCommand<Gives> {
   readonly entersNested: boolean;
   /** It fills a new worktree, where git asks the conditions of the included files anew. */
   readonly fillsNew: boolean;
+  /** It sends to another repository. Null for every command but the push. */
+  readonly sends: Sends | null;
 }
-type Particular<Gives> = Partial<Pick<GitCommand<Gives>, "at" | "codes" | "entersNested" | "fillsNew">>;
+type Particular<Gives> = Partial<Pick<GitCommand<Gives>, "at" | "codes" | "entersNested" | "fillsNew" | "sends">>;
 function command<Gives>(folder: string, words: readonly string[] | ((at: string) => readonly string[]), reads: (out: RawText) => Result<Gives, RawText>, particular: Particular<Gives> = {}): GitCommand<Gives> {
-  return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, codes: new Map(), entersNested: false, fillsNew: false, ...particular };
+  return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, codes: new Map(), entersNested: false, fillsNew: false, sends: null, ...particular };
 }
 
 export const COMMANDS = {
@@ -244,6 +246,10 @@ export const COMMANDS = {
   commitMerge: (folder: string, { files }: { readonly files: readonly [string, ...(readonly string[])] }) =>
     command(folder, ["--literal-pathspecs", "commit", "--quiet", "--no-edit", "--cleanup=strip", "--include", "--", ...files], nothing),
 
+  /** Commits one file as it stands in the worktree, and nothing else that was changed or staged there. git refuses where it is as it was. */
+  commitFile: (folder: string, { file, message }: { readonly file: string; readonly message: MaskedText }) =>
+    command(folder, ["--literal-pathspecs", "commit", "--quiet", "--cleanup=strip", "--only", "-m", message, "--", file], nothing),
+
   /** Gives up a merge that stopped, with all that was done to settle it. */
   abandonMerge: (folder: string, { at }: { readonly at: OwnedPath }) => command(folder, (place) => ["-C", place, "merge", "--abort"], nothing, { at }),
 
@@ -252,6 +258,14 @@ export const COMMANDS = {
 
   /** Moves the branch checked out here with its files, and only forwards. git refuses any other move, and changes nothing. */
   fastForward: (folder: string, { to }: { readonly to: Commit }) => command(folder, ["merge", "--ff-only", "--quiet", to], nothing),
+
+  /**
+   * Brings one branch of a remote to a commit, and sends nothing else. It is the one command that reaches another repository. It is never
+   * forced: the host refuses a move that is no step forwards. The remote goes by its name, since its address may hold a password and the
+   * words of a command can be read by every program. What the settings of a push would add is answered here by an option, or where it is started by a setting.
+   */
+  push: (folder: string, { remote, commit, branch, token }: { readonly remote: string; readonly commit: Commit; readonly branch: string; readonly token: RawText | null }) =>
+    command(folder, ["push", "--quiet", "--no-follow-tags", "--no-signed", "--recurse-submodules=no", "--", remote, `${commit}:refs/heads/${branch}`], nothing, { sends: { token } }),
 } as const;
 
 // ---- reading what git prints
@@ -487,8 +501,8 @@ function liesOutside(file: string, folder: string, top: string | null): boolean 
 }
 
 /** The one start of git. */
-async function run<Gives>({ folder, words, reads, codes }: GitCommand<Gives>, at: string, deadline: Deadline): Promise<Result<Gives, NotRun | NoAnswer>> {
-  const ran = await start("git", [...SWITCHED_OFF, ...words(at)], { folder, deadline });
+async function run<Gives>({ folder, words, reads, codes, sends }: GitCommand<Gives>, at: string, deadline: Deadline): Promise<Result<Gives, NotRun | NoAnswer>> {
+  const ran = await start("git", [...SWITCHED_OFF, ...words(at)], { folder, deadline, sends });
   if (!ran.ok) return ran;
   const { code, out, err } = ran.value;
   const other = codes.get(code);

@@ -17,6 +17,9 @@ export interface GhProgram {
   /** The tokens of the environment, or this one and no other, or none. */
   readonly tokens: "environment" | { readonly only: string | null };
 }
+/** The host a token of the project's account is for, and the only one it is sent to. */
+export const CODE_HOST = "github.com";
+
 /** The closed list. `ps` is the system's list of processes. */
 export type Program = "git" | "ps" | GhProgram;
 
@@ -58,10 +61,21 @@ export type NoAnswer =
   /** It ended well, and this is not what it prints. */
   | { readonly why: "not-understood"; readonly said: RawText };
 
-export async function start(program: Program, words: readonly string[], how: { readonly folder: string; readonly deadline: Deadline }): Promise<Result<Ran, NotRun>> {
-  const { folder, deadline } = how;
+/** That git may reach another repository for this one start, and the token of the code host it goes by. Without one the person's own sign-in answers. */
+export interface Sends {
+  readonly token: RawText | null;
+}
+/** What a program is started with beside its words. `sends` is git's alone, and every start of git without it reaches no other repository. */
+interface How {
+  readonly folder: string;
+  readonly deadline: Deadline;
+  readonly sends?: Sends | null;
+}
+
+export async function start(program: Program, words: readonly string[], how: How): Promise<Result<Ran, NotRun>> {
+  const { folder, deadline, sends = null } = how;
   if (deadline.isPast()) return failed({ why: "deadline", ended: true });
-  const { at, env } = prepared(program);
+  const { at, env } = prepared(program, sends);
   const found = outsideProject(at, env, folder);
   if (!found.ok) return found;
   let child: ReturnType<typeof begin>;
@@ -104,16 +118,31 @@ const begin = (argv0: string, { file, env }: Found, words: readonly string[], cw
 const textOf = (bytes: readonly Buffer[]): RawText => ({ raw: Buffer.concat(bytes).toString() });
 
 /**
- * git reaches no other repository. It would fetch an object it lacks by itself, from where the repository's own settings say and by the
+ * git reaches no other repository, but by a push. It would fetch an object it lacks by itself, from where the repository's own settings say and by the
  * programs they name, and no command of the list needs that. So it is told to fetch nothing unasked, which git knows from 2.45 on, and
  * by no transport, which every git knows. No setting of a repository takes either back.
  */
 const NO_FETCH = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } as const;
 
+/** The transports git itself allows unless it is told otherwise. None of them runs a command that an address names. */
+const TRANSPORTS = "file:git:http:https:ssh";
+/**
+ * What a push is started with. Nobody is at its terminal. The token is a header for the one host it is of, and stands in the environment
+ * alone: the words of a command can be read by every program, and a helper that printed it would be one more program to start. With a token
+ * the list of helpers is emptied, or one of the person's own would answer for another account. No option the settings name goes along.
+ */
+function sending({ token }: Sends): Readonly<Record<string, string>> {
+  const settings: readonly (readonly [string, string])[] = [["push.pushOption", ""], ...(token === null ? [] : [
+    ["credential.helper", ""], [`http.https://${CODE_HOST}/.extraHeader`, `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token.raw}`).toString("base64")}`],
+  ] as const)];
+  const given = Object.fromEntries(settings.flatMap(([name, value], i) => [[`GIT_CONFIG_KEY_${i}`, name], [`GIT_CONFIG_VALUE_${i}`, value]]));
+  return { ...given, GIT_CONFIG_COUNT: `${settings.length}`, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: TRANSPORTS, GIT_TERMINAL_PROMPT: "0" };
+}
+
 /** Where the program is, and the whole environment it gets. */
-function prepared(program: Program): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
+function prepared(program: Program, sends: Sends | null): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
   if (program === "ps") return { at: "/bin/ps", env: { ...childEnvironment("system"), LC_ALL: "C", TZ: "UTC0" } };
-  if (program === "git") return { at: "git", env: { ...childEnvironment("git"), ...NO_FETCH } };
+  if (program === "git") return { at: "git", env: { ...childEnvironment("git"), ...(sends === null ? NO_FETCH : sending(sends)) } };
   const { GH_TOKEN, GITHUB_TOKEN, ...others } = childEnvironment("gh");
   const given = { ...(GH_TOKEN === undefined ? {} : { GH_TOKEN }), ...(GITHUB_TOKEN === undefined ? {} : { GITHUB_TOKEN }) };
   const only = program.tokens === "environment" ? given : program.tokens.only === null ? {} : { GH_TOKEN: program.tokens.only };

@@ -116,10 +116,11 @@ const HARMLESS: Readonly<Record<string, string>> = {
   "merge --no-ff": "git refuses it where it would write over work no commit holds",
   "merge --ff-only": "git refuses it where it would write over work no commit holds, or leave a commit behind",
   "commit": "it adds a commit",
+  "push": "the host refuses a move that is no step forwards, and the words that would force one or take a branch away are refused below",
   "update-ref": "it names the commit the branch must stand at, which the next clause holds",
 };
 /** A word that has git do what it would refuse, take away a name, or write over one. */
-const FORCED = /^(?:--(?:force|hard|delete|amend|mirror|prune|discard-changes)\b.*|-[A-Za-z]*[fdDBM][A-Za-z]*|\+.*)$/;
+const FORCED = /^(?:--(?:force|hard|delete|amend|mirror|prune|discard-changes)\b.*|-[A-Za-z]*[fdDBM][A-Za-z]*|[+:].*)$/;
 
 interface Word {
   readonly node: Node;

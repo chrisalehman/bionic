@@ -12,6 +12,7 @@ import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind, type Setting } from "../payload/ts/system/git.ts";
 import { protectedStore, worktreesFolder } from "../payload/ts/system/owned.ts";
 import { gitFolderOver } from "../payload/ts/system/paths.ts";
+import { CODE_HOST } from "../payload/ts/system/start.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { codeHost, git } from "./support/host.ts";
 
@@ -117,6 +118,8 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
       [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED],
       [COMMANDS.commitMerge(landing, { files: ["a.txt"] }), null, () => { writeFileSync(join(landing, "a.txt"), "settled\n"); }],
     ],
+    commitFile: [[COMMANDS.commitFile(landing, { file: "a.txt", message: maskCommand({ raw: "one file" }) }), null, () => { writeFileSync(join(landing, "a.txt"), "told\n"); }]],
+    push: [[COMMANDS.push(clone, { remote: "origin", commit: task, branch: "told", token: null }), null]],
     moveBranch: [[COMMANDS.moveBranch(clone, { branch: "side", from: first, to: main }), null]],
     fastForward: [[COMMANDS.fastForward(folder("behind"), { to: main }), null]],
     removeWorktree: [[COMMANDS.removeWorktree(clone, { at: place("gone") }), null]],
@@ -474,6 +477,80 @@ describe("GIT-CHILD", () => {
   }, LIMIT);
 });
 
+// ---- what leaves the machine
+
+describe("PUSH", () => {
+  const TOKEN = "marked-token-4711";
+  const HEADER = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${TOKEN}`).toString("base64")}`;
+  const branches = (bare: string): readonly string[] => git(bare, "for-each-ref", "--format=%(refname) %(objectname)").split("\n");
+
+  test("it sends one commit to one branch of the remote and nothing else, whatever the settings of a push add", async () => {
+    const { clone, bare, first, main, task } = repository();
+    const before = branches(bare);
+    git(clone, "tag", "-a", "-m", "a tag", "v9", task);
+    for (const [name, value] of [["push.followTags", "true"], ["push.default", "matching"], ["remote.origin.push", "refs/heads/*:refs/heads/*"], ["push.pushOption", "ci.skip"], ["push.gpgSign", "if-asked"], ["push.autoSetupRemote", "true"]] as const) git(clone, "config", name, value);
+    expect(await ask(COMMANDS.push(clone, { remote: "origin", commit: task, branch: "work", token: null }))).toEqual(succeeded(null));
+    expect(branches(bare)).toEqual([...before, `refs/heads/work ${task}`]);
+    // A move that is no step forwards is refused by the host, and the branch stays where it is.
+    for (const other of [main, first]) expect(await ask(COMMANDS.push(clone, { remote: "origin", commit: other, branch: "work", token: null }))).toMatchObject({ ok: false, error: { why: "refused" } });
+    expect(branches(bare)).toEqual([...before, `refs/heads/work ${task}`]);
+  }, LIMIT);
+
+  test("a push forced by the remote's own settings overwrites nothing", async () => {
+    const { clone, bare, first, task } = repository();
+    git(clone, "push", "-q", "origin", `${task}:refs/heads/work`);
+    git(clone, "config", "remote.origin.push", "+refs/heads/*:refs/heads/*");
+    git(clone, "config", "remote.origin.mirror", "true");
+    expect((await ask(COMMANDS.push(clone, { remote: "origin", commit: first, branch: "work", token: null }))).ok).toBe(false);
+    expect(git(bare, "rev-parse", "work")).toBe(task);
+  }, LIMIT);
+
+  test("an address that is a command runs none", async () => {
+    const { clone, task } = repository();
+    const { program, ran } = witness();
+    appendFileSync(join(clone, ".git/config"), `[remote "far"]\n\turl = "ext::${program("address", "exit 1")} .invalid"\n[protocol "ext"]\n\tallow = always\n`);
+    expect(await ask(COMMANDS.push(clone, { remote: "far", commit: task, branch: "work", token: null }))).toMatchObject({ ok: false, error: { why: "refused" } });
+    expect(ran()).toEqual([]);
+  }, LIMIT);
+
+  /** A git that keeps what it was started with, each start in a file of its own. */
+  function seen(out: string, code: number): () => readonly { readonly words: string; readonly names: readonly string[] }[] {
+    const folder = fresh();
+    writeFileSync(join(folder, "git"), `#!/bin/sh\nkept=$(mktemp '${folder}/seen.XXXXXX')\nenv > "$kept.names"\nprintf '%s\\n' "$*" > "$kept.words"\ncase "$*" in *--list*) exit 0 ;; *--show-toplevel*) pwd ; exit 0 ;; esac\n${out}\nexit ${code}\n`, { mode: 0o755 });
+    process.env["PATH"] = `${folder}:${PATH}`;
+    return () => readdirSync(folder).filter((name) => name.endsWith(".words")).map((name) => ({
+      words: readFileSync(join(folder, name), "utf8"), names: readFileSync(join(folder, name.replace(/words$/, "names")), "utf8").split("\n"),
+    }));
+  }
+  const ofGit = (names: readonly string[]): readonly string[] => names.filter((name) => name.startsWith("GIT_")).sort();
+
+  test("the token goes to the one push, in the environment alone, for the code host alone, and nobody is asked for another", async () => {
+    const { clone, task } = repository();
+    const all = seen("echo refused >&2", 1);
+    const gave = await ask(COMMANDS.push(clone, { remote: "origin", commit: task, branch: "work", token: { raw: TOKEN } }));
+    await ask(COMMANDS.status(clone));
+    expect(gave).toEqual(failed({ why: "refused", code: 1, said: { raw: "refused" } }));
+    const pushes = all().filter(({ words }) => words.includes(" push "));
+    expect(pushes.map(({ names }) => ofGit(names))).toEqual([[
+      // The list of helpers is emptied for it, or one of the person's own would answer for another account.
+      "GIT_ALLOW_PROTOCOL=file:git:http:https:ssh", "GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=push.pushOption", "GIT_CONFIG_KEY_1=credential.helper", `GIT_CONFIG_KEY_2=http.${["https:", "", CODE_HOST, ".extraHeader"].join("/")}`,
+      "GIT_CONFIG_VALUE_0=", "GIT_CONFIG_VALUE_1=", `GIT_CONFIG_VALUE_2=${HEADER}`, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0",
+    ]]);
+    for (const { words } of all()) for (const secret of [TOKEN, HEADER, HEADER.slice(-20)]) expect(words).not.toContain(secret);
+    const others = all().filter(({ words }) => !words.includes(" push "));
+    expect(others.length).toBeGreaterThan(1);
+    for (const { names } of others) expect(ofGit(names)).toEqual(["GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1"]);
+  }, LIMIT);
+
+  test("without a token the person's own helpers answer, and nobody at a terminal", async () => {
+    const { clone, task } = repository();
+    const all = seen("", 0);
+    expect(await ask(COMMANDS.push(clone, { remote: "origin", commit: task, branch: "work", token: null }))).toEqual(succeeded(null));
+    const [push] = all().filter(({ words }) => words.includes(" push "));
+    expect(ofGit(push?.names ?? [])).toEqual(["GIT_ALLOW_PROTOCOL=file:git:http:https:ssh", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=push.pushOption", "GIT_CONFIG_VALUE_0=", "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"]);
+  }, LIMIT);
+});
+
 // ---- the git folder that all worktrees share
 
 describe("SHARED", () => {
@@ -658,6 +735,18 @@ describe("LIST", () => {
     expect(await ask(COMMANDS.sizesInIndex(clone))).toEqual(succeeded([{ path: ".gitattributes", bytes: 48 }, { path: "a.txt", bytes: 19 }, { path: "new.txt", bytes: 4 }]));
     expect(await ask(COMMANDS.sizesAt(clone, { commit: main }))).toEqual(succeeded([{ path: ".gitattributes", bytes: 48 }, { path: "a.txt", bytes: 6 }]));
   });
+  test("one file is committed as it stands, and what else was changed or staged waits as it was", async () => {
+    const { clone, main } = repository();
+    writeFileSync(join(clone, "a.txt"), "told\n");
+    writeFileSync(join(clone, "b.txt"), "staged\n");
+    git(clone, "add", "b.txt");
+    expect(await ask(COMMANDS.commitFile(clone, { file: "a.txt", message: maskCommand({ raw: "one file" }) }))).toEqual(succeeded(null));
+    expect([git(clone, "show", "--format=%s", "--name-only", "HEAD"), at(clone, "HEAD~1"), git(clone, "status", "--porcelain")]).toEqual(["one file\n\na.txt", main, "A  b.txt"]);
+    // With nothing to commit there is no commit.
+    expect(await ask(COMMANDS.commitFile(clone, { file: "a.txt", message: maskCommand({ raw: "again" }) }))).toMatchObject({ ok: false, error: { why: "refused" } });
+    expect(at(clone, "HEAD~1")).toBe(main);
+  }, LIMIT);
+
   test("a branch moves from the commit it is expected at, and stays where it is when it stands elsewhere", async () => {
     const { clone, first, main, task } = repository();
     expect(await ask(COMMANDS.moveBranch(clone, { branch: "side", from: task, to: main }))).toMatchObject(failed({ why: "refused" }));
@@ -796,7 +885,7 @@ describe("EDGE", () => {
       ],
     },
     // These print nothing that is read: that they ended well is their answer.
-    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, abandonMerge: null, moveBranch: null, fastForward: null, isHeldBy: null,
+    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, commitFile: null, push: null, abandonMerge: null, moveBranch: null, fastForward: null, isHeldBy: null,
   };
 
   test("a line git never prints is the refusal, and no value comes out of what stands round it", () => {
