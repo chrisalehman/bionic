@@ -8,7 +8,7 @@ import type { TaskWorktree } from "../domain/agents/types.ts";
 import { isPutOff } from "../domain/close-out/put-off.ts";
 import { type CriterionResult, criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, type TestInForce, testInForce } from "../domain/evidence/criterion.ts";
 import { confirmsTheTest, questionState, type Reading, readingsIn, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
+import { type CommitsSince, headState, type MadeTestRun, type SaidOfHead } from "../domain/evidence/test-runs.ts";
 import type { Criterion, CriterionState, Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
 import { recordsStated } from "../domain/plan/header.ts";
@@ -57,12 +57,13 @@ export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "be
   return { text, written, document, reading, plan: reading.valid ? reading.plan : reading.sound };
 }
 
-export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
+/** Beside the facts, the full test run that would count but for a failure its session has not shown. No condition rests on it. */
+export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep & { readonly awaitsAFailure: MadeTestRun | null }> {
   const { run, begun, step, before, commit } = asked;
   const configuration = mustBeRead(asked.configuration);
   const main = begun.project;
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
-  const { text, written, document, reading, plan, approvals, branch, head, said, questions, criteria } = await criteriaOfRun(asked);
+  const { text, written, document, reading, plan, approvals, branch, head, said, awaitsAFailure, questions, criteria } = await criteriaOfRun(asked);
   const { header } = plan;
   const values = document.head.values;
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
@@ -78,7 +79,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const records = recordsStated(values.adrs);
 
   return {
-    step, before, header, approvals,
+    step, before, header, approvals, awaitsAFailure,
     faults: reading.valid ? faults : Math.max(faults, 1),
     shownBy: criteria.flatMap(({ criterion, tasks: named }) => tasksNamed(named, plan).map((task) => ({ criterion: criterion.id, task }))),
     grown: commit?.grown ?? { bytes: 0, files: [] }, task: commit === null ? null : committingTask(commit.task, plan, run),
@@ -201,13 +202,13 @@ export async function criteriaOfRun(under: RunUnderWay) {
   ]);
   const head = branch.head ?? await toldByGit(COMMANDS.commitAt(main, { name: "HEAD" }));
   const command = head === null ? null : await commandOf(main, head, configuration.values);
-  const { said } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
+  const { said, awaitsAFailure } = await fullTestRunsIn(under, command, (commit) => committedAfter(commit, branch));
 
   const all = criteriaOf({ plan: document, design });
   const named = all.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
   const questions = await questionsReviewed({ run, plan, main, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: named });
   const criteria = await standingCriteria({ under, all, questions, said, command, head, branch, isOfTheDesign: approvalIn(approvals, APPROVED_AT[2]).is === "standing" });
-  return { ...planned, approvals, branch, head, command, said, questions, criteria };
+  return { ...planned, approvals, branch, head, command, said, awaitsAFailure, questions, criteria };
 }
 
 interface AskedCriteria {

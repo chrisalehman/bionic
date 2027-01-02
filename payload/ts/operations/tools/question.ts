@@ -1,12 +1,14 @@
 // What the tools on the open questions of a run do. A question is closed by hand only where its cause is gone: an answer of the
 // principal's is recorded by the tool that takes it, which closes the question with it.
 import { consult } from "../../core/consult.ts";
+import { succeeded } from "../../core/result.ts";
 import { secondsBetween, wholeMinutes } from "../../core/time.ts";
 import type { Held, HeldQuestion } from "../../domain/report/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { decisionIsRuledAndNotClosed, onlyAnOpenQuestionIsClosed } from "../../domain/steps/question-rules.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { tried } from "../kept.ts";
 import { questionsNow } from "../questions.ts";
 import { openRunOf, runAskedAbout } from "../runs.ts";
 
@@ -19,9 +21,10 @@ export async function list(onlyThoseThatBlock: boolean, called: Called): Promise
   const open = found.value.run.closed === null ? await openRunOf(called) : null;
   if (open?.ok === false) return open.error;
   const { run } = found.value;
-  const all = open === null ? [] : await questionsNow(open.value.run, called.caller.session, called.store);
-  const chosen = onlyThoseThatBlock ? all.filter(({ blocks }) => blocks) : all;
-  if (chosen.length === 0) return did({ message: "no-questions", facts: { run: run.run, others: all.length } });
+  const all = open === null ? succeeded([]) : await tried(questionsNow(open.value.run, called.caller.session, called.store));
+  if (!all.ok) return not({ message: "questions-not-known", facts: { run: run.run, fault: all.error } });
+  const chosen = onlyThoseThatBlock ? all.value.filter(({ blocks }) => blocks) : all.value;
+  if (chosen.length === 0) return did({ message: "no-questions", facts: { run: run.run, others: all.value.length } });
   return did(...chosen.map((one) => told(one, called)));
 }
 function told({ wait, holds }: HeldQuestion, { clock }: Called): Said {
