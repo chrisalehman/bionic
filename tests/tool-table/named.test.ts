@@ -111,6 +111,15 @@ describe("NAMED", () => {
     expect(await why(PAGE)).toEqual(["refused", [wordingOfRule({ rule: "run-can-be-read", facts: { run: PAYMENTS, record: "not-read", plan: "read" } })], "refusal"]);
   });
 
+  test("a handoff page that is there and cannot be read is not called none or of another form: the event fails, which refuses the call, and nobody is asked", async () => {
+    const { where } = twoRuns();
+    await using claude = inSession(where, ALONE);
+    expect((await before(claude, "run_resume", resume)).heard.decision).toBe("asked");
+    chmodSync(join(where.project, PAGE), 0);
+    const { heard } = await before(claude, "run_resume", resume);
+    expect([heard.decision, heard.entries]).toEqual(["refused", [{ tool: "before-bionic-tool", came: "failure" }]]);
+  });
+
   test("a call with arguments its tool does not take is the tool's to refuse: nobody is asked, and no page is looked for", async () => {
     const { where } = twoRuns();
     await using claude = inSession(where, ALONE);
