@@ -35,7 +35,7 @@ describe("CALLS", () => {
     return [name, { at: at(1), decision: name, question: `How deep is ${id}?`, options: [], recommended: null, ruled: { at: at(second), decision: name, ruling: "deep", direction } }];
   };
   const instruction = (id: string, second: number, direction: typeof PROMPT | null): RunState["instructions"][number] =>
-    ({ at: at(second), instruction: idOf("instruction", id), words: `say ${id}`, task: null, direction, shownTo: new Set(), settled: null });
+    ({ at: at(second), instruction: idOf("instruction", id), words: `say ${id}`, task: null, direction, agent: null, own: null, shownTo: new Set(), settled: null });
   const run = {
     decisions: new Map([decision("D1", 9, null), decision("D2", 11, null), decision("D3", 12, PROMPT)]), instructions: [instruction("i1", 9, null), instruction("i2", 10, null), instruction("i3", 11, PROMPT)],
   };

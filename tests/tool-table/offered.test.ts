@@ -108,7 +108,7 @@ describe("OFFERED", () => {
   test("the tools that can record the principal's direction are those whose entries have a place for it, and the seven that still lack one", () => {
     /** The run's record has no place yet for the direction of the first four. The yes to a change of the machine is kept outside any run. */
     const NO_PLACE: readonly ToolName[] = [
-      "question_close", "instruction_withdraw", "instruction_settle", "release_correct",
+      "release_correct",
       "setup_run", "setup_dependency", "setup_remove",
     ];
     expect(toolsThat(canDirect)).toEqual(TOOL_NAMES.filter((name) => lineOf(name).directed.length > 0 || NO_PLACE.includes(name)));
@@ -124,6 +124,7 @@ describe("OFFERED", () => {
       "approval-given": ["approval_record", "decision_rule"],
       "waiver-given": ["decision_rule", "criterion_waive", "review_waive"],
       "instruction-given": ["instruction_add", "agent_rule"],
+      "instruction-ended": ["instruction_withdraw", "instruction_settle"],
       "allowance-raised": ["approval_raise", "decision_rule"],
       "cause-resolved": ["decision_rule", "finding_resolve"],
     });

@@ -13,6 +13,7 @@ import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import type { Goal, Plan } from "../../../payload/ts/domain/plan/types.ts";
 import { endOf, forecastOf } from "../../../payload/ts/domain/report/forecast.ts";
 import { type GoalSources, goalReadings, tasksOfOneFile, themeReadings, type ThemesToRead } from "../../../payload/ts/domain/report/goals.ts";
+import type { TaskStart } from "../../../payload/ts/domain/admission/types.ts";
 import { type AskedFor, heldQuestions } from "../../../payload/ts/domain/report/held.ts";
 import { runSheet, type SheetFacts } from "../../../payload/ts/domain/report/sheet.ts";
 import { type RunToReport, statusReport } from "../../../payload/ts/domain/report/status.ts";
@@ -302,6 +303,11 @@ describe("a question holds", () => {
       expect(holdsOf(asksFor, entries)).toEqual(holds);
     });
   }
+  test("a ruling holds the tasks that its decision was put to hold, and no other decision's", () => {
+    const waitsFor = (task: TaskId, decision: string): TaskStart => ({ task, place: 1, waits: [{ for: "decision", decision: idOf("decision", decision) }] });
+    const at = { ...runOf(rows), next: [waitsFor(T1, "D7"), waitsFor(T2, "D8")] };
+    expect(heldQuestions([{ wait: asked("May it?"), asksFor: { is: "ruling", of: D7, ends: [] } }], at)[0]?.holds).toEqual(work([T1]));
+  });
   test("the run where it holds something and waits on the principal", () => {
     const ofTask: AskedFor = { is: "word-on-a-task", task: T2 };
     const settles: QuestionWait = { question: open("It settles itself"), waitsOn: "entry", kind: "landed" };
@@ -486,7 +492,7 @@ describe("the status report", () => {
   test("lists every entry under the principal's name, and why one of them counts for nothing", () => {
     const halt: Said = { kind: "halt-given", words: "stop for now", direction: PROMPT };
     const again: Said = { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "yes", direction: PROMPT };
-    const own: Said = { kind: "instruction-given", instruction: idOf("instruction", "i1"), words: "be quick", task: null, direction: null };
+    const own: Said = { kind: "instruction-given", instruction: idOf("instruction", "i1"), words: "be quick", task: null, agent: null, own: null, direction: null };
     const entries = [after(1, started(T1)), after(2, halt), after(3, own), after(4, again)];
     const { saidByPrincipal, halt: stands } = reportOf({}, entries);
     expect(saidByPrincipal).toEqual([{ entry: after(2, halt), notCounted: null }, { entry: after(4, again), notCounted: "names-nothing" }]);

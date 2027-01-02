@@ -41,17 +41,27 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:15:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0115","override":null,"entry":{"kind":"halt-ended","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0116","override":null,"entry":{"kind":"instruction-given","instruction":"I1","words":"write no card number into a test","task":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0116","override":null,"entry":{"kind":"instruction-given","instruction":"I1","words":"write no card number into a test","task":null,"agent":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"},"own":null}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0117","override":null,"entry":{"kind":"instruction-given","instruction":"I2","words":"keep the old column until the release","task":"T4","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0117","override":null,"entry":{"kind":"instruction-given","instruction":"I2","words":"keep the old column until the release","task":"T4","agent":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"},"own":null}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:17:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0171","override":null,"entry":{"kind":"instruction-given","instruction":"I3","words":"round a refund as a charge is rounded","task":"T4","direction":null}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0171","override":null,"entry":{"kind":"instruction-given","instruction":"I3","words":"round a refund as a charge is rounded","task":"T4","agent":null,"direction":null,"own":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0171","override":null,"entry":{"kind":"instruction-given","instruction":"I4","words":"round a refund as a charge is rounded","task":null,"agent":"a7f3c21","direction":null,"own":{"cause":"the two are rounded apart","belongs":"the ledger's rounding","adds":20,"kept":null}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0171","override":null,"entry":{"kind":"instruction-given","instruction":"I5","words":"round a refund as a charge is rounded","task":"T4","agent":null,"direction":null,"own":{"cause":"the two are rounded apart","belongs":"the ledger's rounding","adds":20,"kept":"the objection's design needs a second ledger"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:17:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0172","override":null,"entry":{"kind":"instruction-shown","instruction":"I3","agent":"a7f3c21"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:18:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0118","override":null,"entry":{"kind":"instruction-ended","instruction":"I1","how":"withdrawn"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:18:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0118","override":null,"entry":{"kind":"instruction-ended","instruction":"I1","how":"withdrawn","home":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0118"}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0119","override":null,"entry":{"kind":"instruction-ended","instruction":"I2","how":"settled"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0119","override":null,"entry":{"kind":"instruction-ended","instruction":"I2","how":"settled","home":{"is":"task","task":"T4"},"direction":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0119","override":null,"entry":{"kind":"instruction-ended","instruction":"I2","how":"settled","home":{"is":"requirement","requirement":"REQ-2"},"direction":{"how":"permission-prompt","call":"toolu_01Sample0119"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0119","override":null,"entry":{"kind":"instruction-ended","instruction":"I2","how":"settled","home":{"is":"carried","path":"plans/next.plan.md"},"direction":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0119","override":null,"entry":{"kind":"instruction-ended","instruction":"I2","how":"settled","home":{"is":"file"},"direction":{"how":"waiting-reply","reply":"r-0009","said":"yes"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:20:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0120","override":null,"entry":{"kind":"override-given","key":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"},"commit":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
@@ -71,11 +81,41 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:26:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0126","override":null,"entry":{"kind":"criterion-test-changed","criterion":"AC-2.1","from":"tests/charge.test.ts § ONCE","to":"tests/charge.test.ts § RETRY","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q1","words":"May the old column go?"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q1","words":"May the old column go?","about":null}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:28:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0128","override":null,"entry":{"kind":"open-question-closed","question":"Q1","how":"answered"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q3","words":"May the old column go?","about":{"is":"approval","approval":"design","changes":null}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:29:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0129","override":null,"entry":{"kind":"open-question-closed","question":"Q2","how":"cause-gone"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q4","words":"May the old column go?","about":{"is":"approval","approval":"amend","changes":"plan"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q5","words":"May the old column go?","about":{"is":"decision","decision":"D3"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q6","words":"May the old column go?","about":{"is":"limit","task":"T4"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q7","words":"May the old column go?","about":{"is":"task","task":"T4"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q8","words":"May the old column go?","about":{"is":"review-passes"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q9","words":"May the old column go?","about":{"is":"cause","review":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","cause":2}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q10","words":"May the old column go?","about":{"is":"waiver","of":"security"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q11","words":"May the old column go?","about":{"is":"criterion","criterion":"AC-1.2"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q12","words":"May the old column go?","about":{"is":"held-merge"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q13","words":"May the old column go?","about":{"is":"carried-forward"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q14","words":"May the old column go?","about":{"is":"delivery"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q15","words":"May the old column go?","about":{"is":"approval","approval":"step1.amend","changes":"requirements"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q16","words":"May the old column go?","about":{"is":"approval","approval":"step2.amend","changes":"design"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:28:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0128","override":null,"entry":{"kind":"open-question-closed","question":"Q1","how":"answered","reason":null,"direction":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:29:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0129","override":null,"entry":{"kind":"open-question-closed","question":"Q2","how":"cause-gone","reason":"the bank gave the column up","direction":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:29:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0129","override":null,"entry":{"kind":"open-question-closed","question":"Q4","how":"cause-gone","reason":"the bank gave the column up","direction":{"how":"permission-prompt","call":"toolu_01Sample0129"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:30:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0130","override":null,"entry":{"kind":"task-started","task":"T4","worktree":"payments-T4"}}
 

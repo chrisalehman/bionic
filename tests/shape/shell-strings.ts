@@ -15,6 +15,7 @@ import { isPlus, JOINS, textsOf } from "./texts.ts";
 /** Where a whole command is put together all the same, by its file and the name it is made under. bionic does not start it: Claude types it, and the event before a tool call judges it as it does any other. */
 const HANDS_ON: readonly (readonly [place: string, name: string, why: string])[] = [
   ["domain/close-out/release-check.ts", "typedIn", "the project's own release check with the names it reads before it, each value written as one word of the shell"],
+  ["domain/landing/timed-tests.ts", "typedIn", "the timed tests of the project's own runner with the file they write to, which is one word behind the sign that sends the output there"],
 ];
 
 /**
@@ -111,7 +112,7 @@ const START = `${PROGRAM}system/start.ts`;
 const HARMLESS: Readonly<Record<string, string>> = {
   "rev-parse": "it reads", "config --list": "it reads", "ls-files": "it reads", "status": "it reads", "rev-list": "it reads", "remote get-url": "it reads", "worktree list": "it reads",
   "symbolic-ref --quiet": "it reads the one name it is given", "for-each-ref": "it reads", "config --includes": "it reads",
-  "diff --name-only": "it reads", "log --first-parent": "it reads", "check-ref-format --branch": "it judges the one name it is given, and has no option that writes", "ls-tree -r": "it reads", "cat-file blob": "it reads", "merge-base --is-ancestor": "it reads", "merge-tree --write-tree": "it adds what a merge would hold and moves no branch to it",
+  "diff --name-only": "it reads", "log --first-parent": "it reads", "check-ref-format --branch": "it judges the one name it is given, and has no option that writes", "ls-tree -r": "it reads", "cat-file blob": "it reads", "merge-base --is-ancestor": "it reads", "grep -q": "it reads", "merge-tree --write-tree": "it adds what a merge would hold and moves no branch to it",
   "worktree add": "it makes a folder where there is none",
   "merge --no-ff": "git refuses it where it would write over work no commit holds",
   "merge --ff-only": "git refuses it where it would write over work no commit holds, or leave a commit behind",

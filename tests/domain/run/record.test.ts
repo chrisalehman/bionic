@@ -42,7 +42,7 @@ const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"
 /** A run that has begun and of which nothing was recorded. */
 const EMPTY: RunState = {
   run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
-  halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
+  halt: null, instructions: [], instructionsTakenBack: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
   planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], handoffs: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
@@ -72,9 +72,9 @@ const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, 
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, direction });
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
-const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, direction });
+const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
 const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
-const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
+const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how, home: null, direction: null });
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
 const forbids: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "never touch the ledger", direction: yes };
 const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
@@ -83,8 +83,8 @@ const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permis
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
 const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
 const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, direction: yes });
-const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?` });
-const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered" });
+const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?`, about: null });
+const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered", reason: null, direction: null });
 const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
@@ -188,15 +188,18 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "instruction-given": [
     { does: "it binds, and the orchestrator's own has no direction", entries: [order("I1"), order("I2", null)], gives: (one, own) => ({ instructions: [bound(one), { ...bound(own), direction: null }] }) },
-    { does: "given anew, nobody has it yet", entries: [order("I1"), orderShown("I1", "a1"), order("I1")], gives: (_, __, again) => ({ instructions: [bound(again)] }) },
+    { does: "of two given one number the first stands, and who has it keeps it", entries: [order("I1"), orderShown("I1", "a1"), order("I1", null)], gives: (one) => ({ instructions: [bound(one, ["a1"])] }), not: { 2: "stands-already" } },
+    { does: "the number of one taken back stays its own", entries: [order("I1"), orderEnds("I1", "withdrawn"), order("I1")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "stands-already" } },
   ],
   "instruction-shown": [
     { does: "each agent it was shown to has it, once", entries: [order("I1"), orderShown("I1", "a1"), orderShown("I1", "a2"), orderShown("I1", "a1")], gives: (one) => ({ instructions: [bound(one, ["a1", "a2"])] }) },
     { does: "one that is gone is shown to nobody", entries: [orderShown("I1", "a1")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "instruction-ended": [
-    { does: "one taken back is gone", entries: [order("I1"), orderEnds("I1", "withdrawn")], gives: nothing },
+    { does: "one taken back binds no more, and is held as it was", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "withdrawn")], gives: (one, settled, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one, [], settled), withdrawn }] }) },
+    { does: "taken back a second time there is nothing to end", entries: [order("I1"), orderEnds("I1", "withdrawn"), orderEnds("I1", "withdrawn")], gives: (one, withdrawn) => ({ instructionsTakenBack: [{ ...bound(one), withdrawn }] }), not: { 2: "names-nothing" } },
     { does: "a settled one still binds", entries: [order("I1"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }) },
+    { does: "of two homes the first stands", entries: [order("I1"), orderEnds("I1", "settled"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }), not: { 2: "stands-already" } },
     { does: "with no instruction there is nothing to end", entries: [orderEnds("I1", "settled")], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "override-given": [{ does: "each one is held with its commit", entries: [overridden(C1), overridden(C2)], gives: (...all) => ({ overrides: all }) }],

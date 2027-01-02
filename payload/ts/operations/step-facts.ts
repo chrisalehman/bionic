@@ -17,6 +17,7 @@ import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE } from "../domain/plan/steps.ts";
 import { AT_THE_CLOSE } from "../domain/plan/task-rules.ts";
 import type { Plan, Step, Task } from "../domain/plan/types.ts";
+import { approvalsNamedBy } from "../domain/plan/waits.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalIn, RELEASE } from "../domain/steps/approvals.ts";
@@ -132,7 +133,7 @@ function owingTask(cell: string, plan: Plan, run: RunState): { readonly step: St
 
 function committingTask(id: TaskId | null, plan: Plan, run: RunState): FactsOfAStep["task"] {
   const task = id === null ? undefined : plan.tasks.get(id);
-  return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: task.needs.some((need) => need.on === "approval" && need.name === GROWTH) };
+  return task === undefined ? null : { id: task.id, is: stateOfTask(run, task.id).is, waits: approvalsNamedBy(task).includes(GROWTH) };
 }
 
 /** A plan that tests the whole before it is reviewed has a task that does, and writes the release's documents after the reviews. */
