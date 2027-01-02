@@ -8,7 +8,7 @@ import type { Timestamp } from "../../../payload/ts/core/time.ts";
 import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import type { AgentEntry, AgentState } from "../../../payload/ts/domain/agents/types.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
-import { type Diagnosis, type NextForAReview, reviewLoop } from "../../../payload/ts/domain/evidence/reviews.ts";
+import { type Diagnosis, type NextForAReview, type Reading, reviewLoop } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { HeadState } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
   actionIsToldAtAPrompt, actionStandsToBeAcknowledged, factsOf, type FoundMessage, movedAt, type NewsAndActions, newsAndActions, newsAndActionsRules, objectionGoesToATaskThatCanAnswerIt, type PlannedWork, promptIsToldWhatStands, type Seen, type SeenTask, turnEndsWithNothingDue,
@@ -371,6 +371,36 @@ const named = ({ news, actions }: NewsAndActions) => ({ news: news.map((one) => 
 const told = (one: Seen) => named(newsAndActions(one));
 const QUIET: Seen["agents"] = [agent({ name: "other", task: T2 })];
 
+/** Each thing a pass can find: what has to be read for it, whether it is news, its subject and since when it stands. */
+const FINDS: readonly (readonly [message: FoundMessage["message"], is: "news" | "actions", about: string, since: Timestamp, read: Parameters<typeof seen>[0]])[] = [
+  ["run-can-be-read", "actions", "wave-7", EMPTY.begunAt, { reading: { run: RUN, record: "read", plan: "not-read" }, work: null }],
+  ["late-answer-is-told", "actions", "before-shell-command", ago(50), { agents: QUIET, late: lateAt(90, 50) }],
+  ["interval-can-be-taken", "actions", "watch-interval", ago(600), { agents: QUIET, stated: [interval] }],
+  ["refused-action-is-put", "actions", REFUSED.key, ago(800), { agents: QUIET, refused: [refusedOne] }],
+  ["agent-on-no-list-is-looked-at", "actions", "a-9", ago(90), { agents: QUIET, onNoList: [stranger] }],
+  ["ended-agent-owes-its-work", "actions", "T1", ago(300), { agents: [agent({ state: ENDED, delivery: OWED })] }],
+  ["gone-agent-is-recorded", "actions", "T1", ago(10), { agents: [agent({ running: "dead" })] }],
+  ["late-agent-is-looked-at", "actions", "T1", ago(60), { agents: [agent({ started: HOUR + 60, delivery: OWED, lastSign: ago(900) })] }],
+  ["late-agent-is-at-work", "news", "T1", ago(60), { agents: [agent({ started: HOUR + 60 })] }],
+  ["finished-agent-is-stopped", "news", "T1", ago(10), { agents: [agent({ delivery: DELIVERED, hasLanded: true })] }],
+  ["missed-goal-is-put", "actions", "speed", ago(700), { agents: QUIET, work: work({ goals: [goal] }) }],
+  ["failed-test-run-is-mended", "actions", A, ago(600), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, said: [{ kind: "full-test-run", run: { commit: A, at: ago(600), passed: false }, failedBefore: false, since: [] }] } }) }],
+  ["returned-task-is-mended", "actions", "T1", ago(400), { agents: QUIET, run: { tasks: new Map([[T1, RETURNED]]) }, work: work({ tasks: [taskSeen()] }) }],
+  ["finished-task-is-landed", "actions", "T1", ago(290), { agents: [...QUIET, agent({ state: ENDED, delivery: DELIVERED, lastSign: ago(290) })], run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen()] }) }],
+  ["started-task-has-its-agent", "actions", "T1", ago(1800), { agents: QUIET, run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen()] }) }],
+  ["full-test-run-waits-for-work-under-way", "news", B, ago(1800), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE, work: { atWork: ["T2"], ended: [] } } }) }],
+  ["full-test-run-is-told", "actions", B, ago(1800), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }) }],
+  ["added-task-is-registered", "actions", "T3", ago(1800), { agents: QUIET, work: work({ added: [added] }) }],
+  ["ready-task-is-started", "actions", "T1", ago(1800), { agents: QUIET, work: work({ startNow: [start] }) }],
+  ["review-waits-on", "actions", "structure", ago(1800), { agents: QUIET, work: work({ reviews: [{ question: "structure", loop: reviewLoop({ question: "structure", links: [] }, NO_DIAGNOSIS, 0), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) }],
+  ["free-places-are-told", "news", "3: T1", EMPTY.begunAt, { agents: QUIET, work: work({ order: [waiting(T1, onTask), waiting(T3, onTask)] }) }],
+  ["landed-task-is-told", "news", "T1", ago(500), { agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } }],
+  ["objection-to-a-landing-is-answered", "actions", "T1", ago(450), { agents: QUIET, takenUpAt: ago(5), run: { tasks: new Map([[T1, LANDED]]), opinions: [objecting()], landingObjections: [objected()] }, work: null }],
+  ["session-has-the-plugin-as-it-is", "news", "hooks/hooks.json", ago(70), { questions: [{ question: idOf("open-question", "q1"), words: "Which?", at: ago(5), holds: [] }], changed: { files: ["hooks/hooks.json"], at: ago(70) } }],
+  ["merged-run-is-closed", "actions", "wave-7", ago(40), { merged: { commit: A, at: ago(40) } }],
+  ["resting-run-goes-on", "actions", "4", EMPTY.begunAt, {}],
+];
+
 describe("what stands", () => {
   test("is nothing in a run where somebody works and nothing is owed", () => expect(told(seen({ agents: QUIET }))).toEqual({ news: [], actions: [] }));
   test("is nothing at all in a closed run", () => {
@@ -378,35 +408,6 @@ describe("what stands", () => {
     expect(told(seen(all)).actions).toEqual(["late-answer-is-told before-shell-command", "gone-agent-is-recorded T1", "missed-goal-is-put speed"]);
     expect(told(seen({ ...all, run: { closed: CLOSED } }))).toEqual({ news: [], actions: [] });
   });
-  /** Each thing a pass can find: what has to be read for it, whether it is news, its subject and since when it stands. */
-  const FINDS: readonly (readonly [message: FoundMessage["message"], is: "news" | "actions", about: string, since: Timestamp, read: Parameters<typeof seen>[0]])[] = [
-    ["run-can-be-read", "actions", "wave-7", EMPTY.begunAt, { reading: { run: RUN, record: "read", plan: "not-read" }, work: null }],
-    ["late-answer-is-told", "actions", "before-shell-command", ago(50), { agents: QUIET, late: lateAt(90, 50) }],
-    ["interval-can-be-taken", "actions", "watch-interval", ago(600), { agents: QUIET, stated: [interval] }],
-    ["refused-action-is-put", "actions", REFUSED.key, ago(800), { agents: QUIET, refused: [refusedOne] }],
-    ["agent-on-no-list-is-looked-at", "actions", "a-9", ago(90), { agents: QUIET, onNoList: [stranger] }],
-    ["ended-agent-owes-its-work", "actions", "T1", ago(300), { agents: [agent({ state: ENDED, delivery: OWED })] }],
-    ["gone-agent-is-recorded", "actions", "T1", ago(10), { agents: [agent({ running: "dead" })] }],
-    ["late-agent-is-looked-at", "actions", "T1", ago(60), { agents: [agent({ started: HOUR + 60, delivery: OWED, lastSign: ago(900) })] }],
-    ["late-agent-is-at-work", "news", "T1", ago(60), { agents: [agent({ started: HOUR + 60 })] }],
-    ["finished-agent-is-stopped", "news", "T1", ago(10), { agents: [agent({ delivery: DELIVERED, hasLanded: true })] }],
-    ["missed-goal-is-put", "actions", "speed", ago(700), { agents: QUIET, work: work({ goals: [goal] }) }],
-    ["failed-test-run-is-mended", "actions", A, ago(600), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, said: [{ kind: "full-test-run", run: { commit: A, at: ago(600), passed: false }, failedBefore: false, since: [] }] } }) }],
-    ["returned-task-is-mended", "actions", "T1", ago(400), { agents: QUIET, run: { tasks: new Map([[T1, RETURNED]]) }, work: work({ tasks: [taskSeen()] }) }],
-    ["finished-task-is-landed", "actions", "T1", ago(290), { agents: [...QUIET, agent({ state: ENDED, delivery: DELIVERED, lastSign: ago(290) })], run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen()] }) }],
-    ["started-task-has-its-agent", "actions", "T1", ago(1800), { agents: QUIET, run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen()] }) }],
-    ["full-test-run-waits-for-work-under-way", "news", B, ago(1800), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE, work: { atWork: ["T2"], ended: [] } } }) }],
-    ["full-test-run-is-told", "actions", B, ago(1800), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }) }],
-    ["added-task-is-registered", "actions", "T3", ago(1800), { agents: QUIET, work: work({ added: [added] }) }],
-    ["ready-task-is-started", "actions", "T1", ago(1800), { agents: QUIET, work: work({ startNow: [start] }) }],
-    ["review-waits-on", "actions", "structure", ago(1800), { agents: QUIET, work: work({ reviews: [{ question: "structure", loop: reviewLoop({ question: "structure", links: [] }, NO_DIAGNOSIS, 0), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) }],
-    ["free-places-are-told", "news", "3: T1", EMPTY.begunAt, { agents: QUIET, work: work({ order: [waiting(T1, onTask), waiting(T3, onTask)] }) }],
-    ["landed-task-is-told", "news", "T1", ago(500), { agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } }],
-    ["objection-to-a-landing-is-answered", "actions", "T1", ago(450), { agents: QUIET, takenUpAt: ago(5), run: { tasks: new Map([[T1, LANDED]]), opinions: [objecting()], landingObjections: [objected()] }, work: null }],
-    ["session-has-the-plugin-as-it-is", "news", "hooks/hooks.json", ago(70), { questions: [{ question: idOf("open-question", "q1"), words: "Which?", at: ago(5), holds: [] }], changed: { files: ["hooks/hooks.json"], at: ago(70) } }],
-    ["merged-run-is-closed", "actions", "wave-7", ago(40), { merged: { commit: A, at: ago(40) } }],
-    ["resting-run-goes-on", "actions", "4", EMPTY.begunAt, {}],
-  ];
   for (const [message, is, about, since, read] of FINDS) {
     test(`has ${message} among its ${is}, with its subject and since when`, () => {
       const given = newsAndActions(seen(read));
@@ -515,7 +516,7 @@ describe("the last change of a run", () => {
 
 describe("an acknowledgement", () => {
   const gone = (more: AgentOf = {}) => ({ agents: [agent({ running: "dead", ...more })] });
-  const [stands] = newsAndActions(seen(gone())).actions;
+  const [stands] = newsAndActions(seen(gone())).standing;
   if (stands === undefined) throw new Error("nothing stands");
   const acknowledged = (about = "T1", action = "gone-agent-is-recorded") => ({ pendingActionsAcknowledged: [{ at: ago(1), action, about, facts: factsOf(stands), reason: "I look at it later" }] });
   test("keeps an action down while its facts are the same, and no other", () => {
@@ -527,7 +528,7 @@ describe("an acknowledgement", () => {
   });
   /** The same moment, with everything acknowledged that stood at it. */
   const allAcknowledged = (read: Seen): Seen => ({
-    ...read, run: { ...read.run, pendingActionsAcknowledged: newsAndActions(read).actions.map((one) => ({ at: ago(1), action: one.message.message, about: one.about, facts: factsOf(one), reason: "I know of it" })) },
+    ...read, run: { ...read.run, pendingActionsAcknowledged: newsAndActions(read).standing.map((one) => ({ at: ago(1), action: one.message.message, about: one.about, facts: factsOf(one), reason: "I know of it" })) },
   });
   test("leaves nothing to do, so a run that only what is acknowledged kept from it is told to go on", () => {
     const late = seen({ late: lateAt(90, 50) });
@@ -539,15 +540,62 @@ describe("an acknowledgement", () => {
     expect(told(seen({ stated: [interval] })).actions).toEqual(["interval-can-be-taken watch-interval", "resting-run-goes-on 4"]);
   });
   test("of a run that was told to go on keeps that down too", () => expect(told(allAcknowledged(seen())).actions).toEqual([]));
+  const standsIn = (read: Seen): readonly string[] => newsAndActions(read).standing.map(({ message, about }) => `${message.message} ${about}`);
+  /** What stands at a moment where everything that stood at another is acknowledged. */
+  const afterwards = (first: Parameters<typeof seen>[0], then: Parameters<typeof seen>[0]): readonly string[] => {
+    const { run: { pendingActionsAcknowledged } } = allAcknowledged(seen(first));
+    return standsIn(seen({ ...then, run: { ...then?.run, pendingActionsAcknowledged } }));
+  };
   const returnedAt = (second: number): Partial<RunState> => ({ tasks: new Map([[T1, returnedOnce(second)]]) });
+  const givenTime = (second: number, more: AgentOf = {}) => ({ agents: [agent({ started: 3 * HOUR, moreTime: [[second, 10]], lastSign: ago(900), ...more })] });
+  const failedAt = (second: number, run: Partial<RunState> = {}) => {
+    const of = { commit: A, at: ago(second), passed: false };
+    return { agents: QUIET, run, work: work({ testRuns: { ...NOT_DUE, said: [{ kind: "full-test-run", run: of, failedBefore: false, since: [] }] } }) } as const;
+  };
+  const readAt = (second: number, run: Partial<RunState> = {}) => {
+    const newest: Reading = { at: ago(second), question: "structure", commit: A, reviewer: null, file: "/p/T3.md", digest: digestOf("T3"), result: "flag", findings: [], causes: [], from: { written: "a", commit: A }, scope: "piece", criterionResults: [] };
+    const loop = reviewLoop({ question: "structure", links: [{ is: "reading", reading: newest }] }, NO_DIAGNOSIS, 0);
+    return { agents: QUIET, run, work: work({ reviews: [{ question: "structure", loop, unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) } as const;
+  };
+  const droppedAt = (second: number): Partial<RunState> => ({ tasks: new Map([[T2, { is: "dropped", dropped: { at: ago(second), task: T2, reason: "not needed", direction: null } }]]) });
+  const readyAgain = (second: number) => ({ agents: QUIET, run: { tasks: new Map([[T1, { is: "working", started: started(second) } as const]]) }, work: work({ startNow: [start] }) });
   test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], again: Parameters<typeof seen>[0]]>([
+    ["an agent that was given the same minutes again, shows no work and is late again", "late-agent-is-looked-at T1", givenTime(2000, { delivery: OWED }), givenTime(700, { delivery: OWED })],
+    ["one that works and is late again after the same minutes", "late-agent-is-at-work T1", givenTime(2000), givenTime(700)],
+    ["an agent that was seen again since it was gone, and is gone again", "gone-agent-is-recorded T1", { agents: [agent({ running: "dead", lastSign: ago(500) })] }, { agents: [agent({ running: "dead", lastSign: ago(50) })] }],
+    ["an agent that was set to work again and has finished again", "finished-agent-is-stopped T1", { agents: [agent({ delivery: DELIVERED, hasLanded: true, lastSign: ago(500) })] }, { agents: [agent({ delivery: DELIVERED, hasLanded: true, lastSign: ago(50) })] }],
+    ["the same commit, whose tests were run once more and failed the same", `failed-test-run-is-mended ${A}`, failedAt(600), failedAt(60)],
+    ["a failure whose task was dropped since", `failed-test-run-is-mended ${A}`, failedAt(600), failedAt(600, droppedAt(50))],
+    ["a goal that was measured once more and missed again", "missed-goal-is-put speed", { agents: QUIET, work: work({ goals: [goal] }) }, { agents: QUIET, work: work({ goals: [{ ...goal, result: { is: "missed", at: ago(70) } }] }) }],
+    ["a review that was read once more and waits on the same", "review-waits-on structure", readAt(600), readAt(60)],
+    ["a review one of whose fix tasks was dropped since", "review-waits-on structure", readAt(600), readAt(600, droppedAt(50))],
+    ["a task that was begun since and may start once more", "ready-task-is-started T1", { agents: QUIET, work: work({ startNow: [start] }) }, readyAgain(40)],
+    ["a task that lost one more agent of the same name", "started-task-has-its-agent T1",
+      { agents: [...QUIET, agent({ state: STOPPED, lastSign: ago(200) })], run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen({ worktree: null })] }) },
+      { agents: [...QUIET, agent({ state: STOPPED, lastSign: ago(20) })], run: { tasks: new Map([[T1, WORKING]]) }, work: work({ tasks: [taskSeen({ worktree: null })] }) }],
+    ["the same action, refused once more", `refused-action-is-put ${REFUSED.key}`, { agents: QUIET, refused: [refusedOne] }, { agents: QUIET, refused: [{ ...refusedOne, at: ago(80) }] }],
+    ["the same files of the plugin, changed once more", "session-has-the-plugin-as-it-is hooks/hooks.json", { changed: { files: ["hooks/hooks.json"], at: ago(70) } }, { changed: { files: ["hooks/hooks.json"], at: ago(7) } }],
+    ["a setting that was written once more with the same span", "interval-can-be-taken watch-interval", { stated: [interval] }, { stated: [{ ...interval, at: ago(6) }] }],
+    ["a run that moved since and cannot be read again", "run-can-be-read wave-7", { reading: { run: RUN, record: "read", plan: "not-read" }, work: null }, { reading: { run: RUN, record: "read", plan: "not-read" }, work: null, run: { tasks: new Map([[T1, LANDED]]) } }],
     ["a task that comes back a second time for the same reason", "returned-task-is-mended T1", { agents: QUIET, run: returnedAt(400), work: work({ tasks: [taskSeen()] }) }, { agents: QUIET, run: returnedAt(40), work: work({ tasks: [taskSeen()] }) }],
     ["an agent that was set to work again and ends again with the same work owed", "ended-agent-owes-its-work T1", { agents: [agent({ state: ENDED, delivery: OWED })] }, { agents: [agent({ state: { is: "ended", at: ago(30) }, delivery: OWED })] }],
     ["a run that moved since and rests at the same step", "resting-run-goes-on 4", {}, { run: { planChanges: [{ at: ago(8), digest: digestOf("p"), reason: "more" }] } }],
   ])("holds for the one time it was given for, and not for %s", (_, action, first, again) => {
-    const { run: { pendingActionsAcknowledged } } = allAcknowledged(seen(first));
-    const beside = (read: typeof first): Seen => seen({ ...read, run: { ...read?.run, pendingActionsAcknowledged } });
-    expect([told(seen(first)), told(beside(first)), told(beside(again))].map(({ actions }) => actions.includes(action))).toEqual([true, false, true]);
+    expect([standsIn(seen(first)), afterwards(first, first), afterwards(first, again)].map((all) => all.includes(action))).toEqual([true, false, true]);
+  });
+  test.each<readonly [what: string, action: string, first: Parameters<typeof seen>[0], later: Parameters<typeof seen>[0]]>([
+    ["a late agent writes, since it is late by the same time still", "late-agent-is-looked-at T1", givenTime(2000, { delivery: OWED }), givenTime(2000, { delivery: OWED, lastSign: ago(5) })],
+    ["the run moves while the same commit waits for its full test run", `full-test-run-is-told ${B}`, { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }) }, { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }), run: droppedAt(5) }],
+    ["the run moves while the same places are free", "free-places-are-told 3: T1", { agents: QUIET, work: work({ order: [waiting(T1, onTask)] }) }, { agents: QUIET, work: work({ order: [waiting(T1, onTask)] }), run: droppedAt(5) }],
+  ])("holds while %s", (_, action, first, later) => {
+    expect([standsIn(seen(first)), standsIn(seen(later)), afterwards(first, later)].map((all) => all.includes(action))).toEqual([true, true, false]);
+  });
+  test("keeps down each thing a pass can find for as long as nothing new is read, however late it is", () => {
+    for (const [message, , about, , read] of FINDS) {
+      const first = seen(read);
+      const stood = `${message} ${about}`;
+      expect([stood, standsIn(first).includes(stood), standsIn({ ...allAcknowledged(first), now: at(20) }).includes(stood)]).toEqual([stood, true, false]);
+    }
   });
   test("is taken of news that was told already, for that still stands", () => {
     const done = seen({ agents: [agent({ delivery: DELIVERED, hasLanded: true })], told: [{ at: ago(1), what: "finished-agent-is-stopped", about: "T1" }] });
