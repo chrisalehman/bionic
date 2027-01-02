@@ -2,8 +2,9 @@
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
 import { nameIn } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { nameOf, readCommand } from "../shell-command/command-text.ts";
+import { isMade, nameOf, readCommand } from "../shell-command/command-text.ts";
 import { FEEDS, SHELLS, VERSION } from "../shell-command/programs.ts";
+import { shellWords } from "../shell-command/shell-words.ts";
 import type { Argument, ShellCommand } from "../shell-command/types.ts";
 import { commandsRun, doer } from "../shell-command/where.ts";
 import { OUTWARD_PROGRAMS } from "./host-changes.ts";
@@ -126,6 +127,30 @@ export function hiddenInForeign(command: ShellCommand, before: ShellCommand | un
     if (hidden !== null) return hidden;
   }
   return null;
+}
+
+// ---- a program handed what another command makes
+
+/** With these a language is given a text in the place of a script. */
+const TAKES_A_TEXT = /^-(?:[cEerp]|-eval|-print|[^-].*[ce])$/;
+/** What a shell or the program of a language runs by its words: a script, or the text in its place. */
+function scriptOf(command: ShellCommand): Argument | undefined {
+  const { name, words } = doer(command);
+  if (name === "source" || name === ".") return words[0];
+  const language = languageOf(name);
+  if (language === undefined) return shellWords(name, words)?.script?.file;
+  if (language.readsData === true) return undefined;
+  const at = words.findIndex((one) => TAKES_A_TEXT.test(typed(one)) || !/^-(?!m$)./.test(typed(one)));
+  const first = words[at];
+  return first !== undefined && TAKES_A_TEXT.test(typed(first)) ? words[at + 1] : first;
+}
+/** Whether a command runs what another one makes, and nobody has read: neither the lines nor the name of it is in the text. */
+export function runsWhatIsMade(command: ShellCommand): boolean {
+  const script = scriptOf(command);
+  if (script !== undefined && typed(script) !== "-") return isMade(script);
+  // A language that is given no script runs what it reads, as a shell does, whose input is read with the command.
+  const language = languageOf(doer(command).name);
+  return language !== undefined && language.readsData !== true && command.redirections.some(({ does, target }) => (does === "read" || does === "here-text") && isMade(target));
 }
 
 // ---- a program handed the name of another

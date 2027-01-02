@@ -40,18 +40,18 @@ export const heavyCommandsIn = ({ run: text, declared }: TypedCommand): readonly
     ({ key: script?.is === "file" && script.name !== null ? maskCommand({ raw: script.name }) : keyOf(command), kind, whole: isWhole(script) }));
 
 /**
- * Whether a script that runs tests is one of a project in these folders: one of its folder of tests, by its whole path or by the one from the
- * project's folder, which is taken to be where the command stands. One given by its name alone is, and one in a folder that only the shell knows.
+ * Whether a script that runs tests is one of the project: one of its folder of tests, by its whole path or by the one from the project's
+ * folder, which is taken to be where the command stands. One given by its name alone is, and one in a folder that only the shell knows.
  */
-function isOfProject({ path }: TestScript, folders: readonly string[]): boolean {
+function isOfProject({ path }: TestScript, project: string): boolean {
   const typed = path.replace(/^\.\//, "").toLowerCase();
   if (/[$`]/.test(typed) || !typed.includes("/")) return true;
   const own = `${folderOf(RUNNER)}/${nameIn(typed)}`;
-  return isRooted(typed) ? folders.some((folder) => typed === `${folder.toLowerCase()}/${own}`) : typed === own;
+  return typed === (isRooted(typed) ? `${project.toLowerCase()}/${own}` : own);
 }
-/** The scripts of a project in these folders by which a text runs tests. */
-export const testScriptsIn = ({ run: text, declared }: TypedCommand, folders: readonly string[]): readonly TestScript[] =>
-  kindsIn(text, declared).flatMap(({ script }) => (script !== null && isOfProject(script, folders) ? [script] : []));
+/** The scripts of the project by which a text runs tests. */
+export const testScriptsIn = ({ run: text, declared }: TypedCommand, project: string): readonly TestScript[] =>
+  kindsIn(text, declared).flatMap(({ script }) => (script !== null && isOfProject(script, project) ? [script] : []));
 
 /** These start a program that goes on when the shell has ended, whether or not the shell waits for it. */
 const LEAVE_BEHIND: ReadonlySet<string> = new Set(["nohup", "setsid"]);

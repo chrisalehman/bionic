@@ -176,22 +176,22 @@ const runOf = (files: readonly string[]): string => [RUNNER, THESE_ALONE, ...fil
 interface WithARunner extends FromAThread {
   /** The worktree it runs in has the runner, and that takes files to run alone. */
   readonly hasRunner: boolean;
-  /** The folder of the project, and that of each worktree of it the command runs in. */
-  readonly folders: readonly string[];
+  /** The project's folder. */
+  readonly project: string;
 }
 export const noFullTestRunByAnAgent = refuses({
   name: "no-full-test-run-by-an-agent",
   decides: "No agent runs every test of a project, as its runner does where no file is named or where it takes no single files: an agent shows its change by the files that cover it.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner, folders }: WithARunner): { readonly instead: string } | null =>
-    (byAgent && testScriptsIn(typed, folders).some((script) => isWhole(script) || (script.is === "runner" && !hasRunner)) ? { instead: runOf(["<file>", "<file>"]) } : null),
+  decide: ({ typed, byAgent, hasRunner, project }: WithARunner): { readonly instead: string } | null =>
+    (byAgent && testScriptsIn(typed, project).some((script) => isWhole(script) || (script.is === "runner" && !hasRunner)) ? { instead: runOf(["<file>", "<file>"]) } : null),
 });
 export const testFileRunsThroughTheRunner = refuses({
   name: "test-file-runs-through-the-runner",
   decides: "An agent runs a file of tests through the project's runner where there is one, for that gives the tests the surroundings they are written for.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner, folders }: WithARunner): { readonly instead: string } | null => {
-    const files = byAgent && hasRunner ? testScriptsIn(typed, folders).flatMap((script) => (script.is === "file" ? [script.name ?? "<file>"] : [])) : [];
+  decide: ({ typed, byAgent, hasRunner, project }: WithARunner): { readonly instead: string } | null => {
+    const files = byAgent && hasRunner ? testScriptsIn(typed, project).flatMap((script) => (script.is === "file" ? [script.name ?? "<file>"] : [])) : [];
     return files.length === 0 ? null : { instead: runOf(files) };
   },
 });

@@ -9,7 +9,7 @@ import { gitCommandsIn } from "../shell-command/git-commands.ts";
 import { FEEDS, IN_THIS_SHELL, SHELLS } from "../shell-command/programs.ts";
 import type { CommandsRun, FilesTouched, GitCommand, RunCommand, ShellCommand, Unread } from "../shell-command/types.ts";
 import { commandsRun, doer, prefixName } from "../shell-command/where.ts";
-import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, typed } from "./hidden-actions.ts";
+import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, runsWhatIsMade, typed } from "./hidden-actions.ts";
 import { hostChange } from "./host-changes.ts";
 import { type FoundPush, pushAction, pushesSubtree, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
 import type { ActionTable } from "./types.ts";
@@ -132,6 +132,8 @@ interface Reading {
 
 /** What runs the lines it is given to read, and gets them from a program. */
 const isFed = (name: string): boolean => SHELLS.has(name) || FEEDS.has(name) || IN_THIS_SHELL.has(name);
+/** What a command fills in of a word. */
+const IS_A_COMMANDS = /^(?:\$\(|`|<\()/;
 /** The words that are a caller's, handed on as they are. */
 const IS_THE_CALLERS = /^["']?\$(?:[@*1-9]|\{[@*1-9]\})["']?$/;
 
@@ -144,7 +146,7 @@ function hiddenInUnread({ from, to }: Unread, { text, run, listed }: Reading): H
     if (!isFed(name)) return null;
     // The lines of a file are its own, as those of a script that is started by its name are. Beside a text that names an action they
     // may be the rest of it.
-    const readsAFile = started.redirections.some(({ does }) => does === "read");
+    const readsAFile = started.redirections.some(({ does, target }) => does === "read" && !target.word.holds.some(({ by }) => IS_A_COMMANDS.test(by)));
     return readsAFile && actionNamedIn(text, listed, "anywhere") === null ? null : { why: "is-fed", named: name };
   }
   // What a program writes is run here as it comes, and no word of it is in the text.
@@ -163,7 +165,7 @@ function hiddenInCommand({ command }: RunCommand, git: GitCommand | undefined, b
     const isAlias = (git.name === "config" && git.arguments.some((one) => typed(one).startsWith("alias."))) || git.settings.some((one) => typed(one).startsWith("alias."));
     return isUnread || isAlias ? naming(actionNamedIn(text, listed, "beside-git")) : null;
   }
-  return hiddenInForeign(command, before, listed);
+  return runsWhatIsMade(command) ? { why: "is-made", named: "" } : hiddenInForeign(command, before, listed);
 }
 
 const isSame = (one: FoundAction, other: FoundAction): boolean => one.name === other.name && one.command === other.command && one.notes.every((note, at) => note === other.notes[at]);

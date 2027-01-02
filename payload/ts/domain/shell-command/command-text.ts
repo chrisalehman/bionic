@@ -156,12 +156,19 @@ const unknown = (doubt: Place): Handed => ({ text: null, doubt });
 const seenFrom = (place: Place, one: Handed): Handed => (one.text === null && one.doubt !== null ? unknown(place) : one);
 const inDoubt = (words: readonly Argument[]): Place | null => words.find((one) => !isGiven(one)) ?? null;
 
-const fromWord = (one: Argument): Handed => {
-  // A word that is all one `$( )` is what that command prints.
+/** What a word is that is all one `$( )` or `<( )`: what the command in it prints. Undefined for any other. */
+function madeOf(one: Argument, by: "$(" | "<("): Handed | undefined {
   const [held] = one.word.holds;
-  if (held?.by === "$(" && held.commands !== null && held.to - held.from === one.word.read.text.length) return seenFrom(one, printed(held.commands));
-  return { text: givenIn(one), doubt: isGiven(one) ? null : one };
-};
+  return held?.by === by && held.commands !== null && held.to - held.from === one.word.read.text.length ? seenFrom(one, printed(held.commands)) : undefined;
+}
+/** Whether a word is all made by a command that does not say what it prints. The lines of a file are the file's own, whichever it is. */
+export function isMade(one: Argument): boolean {
+  const [only] = one.word.holds[0]?.commands?.commands ?? [];
+  const ofAFile = only?.is === "command" && only.words[0]?.read.text === "cat" && only.words.some(({ holds }) => holds.length > 0);
+  return !ofAFile && [madeOf(one, "$("), madeOf(one, "<(")].some((made) => made?.text === null && made.doubt !== null);
+}
+
+const fromWord = (one: Argument): Handed => madeOf(one, "$(") ?? { text: givenIn(one), doubt: isGiven(one) ? null : one };
 const fromWords = (words: readonly Argument[]): Handed => ({ text: joined(words.map(({ word }) => word.read), " "), doubt: inDoubt(words) });
 
 /** What the one command in a `$( )` or a `<( )` prints. */

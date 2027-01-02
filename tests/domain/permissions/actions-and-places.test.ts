@@ -159,6 +159,16 @@ describe("a part of a command nobody can read", () => {
       ["cd .bionic/$f && rm a", ".bionic/config.yaml"], ["pushd .bionic/$f", ".bionic/config.yaml"], ["cd $D && rm .bionic/config.yaml", ".bionic/config.yaml"], ["ln -s .bionic b", ".bionic/config.yaml"], ["ln -s $X .bionic/", ".bionic/config.yaml"],
     ];
     for (const [raw, name] of cases) expect([raw, unread(raw)]).toEqual([raw, name]);
+  });
+  test("is told of where a program is given a script or a text that a command makes", () => {
+    for (const raw of ["bash $(ls tests/a.test.sh)", "bash -x \"$(ls a | head -1)\"", "env A=1 bash $(mktemp)", "mywrap bash $(ls a)", "source $(ls a)", ". \"$(ls a)\"", "python3 $(ls a)", "python3 -u <(ls a)", "python3 -Ic \"$(head a)\"", "node --eval \"$(ls a)\"", "perl -ne \"$(ls a; ls b)\"", "python3 < <(ls a)", "python3 - <<< \"$(ls a)\""]) expect([raw, unread(raw)]).toEqual([raw, "is-made "]);
+    for (const raw of ["bash < <(ls a)", "bash < $(ls a)", "bash < tests/`ls a`"]) expect([raw, unread(raw)]).toEqual([raw, "is-fed bash"]);
+    for (const raw of [
+      "bash \"$(cat a)\"", "bash $(echo a.sh)", "bash $(ls d)/a.sh", "bash `ls a`", "bash a.sh $(ls a)", "bash -n $(ls a)", "bash < <(cat a)", "bash < $F", "python3 -c \"$(cat a)\"", "python3 -c \"$(cat $F)\"", "python3 -c \"$(cat <<'E'\nprint(1)\nE\n)\"",
+      "python3 -m $(ls a)", "python3 a.py $(ls a)", "python3 a.py < <(ls a)", "awk \"$(ls a)\" b", "mywrap $(ls a)", "cat $(ls a)",
+    ]) expect([raw, unread(raw)]).toEqual([raw, null]);
+  });
+  test("is told of where a command works from the folder of the settings", () => {
     expect(unread("./build.sh", "/w/.bionic")).toBe(".bionic/config.yaml");
   });
   test("is none where it hides none", () => {

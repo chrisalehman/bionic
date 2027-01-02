@@ -319,7 +319,7 @@ rule(heavyCommandRunsInTheForeground, wordings["heavy-command-runs-in-the-foregr
     ["light work", { typed: typed("npm install", { background: true }), byAgent: true }],
   ]);
 
-const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, folders: ["/p", "/p/.worktrees/w"], ...other });
+const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, project: "/p", ...other });
 const whereTestsAre = (command: string, raw: string): object => ({ typed: typed(raw, { declared: { ...NONE, "test-command": command } }) });
 rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
   [
@@ -328,14 +328,14 @@ rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
     ["the runner where the configuration names it", ofAnAgent("", whereTestsAre("tests/run.sh", "tests/run.sh")), { instead: "tests/run.sh --only <file> <file>" }, []],
     ["a runner that takes no single files", ofAnAgent("bash tests/run.sh", { hasRunner: false }), { instead: "tests/run.sh --only <file> <file>" }, []],
     ["that one with a file, which it does not read", ofAnAgent("cd /x && tests/run.sh --only a.test.sh", { hasRunner: false }), { instead: "tests/run.sh --only <file> <file>" }, []],
-    ["the runner by its whole path, of the project and of a worktree", ofAnAgent("bash /p/tests/run.sh; /p/.worktrees/w/tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, []],
+    ["the runner by its whole path", ofAnAgent("bash /p/tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, []],
     ["the runner in a folder only the shell knows", ofAnAgent("$D/tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, []],
   ],
   [
     ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
     ["the runner with a file, from its own folder", ofAnAgent("cd tests && bash run.sh --only a.test.sh")],
     ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
-    ["the runner of another project by its path", ofAnAgent("bash /x/tests/run.sh; /p/sub/tests/run.sh; cd / && sub/tests/run.sh")],
+    ["the runner of another project by its path", ofAnAgent("bash /x/tests/run.sh; /p/.worktrees/w/tests/run.sh; cd / && sub/tests/run.sh")],
     ["the list of a runner that takes no single files", ofAnAgent("tests/run.sh --list", { hasRunner: false })],
     ["the whole test command of a project without a runner", ofAnAgent("", { ...whereTestsAre("npm test", "npm test"), hasRunner: false })],
     ["a file by the project's own command, a script of the runner's name in another folder", ofAnAgent("", whereTestsAre("scripts/run.sh", "scripts/run.sh one-file"))],
@@ -345,7 +345,7 @@ rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
 rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"],
   [
     ["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { instead: "tests/run.sh --only a.test.sh b.test.sh" }, ["tests/run.sh --only a.test.sh b.test.sh"]],
-    ["one by its whole path, of the project and of a worktree", ofAnAgent("bash /p/tests/a.test.sh; bash /p/.worktrees/w/tests/b.test.sh"), { instead: "tests/run.sh --only a.test.sh b.test.sh" }, []],
+    ["one by its whole path", ofAnAgent("bash /p/tests/a.test.sh"), { instead: "tests/run.sh --only a.test.sh" }, []],
     ["one from its own folder", ofAnAgent("cd tests && bash a.test.sh && ./b.test.sh"), { instead: "tests/run.sh --only a.test.sh b.test.sh" }, []],
     ["those a pattern finds, or a variable names", ofAnAgent("bash tests/*.test.sh; bash $f; bash /x/$f.test.sh"), { instead: "tests/run.sh --only <file> <file> <file>" }, []],
   ],
