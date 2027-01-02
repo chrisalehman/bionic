@@ -4,7 +4,8 @@ import { consult } from "../core/consult.ts";
 import { byBytes } from "../core/text/order.ts";
 import { folderOf, nameIn, pathIn } from "../core/text/paths.ts";
 import type { Refusal } from "../domain/declared.ts";
-import { documentHasAHead, documentHasContent, headHasItsSettings, headIsUnderstood, planHoldsNoState, settingChoiceIsRecorded } from "../domain/plan/document-rules.ts";
+import { choiceOf, documentHasAHead, documentHasContent, headHasItsSettings, headIsUnderstood, planHoldsNoState, settingChoiceIsRecorded } from "../domain/plan/document-rules.ts";
+import { PLAN_ENDING } from "../domain/plan/documents.ts";
 import { readHeader } from "../domain/plan/header.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import {
@@ -97,14 +98,14 @@ export async function planOfRun({ file, document, present, at, pointsTo }: PlanT
   return {
     file, document, reading: readPlan(document), progress: progressOf(run),
     criteria: { plan: document, design: null },
-    choices: { plan: document, design, chosen: (run?.settings ?? []).map(({ setting, value, at: when }) => ({ setting, value, by: "the principal", day: when.slice(0, "2026-01-01".length) })) },
+    choices: { plan: document, design, chosen: (run?.settings ?? []).map(choiceOf) },
   };
 }
 
 /** The page a plan names as its design, and where none is there the one that stands for it among the designs, in the same folder and by the same name. */
 export async function designOf(document: WrittenDocument, plan: string, pointsTo: PlanText["pointsTo"]): Promise<WrittenDocument | null> {
   const { header: { design } } = readHeader(document);
-  const [folder, name] = [folderOf(plan), nameIn(plan).slice(0, -".plan.md".length)];
+  const [folder, name] = [folderOf(plan), nameIn(plan).slice(0, -PLAN_ENDING.length)];
   return (design === null ? null : await documentAt(pointsTo(design))) ?? documentAt(pathIn(folderOf(folderOf(folder)), `specs/${nameIn(folder)}/${name}.spec.md`));
 }
 

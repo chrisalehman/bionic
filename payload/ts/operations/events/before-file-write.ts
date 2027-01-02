@@ -16,6 +16,8 @@ import { noWriteIntoMemoryStore, noWriteIntoProtectedStore } from "../../domain/
 import {
   decisionRecordsAreThere, designIsStated, documentOpensOnItsGoal, documentStandsInItsFolder, planIsWrittenInTheMainCheckout, requirementsStandUnderThemes,
 } from "../../domain/plan/document-rules.ts";
+import { PLAN_ENDING } from "../../domain/plan/documents.ts";
+import { isPlanOfARun } from "../../domain/run/rules.ts";
 import { notKept } from "../../formats/change.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { readEnvironment } from "../../system/environment.ts";
@@ -143,8 +145,8 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
 
 // ---- the documents of a run
 
-const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
-const isPlan = (name: string): boolean => name.endsWith(".plan.md");
+const isRuns = (name: string): boolean => [PLAN_ENDING, ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
+const isPlan = (name: string): boolean => name.endsWith(PLAN_ENDING);
 const isRecord = (name: string): boolean => name.startsWith("adr-");
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
@@ -184,8 +186,7 @@ async function documentIn(spot: string, write: ReportedWrite, at: Place, store: 
     return { place: { file, folder, stands }, document: isTracked ? await judged(write, at, { name, text, then, present }, store) : null, newPlan: null };
   }
   const isNew = present === null && change.how === "whole" && write.agent === null;
-  const startsARun = isPlan(name) && (kind === "plans" || kind === "incidents") && below.length <= 2;
-  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && startsARun ? pathIn(place, name) : null };
+  return { place: null, document: await judged(write, at, { name, text, then, present }, store), newPlan: isNew && isPlanOfARun([kind, ...below]) ? pathIn(place, name) : null };
 }
 
 /** A file belongs to the nearest project over it, which may be one that stands inside this one. */

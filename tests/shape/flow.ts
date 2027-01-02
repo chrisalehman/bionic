@@ -38,47 +38,189 @@ interface Later {
   readonly value: Node;
   readonly deep: number;
 }
-/** The values behind the parameters of the calls on the way here, and behind the `this` of each function called. */
-type Bound = ReadonlyMap<Node, readonly Handed[]>;
-const NONE: Bound = new Map();
+/** The values behind the parameters of a call and behind the `this` of the function called, within those of the calls on the way to it. */
+class Bound {
+  private readonly own: ReadonlyMap<Node, readonly Handed[]>;
+  private readonly around: Bound | null;
+  constructor(own: ReadonlyMap<Node, readonly Handed[]> = new Map(), around: Bound | null = null) {
+    this.own = own;
+    this.around = around;
+  }
+  get(name: Node): readonly Handed[] | undefined {
+    return this.own.get(name) ?? this.around?.get(name);
+  }
+  /** What the call itself hands to a name. */
+  hands(name: Node): readonly Handed[] | undefined {
+    return this.own.get(name);
+  }
+  /** Whether a name means here what it means in a call around this one. It does not where a call between the two binds it, nor in any call that is not around this one. */
+  hasItFrom(around: Bound, name: Node): boolean {
+    return this === around || !this.own.has(name) && this.around?.hasItFrom(around, name) === true;
+  }
+}
+const NONE = new Bound();
+
+/** The constructors one stands within, which see their own makers' names for what an object was made with. */
+interface Within {
+  readonly constructors: readonly Node[];
+}
+/** Whatever a call hands to a name, looked up so deep: it stands in what a function gives back until the call is known, so that the function is read once for all its calls. */
+class Gap {
+  readonly name: Node;
+  readonly deep: number;
+  /** Where a maker's name is left out of what is handed. */
+  readonly within: readonly Within[];
+  constructor(name: Node, deep: number, within: readonly Within[]) {
+    this.name = name;
+    this.deep = deep;
+    this.within = within;
+  }
+}
+type Item = From | Gap;
+const isGap = (one: Item): one is Gap => one instanceof Gap;
+const GAPS = new WeakMap<Node, Gap[]>();
+function gapFor(name: Node, deep: number, within: readonly Within[] = []): Gap {
+  const all = getOr(GAPS, name, () => []);
+  const known = all.find((one) => one.deep === deep && one.within.length === within.length && one.within.every((each) => within.includes(each)));
+  if (known !== undefined) return known;
+  const made = new Gap(name, deep, within);
+  all.push(made);
+  return made;
+}
+const WITHIN: Within[] = [];
+function withinOf(node: Node): Within {
+  const constructors = functionsOver(node).filter(is.isConstructorDeclaration);
+  const known = WITHIN.find((one) => one.constructors.length === constructors.length && one.constructors.every((each, i) => each === constructors[i]));
+  if (known !== undefined) return known;
+  const made = { constructors };
+  WITHIN.push(made);
+  return made;
+}
+/** What an object was made with is told by where it was made, and not by the name its maker had for it. */
+const withoutMakers = (all: readonly Item[], within: Within): readonly Item[] => all.flatMap((one): readonly Item[] => {
+  if (isGap(one)) return [gapFor(one.name, one.deep, one.within.includes(within) ? one.within : [...one.within, within])];
+  const maker = one.declared?.parent;
+  return maker !== undefined && is.isConstructorDeclaration(maker) && !within.constructors.includes(maker) ? [] : [one];
+});
+
+/** What was asked of the calls on the way: whether they hand anything to a name, or with a gap which functions they hand there. */
+interface LookedUp {
+  readonly from: Bound;
+  readonly name: Node;
+  readonly gap: Gap | null;
+  /** How many values are handed, one standing for any more. */
+  readonly values: 0 | 1 | null;
+  readonly functions: readonly Answer<Node>[];
+}
+const isSame = (one: LookedUp, other: LookedUp): boolean => one.values === other.values && one.functions.length === other.functions.length
+  && one.functions.every(({ found }, i) => found.length === other.functions[i]?.found.length && found.every((each, at) => each === other.functions[i]?.found[at]));
+/** What one place gives where its names are bound so, and what that hangs on besides the place. */
+class Answer<T = Item> {
+  readonly bound: Bound;
+  /** What was asked of the calls that were there before, in turn. */
+  readonly lookedUp: LookedUp[] = [];
+  /** Where it was cut short because whoever asked stood there already. */
+  readonly cut = new Set<Node>();
+  found: readonly T[] = [];
+  private readonly before = new Map<Bound, readonly LookedUp[]>();
+  constructor(bound: Bound) {
+    this.bound = bound;
+  }
+  looksUp(one: LookedUp): void {
+    if (!this.lookedUp.some(({ name, gap }) => name === one.name && gap === one.gap)) this.lookedUp.push(one);
+    for (const { cut } of one.functions) for (const each of cut) this.cut.add(each);
+  }
+  /** It hangs on whatever another answer hangs on that it was given. */
+  takes(other: Pick<Answer, "lookedUpBefore" | "cut">): void {
+    for (const one of other.lookedUpBefore(this.bound)) this.looksUp(one);
+    for (const one of other.cut) this.cut.add(one);
+  }
+  /** What the finished answer asked of one call or those around it, itself or for what was handed on since. */
+  lookedUpBefore(bound: Bound): readonly LookedUp[] {
+    const known = this.before.get(bound);
+    if (known !== undefined) return known;
+    const found = new Set<LookedUp>();
+    for (const one of this.lookedUp) {
+      if (one.from.hasItFrom(bound, one.name)) found.add(one);
+      else for (const handed of one.functions) for (const each of handed.lookedUpBefore(bound)) found.add(each);
+    }
+    this.before.set(bound, [...found]);
+    return [...found];
+  }
+}
 
 /** Whether an expression may give the value that is asked for. */
 type May = (node: Node) => Promise<boolean>;
 
+/** What is known of one question while it is asked. Its places are worked out one after the other, and the last of `under` is the one at work. */
+class Question {
+  readonly bounds = new Map<Bound, Map<Node, Map<Node, Bound>>>();
+  readonly answers = new Map<Node, Map<number, Map<Bound, Answer>>>();
+  readonly functions = new Map<Bound, Map<Gap, LookedUp>>();
+  readonly under: Pick<Answer, "looksUp" | "takes" | "cut">[] = [];
+}
 /** The way one question goes: the places it stands within, and what has been answered on it already, for many ways lead to one place. */
 class Way {
   private readonly on: ReadonlySet<Node>;
-  private readonly asked: { readonly answers: Map<Bound, Map<Node, Map<number, readonly From[]>>>; readonly bounds: Map<Bound, Map<Node, Map<Node, Bound>>> };
+  readonly question: Question;
   readonly may: May;
-  constructor(may: May = () => Promise.resolve(true), on: ReadonlySet<Node> = new Set(), asked: Way["asked"] = { answers: new Map(), bounds: new Map() }) {
+  constructor(may: May = () => Promise.resolve(true), on: ReadonlySet<Node> = new Set(), question = new Question()) {
     this.may = may;
     this.on = on;
-    this.asked = asked;
+    this.question = question;
   }
   has(node: Node): boolean {
-    return this.on.has(node);
+    const isOn = this.on.has(node);
+    if (isOn) this.question.under.at(-1)?.cut.add(node);
+    return isOn;
   }
   within(node: Node): Way {
-    return new Way(this.may, new Set([...this.on, node]), this.asked);
+    return new Way(this.may, new Set([...this.on, node]), this.question);
   }
-  /** One answer for one place, asked so deep with the same names bound. */
-  async once(node: Node, deep: number, bound: Bound, work: () => Promise<readonly From[]>): Promise<readonly From[]> {
-    const byNode = getOr(this.asked.answers, bound, () => new Map<Node, Map<number, readonly From[]>>());
-    const byDepth = getOr(byNode, node, () => new Map<number, readonly From[]>());
-    const before = byDepth.get(deep);
-    if (before !== undefined) return before;
-    const found = [...new Set(await work())];
-    byDepth.set(deep, found);
-    return found;
+  lookedUp(one: LookedUp): LookedUp {
+    this.question.under.at(-1)?.looksUp(one);
+    return one;
+  }
+  /** One answer for one place, asked so deep. It holds for every chain of calls that answers alike whatever it was asked for: there are more chains with every function between two places, and few of them make a difference. */
+  async once(node: Node, deep: number, bound: Bound, { work, lookUp }: { readonly work: () => Promise<readonly Item[]>; readonly lookUp: (one: LookedUp) => Promise<LookedUp> }): Promise<readonly Item[]> {
+    const { answers, under } = this.question;
+    const all = getOr(getOr(answers, node, () => new Map<number, Map<Bound, Answer>>()), deep, () => new Map<Bound, Answer>());
+    const answer = all.get(bound) ?? await this.sameAnswer([...new Set(all.values())], bound, lookUp) ?? await this.worked(bound, work);
+    all.set(bound, all.get(bound) ?? answer);
+    under.at(-1)?.takes(answer);
+    return answer.found;
+  }
+  async worked<T>(bound: Bound, work: () => Promise<readonly T[]>): Promise<Answer<T>> {
+    const { under } = this.question;
+    const answer = new Answer<T>(bound);
+    under.push(answer);
+    answer.found = [...new Set(await work())];
+    under.pop();
+    // Where it came back to a place it went through itself, it does so for everybody.
+    for (const one of answer.cut) if (!this.on.has(one)) answer.cut.delete(one);
+    return answer;
+  }
+  private async sameAnswer(all: readonly Answer[], bound: Bound, lookUp: (one: LookedUp) => Promise<LookedUp>): Promise<Answer | undefined> {
+    for (const one of all) {
+      if (![...one.cut].every((each) => this.on.has(each))) continue;
+      let holds = true;
+      const answer = await this.worked(bound, async () => {
+        for (const each of one.lookedUp) holds &&= isSame(each, await lookUp(each));
+        return one.found;
+      });
+      for (const each of one.cut) answer.cut.add(each);
+      if (holds) return answer;
+    }
+    return undefined;
   }
   /** What the names of a function are bound to by one call is the same however often the call is met. */
-  bind(call: Node, called: Node, bound: Bound, work: () => Bound): Bound {
-    return getOr(getOr(getOr(this.asked.bounds, bound, () => new Map<Node, Map<Node, Bound>>()), call, () => new Map<Node, Bound>()), called, work);
+  bind(call: Node, called: Node, bound: Bound, own: () => ReadonlyMap<Node, readonly Handed[]>): Bound {
+    return getOr(getOr(getOr(this.question.bounds, bound, () => new Map<Node, Map<Node, Bound>>()), call, () => new Map<Node, Bound>()), called, () => new Bound(own(), bound));
   }
 }
 /** What each of some places gives, one after the other, so that each finds what the ones before it were answered. */
-async function gathered<T>(all: readonly T[], from: (one: T) => Promise<readonly From[]>): Promise<readonly From[]> {
-  const found: From[] = [];
+async function gathered<T, Found = Item>(all: readonly T[], from: (one: T) => Promise<readonly Found[]>): Promise<readonly Found[]> {
+  const found: Found[] = [];
   for (const one of all) found.push(...(await from(one)));
   return found;
 }
@@ -192,17 +334,55 @@ export class Flow {
   }
 
   /** The places an expression's value comes by. `deep` says how far inside what stands here the value is: a member of it is one deep. */
-  of(node: Node, deep = 0, bound: Bound = NONE, met = new Way()): Promise<readonly From[]> {
-    return met.once(node, deep, bound, () => this.worked(node, deep, bound, met));
+  async of(node: Node, deep = 0, met = new Way()): Promise<readonly From[]> {
+    // No call is known around what is asked about, so there is nothing one could hand over.
+    return (await this.inside(node, deep, NONE, met)).filter((one): one is From => !isGap(one));
+  }
+  /** The same within calls that are known, with a gap for each value one of them hands over. */
+  private inside(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
+    return met.once(node, deep, bound, {
+      work: () => this.worked(node, deep, bound, met),
+      lookUp: ({ name, gap }) => (gap === null ? Promise.resolve(this.valuesFor(name, bound, met)) : this.functionsIn(gap, bound, met)),
+    });
+  }
+  /** Whether a call on the way hands anything to a name. */
+  private valuesFor(name: Node, bound: Bound, met: Way): LookedUp {
+    const given = bound.get(name);
+    return met.lookedUp({ from: bound, name, gap: null, values: given === undefined ? null : given.length === 0 ? 0 : 1, functions: [] });
+  }
+  /** What fills a gap, by one value that is handed over. */
+  private async filled({ deep, within }: Gap, handed: Handed): Promise<readonly Item[]> {
+    return within.reduce(withoutMakers, await this.inside(handed.node, Math.max(deep + handed.deep, 0), handed.bound, handed.met));
+  }
+  /** What a function gives back to one call: the gaps the call fills are filled, and those of the calls around it stay. */
+  private async returned(all: readonly Item[], bound: Bound): Promise<readonly Item[]> {
+    return gathered(all, async (one) => {
+      const handed = isGap(one) ? bound.hands(one.name) : undefined;
+      return handed === undefined || !isGap(one) ? [one] : gathered(handed, (each) => this.filled(one, each));
+    });
+  }
+  /** The functions the calls on the way hand over where a gap is. */
+  private async functionsIn(gap: Gap, bound: Bound, met: Way): Promise<LookedUp> {
+    const all = getOr(met.question.functions, bound, () => new Map<Gap, LookedUp>());
+    const known = all.get(gap);
+    if (known !== undefined) return met.lookedUp(known);
+    const functions: Answer<Node>[] = [];
+    for (const one of bound.get(gap.name) ?? []) functions.push(await one.met.worked(one.bound, async () => this.functionsOf(await this.filled(gap, one), one.bound, one.met)));
+    const found: LookedUp = { from: bound, name: gap.name, gap, values: 1, functions };
+    all.set(gap, found);
+    return met.lookedUp(found);
+  }
+  private functionsOf(all: readonly Item[], bound: Bound, met: Way): Promise<readonly Node[]> {
+    return gathered(all, async (one) => (isGap(one) ? (await this.functionsIn(one, bound, met)).functions.flatMap(({ found }) => found) : [one.node, one.declared].filter(isFunction)));
   }
   /** The same for a value only some expressions may give: of an object that is written here, the other members are not followed. */
   ofOne(node: Node, deep: number, may: May): Promise<readonly From[]> {
-    return this.of(node, deep, NONE, new Way(may));
+    return this.of(node, deep, new Way(may));
   }
-  private async worked(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    const inside = (one: Node, more = 0): Promise<readonly From[]> => this.of(one, Math.max(deep + more, 0), bound, met);
-    const each = (all: readonly Node[], more = 0): Promise<readonly From[]> => gathered(all, (one) => inside(one, more));
-    const made: readonly From[] = [placed(node, "made")];
+  private async worked(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
+    const inside = (one: Node, more = 0): Promise<readonly Item[]> => this.inside(one, Math.max(deep + more, 0), bound, met);
+    const each = (all: readonly Node[], more = 0): Promise<readonly Item[]> => gathered(all, (one) => inside(one, more));
+    const made: readonly Item[] = [placed(node, "made")];
     const handsOn = handedOn(node);
     if (handsOn !== null) return each(handsOn);
     if (is.isAwaitExpression(node)) return inside(node.expression);
@@ -234,7 +414,7 @@ export class Flow {
   }
 
   /** What a promise that is made here is settled with: what its function hands to either of the two it is given. */
-  private async ofPromise(node: Node, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofPromise(node: Node, bound: Bound, met: Way): Promise<readonly Item[]> {
     const handed = is.isNewExpression(node) ? node.arguments?.[0] : undefined;
     if (handed === undefined) return [];
     const found: Node[] = [];
@@ -246,28 +426,26 @@ export class Flow {
       };
       visit(settles);
     }
-    return gathered(found, (one) => this.of(one, 0, bound, met));
+    return gathered(found, (one) => this.inside(one, 0, bound, met));
   }
 
   /** What stands behind a member of an object of the program's own: what it is declared with, what it is given later, and what a getter gives back. */
-  private async ofMember(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofMember(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
     if (met.has(node)) return [];
     const symbol = await this.tree.project.checker.getSymbolAtLocation(memberNamed(node) ?? node);
     const real = symbol === undefined ? undefined : await behind(this.tree.project, symbol);
     if (real === undefined || real.declarations.every(({ path }) => isRuntimes(path))) return [];
     const beyond = met.within(node);
-    const found: From[] = [];
+    const found: Item[] = [];
     for (const handle of real.declarations) {
       const one = await handle.resolve(this.tree.project);
       if (one === undefined) continue;
       if (is.isGetAccessorDeclaration(one) && isFunction(one)) found.push(...(await this.ofBody(one, deep, bound, beyond)));
-      else if ((is.isPropertyDeclaration(one) || is.isVariableDeclaration(one)) && one.initializer !== undefined) found.push(...(await this.of(one.initializer, deep, bound, beyond)));
-      else if (is.isShorthandPropertyAssignment(one)) found.push(...(await this.of(one.name, deep, bound, beyond)));
+      else if ((is.isPropertyDeclaration(one) || is.isVariableDeclaration(one)) && one.initializer !== undefined) found.push(...(await this.inside(one.initializer, deep, bound, beyond)));
+      else if (is.isShorthandPropertyAssignment(one)) found.push(...(await this.inside(one.name, deep, bound, beyond)));
       else if (isFunction(one)) found.push(placed(one, "made"));
     }
-    // What an object was made with is told by where it was made, and not by the name its maker had for it.
-    const isMakers = ({ declared }: From): boolean => declared !== undefined && is.isConstructorDeclaration(declared.parent) && !functionsOver(node).includes(declared.parent);
-    return [...found, ...(await this.ofLater(real, deep, bound, beyond))].filter((one) => !isMakers(one));
+    return withoutMakers([...found, ...(await this.ofLater(real, deep, bound, beyond))], withinOf(node));
   }
 
   /** What is put into a list, or added to a text, after it was made, by any name it goes by. */
@@ -278,12 +456,12 @@ export class Flow {
     return [...new Set(real.flatMap(({ id }) => later.get(id) ?? []).filter(({ deep }) => deep < 0).map(({ value }) => value))];
   }
 
-  private async ofLater(symbol: Named, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    return gathered(((await this.later()).get(symbol.id) ?? []).filter((one) => deep + one.deep >= 0), (one) => this.of(one.value, deep + one.deep, bound, met));
+  private async ofLater(symbol: Named, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
+    return gathered(((await this.later()).get(symbol.id) ?? []).filter((one) => deep + one.deep >= 0), (one) => this.inside(one.value, deep + one.deep, bound, met));
   }
 
   /** A name stands for what it was given, where it is declared and later, and it is a place by itself: whoever declared it may hold the value too. */
-  private async ofName(name: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofName(name: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
     const symbol = await standsFor(this.tree.project, name);
     const real = symbol === undefined ? undefined : await behind(this.tree.project, symbol);
     const handle = real?.valueDeclaration ?? real?.declarations[0];
@@ -299,24 +477,27 @@ export class Flow {
     // How deep in the patterns the name stands, and what each of them gives where there is nothing.
     let up: Node = declared;
     let depth = deep;
-    const found: From[] = [];
+    const found: Item[] = [];
     while (is.isBindingElement(up)) {
-      if (up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
+      if (up.initializer !== undefined) found.push(...(await this.inside(up.initializer, depth, bound, beyond)));
       // What is left over of a list or an object stands in a new one.
       if (up.dotDotDotToken !== undefined && depth === 0) return [placed(name, "name", declared), ...found, placed(up, "made"), ...(await this.ofLater(real, deep, bound, beyond))];
       depth += up.dotDotDotToken === undefined ? 1 : 0;
       up = up.parent.parent;
     }
-    const given = bound.get(up) ?? (await this.calledWith(up.parent))?.get(up)?.map((one): Handed => ({ node: one.value, bound, met: beyond, deep: one.deep }));
-    if (is.isParameterDeclaration(up) && given !== undefined) {
-      if (given.length === 0 && up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
-      for (const one of given) found.push(...(await this.of(one.node, Math.max(depth + one.deep, 0), one.bound, one.met)));
-      return [...found, ...(await this.ofLater(real, deep, bound, beyond))];
+    if (is.isParameterDeclaration(up)) {
+      const { values } = this.valuesFor(up, bound, met);
+      const given = values === null ? (await this.calledWith(up.parent))?.get(up) : undefined;
+      if (values !== null || given !== undefined) {
+        if ((values === 0 || given?.length === 0) && up.initializer !== undefined) found.push(...(await this.inside(up.initializer, depth, bound, beyond)));
+        found.push(...(given === undefined ? [gapFor(up, depth)] : await gathered(given, (one) => this.inside(one.value, Math.max(depth + one.deep, 0), bound, beyond))));
+        return [...found, ...(await this.ofLater(real, deep, bound, beyond))];
+      }
     }
     if (is.isVariableDeclaration(up)) {
       const loop = up.parent.parent;
-      if (up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
-      else if (is.isForOfStatement(loop)) found.push(...(await this.of(loop.expression, depth + 1, bound, beyond)));
+      if (up.initializer !== undefined) found.push(...(await this.inside(up.initializer, depth, bound, beyond)));
+      else if (is.isForOfStatement(loop)) found.push(...(await this.inside(loop.expression, depth + 1, bound, beyond)));
     }
     return [placed(name, "name", up), ...found, ...(await this.ofLater(real, deep, bound, beyond))];
   }
@@ -346,18 +527,16 @@ export class Flow {
     return found;
   }
 
-  private async ofThis(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private ofThis(node: Node, deep: number, bound: Bound, met: Way): readonly Item[] {
     // An arrow has no `this` of its own.
     const over = functionsOver(node).find((one) => !is.isArrowFunction(one));
-    const given = over === undefined ? undefined : bound.get(over);
-    if (given === undefined) return [placed(node, "name", over)];
-    return gathered(given, (one) => this.of(one.node, deep + one.deep, one.bound, one.met));
+    return [over === undefined || this.valuesFor(over, bound, met).values === null ? placed(node, "name", over) : gapFor(over, deep)];
   }
 
   /** The functions of the tree an expression may stand for. By its type most are none, and following those is most of the work there would be. */
   async functionsBehind(node: Node, bound: Bound = NONE, met = new Way()): Promise<readonly Node[]> {
     if (!(await this.isCallable(node)) || (await this.isRuntimesOwn(node))) return [];
-    return [...new Set((await this.of(node, 0, bound, met)).flatMap((one) => [one.node, one.declared]).filter(isFunction))];
+    return [...new Set(await this.functionsOf(await this.inside(node, 0, bound, met), bound, met))];
   }
 
   /** Whether an expression names a member of the runtime's that no function of the tree was ever given as: `all.values`. A function's own member, as `call`, stands for that function. */
@@ -386,11 +565,11 @@ export class Flow {
   }
 
   /** What a called function of the tree gives back. */
-  private async ofBody(called: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    return gathered(givenBack(called), (one) => this.of(one.value, Math.max(deep + one.deep, 0), bound, met));
+  private async ofBody(called: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
+    return gathered(givenBack(called), (one) => this.inside(one.value, Math.max(deep + one.deep, 0), bound, met));
   }
 
-  private async ofCall(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofCall(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
     if (!is.isCallExpression(node) && !is.isTaggedTemplateExpression(node)) return [];
     if (met.has(node)) return [];
     const beyond = met.within(node);
@@ -417,25 +596,28 @@ export class Flow {
     const isWaiting = name.startsWith("Promise");
     const given = [...object, ...values].map((one) => hand(one, isWaiting ? 0 : 1));
     return [
-      ...(functions.length === 0 || !MAPS.test(name) ? await gathered(held, (one) => this.of(one, more, bound, beyond)) : GATHERS.test(name) ? await gathered(values, (one) => this.of(one, deep, bound, beyond)) : []),
-      ...(await gathered(functions, (one) => {
-        const within = beyond.bind(node, one, bound, () => new Map([...bound, ...parametersOf(one).map((each): [Node, readonly Handed[]] => [each, given])]));
-        return this.ofBody(one, isWaiting || GATHERS.test(name) || FLATTENS.test(name) ? deep : Math.max(deep - 1, 0), within, beyond);
+      ...(functions.length === 0 || !MAPS.test(name) ? await gathered(held, (one) => this.inside(one, more, bound, beyond)) : GATHERS.test(name) ? await gathered(values, (one) => this.inside(one, deep, bound, beyond)) : []),
+      ...(await gathered(functions, async (one) => {
+        const within = beyond.bind(node, one, bound, () => new Map(parametersOf(one).map((each): [Node, readonly Handed[]] => [each, given])));
+        return this.returned(await this.ofBody(one, isWaiting || GATHERS.test(name) || FLATTENS.test(name) ? deep : Math.max(deep - 1, 0), within, beyond), within);
       })),
     ];
   }
 
   /** What a call of one of the tree's own functions gives back. Where the function cannot be found, its result is part of what it is known by. */
-  private async ofOwn(node: Node, callee: Node, args: readonly Later[], self: readonly Handed[], deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofOwn(node: Node, callee: Node, args: readonly Later[], self: readonly Handed[], deep: number, bound: Bound, met: Way): Promise<readonly Item[]> {
     const functions = await this.functionsBehind(callee, bound, met);
-    if (functions.length === 0) return this.of(callee, deep, bound, met);
-    // What is handed to a function inside another is told by all its calls together, or each way through them would be one to follow.
-    return gathered(functions, async (called) => this.ofBody(called, deep, (await this.calledWith(called)) !== null ? bound : met.bind(node, called, bound, () => {
-      const given = new Map(bound);
-      given.set(called, self);
-      for (const [one, all] of handedTo(called, args)) given.set(one, all.map(({ value, deep: more }) => ({ node: value, bound, met, deep: more })));
-      return given;
-    }), met));
+    if (functions.length === 0) return this.inside(callee, deep, bound, met);
+    return gathered(functions, async (called) => {
+      // What is handed to a function inside another is told by all its calls together, or each way through them would be one to follow.
+      if ((await this.calledWith(called)) !== null) return this.ofBody(called, deep, bound, met);
+      const within = met.bind(node, called, bound, () => {
+        const given = new Map([[called, self]]);
+        for (const [one, all] of handedTo(called, args)) given.set(one, all.map(({ value, deep: more }) => ({ node: value, bound, met, deep: more })));
+        return given;
+      });
+      return this.returned(await this.ofBody(called, deep, within, met), within);
+    });
   }
 
   /** What every name and every member of the program is given after it was declared, and what is put into it. */
