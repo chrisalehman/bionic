@@ -28,7 +28,7 @@ const NAMES: { readonly [Of in Facts["given-in-advance-not-recorded"]["what"]]: 
   "ruling": "the ruling", "permission": "the permission", "early-approval": "the approval in advance", "question": "the question for an approval in advance", "withdrawal": "the withdrawal",
 };
 const numbered = (number: number, what: string): string => (number === 0 ? `${what}, with no number to withdraw it by until it is asked for again` : `${number}. ${what}`);
-const waits = (tasks: readonly string[]): string => `${together(tasks)} ${tasks.length === 1 ? "waits" : "wait"}`;
+const covers = (tasks: readonly string[]): string => `It covers ${together(tasks)}.`;
 
 /** A task that waits for an approval the principal is asked for in advance. */
 interface WaitingTask {
@@ -52,7 +52,7 @@ export const wordings: Wordings<Facts> = {
   "permission-stands": ({ number, action, on }) =>
     `bionic: the principal's permission is recorded as number ${number}: ${action}, done to ${on}. A command that does this and nothing else, from the project's folder, goes on with no question, until the permission is withdrawn or the run is closed.`,
   "early-approval-was-given": ({ number, of, tasks }) =>
-    `bionic: the principal's yes to ${of} in advance is recorded as number ${number}. ${waits(tasks)} for it no more. A task that is added for it or changed after this is asked about again.`,
+    `bionic: the principal's yes to ${of} in advance is recorded as number ${number}. ${covers(tasks)} A task that is added for it or changed after this is asked about again.`,
   "given-in-advance-was-withdrawn": ({ number, what }) =>
     `bionic: number ${number} is withdrawn. ${what === "ruling" ? "The ruling binds nobody from here on." : what === "permission" ? "The principal is asked again each time." : "A task that waits for the approval and has not started waits for the principal again."}`,
   "given-in-advance-not-recorded": ({ what, fault }) => `bionic: it could not be made sure that ${NAMES[what]} was recorded: ${fault}. List what stands before you try again.`,
@@ -61,5 +61,5 @@ export const wordings: Wordings<Facts> = {
   "ruling-of-run": ({ number, given, words }) => `${numbered(number, "A ruling")}, given ${given}: ${words}`,
   "permission-of-run": ({ number, given, action, on, words }) => `${numbered(number, "A permission")}, given ${given}: ${action}, done to ${on}.${words === "" ? " The principal's words were not kept." : ` In the principal's words: ${words}`}`,
   "early-approval-of-run": ({ number, given, of, tasks, changed }) =>
-    `${numbered(number, "An approval in advance")}, given ${given}: ${of}.${tasks.length === 0 ? "" : changed.length === 0 ? ` It covers ${together(tasks)}.` : ` It covers no task now, for ${together(changed)} ${changed.length === 1 ? "was" : "were"} added or changed after it. The principal is asked again about ${together(tasks)}.`}`,
+    `${numbered(number, "An approval in advance")}, given ${given}: ${of}.${tasks.length === 0 ? "" : changed.length === 0 ? ` ${covers(tasks)}` : ` It covers no task now, for ${together(changed)} ${changed.length === 1 ? "was" : "were"} added or changed after it. The principal is asked again about ${together(tasks)}.`}`,
 };
