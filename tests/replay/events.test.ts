@@ -106,6 +106,14 @@ describe("EVENTS", () => {
     expect(timesIn({}).filter((time) => Math.abs(time - Date.now()) < 60_000)).toHaveLength(2);
   }, 120_000);
 
+  test("what the machine is busy with changes no answer: a heavy command finds the calm machine the shell was recorded on", async () => {
+    const typed = command("npm test");
+    const byAnAgent = { ...typed, input: { ...(typeof typed.input === "string" ? {} : typed.input), agent_id: "a1", agent_type: "general-purpose" } };
+    const full = planted({ "ts/system/load.ts": instead("  const free = process.platform", "  const free = 1 > 0 ? 0 : process.platform") });
+    const [found] = await replay({ recordings: recordingOf([[byAnAgent, "nothing"]]), plugin: full });
+    expect(found?.is === "same" ? found.ms < 15_000 : found).toBe(true);
+  }, 120_000);
+
   test("calls of one folder, one session and one environment are put to one core, and a core that gave no answer is put no other call", async () => {
     const forced = command("git push --force origin main");
     const elsewhere = { ...forced, env: { ...forced.env, ANOTHER: "1" } };
