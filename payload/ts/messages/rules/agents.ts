@@ -29,6 +29,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-skill-without-activation": notActivated,
   "no-page-without-activation": notActivated,
   "no-activation-without-folder": ({ folder }) => `bionic: ${folder} is no folder, so nothing was activated. Name the project's folder.`,
+  "activation-is-for-this-project": ({ folder, project }) => `bionic: ${folder} is of another project than this session, which was started in ${project}, so nothing was activated. Open a session there.`,
   "no-work-in-inactive-session": ({ session }) => `bionic: it is not active in this session (${session}), so nothing was done. Use ${MAIN} first.`,
 
   "no-tool-with-agents-not-told-apart": notToldApart,
