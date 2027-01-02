@@ -31,12 +31,13 @@ export function committed(folder: string, files: Readonly<Record<string, string>
   return git(folder, "rev-parse", "HEAD");
 }
 /** A world whose project is a repository of git's with one commit on `main`. The folder of bionic's is no part of it. */
-export function repositoryWorld(): World {
-  const one = world();
+export const repositoryWorld = (): World => inRepository(world());
+/** Makes the project of a world such a repository. What `beside` names is no part of it either. */
+export function inRepository(one: World, ...beside: readonly string[]): World {
   git(one.project, "init", "-q");
   git(one.project, "config", "user.name", "A Test");
   git(one.project, "config", "user.email", "test@example.invalid");
-  committed(one.project, { ".gitignore": ".bionic/\n.worktrees/\n" });
+  committed(one.project, { ".gitignore": [".bionic/", ".worktrees/", ...beside, ""].join("\n") });
   return one;
 }
 
