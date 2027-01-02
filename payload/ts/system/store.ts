@@ -8,9 +8,9 @@ import { type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
-import { makeFolder, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
+import { makeFolder, makeFolderAbove, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
 import { homeStore, locate, type NotOwned, protectedStore, protectedStoreInHome, type Spot, stateFolder } from "./owned.ts";
-import { codeOf, lookForGitFolder, resolved, standing, type Unread, whereThere } from "./paths.ts";
+import { codeOf, lookForGitFolder, resolved, type Unread, whereThere } from "./paths.ts";
 
 // ---- the three places
 
@@ -89,12 +89,14 @@ export function protectedStoreOf(project: Project): Result<OwningFolder<"protect
   return isInHome.value ? inHome : inGit;
 }
 
+const IGNORE = ".gitignore";
 /** What tells git to pass over the whole folder it stands in, and itself. */
 const PASS_OVER = "*\n";
 
 /**
  * Makes the three places where they are not there, each its owner's alone. Where the project had no folder of bionic's before, git is
- * told to pass over the new one. One that was there is the person's: who took that file away keeps the documents in git.
+ * told to pass over the new one, before anything else comes to stand in it: a start that was cut off is known by a folder that holds
+ * nothing but that file, whole or half written. Any other that was there is the person's: who took the file away keeps the documents in git.
  */
 export async function makeStore(project: Project): Promise<Result<Store, NotOwned | Unread | Unwritten>> {
   const trusted = protectedStoreOf(project);
@@ -104,14 +106,18 @@ export async function makeStore(project: Project): Promise<Result<Store, NotOwne
   const home = homeStore(project.claudeHome);
   if (!home.ok) return home;
   const bionics = dirname(state.value.path);
-  const before = standing(bionics);
-  if (!before.ok) return before;
+  const before = await whereThere(bionics, (path) => readdir(path));
+  // One that cannot be read holds what nobody here knows. Whether it takes a folder is told as that is made.
+  if (before.ok && (before.value ?? []).every((name) => name.startsWith(IGNORE))) {
+    const above = await makeFolderAbove({ owner: state.value, names: [] });
+    if (!above.ok) return above;
+    const hidden = await claim(join(bionics, IGNORE), PASS_OVER);
+    if (!hidden.ok) return hidden;
+  }
   for (const owner of [trusted.value, state.value, home.value]) {
     const made = await makeFolder({ owner, names: [] });
     if (!made.ok) return made;
   }
-  const hidden = before.value === null ? await claim(join(bionics, ".gitignore"), PASS_OVER) : succeeded("taken");
-  if (!hidden.ok) return hidden;
   return succeeded({ protected: trusted.value, state: state.value, home: home.value });
 }
 

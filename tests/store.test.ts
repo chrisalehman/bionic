@@ -413,10 +413,10 @@ describe("PLACES", () => {
   test("where the folder stood before, what it holds is the person's: a file of other words is left alone, and one that was taken away stays away", async () => {
     for (const text of ["docs/tmp\n", "", null]) {
       const project = world();
-      mkdirSync(join(project.folder, ".bionic"));
+      mkdirSync(join(project.folder, ".bionic/docs"), { recursive: true });
       if (text !== null) writeFileSync(ignoreOf(project), text);
       valueOf(await makeStore(project));
-      expect({ text, there: readdirSync(join(project.folder, ".bionic")).sort() }).toEqual({ text, there: [...(text === null ? [] : [".gitignore"]), "state"] });
+      expect({ text, there: readdirSync(join(project.folder, ".bionic")).sort() }).toEqual({ text, there: [...(text === null ? [] : [".gitignore"]), "docs", "state"] });
       if (text !== null) expect(readFileSync(ignoreOf(project), "utf8")).toBe(text);
     }
     // And made again it is left as it stands by then.
@@ -434,9 +434,19 @@ describe("PLACES", () => {
       expect([readFileSync(ignoreOf(project), "utf8"), readdirSync(join(project.folder, ".bionic")).sort(), processes.map(({ said }) => said)]).toEqual(["*\n", [".gitignore", "state"], processes.map(() => ["made"])]);
     }
   }, LONG);
-  test("where the file cannot be written it is said", async () => {
+  test("where the file cannot be written it is said, and no start after it takes the folder for the person's", async () => {
     const project = world();
     expect(onAFullDisk("makeStore", project)).toEqual({ ok: false, error: { path: ignoreOf(project), code: "EFBIG" } });
+    expect(readdirSync(join(project.folder, ".bionic"))).toEqual([]);
+    valueOf(await makeStore(project));
+    expect(readFileSync(ignoreOf(project), "utf8")).toBe("*\n");
+  });
+  test("a start that is cut off as it writes the file leaves it to the next one", async () => {
+    const project = world();
+    mkdirSync(join(project.folder, ".bionic"));
+    writeFileSync(`${ignoreOf(project)}.6f6c0d9e-1111-4222-8333-444455556666`, "");
+    valueOf(await makeStore(project));
+    expect(readFileSync(ignoreOf(project), "utf8")).toBe("*\n");
   });
 
   test("a project with no git folder has its protected store in the home store, under its key, its owner's alone", async () => {
