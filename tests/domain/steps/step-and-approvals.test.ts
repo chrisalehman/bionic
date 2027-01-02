@@ -4,9 +4,9 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { type Digest, digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
-import type { PlanHeader, Step } from "../../../payload/ts/domain/plan/types.ts";
+import type { PlanHeader, Step, Task } from "../../../payload/ts/domain/plan/types.ts";
 import type { GivenApproval } from "../../../payload/ts/domain/run/types.ts";
-import { approvalOf } from "../../../payload/ts/domain/steps/approvals.ts";
+import { approvalOf, approvalsWaitedFor, tasksWaitingFor, textOfTask } from "../../../payload/ts/domain/steps/approvals.ts";
 import { type AskedStep, type CommittingTask, environmentsIn, type HeldCommit, type PlacedCommit } from "../../../payload/ts/domain/steps/asked.ts";
 import * as on from "../../../payload/ts/domain/steps/approval-rules.ts";
 import * as of from "../../../payload/ts/domain/steps/condition-rules.ts";
@@ -70,6 +70,18 @@ describe("state-of-an-approval", () => {
     // The approval itself stands beside it, and a yes to another name is none to this one.
     expect(early([LATER], "deploy", [given("deploy", [DOC], true), given("deploy")])).toMatchObject({ is: "standing", given: { early: false } });
     expect(early([DOC], "deploy-web", [given("deploy", [DOC], true)])).toEqual(absent("deploy-web"));
+    // One that was given at its time and is of something else now is asked for again, whatever was said before its time.
+    expect(early([DOC], "deploy", [given("deploy", [DOC], true), given("deploy", [LATER])])).toMatchObject({ is: "out-of-date" });
+  });
+  test("what an early one is given for is what each task that waits is told to do and may write, and not its size or what it serves", () => {
+    const needs = (name: string): Task["needs"] => [{ on: "approval", name }];
+    const one: Task = { id: T1, step: 4, kind: "build", does: "deploy the database", needs: needs("deploy"), minutes: 30, serves: ["REQ-1"], files: [{ path: "deploy.sh", mergeable: false }], artifact: null, complexity: null };
+    for (const [member, more] of Object.entries({ id: { id: T2 }, step: { step: 5 }, kind: { kind: "test" }, does: { does: "drop it" }, needs: { needs: [...one.needs, { on: "task", task: T2 }] }, files: { files: [] } } )) {
+      expect([member, textOfTask(Object.assign({ ...one }, more)) === textOfTask(one)]).toEqual([member, false]);
+    }
+    expect(textOfTask({ ...one, minutes: 45, serves: [] })).toBe(textOfTask(one));
+    const tasks = new Map([[T1, one], [T2, { ...one, id: T2, needs: needs("deploy-web") }]]);
+    expect([tasksWaitingFor("deploy", { tasks }).map(({ id }) => id), tasksWaitingFor("dep", { tasks }), approvalsWaitedFor({ tasks })]).toEqual([[T1], [], ["deploy", "deploy-web"]]);
   });
   test("an early one never counts for what is asked each time, whatever the record holds", () => {
     for (const of of ["release", "plan", "amend", "merge", "push", "tag", "rewrite", "step2", "D1"]) expect(decide({ of, given: [given(of, [DOC], true)], now: [], waiting: [DOC] })).toEqual(absent(of));

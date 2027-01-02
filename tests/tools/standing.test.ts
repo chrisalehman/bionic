@@ -173,8 +173,8 @@ const wordsOf = ({ says }: ToolAnswer): readonly string[] => says.map((one: Said
 /** Stands for the reading of the prompt, which alone makes a direction of what was typed. */
 const isTheirs = (said: Pick<Way<"waiting-reply">, "how" | "reply" | "said">): said is Way<"waiting-reply"> => said.said !== "";
 /** What a typed yes to these names records: the reply of that name waited for it and was shown. */
-async function giving(both: TwoRuns, reply: string, names: readonly string[]): Promise<readonly [readonly string[], boolean]> {
-  const called = await calledIn(both);
+async function giving(both: TwoRuns, reply: string, names: readonly string[], more: Partial<Called> = {}): Promise<readonly [readonly string[], boolean]> {
+  const called = { ...await calledIn(both), ...more };
   const own = await openRunOf(called);
   if (!own.ok) throw new Error("no open run");
   const shown: RunEntry = { at: at(9), core: CORE, session: idOf("session", OF_PAYMENTS), call: null, override: null, entry: { kind: "reply-shown", reply: idOf("reply", reply) } };
@@ -234,6 +234,20 @@ describe("standing approve-early", () => {
     expect(given(both.where).map(({ of, documents, early: isEarly, number, direction }) => [of, documents.length, isEarly, String(number), direction.how])).toEqual([["deploy-db", 2, true, "standing-2", "waiting-reply"], ["deploy-web", 1, true, "standing-3", "waiting-reply"]]);
     const run = await runOf(idOf("run", PAYMENTS), await storeOf(both.where));
     expect([run?.questions, run?.approvals.map(({ of }) => of), run?.notCounted]).toEqual([[], ["deploy-db", "deploy-web"], []]);
+  });
+  test("where the record can be written no more, it says what was recorded before that, and what was not", async () => {
+    const wasGiven = [message("early-approval-was-given", { number: 1, of: "deploy-db", tasks: ["T6", "T8"] }), message("early-approval-was-given", { number: 2, of: "deploy-web", tasks: ["T7"] })];
+    for (const [entries, failed, says] of [[1, true, "that the approval in advance was recorded"], [2, false, "is answered, and could not be closed"]] as const) {
+      const both = withPlan();
+      await using claude = inSession(both.where, OF_PAYMENTS);
+      const { id } = await call(claude, "standing_approve-early", BOTH);
+      const file = keptAt(both.where, runRecord.place, { run: PAYMENTS });
+      let asked = 0;
+      const [words, isFailure] = await giving(both, id, BOTH.names, { clock: { ...clock, now: () => { if (asked++ === entries) chmodSync(file, 0o400); return clock.now(); } } });
+      chmodSync(file, 0o600);
+      expect([words.slice(0, entries), isFailure, given(both.where).length]).toEqual([wasGiven.slice(0, entries), failed, entries]);
+      expect([words.length, words[entries]?.includes(says)]).toEqual([entries + 1, true]);
+    }
   });
   test("where a task that waits changed, came or went since it was asked, the yes gives nothing, and where another task did it gives all", async () => {
     const isOfAnother = [[ruled("approval-is-of-what-was-put", { of: "deploy-db, deploy-web" })], true] as const;
@@ -319,6 +333,12 @@ describe("standing list", () => {
       await using claude = inDenver(where, OF_PAYMENTS);
       expect(await answer(claude, "standing_list")).toEqual(all);
     }
+  });
+  test("they stand in the order of their numbers, whatever each is, and an approval that was given at its time is none of them", async () => {
+    const { where } = twoRuns([permission(1), { ...early(9), of: "deploy-web", early: false, number: null }, early(2), ruling(3)]);
+    await using claude = inDenver(where, OF_PAYMENTS);
+    const [words] = await answer(claude, "standing_list");
+    expect(words.split("\n\n").map((line) => line.slice(0, 15))).toEqual(["1. A permission", "2. An approval ", "3. A ruling, gi"]);
   });
   test("of an early approval it says which tasks it covers, and that it covers none once one that waits was added or changed after it", async () => {
     const both = withPlan();
