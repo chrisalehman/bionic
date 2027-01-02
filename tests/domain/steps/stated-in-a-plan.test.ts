@@ -21,7 +21,7 @@ test("the approvals a plan waits for are those its tasks name, each once, and on
   expect(tasksWaitingFor("tools", found).map(({ id }) => String(id))).toEqual(["T1", "T2"]);
 });
 test("the text of a task changes with what it waits for, and not with its size", () => {
-  const textOf = (deps: string, size?: string) => textOfTask(tasksWaitingFor("tools", waiting(deps, size))[1] ?? tasksWaitingFor("tools", waiting(deps, size))[0]!);
+  const textOf = (deps: string, size?: string) => tasksWaitingFor("tools", waiting(deps, size)).map(textOfTask).at(-1);
   expect(textOf("approval:tools", "90")).toBe(textOf("approval:tools"));
   expect(textOf("approval:tools, T1")).not.toBe(textOf("approval:tools"));
 });
