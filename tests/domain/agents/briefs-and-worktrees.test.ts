@@ -171,11 +171,11 @@ describe("NAMED", () => {
   const PATH = ".bionic/state/runs/wave-1/b-T1/document.md";
   test("the first line that holds anything names the brief, under its label or without, in one pair of marks or none", () => {
     for (const line of [PATH, `Brief: ${PATH}`, `brief file:  \`${PATH}\`  `, `\`${PATH}\``, `/shop/${PATH}`, "Brief: briefs/T1.md"]) {
-      expect([line, briefNamedIn(`\n  \n${line}\nRead it whole.`)]).toEqual([line, line.includes("/shop") ? `/shop/${PATH}` : line.includes("briefs/") ? "briefs/T1.md" : PATH]);
+      expect([line, briefNamedIn({ raw: `\n  \n${line}\nRead it whole.` })]).toEqual([line, line.includes("/shop") ? `/shop/${PATH}` : line.includes("briefs/") ? "briefs/T1.md" : PATH]);
     }
   });
   test("any other first line names none, and a path further down is none", () => {
-    for (const text of ["", "Dig the pond.", `Read ${PATH} whole.`, `Dig the pond.\n${PATH}`, `${PATH}\` and`, "record/T1.md", "document.md", "notes/wave-1/b-T1/document.md", `Task: ${PATH}`]) expect([text, briefNamedIn(text)]).toEqual([text, null]);
+    for (const text of ["", "Dig the pond.", `Read ${PATH} whole.`, `Dig the pond.\n${PATH}`, `${PATH}\` and`, "record/T1.md", "document.md", "notes/wave-1/b-T1/document.md", `Task: ${PATH}`]) expect([text, briefNamedIn({ raw: text })]).toEqual([text, null]);
   });
 });
 

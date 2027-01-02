@@ -20,11 +20,11 @@ export const sessionOf = (session: SessionId, store: Store): Promise<SessionStat
 
 /**
  * The state of every other session of the project, in the order of their ids. Of one that could not be read whole it holds what could
- * be: a session that left a damaged record behind would otherwise hold up every other one for good. Whoever asks may be told of it.
+ * be: a session that left a damaged record behind would otherwise hold up every other one for good. Whoever asks may be told which it is.
  */
-export async function otherSessionsOf(session: SessionId, store: Store, unread: OnUnread = () => {}): Promise<readonly SessionState[]> {
+export async function otherSessionsOf(session: SessionId, store: Store, unread: (session: SessionId) => void = () => {}): Promise<readonly SessionState[]> {
   const ids = await idsKept(sessionRecord.place, store);
-  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, unread)));
+  return Promise.all(ids.filter((id) => id !== session).map((id) => stateOf(id, store, () => unread(id))));
 }
 
 /** The longest the system is waited for when it is asked which processes run. */

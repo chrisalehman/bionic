@@ -1,7 +1,7 @@
 // Who a task is started for: the role that does it, whether it takes the place of a writing agent, how many such places are free, and
 // which tasks of the order start now.
 import type { TaskId } from "../../core/ids.ts";
-import type { Role } from "../agents/types.ts";
+import type { AgentEntry, Role } from "../agents/types.ts";
 import { writesCode } from "../plan/files.ts";
 import { questionsOf, readersAt } from "../plan/readers.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
@@ -24,6 +24,9 @@ export function rolesOf(task: Task, rigor: Rigor | null): readonly Role[] {
 const LEAVE_A_RECORD: ReadonlySet<TaskKind> = new Set<TaskKind>(["verify", "walk", "review"]);
 /** Whether its agent takes a place among those that write. One that only looks and leaves a record takes none. */
 export const takesAPlace = (task: Task): boolean => !LEAVE_A_RECORD.has(task.kind) || writesCode(task);
+
+/** Of the tasks that were begun, those no agent was started for yet. Each gets its agent next, so its place is no longer free. */
+export const withoutAgentYet = (begun: readonly TaskId[], agents: readonly Pick<AgentEntry, "task">[]): readonly TaskId[] => begun.filter((task) => !agents.some((one) => one.task === task));
 
 /** How many agents that write may work at once, and who said so. */
 export type WritersAllowed = { readonly atMost: number; readonly by: "principal" | "scale" };

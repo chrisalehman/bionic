@@ -1,6 +1,5 @@
 // Admission control, as an operation asks it for a slot and ends slots in it. Every session on the machine writes to the one record, and
 // nobody waits for another: a request is added, and whether it is let in is read from its place among the entries.
-import { randomUUID } from "node:crypto";
 import { consult } from "../core/consult.ts";
 import { parseId, type ProcessIdentity } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
@@ -81,10 +80,10 @@ export const settledEntries = async (working: Working): Promise<readonly Admissi
 
 /** Work that asks for a slot: what it is, the cores it is to be promised, and the room that is decided on. */
 export type WorkAsking = Pick<SlotRequest, "work" | "cores" | "room">;
-/** Adds a request and gives its id. It holds its cores from here on until it is given back, also where it is not let in. */
+/** Adds a request and gives its id, which is that of the call the work comes with: one call asks for one slot. It holds its cores from here on until it is given back, also where it is not let in. */
 export async function requestSlot(asked: WorkAsking, working: Working): Promise<SlotRequest["request"]> {
-  const request = parseId("slot-request", randomUUID());
-  if (!request.ok) throw new Error("a fresh id is no id");
+  const request = parseId("slot-request", asked.work.call);
+  if (!request.ok) throw new Error(`the call ${asked.work.call} gives no id for a slot`);
   const { host } = await hostAndEntries(working);
   const fault = await added({ kind: "slot-requested", request: request.value, ...asked, harness: host }, working);
   if (fault !== null) throw new Error(`no slot was asked for: ${fault}`);
