@@ -45,7 +45,7 @@ describe("CALLER", () => {
     expect(ELEVEN.map((name) => lineOf(name).mayCall)).toEqual(["main-thread", "main-thread", ...Array.from({ length: 9 }, () => "orchestrator" as const)]);
     expect(ELEVEN.filter((name) => !AGENTS_NOT.includes(name))).toEqual([]);
     for (const name of ELEVEN.slice(2)) expect(turnedAway(name, "agent")).toContain("only the orchestrator of the run may call it, and this call is an agent's");
-    expect([AGENTS_NOT.length, SESSIONS_NOT.length]).toEqual([55 + 2 + 2, 55 + 2 + 4]);
+    expect([AGENTS_NOT.length, SESSIONS_NOT.length]).toEqual([54 + 3 + 2, 54 + 2 + 4]);
   });
 
   for (const [who, session, agent, not, by, run] of CALLERS) {

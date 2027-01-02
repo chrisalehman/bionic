@@ -145,8 +145,9 @@ describe("what a type lets through", () => {
 
   test("an agent's entry closes in a way the session's record has, and in no other", () => {
     type Closed = Extract<SessionEntry["entry"], { readonly kind: "agent-entry-closed" }>["how"];
-    const ways: Same<AgentState["is"], "starting" | "working" | Closed> = true;
-    expect(ways).toBe(true);
+    const ways: Same<AgentState["is"], "starting" | "working" | Exclude<Closed, "not-started">> = true;
+    const notStarted: Fits<"not-started", Closed> = true;
+    expect([ways, notStarted]).toEqual([true, true]);
   });
 
   test("what others read of a release and of a handoff has been through the masking", () => {

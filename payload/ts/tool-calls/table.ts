@@ -371,7 +371,7 @@ export const TABLE = {
   ),
   report_scorecard: reads("Sets what the run came to beside what its plan foretold.", { run }),
 
-  handoff_write: writes("orchestrator", "Writes the page another session goes on from.", {
+  handoff_write: writes("main-thread", "Writes the page another session goes on from.", {
     purpose: maybe(wordedText, "What the next session is for."),
     sections: needed(listOf(members({ heading, text: wordedText })), "What only this session knows, section by section."),
   }),

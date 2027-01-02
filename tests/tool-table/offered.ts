@@ -92,7 +92,7 @@ export const PAGE: string = [
   `- ${SUMS.orchestrator} may be called by ${MAY_CALL.orchestrator} alone, which is the main thread of the session that directs it.`,
   `- ${SUMS.orchestratorOrOwnAgent} may be called by ${MAY_CALL["orchestrator-or-own-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent"))}.`,
   `- ${SUMS.orchestratorOrAnyAgent} may be called by ${MAY_CALL["orchestrator-or-any-agent"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-any-agent"))}.`,
-  `- ${SUMS.mainThread} may be called by ${MAY_CALL["main-thread"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "main-thread"))}. They begin a run or take one up, and a session directs none until then.`,
+  `- ${SUMS.mainThread} may be called by ${MAY_CALL["main-thread"]}: ${listed(toolsThat(({ mayCall }) => mayCall === "main-thread"))}. Two of them begin a run or take one up, and a session directs none until then. The third writes a handoff, which a session does with a run or without one.`,
   `- ${SUMS.canDirect} can record your direction: an approval, a ruling or an instruction under your name. A call of one of these that would put something under your name asks you at the permission prompt, each time. A call of the same tool that would not is the orchestrator's own and asks you nothing.`,
   `- ${SUMS.anyoneReads - READS_OF_NO_RUN.length} of the ${SUMS.anyoneReads} that only read take a run's name, which may be left out. ${READS_OF_NO_RUN.length} take none: ${listed(READS_OF_NO_RUN)}.`,
   "",

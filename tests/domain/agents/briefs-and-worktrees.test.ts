@@ -6,7 +6,7 @@ import type { AgentId, SessionId, TaskId } from "../../../payload/ts/core/ids.ts
 import { succeeded } from "../../../payload/ts/core/result.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { Timestamp } from "../../../payload/ts/core/time.ts";
-import { filesIn, labelsTyped, readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
+import { briefNamedIn, filesIn, labelsTyped, readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import * as briefs from "../../../payload/ts/domain/agents/briefs.ts";
 import { deliveryOf, type ToJudge } from "../../../payload/ts/domain/agents/delivery.ts";
 import { rules } from "../../../payload/ts/domain/agents/rules.ts";
@@ -164,6 +164,18 @@ describe("BRIEF", () => {
     const started = (more: Partial<Parameters<typeof briefs.taskOfStart>[0]>) => briefs.taskOfStart({ brief: silent, name: "b-T1", plan: PLAN, ...more });
     expect([started({}), started({ brief }), started({ brief, name: "x" }), started({ brief: readBrief("Row: T2"), name: "x" })]).toEqual([T1, T1, T1, T2]);
     for (const more of [{ name: null }, { name: "x" }, { name: "b-a-T1", plan: planOf(T1, AT1) }, { brief: readBrief("Row: T9") }, { brief: readBrief("Row: T.1!") }, { plan: null }, { brief: proto }]) expect([more, started(more)]).toEqual([more, null]);
+  });
+});
+
+describe("NAMED", () => {
+  const PATH = ".bionic/state/runs/wave-1/b-T1/document.md";
+  test("the first line that holds anything names the brief, under its label or without, in one pair of marks or none", () => {
+    for (const line of [PATH, `Brief: ${PATH}`, `brief file:  \`${PATH}\`  `, `\`${PATH}\``, `/shop/${PATH}`, "Brief: briefs/T1.md"]) {
+      expect([line, briefNamedIn({ raw: `\n  \n${line}\nRead it whole.` })]).toEqual([line, line.includes("/shop") ? `/shop/${PATH}` : line.includes("briefs/") ? "briefs/T1.md" : PATH]);
+    }
+  });
+  test("any other first line names none, and a path further down is none", () => {
+    for (const text of ["", "Dig the pond.", `Read ${PATH} whole.`, `Dig the pond.\n${PATH}`, `${PATH}\` and`, "record/T1.md", "document.md", "notes/wave-1/b-T1/document.md", `Task: ${PATH}`]) expect([text, briefNamedIn({ raw: text })]).toEqual([text, null]);
   });
 });
 
@@ -345,6 +357,7 @@ describe("before an agent starts", () => {
       ["a brief made under another name", { ...start, name: "c-T1" }, { ...anothers, name: "c-T1", task: "T1" }, ["briefs/T1.md", "b-T1", "c-T1"]],
       ["one made for another task", { ...start, task: T2 }, { ...anothers, name: "b-T1", task: "T2" }, ["T1", "T2"]],
       ["one for an agent with no name", { ...start, name: null }, { ...anothers, name: "", task: "T1" }, ["no name"]],
+      ["one that names no task", { ...start, made: { ...start.made, task: null } }, { ...anothers, ofTask: "", name: "b-T1", task: "T1" }, ["no task", "T1"]],
     ], [["its own", start], ["its own, under a name that is of no one task", { ...start, task: null }], ["a changed one, which another rule answers", { ...start, name: "c-T1", found: other }], ["a start that names none", noTaskOf], ["a prototype", { ...start, isPrototype: true, name: "p1" }]]);
 
   const reuse = "searched 'pay' in lib · reused lib/pay.ts";

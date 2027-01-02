@@ -15,7 +15,7 @@ describe("ORCHESTRATOR", () => {
   test("another session's main thread is refused each tool of the orchestrator alone, and is served those that only read", async () => {
     const { where } = twoRuns();
     await using claude = inSession(where, ALONE);
-    expect([ORCHESTRATORS.length, READING.length]).toEqual([55, 32]);
+    expect([ORCHESTRATORS.length, READING.length]).toEqual([54, 32]);
     for (const name of ORCHESTRATORS) expect([name, (await before(claude, name, plainCall(name))).heard.reasons]).toEqual([name, [turnedAway(name, "another-session")]]);
     for (const name of READING) expect([name, (await before(claude, name, plainCall(name))).heard.decision]).toEqual([name, "none"]);
     expect(turnedAway("task_start", "another-session")).toBe("bionic: task_start did nothing, because only the orchestrator of the run may call it, and this session directs no open run.");
