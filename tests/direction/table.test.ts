@@ -28,7 +28,7 @@ const TOOLS: Readonly<Partial<Record<ToolName, readonly string[]>>> = {
   question_close: [],
   instruction_add: ["text, [byPrincipal]: needed"],
   instruction_withdraw: ["instruction, [byPrincipal]: needed"],
-  instruction_settle: ["instruction, home=task, ref, [byPrincipal]: needed", "instruction, home=requirement|carried, ref, [byPrincipal]: needed", "instruction, home=file, [byPrincipal]: needed"],
+  instruction_settle: ["instruction, home=task, ref, [byPrincipal]: needed", "instruction, home=requirement, ref, [byPrincipal]: needed", "instruction, home=carried, ref, [byPrincipal]: needed", "instruction, home=file, [byPrincipal]: needed"],
   standing_rule: [], standing_permit: [], standing_withdraw: [], task_drop: [],
   landing_withdraw: [], "landing_set-check": [],
   landing_manual: ["path, why, [byPrincipal]: needed", "path, why, [byPrincipal], tests, greenAt, log: needed"],
