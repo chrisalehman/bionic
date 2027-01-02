@@ -49,6 +49,8 @@ export interface OpenQuestion extends EntryOf<RunEntry | SessionEntry, "open-que
 
 /** A reply that was waited for. It counts once, and only where its sentence and its reply line were both found in front of the principal. */
 export interface WaitingReply extends EntryOf<RunEntry, "reply-awaited"> {
+  /** The one its question was put in. */
+  readonly session: SessionId;
   readonly shown: boolean;
   readonly used: ReplyUse | null;
 }

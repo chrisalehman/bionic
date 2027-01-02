@@ -110,7 +110,7 @@ interface Case {
   /** The entries that do not count, by their place. */
   readonly not?: Readonly<Record<number, NotCounted["why"]>>;
 }
-const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, shown: isShown, used: null }]]) });
+const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
 /** A decision as it was put last, with each time before. */
 const decided = (decision: Held | undefined, by: Held | null | undefined, ...earlier: readonly (readonly [Held | undefined, Held | null | undefined])[]): Gives =>
   ({ decisions: new Map([[D1, { ...decision, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
