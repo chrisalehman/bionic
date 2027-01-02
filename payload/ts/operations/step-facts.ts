@@ -6,7 +6,7 @@ import { isBlank } from "../core/text/blanks.ts";
 import { byBytes } from "../core/text/order.ts";
 import { isPutOff } from "../domain/close-out/put-off.ts";
 import { criterionState, evidenceIn, type NamedTest, type SaidOfCriterion, testInForce } from "../domain/evidence/criterion.ts";
-import { confirmsTheTest, questionState, type Reading, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
+import { confirmsTheTest, questionState, type Reading, readingsIn, type ReviewedQuestion, standingRefutations, wordOfTheEvidenceReview, wordOwed } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../domain/evidence/test-runs.ts";
 import type { Evidence, FullTestRun } from "../domain/evidence/types.ts";
 import { type Criterion as PlannedCriterion, criteriaOf, testNamedIn, testTypeIn } from "../domain/plan/criteria.ts";
@@ -29,11 +29,11 @@ import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { standing } from "../system/paths.ts";
 import { known } from "./checkout.ts";
-import { ask, askInTime } from "./git-answers.ts";
+import { ask, tipOfIntegration } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
-import { questionsReviewed } from "./reviews.ts";
-import { approvalsOf, branchOf, commandOf, fullTestRunsIn, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
+import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
+import { approvalsOf, branchOf, commandOf, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
 
 export interface AskedFacts extends RunUnderWay, AskedStep {
   /** What only a commit brings with it. Null where the run is to take the step. */
@@ -55,7 +55,8 @@ export async function planUnderWay({ run, begun }: Pick<RunUnderWay, "run" | "be
 }
 
 export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
-  const { run, begun, step, before, configuration, commit } = asked;
+  const { run, begun, step, before, commit } = asked;
+  const configuration = mustBeRead(asked.configuration);
   const main = begun.project;
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main });
   const { text, written, document, reading, plan } = await planUnderWay(asked);
@@ -148,31 +149,32 @@ async function newestWalk({ walks }: RunState): Promise<FactsOfAStep["newest"]> 
 }
 
 /** The last result of the project's own check at this very version, and otherwise whether one was made before. */
-function releaseCheckAt(head: Commit, command: string | null, { evidence }: RunState): FactsOfAStep["releaseCheck"] {
+function releaseCheckAt(head: Commit, command: string | null, run: RunState): FactsOfAStep["releaseCheck"] {
   if (command === null || isBlank(command)) return "none";
-  const made = evidence.filter(({ name }) => name === "release-check");
-  const here = made.findLast(({ commit }) => commit === head);
-  if (here === undefined) return made.some(({ value }) => value === "passed") ? "behind" : "not-run";
-  return here.value === "passed" ? "passed" : "failed";
+  const made = releaseChecksIn(run);
+  const here = made.get(head);
+  if (here === undefined) return [...made.values()].includes(true) ? "behind" : "not-run";
+  return here ? "passed" : "failed";
 }
 
 /** The worktrees of the run whose folders are still there. One whose task the plan does not have is no correction's, and is left behind as much as any. */
 async function standingWorktrees({ run, store }: RunUnderWay, { tasks }: Plan): Promise<FactsOfAStep["standing"]> {
   const all = await Promise.all((await idsKept(worktreeOwner.place, store)).map(async (worktree) => ({ worktree, last: (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1) })));
   return all.flatMap(({ worktree, last }) => {
-    if (last?.run !== run.run || !isThere(last.path)) return [];
+    // One that cannot be looked at is none that was taken away.
+    if (last?.run !== run.run || known(standing(last.path)) === null) return [];
     return [{ worktree, kind: (last.task === null ? undefined : tasks.get(last.task))?.kind ?? "build" }];
   });
 }
 
 // ---- the branch the release goes to
 
-/** Whether the branch holds the head, as it was last fetched where the project has an `origin`. */
+/** Whether the branch holds the head. */
 async function mergeOf({ main, head, integration }: { readonly main: string; readonly head: Commit; readonly integration: string | null }): Promise<FactsOfAStep["merge"]> {
   if (integration === null) return "no-branch";
-  const remote = await askInTime(COMMANDS.remoteAddress(main, { remote: "origin" }));
-  if (!remote.ok) return "not-known";
-  const tip = await ask(COMMANDS.commitAt(main, { name: `${remote.value === null ? "refs/heads" : "refs/remotes/origin"}/${integration}` }));
+  // A release is merged once it stands on the branch that everybody has. So where there is an `origin`, its branch alone says so: the local one
+  // may hold a merge that was never pushed.
+  const tip = await tipOfIntegration(main, { branch: integration, neverFetched: "not-known" });
   const isHeld = tip === null ? null : await ask(COMMANDS.isHeldBy(main, { commit: head, by: tip }));
   return isHeld === null ? "not-known" : isHeld ? "seen" : "not-seen";
 }
@@ -196,7 +198,7 @@ interface AskedCriteria {
 }
 type JudgedFacts = FactsOfAStep["evident"][number] & FactsOfAStep["judged"][number];
 async function judgedCriteria({ asked: { run, begun, step }, plan, criteria, questions, said, command, head, branch, isOfTheDesign, isSeen }: AskedCriteria): Promise<readonly JudgedFacts[]> {
-  const readings = questions.flatMap(({ links }) => links.flatMap((link): readonly Reading[] => (link.is === "reading" ? [link.reading] : []))).toSorted((one, other) => byBytes(one.at, other.at));
+  const readings = questions.flatMap(({ links }) => readingsIn(links)).toSorted((one, other) => byBytes(one.at, other.at));
   const line = questions[0]?.branch ?? [];
   const refuted = standingRefutations(readings, line);
   const tested = testedLike(head, branch.sinceTheBase, branch.base);

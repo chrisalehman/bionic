@@ -3,7 +3,7 @@
 import { parseId } from "../core/ids.ts";
 import { isRooted, nameIn, pathIn, unfolded } from "../core/text/paths.ts";
 import type { TaskWorktree } from "../domain/agents/types.ts";
-import type { noWriteIntoMemoryStore } from "../domain/permissions/places.ts";
+import { NOWHERE, type noWriteIntoMemoryStore } from "../domain/permissions/places.ts";
 import type { PushPlace } from "../domain/permissions/pushes.ts";
 import { type Configuration, readConfiguration } from "../formats/documents/configuration.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
@@ -13,8 +13,11 @@ import { COMMANDS, type GitCommand } from "../system/git.ts";
 import { namedFrom, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
-import { askInTime } from "./git-answers.ts";
+import { askOrThrow } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
+
+/** What a rule is asked about. */
+export type InputOf<Rule extends { readonly decide: (input: never) => unknown }> = Parameters<Rule["decide"]>[0];
 
 // ---- where a path leads
 
@@ -52,7 +55,7 @@ export async function ownerOf(path: string, store: Store): Promise<Pick<TaskWork
  * What is asked about Claude Code's memory folders of each place that is written. One of them may itself be a link, so the text of a path
  * counts beside where it leads.
  */
-export function memoryWritten(places: readonly Place[], claudeHome: string): readonly Parameters<typeof noWriteIntoMemoryStore.decide>[0][] {
+export function memoryWritten(places: readonly Place[], claudeHome: string): readonly InputOf<typeof noWriteIntoMemoryStore>[] {
   const projects = pathIn(claudeHome, "projects");
   const real = ledTo(projects);
   return [
@@ -61,21 +64,15 @@ export function memoryWritten(places: readonly Place[], claudeHome: string): rea
   ];
 }
 
-const NO_REPOSITORY: PushPlace = { branch: null, branches: new Set(), tags: new Set(), settings: [] };
 /** What git says of the folder a push runs in. Null where the text of the command names no one folder, or none is there. */
 export async function placeOfAPush(folder: string | null): Promise<PushPlace | null> {
   if (folder === null || known(standing(ledTo(folder)))?.isDirectory() !== true) return null;
+  // In a folder that is in no repository git refuses the push too.
+  const answered = <Gives>(command: GitCommand<Gives>): Promise<Gives | null> => askOrThrow(command, "where a push goes");
   const [branch, names, settings] = await Promise.all([answered(COMMANDS.branchAt(folder)), answered(COMMANDS.branchesAndTags(folder)), answered(COMMANDS.pushSettings(folder))]);
-  if (names === null) return NO_REPOSITORY;
+  if (names === null) return NOWHERE;
   const under = (start: string): ReadonlySet<string> => new Set(names.flatMap((name) => (name.startsWith(start) ? [name.slice(start.length)] : [])));
   return { branch, branches: under("refs/heads/"), tags: under("refs/tags/"), settings: settings ?? [] };
-}
-/** What git answered. Null where it refused, as in a folder that is in no repository: git then refuses the push too. */
-async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
-  const answer = await askInTime(command);
-  if (answer.ok) return answer.value;
-  if (answer.error.why === "refused") return null;
-  throw new Error(`git did not say where a push goes: ${answer.error.why}`);
 }
 
 // ---- the configuration as it stands

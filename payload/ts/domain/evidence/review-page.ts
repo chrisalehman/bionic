@@ -117,7 +117,8 @@ export interface ReviewPage {
 export const pageNotRead = (question: ReviewQuestion, commit: Id<"commit">): ReviewPage =>
   ({ question, result: "fail", scope: "piece", from: { written: commit, commit }, to: { written: commit, commit }, criterionResults: [], causes: [] });
 
-const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
+/** A word as the one of a list that it is. */
+export const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
 const isNumber = (words: string): boolean => /^[1-9]\d*$/.test(words);
 /** The criteria these lines say are refuted, each once. */
 const refutedIn = (parts: ReviewAsRead["parts"]): readonly string[] => [...new Set(parts.filter(({ name }) => name === "refutes").map(({ says }) => says))];

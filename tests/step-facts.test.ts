@@ -2,8 +2,8 @@
 // that are made of them. The rules on a step have tests of their own, so a case here says only what was read.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { conditionsOf, type FactsOfAStep } from "../payload/ts/domain/steps/conditions.ts";
@@ -158,6 +158,16 @@ describe("RECORD", () => {
     committed(one.project, { "README.md": "1" });
     expect((await factsOf(one)).releaseCheck).toBe("behind");
   }, LIMIT);
+  test("a configuration that nobody can read is none that says nothing: no step is judged by it, and one letter that cannot be read hides nothing of the rest", async () => {
+    const one = atWork({ configuration: "release-check: sh check.sh\n" });
+    const settings = join(one.project, ".bionic/config.yaml");
+    writeFileSync(settings, Buffer.concat([Buffer.from("# caf\xe9\n", "latin1"), Buffer.from("release-check: sh check.sh\n")]));
+    expect((await factsOf(one)).releaseCheck).toBe("not-run");
+    chmodSync(settings, 0);
+    await expect(factsOf(one)).rejects.toThrow("the configuration of the project cannot be read");
+    unlinkSync(settings);
+    expect((await factsOf(one)).releaseCheck).toBe("none");
+  }, LIMIT);
   test("an entry whose name or step is none of a run's is no evidence", async () => {
     const one = atWork({ run: [evidence("delivered", "yes", { step: 9 }), evidence("something", "yes"), evidence("cleanup", "yes", { step: 77 })] });
     expect((await factsOf(one)).evidence).toMatchObject([{ step: 9, name: "delivered", value: "yes" }]);
@@ -173,6 +183,10 @@ describe("RECORD", () => {
     expect((await factsOf(one)).standing).toEqual([]);
     put(record, own);
     expect((await factsOf(one)).standing).toHaveLength(1);
+    // Of one that cannot be looked at nobody knows whether it is gone.
+    const folder = dirname(path);
+    chmodSync(folder, 0);
+    try { await expect(factsOf(one)).rejects.toThrow("it cannot be told what stands at"); } finally { chmodSync(folder, 0o755); }
     git(one.project, "worktree", "remove", path);
     expect((await factsOf(one)).standing).toEqual([]);
   }, LIMIT);
