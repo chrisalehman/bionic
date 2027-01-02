@@ -12,7 +12,7 @@ import type { PlanHeader } from "../domain/plan/types.ts";
 import type { Configuration } from "../formats/documents/configuration.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
-import { type Commit, COMMANDS, type GitCommand, type NotAnswered } from "../system/git.ts";
+import { type Commit, COMMANDS, type GitCommand, type NotAnswered, REMOTE } from "../system/git.ts";
 import { locate, worktreesFolder } from "../system/owned.ts";
 import { holds } from "../system/paths.ts";
 import { ask, askInTime } from "./git-answers.ts";
@@ -75,7 +75,7 @@ export async function clearLandings(project: string, joined: readonly Commit[], 
 const UNFINISHED = "MERGE_HEAD";
 /** What the worktree of a landing holds. */
 export type StandsThere =
-  | { readonly is: "nothing" | "at-the-head" | "something-else" }
+  | { readonly is: "nothing" | "something-else" }
   | { readonly is: "merged"; readonly commit: Commit }
   | { readonly is: "unfinished"; readonly left: MergeStatus; readonly of: { readonly base: Commit; readonly joins: Commit } };
 interface ToJoin {
@@ -98,7 +98,6 @@ export async function standsAt({ folder, isThere }: LandingPlace, { project, hea
     const conflicts = status.value.flatMap(({ path, state }) => (state === "conflict" ? [{ path, madeBy: generated.find(({ file }) => file === path)?.command ?? null }] : []));
     return succeeded({ is: "unfinished", left: { underWay: true, conflicts }, of: { base: commit, joins: joins.value } });
   }
-  if (commit === head) return succeeded({ is: "at-the-head" });
   const joined = commit === null ? succeeded(null) : await joinedBy(project, { commit, base: head });
   if (!joined.ok) return joined;
   return succeeded(commit !== null && joined.value === ready ? { is: "merged", commit } : { is: "something-else" });
@@ -168,14 +167,12 @@ export const headOfBranch = async (project: string, branch: string | null): Prom
 /** The folders that have a branch checked out. Null where git does not say. */
 export const checkoutsOf = async (project: string, branch: string): Promise<readonly string[] | null> => (await ask(COMMANDS.worktrees(project)))?.filter((one) => one.branch === branch).map(({ path }) => path) ?? null;
 
-/** The name git gives the code host of a project. */
-export const CODE_HOST = "origin";
 /**
  * The branch here and at the code host, as git saw that one last: every push and every fetch has git note where it stands, so nobody is
  * asked over the network. Null where the project has no code host.
  */
 export async function copyAtTheCodeHost(project: string, { branch, here, readAt }: Omit<CodeHostCopy, "there">): Promise<CodeHostCopy | "not-read" | null> {
-  const [address, there] = await Promise.all([askInTime(COMMANDS.remoteAddress(project, { remote: CODE_HOST })), askInTime(COMMANDS.commitAt(project, { name: `refs/remotes/${CODE_HOST}/${branch}` }))]);
+  const [address, there] = await Promise.all([askInTime(COMMANDS.remoteAddress(project, { remote: REMOTE })), askInTime(COMMANDS.commitAt(project, { name: `refs/remotes/${REMOTE}/${branch}` }))]);
   if (!address.ok || !there.ok) return "not-read";
   return address.value === null ? null : { branch, here, there: there.value, readAt };
 }

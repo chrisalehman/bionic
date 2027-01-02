@@ -710,6 +710,12 @@ describe("LIST", () => {
     git(landing, "add", "brought.txt");
     expect(await ask(COMMANDS.changedSinceTheMerge(landing))).toEqual(succeeded(["a.txt", "brought.txt"]));
     expect(await ask(COMMANDS.status(landing))).toMatchObject({ value: expect.arrayContaining([{ path: "new.txt", state: "untracked" }]) });
+    // A file that was given another name is told by both, and each is named from the top, whichever folder is asked and whatever is set.
+    git(landing, "mv", "kept.txt", "moved.txt");
+    git(clone, "config", "diff.relative", "true");
+    git(clone, "config", "diff.renames", "true");
+    mkdirSync(join(landing, "below"));
+    for (const where of [landing, join(landing, "below")]) expect(await ask(COMMANDS.changedSinceTheMerge(where))).toEqual(succeeded(["a.txt", "brought.txt", "kept.txt", "moved.txt"]));
   }, LIMIT);
 
   test("every commit of a branch is listed with those a merge brought, where the commits by first parents leave these out", async () => {

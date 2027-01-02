@@ -2,7 +2,7 @@
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readdirSync, readFileSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
@@ -520,6 +520,22 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
     expect(preparedOf(one)).toMatchObject({ task: T2, base: commit });
   }, LIMIT);
 
+  test("with a task that is withdrawn goes the folder of its own landing, and not the one of another's", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN], worktrees: { ...POND, ...WALK }, then: second });
+    const withdraw = (claude: ClaudeCode) => call(claude, "landing_withdraw", { task: "T1" });
+    const folders = ["T1-pond", "T2-walk"].map((worktree) => madeAt(one, headOf(one.project), headOf(treeOf(one, worktree))));
+    const stand = (): readonly boolean[] => folders.map(existsSync);
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(stand()).toEqual([true, false]);
+    await withdraw(claude);
+    await call(claude, SUBMIT, { task: "T2" });
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(stand()).toEqual([false, true]);
+    expect((await withdraw(claude)).result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: ["T2"], left: [], isLeftKnown: true } })));
+    expect(stand()).toEqual([false, true]);
+  }, LIMIT);
+
   test("a landing whose head moved after its check changes nothing and is decided again on the new head", async () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
     const { project } = one;
@@ -599,6 +615,14 @@ describe("SUBMIT, WHERE A MERGE STOPS ON GENERATED FILES", () => {
     expect(result).toEqual(did(landedWith(headOf(one.project))));
     expect(git(one.project, "log", "-1", "--format=%P")).toBe(ends.join(" "));
     expect(readFileSync(join(one.project, "list.txt"), "utf8")).toBe("a\nc\n");
+  }, LIMIT);
+
+  test("a task that is withdrawn there takes the merge that waits with it", async () => {
+    const one = bothChanged();
+    await using claude = open(one);
+    const folder = await stopped(claude, one);
+    expect((await call(claude, "landing_withdraw", { task: "T1" })).result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: [], left: [], isLeftKnown: true } })));
+    expect(existsSync(folder)).toBe(false);
   }, LIMIT);
 
   const LEFT: Readonly<Record<string, { readonly leaves: (folder: string) => void; readonly says: (folder: string) => Said }>> = {
@@ -820,6 +844,18 @@ describe("WHAT GIT DOES NOT SAY", () => {
     kept(one);
     expect(await joinedBy(project, { commit: merge, base: commit })).toMatchObject({ ok: false });
     expect(await clearLandings(project, [joins], null)).toBe(null);
+  }, LIMIT);
+
+  test("a configuration that nobody can read is none without a check: nothing lands by it, and the same call goes on once it can be read", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const [settings, head] = [join(one.project, ".bionic/config.yaml"), headOf(one.project)];
+    await using claude = open(one);
+    chmodSync(settings, 0);
+    const unread = { failed: true, text: says({ message: "landing-configuration-not-read", facts: { file: settings } }) };
+    for (const [tool, given] of [[SUBMIT, { task: "T1" }], ["landing_manual", { path: ".worktrees/T1-pond", why: "its agent is gone" }], ["landing_set-check", {}]] as const) expect([tool, (await call(claude, tool, given)).result]).toEqual([tool, unread]);
+    expect([headOf(one.project), landingsOf(one)]).toEqual([head, []]);
+    chmodSync(settings, 0o644);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(ruleSays(notChecked(one, "no-run", headOf(treeOf(one))))));
   }, LIMIT);
 
   test("a landing that passed its check is neither lost nor landed while git cannot be asked, and lands by the same call after", async () => {

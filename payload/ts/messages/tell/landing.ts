@@ -17,6 +17,7 @@ const RECORDED: { readonly [Kind in RecordedByALanding]: (task: string) => strin
 };
 export type Facts = {
   readonly "landing-git-not-answered": FaultOfGit;
+  readonly "landing-configuration-not-read": { readonly file: string };
   /** The task is empty where the entry is of none. */
   readonly "landing-not-recorded": { readonly kind: RecordedByALanding; readonly task: string; readonly why: string };
   /** The tasks that wait still, and the folders it was made in that could not be removed, where it is known which there are. */
@@ -34,6 +35,7 @@ const staying = (left: readonly string[], isLeftKnown: boolean): string =>
 
 export const wordings: Wordings<Facts> = {
   "landing-git-not-answered": (git) => `bionic: nothing was landed or changed, because ${faultInWords(git)}.`,
+  "landing-configuration-not-read": ({ file }) => `bionic: nothing was landed or changed, because the project's configuration, ${file}, cannot be read, so whether a landing needs a check is not known. Make this call again once it can be read.`,
   "landing-not-recorded": ({ kind, task, why }) => `bionic: ${RECORDED[kind](task)} could not be written into the run's record: ${why}. Mend the cause and make this call again.`,
   "landing-landed": ({ task, branch, commit, how, queue, left, isLeftKnown }) =>
     `bionic: ${task} landed${how === "by-hand" ? " by hand" : ""}: ${branch} holds it with the commit ${short(commit)}. Its own worktree stays until it is removed. ${waiting(queue)}${staying(left, isLeftKnown)}`,

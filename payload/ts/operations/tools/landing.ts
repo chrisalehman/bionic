@@ -48,7 +48,7 @@ import { readConfiguration } from "../../formats/documents/configuration.ts";
 import { type RunEntry, runRecord } from "../../formats/records/run-record.ts";
 import type { FactsByMessage } from "../../messages/message.ts";
 import { readAnyText } from "../../system/files.ts";
-import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
+import { type Commit, COMMANDS, type NotAnswered, REMOTE } from "../../system/git.ts";
 import { holds } from "../../system/paths.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
@@ -60,10 +60,11 @@ import {
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
-  askOfKept, changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, CODE_HOST, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
+  askOfKept, changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
+import { CONFIGURATION } from "../run-read.ts";
 import { addToRun, openRunOf } from "../runs.ts";
 
 type Entry = RunEntry["entry"];
@@ -85,11 +86,18 @@ interface Settled {
   readonly at: AtWork;
   readonly landed: readonly Landed[];
 }
-/** What every one of these tools does first. Where there is no run to go on with, it gives what the tool answers. */
-async function runOfTheCall(called: Called): Promise<Settled | { readonly answer: ToolAnswer }> {
+/** A configuration nobody can read would count as one without a check, and everything would land by it. */
+async function atWorkNow(called: Called): Promise<{ readonly at: AtWork } | { readonly answer: ToolAnswer }> {
   const own = await openRunOf(called);
   if (!own.ok) return { answer: own.error };
   const at = await atWork(own.value.run, called);
+  return at.under.configuration.isRead ? { at } : { answer: not({ message: "landing-configuration-not-read", facts: { file: pathIn(at.under.begun.project, CONFIGURATION) } }) };
+}
+/** What every one of these tools does first. Where there is no run to go on with, it gives what the tool answers. */
+async function runOfTheCall(called: Called): Promise<Settled | { readonly answer: ToolAnswer }> {
+  const own = await atWorkNow(called);
+  if ("answer" in own) return own;
+  const { at } = own;
   const held = await heldWithNoEntry(at);
   if (!held.ok) return { answer: byGit(held.error) };
   const landed = held.value;
@@ -98,8 +106,8 @@ async function runOfTheCall(called: Called): Promise<Settled | { readonly answer
     const fault = await added(at.under.run, entry, called);
     if (fault !== null) return { answer: fault };
   }
-  const now = await openRunOf(called);
-  return now.ok ? { at: await atWork(now.value.run, called), landed } : { answer: now.error };
+  const now = await atWorkNow(called);
+  return "answer" in now ? now : { ...now, landed };
 }
 /** The entries the run lacks of the work its working branch holds: of each landing whose move has none, or else of what somebody brought there with git. */
 async function heldWithNoEntry(at: AtWork): Promise<Result<readonly Landed[], NotAnswered>> {
@@ -571,7 +579,7 @@ async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, c
   const copy = followed.head === null ? null : await copyAtTheCodeHost(project, { branch, here: followed.head, readAt: called.clock.now() });
   return did(
     { message: "landing-landed", facts: { task, branch, commit, how, queue: landingQueueOf(run).map((one) => one.task), ...left } },
-    ...consult(PUSH, { copy: copy === "not-read" ? null : copy, remote: CODE_HOST }, openedIn(PUSH, called), "never"),
+    ...consult(PUSH, { copy: copy === "not-read" ? null : copy, remote: REMOTE }, openedIn(PUSH, called), "never"),
     // What is owed of the timed tests nobody reads yet, so none is told of.
     ...consult(TESTS, { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, openedIn(TESTS, called), "never"),
   );
