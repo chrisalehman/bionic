@@ -266,7 +266,7 @@ describe(commandOfATasksTestRun.name, () => {
   const files = ["src/pond.ts", "tests/pond.test.sh", "tests/deep/well.test.sh", "src/pond.test.ts", "tests/edge.test.ts", "tests/*.test.sh"];
   const NONE = { files, named: null, testCommand: null, runsTheseAlone: false };
   test("takes the test files the task names and no other path, each once", () => {
-    expect(decide({ ...NONE, files: [...files, ...files], named: ["*.test.ts"], testCommand: "bun test" }).tests).toEqual(files.slice(1, 5));
+    expect(decide({ ...NONE, files: [...files, ...files], named: ["walks/*", "*.test.ts"], testCommand: "bun test" }).tests).toEqual(files.slice(1, 5));
     expect(decide({ ...NONE, files: ["src/pond.ts"] })).toEqual({ command: null, tests: [] });
   });
   test("gives the runner all it takes in one call, by their names, and every other shell test a shell of its own", () =>

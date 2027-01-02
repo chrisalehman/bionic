@@ -3,7 +3,7 @@
 import type { Id } from "../../core/ids.ts";
 import { isUnder } from "../../core/text/paths.ts";
 import type { CommitsSince } from "../evidence/test-runs.ts";
-import { matching } from "../plan/files.ts";
+import { isPattern, matching } from "../plan/files.ts";
 import type { Task } from "../plan/types.ts";
 
 /** What of a project is prose, beside what always is. */
@@ -14,12 +14,11 @@ export interface ProseOfProject {
   readonly stated: readonly string[];
 }
 const ALWAYS = ["CHANGELOG.md", "README.md", "CLAUDE.md", ".bionic/*", ".claude/rules/*", "tests/timing.tsv"];
-const MARK = /[*?]/;
 
 /** Each path is from the top of the repository. */
 export function isProse(path: string, { documents, stated }: ProseOfProject): boolean {
   const entries = [...ALWAYS, `${(documents ?? "docs").replace(/^\.\//, "").replace(/\/+$/, "")}/`, ...stated];
-  return entries.some((entry) => (entry.endsWith("/") ? isUnder(entry, path) : path === entry || (MARK.test(entry) && matching(entry).test(path))));
+  return entries.some((entry) => (entry.endsWith("/") ? isUnder(entry, path) : path === entry || (isPattern(entry) && matching(entry).test(path))));
 }
 
 /** The documents a release writes: the list of changes, the plugin's version and sums, a command's page and a decision record. */

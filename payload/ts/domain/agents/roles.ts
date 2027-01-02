@@ -17,6 +17,9 @@ export function roleOf(agentType: string | null): Role | null {
   return isRole(name) ? name : null;
 }
 
+/** The type the harness gives an agent of a role. */
+export const agentTypeOf = (role: Role): string => `${PREFIX}${role}`;
+
 /** Agents of the harness's own that change no file. */
 const OTHER_READERS = ["Explore", "Plan"];
 /** The types an agent may start: those of agents that change no file. */

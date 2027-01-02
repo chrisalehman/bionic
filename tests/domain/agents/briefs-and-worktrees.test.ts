@@ -542,6 +542,13 @@ describe("whose a worktree is", () => {
   }
   rule(worktrees.noChangeToWhatIsNoWorktree, wordings["no-change-to-what-is-no-worktree"],
     [["a change to what is not there", { given: "x", found: "nothing" }, { given: "x", found: "nothing" }, ["x", "nothing stands"]], ["one to another folder, the main checkout among them", { given: "/shop", found: "no-worktree" }, { given: "/shop", found: "no-worktree" }, ["/shop", "no worktree"]]], [["one to a worktree", { given: "T1", found: "worktree" }]]);
+  const [RUN, OTHER] = [idOf("run", "pay"), idOf("run", "refunds")];
+  rule(worktrees.noChangeToWorktreeOfAnotherRun, wordings["no-change-to-worktree-of-another-run"],
+    [
+      ["a change to one that was made for another run", { worktree: "/shop/.worktrees/T1", madeFor: OTHER, run: RUN }, { worktree: "/shop/.worktrees/T1", madeFor: "refunds", run: "pay" }, ["/shop/.worktrees/T1", "was made for the run refunds", "belongs to the run pay", "the session that directs refunds"]],
+      ["one to a worktree that was made by hand", { worktree: "/my shop/T1", madeFor: null, run: RUN }, { worktree: "/my shop/T1", madeFor: "", run: "pay" }, ["bionic did not make", "whose work", "git worktree remove '/my shop/T1'"]],
+    ],
+    [["one to a worktree of the run", { worktree: "/shop/.worktrees/T1", madeFor: RUN, run: RUN }]]);
 });
 
 describe("removing and landing a worktree", () => {
@@ -602,7 +609,7 @@ describe("PLACES", () => {
   });
 
   /** Rules 2.16.0 has no place for, each with the criterion that asks for it. */
-  const WITHOUT_A_PLACE: Readonly<Record<string, string>> = { "no-write-in-anothers-worktree": "AC-22.3", "no-command-in-anothers-worktree": "AC-22.3" };
+  const WITHOUT_A_PLACE: Readonly<Record<string, string>> = { "no-write-in-anothers-worktree": "AC-22.3", "no-command-in-anothers-worktree": "AC-22.3", "no-change-to-worktree-of-another-run": "AC-22.3" };
   /** A rule whose places stand in the list of another module, which decides with it. */
   const IN_ANOTHER_LIST: Readonly<Record<string, { readonly module: List; readonly places: readonly string[] }>> = {
     "no-start-where-nothing-can-be-written": { module: "admission", places: ["hooks/preflight-probe.sh 333", "payload/scripts/lib/dispatch.sh 68", "payload/scripts/lib/dispatch.sh 78"] },

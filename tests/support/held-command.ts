@@ -23,7 +23,7 @@ const loads = (seconds: number) => ({
   ...MEASURES_NOTHING_ITSELF,
   "ts/system/load.ts": (text: string): string => [
     (of: string): string => of.replace(/(?<=\nconst BETWEEN = )\d+(?=;\n)/, String(seconds)),
-    instead("import { statfs }", "import { appendFile, statfs }"),
+    instead(" statfs }", " statfs, appendFile }"),
     instead("  const began = clock.passed();\n", `  const began = clock.passed();\n  await appendFile(\`\${process.env["CLAUDE_CONFIG_DIR"]}/${MEASURED}\`, "one\\n");\n`),
     instead("const cores = Number((", "const cores = 0.1 + 0 * Number(("),
   ].reduce((changed, change) => change(changed), text),

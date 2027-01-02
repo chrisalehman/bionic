@@ -2,8 +2,8 @@
 import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/landing/rules.ts";
+import { tasksOfPlan } from "../tasks-of-plan.ts";
 import type { Wordings } from "../wording.ts";
-import { tasksOfPlan } from "./agents.ts";
 
 type Facts = FactsIn<typeof rules>;
 

@@ -8,7 +8,7 @@ import { type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
-import { makeFolder, makeFolderAbove, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
+import { makeFolder, makeFolderAbove, OWNERS_FILE, readAnyText, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
 import { homeStore, locate, type NotOwned, protectedStore, protectedStoreInHome, type Spot, stateFolder } from "./owned.ts";
 import { codeOf, lookForGitFolder, resolved, type Unread, whereThere } from "./paths.ts";
 
@@ -142,7 +142,10 @@ export async function putEntry(at: OwnedPath, line: string): Promise<Result<"add
   const { path, facts } = place.value;
   if (facts?.isFile() === false) return failed({ path, code: "not-a-file" });
   const bytes = Buffer.from(`\n${line}`);
-  if (bytes.length - 2 > LONGEST_ENTRY) return failed({ path, code: "too-long" });
+  return bytes.length - 2 > LONGEST_ENTRY ? failed({ path, code: "too-long" }) : append(path, bytes);
+}
+/** One write at a file's end. */
+async function append(path: string, bytes: Uint8Array): Promise<Result<"added", Unwritten>> {
   try {
     const record = await open(path, AT_THE_END, OWNERS_FILE);
     try {
@@ -173,6 +176,20 @@ async function claim(path: string, content: string | Uint8Array): Promise<Result
     const code = codeOf(error);
     return code === "EEXIST" ? succeeded("taken") : failed({ path, code });
   }
+}
+
+/**
+ * Tells git to pass over the folder the worktrees stand in, by its path from the top of the project. It is one line more in the list the
+ * repository keeps for itself, which is the person's: nothing that stands there is changed, and where the line is there already nothing
+ * is added.
+ */
+export async function passOverWorktrees(gitFolder: string, folder: string): Promise<Result<"added" | "there", Unread | Unwritten>> {
+  const path = join(gitFolder, "info/exclude");
+  const list = await readAnyText(path);
+  if (!list.ok) return list;
+  // git reads some signs in a line as a pattern, and a path is none.
+  const line = `/${folder.replace(/[\\[\]*? ]/g, "\\$&")}/`;
+  return list.value?.split(/\r?\n/).includes(line) === true ? succeeded("there") : append(path, Buffer.from(`\n${line}\n`));
 }
 
 /** Puts a file in place whole, over the one that is there. Only for a file with one kind of writer: of two who read it and then replace it, one would undo the other. */
