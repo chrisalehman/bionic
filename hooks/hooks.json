@@ -266,6 +266,7 @@
             "tool": "prompt-submitted",
             "input": {
               "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
               "cwd": "${cwd}",
               "prompt": "${prompt}"
             },

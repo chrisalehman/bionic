@@ -10,7 +10,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { type Diagnosis, type NextForAReview, reviewLoop } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { HeadState } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
-  actionStandsToBeAcknowledged, factsOf, type FoundMessage, movedAt, type NewsAndActions, newsAndActions, newsAndActionsRules, type PlannedWork, type Seen, type SeenTask, turnEndsWithNothingDue,
+  actionIsToldAtAPrompt, actionStandsToBeAcknowledged, factsOf, type FoundMessage, movedAt, type NewsAndActions, newsAndActions, newsAndActionsRules, type PlannedWork, promptIsToldWhatStands, type Seen, type SeenTask, turnEndsWithNothingDue,
 } from "../../../payload/ts/domain/monitor/news-and-actions.ts";
 import { rules } from "../../../payload/ts/domain/monitor/rules.ts";
 import type { WeighedAction } from "../../../payload/ts/domain/monitor/turn-and-notice.ts";
@@ -565,6 +565,31 @@ describe("the turn-end rules hold a turn while an action is due", () => {
   });
 });
 
+// ---- what a prompt is told
+
+describe(actionIsToldAtAPrompt.name, () => {
+  tried.add(actionIsToldAtAPrompt.name);
+  const toldBefore = (...seconds: readonly number[]) => seconds.map((second): { readonly at: Timestamp; readonly action: string; readonly about: string } => ({ at: ago(second), action: "ready-task-is-started", about: "T1" }));
+  const decide = (action: ReturnType<typeof actionDue>, told: ReturnType<typeof toldBefore> = []): boolean => actionIsToldAtAPrompt.decide({ now: NOW, action, told });
+  test("an action that no turn was told of is told at once, also before an idle session would be started for it, and also where a question holds it", () => {
+    expect([decide(actionDue(5)), decide(actionDue(-50)), decide(actionDue(5, "ready-task-is-started", true))]).toEqual([true, true, true]);
+  });
+  test("one that a turn was told of is told again from its next moment on, and not before", () => {
+    expect([decide(actionDue(0), toldBefore(40)), decide(actionDue(-1), toldBefore(40))]).toEqual([true, false]);
+  });
+  test("one that a question holds is told once", () => expect(decide(actionDue(5, "ready-task-is-started", true), toldBefore(40))).toBe(false));
+  test("what was told of the same subject before it came about, or of another, is no telling of it", () => {
+    expect(decide(actionDue(-50), toldBefore(4000))).toBe(true);
+    expect(decide(actionDue(-50), [{ at: ago(1), action: "ready-task-is-started", about: "T2" }])).toBe(true);
+  });
+});
+rule(promptIsToldWhatStands, wordings["prompt-is-told-what-stands"], [
+  ["what is to be done", { actions: 2, news: 0, left: 0 }, { actions: 2, news: 0, left: 0 }, ["not from the principal", "2 things are to be done", "session acknowledge"]],
+  ["one thing that is to be done and news, with what did not fit", { actions: 1, news: 3, left: 4 }, { actions: 1, news: 3, left: 4 }, ["1 thing is to be done", "3 are news", "4 more", "session pending"]],
+  ["news alone", { actions: 0, news: 1, left: 0 }, { actions: 0, news: 1, left: 0 }, ["1 is news"]],
+], [["nothing", { actions: 0, news: 0, left: 0 }]]);
+test("a prompt that is told only news is not told to do anything", () => expect(wordings["prompt-is-told-what-stands"]({ actions: 0, news: 2, left: 0 })).not.toMatch(/acknowledge|to be done|more/));
+
 // ---- the places of the shell
 
 describe("the places of the shell", () => {
@@ -582,7 +607,7 @@ describe("the places of the shell", () => {
   test("give each rule of this part a place, but for those that answer no place of 2.16.0", () => {
     const carriers = new Set(placesOf("monitor").map(({ carriedBy }) => carriedBy));
     const own = namesOf([...whatStandsRules, ...newsAndActionsRules]);
-    expect(own.filter((name) => !carriers.has(name))).toEqual(["time-between-passes", "late-answer-is-told", "what-is-news"]);
+    expect(own.filter((name) => !carriers.has(name))).toEqual(["time-between-passes", "late-answer-is-told", "what-is-news", "action-is-told-at-a-prompt"]);
   });
 });
 

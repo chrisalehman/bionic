@@ -95,7 +95,19 @@ const OPTIONS = waiting(R1, ["D7: 1", "D7: 2"]);
 const USED: NonNullable<PutReply["used"]> = { at: at(9), core: { pid: 1, startedAt: at(0) }, session: HERE, call: idOf("tool-call", "toolu_2"), said: "1" };
 const typed = (text: string, more: Partial<PromptInRun> = {}, prompt: Partial<SubmittedPrompt> = {}): PromptInRun => ({
   prompt: { text, session: HERE, agent: null, isAttended: true, turnRequestedAt: null, now: at(600), ...prompt },
-  orchestrator: HERE, endedTurn: 4, waiting: [OPTIONS], otherQuestions: 0, pages: ["/bionic:resume"], ...more,
+  orchestrator: HERE, endedTurn: 4, waiting: [OPTIONS], questions: [], pages: ["/bionic:resume"], ...more,
+});
+
+describe(on.personSitsAtTheProcess.name, () => {
+  tried.add(on.personSitsAtTheProcess.name);
+  const sits = (startedAs: string | null, attended: string | null = null, isInsideAnother = false): boolean => on.personSitsAtTheProcess.decide({ startedAs, attended, isInsideAnother });
+  test("a person sits at a process that an entry they use started, whether or not it says so itself", () => {
+    expect([sits("cli"), sits("cli", "1"), sits("t3-code"), sits("claude-desktop", "1")]).toEqual([true, true, true, true]);
+  });
+  test("nobody does where a program started it, where it says so, and where nothing says how it was started", () => {
+    expect([sits("sdk-cli"), sits("sdk-ts", "1"), sits("sdk-py"), sits("cli", "0"), sits(null), sits(null, "1")]).toEqual(Array(6).fill(false));
+  });
+  test("nobody does where it was started from inside another session, whose names it then has", () => expect(sits("t3-code", "1", true)).toBe(false));
 });
 
 describe("prompt-is-read-as-a-reply", () => {
@@ -132,8 +144,15 @@ describe("prompt-is-read-as-a-reply", () => {
     expect(decide(typed("1", two))).toEqual(nothing);
     expect(decide(typed("approve", two))).toEqual(nothing);
     expect(decide(typed("approve release", two))).toMatchObject({ reply: R2 });
-    expect(decide(typed("1", { otherQuestions: 1 }))).toEqual(nothing);
-    expect(decide(typed("D7: 1", { otherQuestions: 1 }))).toMatchObject({ reply: R1 });
+    const of = (decision: string) => ({ is: "decision", decision: idOf("decision", decision) }) as const;
+    for (const other of [null, of("D8"), { is: "approval", approval: "release", changes: null }, { is: "held-merge" }] as const) {
+      expect(decide(typed("1", { questions: [of("D7"), other] }))).toEqual(nothing);
+      expect(decide(typed("D7: 1", { questions: [of("D7"), other] }))).toMatchObject({ reply: R1 });
+    }
+  });
+  test("the open question that the reply answers is no other one", () => {
+    expect(decide(typed("1", { questions: [{ is: "decision", decision: idOf("decision", "D7") }] }))).toMatchObject({ reply: R1 });
+    expect(decide(typed("approve", { waiting: [waiting(R2, ["approve Release"])], questions: [{ is: "approval", approval: "Release", changes: null }] }))).toMatchObject({ reply: R2 });
   });
   test("a form that names no question counts only as the short one", () => {
     const bare = waiting(R1, ["yes", "no"]);
@@ -175,7 +194,7 @@ describe("prompt-is-read-as-a-reply", () => {
   test("no reply is read that was not waited for, not shown, used, or typed by anyone else", () => {
     const all = some(72, 800, (pick, below) => {
       const one = (reply: typeof R1): PutReply => waiting(reply, pick([["D7: 1", "D7: 2"], ["D8: yes", "D8: no"], ["approve release"]]), { turn: pick([3, 4]), shown: below(3) > 0, used: pick([null, null, USED]) });
-      const asked = typed(pick(["D7: 1", "1", "D8: yes", "yes", "approve release", "approve", "D7: 2 please"]), { waiting: [one(R1), ...(below(2) === 0 ? [one(R2)] : [])], otherQuestions: pick([0, 0, 1]) }, {
+      const asked = typed(pick(["D7: 1", "1", "D8: yes", "yes", "approve release", "approve", "D7: 2 please"]), { waiting: [one(R1), ...(below(2) === 0 ? [one(R2)] : [])], questions: pick([[], [], [null]]) }, {
         agent: pick([null, null, null, ADA]), isAttended: below(4) > 0,
       });
       return { asked, is: decide(asked) };
@@ -724,6 +743,6 @@ describe("the rules of this part", () => {
   test("each rule is named by a place, but those the shell has no place for", () => {
     // The shell asks for an early approval where it records a permission, so its places are in that list.
     const carried = new Set([...all, ...placesOf("permissions")].map(({ carriedBy }) => carriedBy));
-    expect(mine.map(({ name }) => name).filter((name) => !carried.has(name))).toEqual(["reply-is-shown", "prompt-is-read-as-a-reply", "reply-to-a-question-not-shown", "decision-waits-for-a-typed-reply"]);
+    expect(mine.map(({ name }) => name).filter((name) => !carried.has(name))).toEqual(["reply-is-shown", "person-sits-at-the-process", "prompt-is-read-as-a-reply", "reply-to-a-question-not-shown", "decision-waits-for-a-typed-reply"]);
   });
 });

@@ -1,6 +1,6 @@
 // What a session has to be told: what is news, which actions wait for the orchestrator and when each is due. One function works it all out
 // from what was read, and nothing of an earlier answer is kept: what was told and what was acknowledged stand in the records.
-import { chooses, type FactsShape, type Message, refuses, type Said, type Spoken } from "../../core/rule.ts";
+import { chooses, type FactsShape, type Message, refuses, type Said, type Spoken, tells } from "../../core/rule.ts";
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import type { Id, TaskId } from "../../core/ids.ts";
 import type { Timestamp } from "../../core/time.ts";
@@ -16,7 +16,7 @@ import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay
 import type { Plan } from "../plan/types.ts";
 import { type ReadingOfRun, runCanBeRead } from "../run/rules.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
-import { entryOfAction, messageOf, pendingActionHasItsMoment, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
+import { entryOfAction, isDue, messageOf, pendingActionHasItsMoment, tellingsOf, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
 import type { News, PendingAction } from "./types.ts";
 import {
   type AddedTask, addedTaskIsRegistered, type AgentOnNoList, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold,
@@ -286,9 +286,27 @@ export const turnEndsWithNothingDue = refuses({
   decides: "The orchestrator's turn does not end while an action is due. It is held once for all of them and no more, and never for an agent that could be stopped or for what an open question holds.",
   appliesTo: "turn-end", override: "never", measuredAfresh: [],
   decide: ({ now, actions, heldBefore }: TurnEnd): { readonly actions: readonly string[] } | null => {
-    const due = actions.filter(({ due: at, isHeld, message }) => !isHeld && at <= now && message.message !== finishedAgentIsStopped.name);
+    const due = actions.filter((action) => isDue(action, now) && action.message.message !== finishedAgentIsStopped.name);
     return heldBefore || due.length === 0 ? null : { actions: due.map(entryOfAction) };
   },
 });
 
-export const newsAndActionsRules = [whatIsNews, actionStandsToBeAcknowledged, turnEndsWithNothingDue] as const;
+export const actionIsToldAtAPrompt = chooses({
+  name: "action-is-told-at-a-prompt",
+  decides: "A prompt that starts a turn brings the orchestrator each action no turn was told of, and one that a turn was told of once its next moment has come. One that an open question holds is brought once, for the question itself is put again.",
+  appliesTo: "prompt",
+  decide: ({ now, action, told }: { readonly now: Timestamp; readonly action: WeighedAction<AnyMessage>; readonly told: RunState["pendingActionsTold"] }): boolean =>
+    tellingsOf(action, told).length === 0 || isDue(action, now),
+});
+
+/** How many things a prompt brings of each sort, and how many more stand that the harness would cut off. */
+type Brought = { readonly actions: number; readonly news: number; readonly left: number };
+/** The turn the prompt starts was asked for by somebody else, or by bionic itself, so the orchestrator has to know whose words these are. */
+export const promptIsToldWhatStands = tells({
+  name: "prompt-is-told-what-stands",
+  decides: "What a prompt brings of the run is told as bionic's own word and not the principal's, who does not see it, and it says how much of it is to be done and how much more there is.",
+  appliesTo: "prompt",
+  decide: ({ actions, news, left }: Brought): Brought | null => (actions + news + left === 0 ? null : { actions, news, left }),
+});
+
+export const newsAndActionsRules = [whatIsNews, actionStandsToBeAcknowledged, turnEndsWithNothingDue, actionIsToldAtAPrompt, promptIsToldWhatStands] as const;
