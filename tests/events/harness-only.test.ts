@@ -122,7 +122,7 @@ describe("HARNESS-ONLY", () => {
     let seen = 0;
     const handlers = { ...HANDLERS, "prompt-submitted": () => { seen += 1; return Promise.resolve("not-built" as const); } };
     const id = parseId("tool-call", "toolu_01");
-    const call = { tool: "prompt-submitted", arguments: { session_id: "s1", cwd: "/work", prompt: "approve plan" } };
+    const call = { tool: "prompt-submitted", arguments: { session_id: "s1", agent_id: "", cwd: "/work", prompt: "approve plan" } };
     const unwanted = new AbortController().signal;
     const means = { clock, store: await storeOf(world()) };
     expect<unknown>(await answerEntrance({ ...call, id: id.ok ? id.value : null }, handlers, means, unwanted)).toEqual({ text: containing("this is no tool"), failed: true });
