@@ -705,6 +705,13 @@ describe("PROPOSE", () => {
     const [later] = await answer(claude, TOOL, { against: [key] });
     expect([later.includes(asks(one, true)[1] ?? "-"), later.includes("you recommend to fix this before the release")]).toEqual([true, false]);
   }, LIMIT);
+  test("the same version put with another recommendation is kept anew, and with the same one is not", async () => {
+    const one = proposable({ then: (it) => { keepReading(it, "structure", { causes: [{ title: "The bank gives way", becomes: "defer" }], seconds: 20 }); } });
+    const key = `finding:${pageOf(one, "structure")}#1`;
+    await using claude = open(one);
+    for (const given of [{}, { against: [key] }, { against: [key] }]) expect((await answer(claude, TOOL, given))[1]).toBe(false);
+    expect(proposed(one)).toEqual([[], [key]].map((against) => ({ ...ofTheRelease, commit: headOf(one.project), against })));
+  }, LIMIT);
   test("a recommendation against what neither the release nor the run has is refused, also where only the page is asked for", async () => {
     const one = proposable();
     await using claude = open(one);

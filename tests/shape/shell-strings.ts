@@ -120,8 +120,8 @@ const HARMLESS: Readonly<Record<string, string>> = {
   "push": "the host refuses a move that is no step forwards, and the words that would force one or take a branch away are refused below",
   "update-ref": "it names the commit the branch must stand at, which the next clause holds",
 };
-/** A word that has git do what it would refuse, take away a name, or write over one. */
-const FORCED = /^(?:--(?:force|hard|delete|amend|mirror|prune|discard-changes)\b.*|-[A-Za-z]*[fdDBM][A-Za-z]*|[+:].*)$/;
+/** A word that has git do what it would refuse, take away a name, or write over one. A `:` that a bracket or another sign follows describes files. */
+const FORCED = /^(?:--(?:force|hard|delete|amend|mirror|prune|discard-changes)\b.*|-[A-Za-z]*[fdDBM][A-Za-z]*|\+.*|:(?:[^(!/^].*)?)$/;
 
 interface Word {
   readonly node: Node;

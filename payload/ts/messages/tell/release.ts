@@ -127,23 +127,23 @@ export const wordings: Wordings<Facts> = {
     `bionic: type it in ${folder} and in the foreground, and leave it time to end. It is read from ${copy}, which stands ready. Then make this call again: that records what it came to.`,
   "release-check-counts": (one) => `bionic: the release check passed for ${short(one.commit)}, and the run's record says so. ${whatItIsOver(one)}`,
   "release-check-seen": ({ isRecorded, ...one }) => `bionic: the release check was seen to pass for ${short(one.commit)}, and the run's record ${isRecorded ? "says so" : "does not say so yet: `release check` writes it there"}. ${whatItIsOver(one)}`,
-  "release-check-needs-its-folder": ({ copy }) => `bionic: the folder it is read from, ${copy}, is not there. Call \`release check\` first, which makes it.`,
+  "release-check-needs-its-folder": ({ copy }) => `bionic: the folder it is read from, ${copy}, is not there. Call release check first, which makes it.`,
   "release-facts": ({ run }) => `bionic: this is what ${run} shows, as the pull request of its release tells it.`,
   "release-section": ({ heading, lines }) => [`## ${heading}`, "", ...lines.map((line) => `- ${line}`)].join("\n"),
   "release-page": ({ is, isShownAlone, commit, branch, into, ...one }) =>
     `bionic: this is ${nameOf(one)} as it stands: ${branch} at ${short(commit)}, to be merged into ${into}. ${PAGE[is]}${isShownAlone ? " Nothing was put to the principal and nothing was recorded, for only the page was asked for." : is === "asked" ? " Tell the principal what it brings and what follows here in plain words, with the question at the end." : ""}`,
-  "release-asks-an-approval": ({ key, of, again }) => `${key}: the principal's approval of “${of}” is asked too${again ? ", again, for they gave it at an earlier commit" : ""}. On their yes: \`approval record\` by that name.`,
+  "release-asks-an-approval": ({ key, of, again }) => `${key}: the principal's approval of “${of}” is asked too${again ? ", again, for they gave it at an earlier commit" : ""}. On their yes, call approval record by that name.`,
   "release-asks-of-a-known-limit": ({ key, cause, sentence }) =>
-    `${key}: you recommend to fix this before the release, and it is left as a known limit:${goesWrong(sentence)} If they want it fixed: \`finding resolve\` for ${cause} as “fix”, by the principal. If they approve the release as it is, it stands and is not asked about again.`,
+    `${key}: you recommend to fix this before the release, and it is left as a known limit:${goesWrong(sentence)} If they want it fixed, call finding resolve for ${cause} as “fix”, by the principal. If they approve the release as it is, it stands and is not asked about again.`,
   "release-asks-over-a-review": ({ key, question, by, sentence }) => `${key}: the review of ${question} did not pass for this version.${goesWrong(sentence)} ${
     by === "decision" ? "Only a decision that shows them what it found releases over it: `decision put`." : "If they let it go: `review waive`."}`,
   "release-asks-of-a-criterion": ({ key, criterion, why, cause, sentence }) =>
-    `${key}: ${criterion} ${WHY_ASKED[why]}.${goesWrong(sentence)} If they let it go: ${cause === "" ? "`criterion waive`" : `\`finding resolve\` for ${cause} as “defer”, by the principal`}.`,
+    `${key}: ${criterion} ${WHY_ASKED[why]}.${goesWrong(sentence)} If they let it go, call ${cause === "" ? "criterion waive" : `finding resolve for ${cause} as “defer”, by the principal`}.`,
   "release-recommended-against": ({ keys }) => `bionic: you recommend against ${keys.join(", ")}. Tell the principal so, and why, beside the question.`,
   "release-question-taken-back": () => "bionic: the question for the approval of the release, which still stood open, is taken back, for the release it was about does not stand so any more. Tell the principal that they need not answer it.",
   "release-not-put": ({ why }) => `bionic: the question for the approval of the release could not be recorded, so do not show it: ${why}. Mend the cause and make this call again.`,
   "release-correction-stands": ({ version, approved, corrected }) =>
-    `bionic: the entry for ${version} was corrected up to ${short(corrected)}, and the approval given at ${short(approved)} stands over that. \`release publish\` takes it out with no new approval. Any later change of the entry needs the release approved again.`,
+    `bionic: the entry for ${version} was corrected up to ${short(corrected)}, and the approval given at ${short(approved)} stands over that. Release publish takes it out with no new approval. Any later change of the entry needs the release approved again.`,
   "release-part-in-entry": ({ part, version, branch, commit, items }) =>
     `bionic: ${items === 0 ? `the entry for ${version} says nothing of ${PART[part]} any more, for there are none` : `the entry for ${version} holds ${PART[part]}, ${counted(items, "line", "lines")}`}. That is ${short(commit)} on ${branch}.`,
   "release-reviews-unread": ({ questions }) =>
@@ -160,7 +160,7 @@ export const wordings: Wordings<Facts> = {
     `bionic: ${branch} was pushed at ${short(commit)}, and no pull request was opened or recorded, because ${hostFaultInWords(host)}. Put that right and make this call again, or open it by hand and give its address to this call as “pullRequest”.`,
   "release-pushed": ({ version, how, ...one }) => `bionic: ${version} was pushed: ${one.branch} at ${short(one.commit)}. ${PUSHED[how](one)}. ${toMerge(one)}`,
   "release-request-recorded": (one) => `bionic: the run's record names ${one.address} as the pull request that carries ${one.branch} at ${short(one.commit)} against ${one.into}. Nothing was pushed or opened. ${toMerge(one)}`,
-  "release-entry-lacks-its-reviews": ({ version, branch }) => `bionic: the entry for ${version} does not name the reviews of this run. If that pull request is not merged yet, write them with \`release write-part\`, push ${branch} and make this call again.`,
+  "release-entry-lacks-its-reviews": ({ version, branch }) => `bionic: the entry for ${version} does not name the reviews of this run. If that pull request is not merged yet, write them by release write-part, push ${branch} and make this call again.`,
   "release-known-limits-are-old": () => "bionic: what was recorded stands, and the entry of the release does not list its known limits anew, for the reason told with this. Once that is put right, write them with `release write-part`.",
   "release-to-be-approved-anew": () => "bionic: the principal approved the release with the known limits as they were, so that approval does not hold any more. Put the release to them again with `release propose`.",
   "release-folder-left": ({ folder }) => `bionic: ${folder}, in which that commit was made, could not be taken away. Nobody needs what is in it.`,
