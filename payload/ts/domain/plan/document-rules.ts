@@ -4,6 +4,7 @@ import { refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { unmarked } from "../../core/text/marks.ts";
 import { climbs } from "../../core/text/paths.ts";
+import type { Timestamp } from "../../core/time.ts";
 import { TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionsNamed, type WrittenDocument } from "../../formats/documents/written-document.ts";
@@ -114,7 +115,8 @@ export const allowanceIsANumber = refuses({
   },
 });
 
-interface Chosen {
+/** A choice of the principal's over what the scale sets, as the documents of its run name it. */
+export interface Chosen {
   readonly setting: string;
   readonly value: string;
   /** Who chose it. */
@@ -124,25 +126,34 @@ interface Chosen {
 interface Choices {
   readonly plan: WrittenDocument;
   readonly design: WrittenDocument | null;
-  /** What the principal chose over what the scale sets, as the run's record holds it. Of two for one setting the later counts. */
+  /** As the run's record holds them. Of two for one setting the later counts. */
   readonly chosen: readonly Chosen[];
 }
 const INTERVIEW = "design-interview";
 const WAIVED = "design-waived";
-/** What the documents say was chosen: each setting, and whether the line that says so is the one a choice would have left. */
-function saidToBeChosen({ plan, design }: Choices): readonly { readonly setting: string; readonly isLineOf: (chosen: Chosen) => boolean }[] {
-  const who = ({ by, day }: Chosen): string => `by ${by} on ${day}`;
-  const overridden = ["regression", "rigor"].flatMap((setting) => {
-    const said = wordsOf(plan, `${setting}-override`);
-    return said === null ? [] : [{ setting, isLineOf: (one: Chosen) => wordsOf(plan, setting) === one.value && said === who(one) }];
-  });
+/** The record has the choice about the design under the design's own name, and a design has a line for it only where it was waived. */
+export const choiceOf = ({ setting, value, at }: { readonly setting: string; readonly value: string; readonly at: Timestamp }): Chosen =>
+  ({ setting: setting === "design" ? WAIVED : setting, value, by: "the principal", day: at.slice(0, "2026-01-01".length) });
+/** A line, by the setting it names and the parts of what it says, which one space keeps apart. */
+type Line = readonly [setting: string, ...said: readonly string[]];
+/** The lines of a document's head that say what was chosen. None where nothing is said of it: that a design is asked for is so without a line. */
+export function linesOfChoice({ setting, value, by, day }: Chosen): readonly Line[] {
+  const who = ["by", by, "on", day] as const;
+  if (setting === WAIVED) return value === "waived" ? [[WAIVED, ...who]] : [];
+  return setting === INTERVIEW ? [[INTERVIEW, value, ...who]] : [[setting, value], [`${setting}-override`, ...who]];
+}
+/** What the documents say was chosen, and the document that says so. */
+function saidToBeChosen({ plan, design }: Choices): readonly { readonly setting: string; readonly by: WrittenDocument }[] {
   const interview = wordsOf(plan, INTERVIEW);
-  const waived = design === null ? null : wordsOf(design, WAIVED);
   return [
-    ...overridden,
-    ...(interview === null || interview === "true" ? [] : [{ setting: INTERVIEW, isLineOf: (one: Chosen) => interview === `${one.value} ${who(one)}` }]),
-    ...(waived === null ? [] : [{ setting: WAIVED, isLineOf: (one: Chosen) => one.value === "waived" && waived === who(one) }]),
+    ...["regression", "rigor"].filter((setting) => wordsOf(plan, `${setting}-override`) !== null).map((setting) => ({ setting, by: plan })),
+    ...(interview === null || interview === "true" ? [] : [{ setting: INTERVIEW, by: plan }]),
+    ...(design === null || wordsOf(design, WAIVED) === null ? [] : [{ setting: WAIVED, by: design }]),
   ];
+}
+function says(document: WrittenDocument, chosen: Chosen): boolean {
+  const lines = linesOfChoice(chosen);
+  return lines.length > 0 && lines.every(([setting, ...said]) => wordsOf(document, setting) === said.join(" "));
 }
 type NotChosen = { readonly settings: readonly string[]; readonly chosen: readonly string[]; readonly by: readonly string[]; readonly on: readonly string[] };
 export const settingChoiceIsRecorded = refuses({
@@ -150,9 +161,9 @@ export const settingChoiceIsRecorded = refuses({
   decides: "A line that says the principal chose a setting is the line of the newest choice the run's record holds. Any hand can write a line, and only the principal's direction makes an entry.",
   appliesTo: "file-write", override: "allowed", measuredAfresh: [],
   decide: (choices: Choices): NotChosen | null => {
-    const wrong = saidToBeChosen(choices).flatMap(({ setting, isLineOf }) => {
+    const wrong = saidToBeChosen(choices).flatMap(({ setting, by }) => {
       const newest = choices.chosen.findLast((one) => one.setting === setting);
-      return newest !== undefined && isLineOf(newest) ? [] : [newest ?? { setting, value: "", by: "", day: "" }];
+      return newest !== undefined && says(by, newest) ? [] : [newest ?? { setting, value: "", by: "", day: "" }];
     });
     return ifAny(wrong, { settings: wrong.map(({ setting }) => setting), chosen: wrong.map(({ value }) => value), by: wrong.map(({ by }) => by), on: wrong.map(({ day }) => day) });
   },

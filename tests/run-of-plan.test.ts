@@ -10,8 +10,8 @@ import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { openRunOf, openRunOfCall, runAskedAbout, runOfPlan } from "../payload/ts/operations/runs.ts";
 import { worded } from "../payload/ts/tool-calls/answering.ts";
-import { idOf } from "./formats/samples.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
+import { idOf } from "./formats/samples.ts";
 import { directedBy, keepRun } from "./support/recorded-run.ts";
 import { keptAt } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
@@ -136,4 +136,5 @@ test("a tool that only reads is given the run its call is about, a closed one to
   expect(await answer("gone")).toEqual({ failed: true, says: [wordingOfRule({ rule: "named-run-is-of-the-project", facts: { named: "gone", open: ["orders", "payments"] } })] });
   writeFileSync(keptAt(where, runRecord.place, { run: "orders" }), "\n{ damaged\n");
   expect(await answer("orders")).toEqual({ failed: true, says: [wordingOfRule({ rule: "run-can-be-read", facts: { run: "orders", record: "not-read", plan: "absent" } })] });
-  expect(await answer(null)).toEqual({ failed: true, says: [notNamed("payments"), wordingOfMessage({ message: "runs-not-read", facts: { runs: ["runs/orders/record.jsonl is damaged at line 2"] } })] });});
+  expect(await answer(null)).toEqual({ failed: true, says: [notNamed("payments"), wordingOfMessage({ message: "runs-not-read", facts: { runs: ["runs/orders/record.jsonl is damaged at line 2"] } })] });
+});

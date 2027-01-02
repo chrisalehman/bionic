@@ -4,7 +4,7 @@ import { consult } from "../core/consult.ts";
 import { byBytes } from "../core/text/order.ts";
 import { folderOf, nameIn, pathIn } from "../core/text/paths.ts";
 import type { Refusal } from "../domain/declared.ts";
-import { documentHasAHead, documentHasContent, headHasItsSettings, headIsUnderstood, planHoldsNoState, settingChoiceIsRecorded } from "../domain/plan/document-rules.ts";
+import { choiceOf, documentHasAHead, documentHasContent, headHasItsSettings, headIsUnderstood, planHoldsNoState, settingChoiceIsRecorded } from "../domain/plan/document-rules.ts";
 import { readHeader } from "../domain/plan/header.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import {
@@ -97,7 +97,7 @@ export async function planOfRun({ file, document, present, at, pointsTo }: PlanT
   return {
     file, document, reading: readPlan(document), progress: progressOf(run),
     criteria: { plan: document, design: null },
-    choices: { plan: document, design, chosen: (run?.settings ?? []).map(({ setting, value, at: when }) => ({ setting, value, by: "the principal", day: when.slice(0, "2026-01-01".length) })) },
+    choices: { plan: document, design, chosen: (run?.settings ?? []).map(choiceOf) },
   };
 }
 

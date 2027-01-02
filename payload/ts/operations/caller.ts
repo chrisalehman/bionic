@@ -3,21 +3,20 @@
 import { consult } from "../core/consult.ts";
 import type { ProcessIdentity, ToolCallId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import type { Question, Refusal } from "../domain/declared.ts";
+import type { AddedContext, Question, Refusal } from "../domain/declared.ts";
+import type { FoundMessage } from "../domain/monitor/news-and-actions.ts";
 import { noToolWithoutCaller } from "../domain/permissions/rules.ts";
-import { directionFoundIn } from "../domain/steps/direction.ts";
+import { directionFoundIn, type Way } from "../domain/steps/direction.ts";
 import { type Change, type ChangeResult, claimName } from "../formats/change.ts";
 import { toolCallClaim } from "../formats/claims/tool-call-claim.ts";
 import { pathOf, read } from "../formats/format.ts";
 import { toolCall, type ToolCallFile } from "../formats/records/tool-call.ts";
+import type { DeclaredMessage } from "../messages/message.ts";
 import { wordingOfQuestions } from "../messages/rule.ts";
-import type { Said } from "../messages/said.ts";
 import { ownIdentity } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept } from "../system/store.ts";
 import { apply, type Working } from "./apply.ts";
-
-export type { Said };
 
 /** Whose call it is, as the event before it kept it. A tool knows its caller from here and from nowhere else. */
 export type KeptCaller = Pick<ToolCallFile, "session" | "agent" | "run">;
@@ -37,7 +36,7 @@ export interface TakenCall extends Pick<ToolCallFile, "folder"> {
   /** Null where they were asked nothing. */
   readonly asked: Asked | null;
   /** The principal's yes to this very call. Null where they were not asked, and then nothing of it stands under their name. */
-  readonly direction: ReturnType<typeof directionFoundIn>;
+  readonly direction: Way<"permission-prompt"> | null;
 }
 /** What a call is worked with, who makes it, the principal's direction where they were asked, and what they let through of it. */
 export interface Called extends Working, TakenCall {
@@ -48,6 +47,8 @@ type RefusalsOf<Rules extends readonly { readonly name: string }[]> = Extract<Re
 /** Those of them that the rules of one list gave, as `consult` takes them. */
 export const openedIn = <const Rules extends readonly { readonly name: string }[]>(rules: Rules, { opened }: Pick<Called, "opened">): readonly RefusalsOf<Rules>[] =>
   opened.filter((one): one is RefusalsOf<Rules> => rules.some(({ name }) => name === one.rule));
+/** One thing a tool says: a message of its own, what a rule said, or what a pass over the run found, which is marked, for it is told from a message by nothing else. */
+export type Said = DeclaredMessage | Refusal | AddedContext | { readonly found: FoundMessage };
 /** What a tool did, or why it did not, in the order it is to be read. */
 export interface ToolAnswer {
   readonly did: boolean;
