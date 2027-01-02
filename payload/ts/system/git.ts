@@ -127,6 +127,8 @@ function command<Gives>(folder: string, words: readonly string[] | ((at: string)
 
 /** The remote a project's code host goes by, which is the name git gives it where a repository is cloned. */
 export const REMOTE = "origin";
+/** What git names the commit that is being merged by, as long as the merge is not finished. */
+export const MERGED_IN = "MERGE_HEAD";
 
 export const COMMANDS = {
   /** The top of the worktree a folder lies in. */
@@ -190,6 +192,16 @@ export const COMMANDS = {
   /** The files a commit holds, from the top of the worktree, and the folder of each nested repository. */
   filesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
     command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", pathOr)),
+
+  /**
+   * The commits that were made in a worktree, as the log git keeps of its head tells them, newest first. One it was only moved onto, by a
+   * merge, a reset, a checkout or a fast-forward, stood already. None where git keeps no such log.
+   */
+  commitsMadeIn: (folder: string) =>
+    command(folder, ["log", "--walk-reflogs", "--no-show-signature", "--format=%H %gs", "HEAD", "--"], (out) => {
+      const all = each(out, "\n", movedTo);
+      return all.ok ? succeeded(all.value.flatMap(({ commit, isMade }) => (isMade ? [commit] : []))) : all;
+    }),
 
   /** The files a commit holds, each with its bytes there, from the top of the worktree. A nested repository has none. */
   sizesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
@@ -295,6 +307,14 @@ const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD
 function commitOf(text: string): Commit | undefined {
   const id = parseId("commit", text);
   return id.ok ? id.value : undefined;
+}
+
+/** What git says where it made the commit, and did not go to one that stood. */
+const MAKES = /^(?:commit(?: \((?!merge\))[^)]*\))?|cherry-pick|revert|am|.* \((?:pick|squash|fixup|reword|continue)\)):/;
+function movedTo(line: string): { readonly commit: Commit; readonly isMade: boolean } | undefined {
+  const [, id = "", how = ""] = /^(\S+) (.*)$/.exec(line) ?? [];
+  const commit = commitOf(id);
+  return commit === undefined ? undefined : { commit, isMade: MAKES.test(how) && !/: [Ff]ast-forward$/.test(how) };
 }
 
 /** The short name of a branch, from its whole one. */

@@ -1,5 +1,6 @@
 // What git answers whoever gathers what a rule is asked about, and how long it is waited for.
 import { maskCommand } from "../core/mask.ts";
+import { type Result, succeeded } from "../core/result.ts";
 import { faultInWords, type FaultOfGit } from "../messages/fault-of-git.ts";
 import { askGit, type Commit, COMMANDS, type GitCommand, type NotAnswered, REMOTE } from "../system/git.ts";
 import { deadlineIn } from "../system/signals.ts";
@@ -23,18 +24,22 @@ export function faultOfGit(error: NotAnswered): FaultOfGit {
   return { why, said: "said" in error ? maskCommand(error.said) : "path" in error ? error.path : "" };
 }
 
-/** What it answers, for whoever can do nothing without it: where it did not, this throws with why, as a message says it. */
+/** What it answers, where a refusal is no answer either: whatever kept the answer back, this throws with why, as a message says it. */
 export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
   if (!answer.ok) throw new Error(faultInWords(faultOfGit(answer.error)));
   return answer.value;
 }
 
-/** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
-export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
+/** What it answers, where a refusal is an answer too, and is null: what is asked about may be gone. That it could not be asked is given back, for a tool to put into words. */
+export async function askOrFault<Gives>(command: GitCommand<Gives>): Promise<Result<Gives | null, NotAnswered>> {
   const answer = await askInTime(command);
+  return !answer.ok && answer.error.why === "refused" ? succeeded(null) : answer;
+}
+/** The same for an event, which has nobody to put a fault into words for: that git could not be asked is thrown. */
+export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
+  const answer = await askOrFault(command);
   if (answer.ok) return answer.value;
-  if (answer.error.why === "refused") return null;
   throw new Error(`no answer of git in ${command.folder}: ${answer.error.why}`);
 }
 

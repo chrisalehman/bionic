@@ -12,10 +12,10 @@ import type { PlanHeader } from "../domain/plan/types.ts";
 import type { Configuration } from "../formats/documents/configuration.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
-import { type Commit, COMMANDS, type GitCommand, type NotAnswered, REMOTE } from "../system/git.ts";
+import { type Commit, COMMANDS, MERGED_IN, type NotAnswered, REMOTE } from "../system/git.ts";
 import { locate, worktreesFolder } from "../system/owned.ts";
 import { holds } from "../system/paths.ts";
-import { ask, askInTime } from "./git-answers.ts";
+import { ask, askInTime, askOrFault } from "./git-answers.ts";
 import { failsOnUnread, recordAt, valuesOf } from "./kept.ts";
 import { composedReleaseCheck } from "./release-checks.ts";
 import type { RunUnderWay } from "./run-read.ts";
@@ -63,7 +63,7 @@ export async function clearLandings(project: string, joined: readonly Commit[], 
   });
   const left: string[] = [];
   for (const { at, folder } of own) {
-    if ((await ask(COMMANDS.commitAt(folder, { name: UNFINISHED }))) !== null) await ask(COMMANDS.abandonMerge(project, { at }));
+    if ((await ask(COMMANDS.commitAt(folder, { name: MERGED_IN }))) !== null) await ask(COMMANDS.abandonMerge(project, { at }));
     if (!(await askInTime(COMMANDS.removeWorktree(project, { at }))).ok) left.push(folder);
   }
   return left;
@@ -71,8 +71,6 @@ export async function clearLandings(project: string, joined: readonly Commit[], 
 
 // ---- its merge
 
-/** What git keeps while a merge waits to be finished: the commit that is being merged. */
-const UNFINISHED = "MERGE_HEAD";
 /** What the worktree of a landing holds. */
 export type StandsThere =
   | { readonly is: "nothing" | "something-else" }
@@ -89,7 +87,7 @@ interface ToJoin {
 }
 export async function standsAt({ folder, isThere }: LandingPlace, { project, head, ready, generated }: ToJoin): Promise<Result<StandsThere, NotAnswered>> {
   if (!isThere) return succeeded({ is: "nothing" });
-  const [now, joins, status] = await Promise.all([askInTime(COMMANDS.commitAt(folder, { name: "HEAD" })), askInTime(COMMANDS.commitAt(folder, { name: UNFINISHED })), askInTime(COMMANDS.status(folder))]);
+  const [now, joins, status] = await Promise.all([askInTime(COMMANDS.commitAt(folder, { name: "HEAD" })), askInTime(COMMANDS.commitAt(folder, { name: MERGED_IN })), askInTime(COMMANDS.status(folder))]);
   if (!now.ok) return now;
   if (!joins.ok) return joins;
   if (!status.ok) return status;
@@ -146,14 +144,9 @@ export const neededCheck = async (joined: Pick<Joined, "task" | "commit">, { id,
   check: { task: joined.task, worktree: id, commit: joined.commit, command }, folder, configuration: digestOf(under.configuration.bytes), made: await testRunsMadeIn(id, under),
 });
 
-/** What git says of commits an entry names, which may be gone since: null where it refused. It fails where git could not be asked. */
-export async function askOfKept<Gives>(command: GitCommand<Gives>): Promise<Result<Gives | null, NotAnswered>> {
-  const answer = await askInTime(command);
-  return !answer.ok && "said" in answer.error ? succeeded(null) : answer;
-}
 /** The commit of the task's that a merge joins. Null where git says of it what no landing's merge is. */
 export async function joinedBy(project: string, { commit, base }: Pick<Joined, "commit" | "base">): Promise<Result<Commit | null, NotAnswered>> {
-  const made = await askOfKept(COMMANDS.lineage(project, { from: commit, since: base }));
+  const made = await askOrFault(COMMANDS.lineage(project, { from: commit, since: base }));
   if (!made.ok) return made;
   const [merge] = made.value ?? [];
   return succeeded(merge?.parents.length === 2 && merge.parents[0] === base ? merge.parents[1] ?? null : null);

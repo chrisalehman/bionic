@@ -24,7 +24,7 @@ import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../.
 import { fullTestRunIsDue, fullTestRunIsTold } from "../../domain/landing/full-test-runs.ts";
 import { generatedFileIsMadeAgain, generatedFilesAreToBeMadeAgain, mergeChangesOnlyGeneratedFiles, unfinishedMergeOfALanding } from "../../domain/landing/generated-files.ts";
 import { endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, lostLandingIsDecidedAgain, moveOfTheWorkingBranch, noMoveUnderATestRun } from "../../domain/landing/merge.ts";
-import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued } from "../../domain/landing/queue.ts";
+import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, tasksBefore } from "../../domain/landing/queue.ts";
 import {
   integrationTaskWaitsForTheReviews, recordTaskHasNoWorktree, reviewTaskCoversTheHead, reviewTaskHasItsReview, taskNamesItsOneRecord, testTaskWaitsForAFullTestRun, walkTaskHasItsWalk,
 } from "../../domain/landing/record-tasks.ts";
@@ -53,14 +53,14 @@ import { holds } from "../../system/paths.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
-import { ask, askInTime, faultOfGit } from "../git-answers.ts";
+import { ask, askInTime, askOrFault, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
   answersAFailedReview, type AtWork, atWork, branchIn, broughtBy, criteriaShown, evidenceAt, goalsReadFrom, isMerged, notCoveredOf, type OwnWorktree, recordOf, recordsAmong, reviewsLeftOut, rulesOnPlanBroken, type Standing, standingOf,
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord, worktreeStarted,
 } from "../landing-tasks.ts";
 import {
-  askOfKept, changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
+  changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
@@ -127,7 +127,7 @@ async function heldWithNoEntry(at: AtWork): Promise<Result<readonly Landed[], No
 /** Whether the working branch went to the commit that was prepared for a task, and whether that commit was checked. */
 async function movedFor({ task, prepared }: QueuedTask, branch: string, { under, read: { plan: { header } } }: AtWork): Promise<Result<Omit<Parameters<typeof landingGetsItsEntry.decide>[0], "waiting">, NotAnswered>> {
   const { project } = under.begun;
-  const made = prepared === null ? succeeded(null) : await askOfKept(COMMANDS.commitsSince(project, { branch, since: prepared.base }));
+  const made = prepared === null ? succeeded(null) : await askOrFault(COMMANDS.commitsSince(project, { branch, since: prepared.base }));
   if (!made.ok) return made;
   const since = made.value;
   if (prepared === null || since?.includes(prepared.commit) !== true) return succeeded({ since, passed: false });
@@ -151,18 +151,17 @@ async function mergedByHand({ branch, head }: { readonly branch: string; readonl
   const brought = await ask(COMMANDS.everyCommitSince(project, { branch, since }));
   const tasks = await Promise.all(states.map(async ([task, state]) => {
     const worktree = "started" in state ? state.started.worktree : null;
-    return {
-      task, hasLanded: state.is === "landed", holdsReadyWork: state.is === "ready" && worktree !== null && (await ask(COMMANDS.isHeldBy(project, { commit: state.ready.commit, by: head }))) === true,
-      made: worktree === null ? [] : await madeIn(await worktreeOfRecord(worktree, store), { project, branch }),
-    };
+    const made = worktree === null ? [] : await madeIn(await worktreeOfRecord(worktree, store));
+    const isHeld = async (commit: Commit, by: Commit): Promise<boolean> => (await ask(COMMANDS.isHeldBy(project, { commit, by }))) === true;
+    const holdsReadyWork = state.is === "ready" && (await isHeld(state.ready.commit, head)) && (await Promise.all(made.map((one) => isHeld(one, state.ready.commit)))).includes(true);
+    return { task, hasLanded: state.is === "landed", holdsReadyWork, made };
   }));
   return mergeByHandLandsItsTasks.decide({ head, isLanding, brought, tasks });
 }
-/** The commits made in a worktree that the working branch has not as its own, for a worktree stands at the head of that branch from the start. */
-async function madeIn(own: OwnWorktree | null, { project, branch }: { readonly project: string; readonly branch: string }): Promise<readonly Commit[]> {
-  if (own === null) return [];
-  const [made, line] = await Promise.all([ask(COMMANDS.commitsSince(project, { branch: own.branch, since: own.base })), ask(COMMANDS.commitsSince(project, { branch, since: own.base }))]);
-  return made === null || line === null ? [] : made.filter((commit) => !line.includes(commit));
+/** The commits that were made in a worktree. None where it is gone, for git told them there alone, and in a folder that is left in its place git answers for the project round it. */
+async function madeIn(own: OwnWorktree | null): Promise<readonly Commit[]> {
+  const top = own === null ? null : await ask(COMMANDS.top(own.path));
+  return own === null || top === null || !holds(own.path, top) ? [] : await ask(COMMANDS.commitsMadeIn(own.path)) ?? [];
 }
 
 // ---- the commit the checks are read from
@@ -334,8 +333,16 @@ async function landFrom(landing: FromWorktree, called: Called): Promise<ToolAnsw
   );
   if (refused.length > 0 || commit === null) return not(...refused);
 
+  // A call that is refused here has written nothing, for with an override the same call is made once more.
+  const toLand = { ...landing, onto: workingBranch };
+  const queue = landingQueueOf(run);
+  const waiting = queue.find((one) => one.task === task);
+  const isNext = how === "by-hand" || (waiting === undefined ? queue.length === 0 : tasksBefore(queue, task).length === 0);
+  const held = isNext ? await heldBack(toLand, { own: waiting, head: head.value, ready: commit }, called) : [];
+  if (held.length > 0) return not(...held);
+
   const ready = await saidReady(landing, commit, called);
-  return "answer" in ready ? ready.answer : goOn({ ...landing, at: { ...at, under: { ...at.under, run: ready.run } }, onto: workingBranch }, called);
+  return "answer" in ready ? ready.answer : goOn({ ...toLand, at: { ...at, under: { ...at.under, run: ready.run } } }, called);
 }
 
 type Went = { readonly run: RunState } | { readonly answer: ToolAnswer };
@@ -365,6 +372,24 @@ const LEVEL = [noLandingWhileTheCodeHostIsBehind] as const;
 const HALT = [noLandingCheckUnderAHalt] as const;
 const LOST = [lostLandingIsDecidedAgain] as const;
 
+interface ToBegin {
+  /** The task as it waits. Undefined where it does not. */
+  readonly own: QueuedTask | undefined;
+  readonly head: Commit;
+  readonly ready: Commit;
+}
+/**
+ * Why the next task does not go on to land. How the code host stands is asked until its merge with this head is made: what let that be made,
+ * an override too, lets it land.
+ */
+async function heldBack({ at: { under: { run, begun: { project }, configuration } }, task: { id: task }, onto }: ReadyToLand, { own, head, ready }: ToBegin, called: Called): Promise<Says> {
+  const isMade = own !== undefined && own.ready.commit === ready && own.prepared?.base === head;
+  return firstRefusal(
+    async (): Promise<Says> => (isMade ? [] : consult(LEVEL, { task, branch: onto, copy: await copyAtTheCodeHost(project, { branch: onto, here: head, readAt: called.clock.now() }) }, openedIn(LEVEL, called), "at-first-refusal")),
+    async (): Promise<Says> => consult(HALT, { task, halt: run.halt, command: checkIsSet(configuration) }, openedIn(HALT, called), "at-first-refusal"),
+  );
+}
+
 /** Lands a task that was said ready as far as it gets now. Where the working branch moved meanwhile, all of it is decided again on the head it then has. */
 async function goOn(landing: ReadyToLand, called: Called): Promise<ToolAnswer> {
   const { at: { under }, task: { id: task }, how, onto } = landing;
@@ -379,10 +404,7 @@ async function goOn(landing: ReadyToLand, called: Called): Promise<ToolAnswer> {
   if (own === undefined || head.value === null) throw new Error(`${task} was taken out of the landing queue, or ${onto} was removed, while it was landed`);
 
   const { prepared, ready } = own;
-  const refused = await firstRefusal(
-    async (): Promise<Says> => consult(LEVEL, { task, branch: onto, copy: await copyAtTheCodeHost(project, { branch: onto, here: head.value ?? ready.commit, readAt: called.clock.now() }) }, openedIn(LEVEL, called), "at-first-refusal"),
-    async (): Promise<Says> => consult(HALT, { task, halt: run.halt, command: checkIsSet(under.configuration) }, openedIn(HALT, called), "at-first-refusal"),
-  );
+  const refused = await heldBack(landing, { own, head: head.value, ready: ready.commit }, called);
   if (refused.length > 0) return not(...refused);
 
   const place = placeOfALanding(project, { base: head.value, joins: ready.commit });

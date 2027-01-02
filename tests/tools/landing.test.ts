@@ -461,7 +461,7 @@ describe("SUBMIT REFUSES", () => {
     await using claude = open(one);
     const { result } = await call(claude, SUBMIT, { task: "T1" });
     expect(result).toEqual(refused(["no-landing-check-under-a-halt", { task: "T1", words: "hold on", at: at(1) }]));
-    expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready"]);
+    expect(landingsOf(one)).toEqual([]);
     put(join(one.project, ".bionic/config.yaml"), "");
     await call(claude, SUBMIT, { task: "T1" });
     expect(entriesOf(one, "landed")).toMatchObject([{ commit: headOf(one.project) }]);
@@ -477,10 +477,43 @@ describe("SUBMIT REFUSES", () => {
     await using claude = open(one);
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here, there, isRead: true }]));
     expect<string>(headOf(project)).toBe(here);
+    expect(landingsOf(one)).toEqual([]);
     git(project, "push", "-q", "origin", "work");
     const { result } = await call(claude, SUBMIT, { task: "T1" });
     const commit = headOf(project);
     expect(result).toEqual(did(landedWith(commit), ruleSays(["copy-at-the-code-host-is-told", { branch: "work", here: commit, there: here, command: "git push origin refs/heads/work:refs/heads/work" }])));
+    expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready", "landing-prepared", "landed"]);
+  }, LIMIT);
+
+  test("the code host is asked about once for a landing and a head: what let the merge be made lets it land, and a head or a task that moved is asked about again", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const { project } = one;
+    const older = headOf(project);
+    const standsAt = (commit: string): void => { git(project, "update-ref", "refs/remotes/origin/work", commit); };
+    git(project, "remote", "add", "origin", codeHost().bare);
+    standsAt(committed(project, { "c.ts": "1\n" }));
+    await using claude = open(one);
+    await call(claude, SUBMIT, { task: "T1" });
+    standsAt(older);
+    const here = committed(project, { "c.ts": "2\n" });
+    const kept = landingsOf(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here, there: older, isRead: true }]));
+    expect(landingsOf(one)).toEqual(kept);
+    standsAt(here);
+    await call(claude, SUBMIT, { task: "T1" });
+    standsAt(older);
+    committed(treeOf(one), { "a.ts": "2\n" });
+    const before = landingsOf(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(["no-landing-while-the-code-host-is-behind", { task: "T1", branch: "work", here, there: older, isRead: true }]));
+    expect(landingsOf(one)).toEqual(before);
+    standsAt(here);
+    await call(claude, SUBMIT, { task: "T1" });
+    const { commit } = preparedOf(one);
+    standsAt(older);
+    await typed(claude, one, "passed");
+    const { result } = await call(claude, SUBMIT, { task: "T1" });
+    expect(result).toEqual(did(landedWith(commit), ruleSays(["copy-at-the-code-host-is-told", { branch: "work", here: commit, there: older, command: "git push origin refs/heads/work:refs/heads/work" }])));
+    expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready", "landing-prepared", "landing-prepared", "task-ready", "landing-prepared", "landed"]);
   }, LIMIT);
 
   test("a move while tests of this turn run in the folder that has the branch", async () => {
@@ -506,12 +539,14 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
   /** The second task, at work too. */
   const second = (one: World): void => { keep(one, started(T2, "T2-walk")); committed(treeOf(one, "T2-walk"), { "b.ts": "1\n" }); };
 
-  test("a task waits behind the one that was said ready before it, and lands on the head that one left", async () => {
+  test("a task waits behind the one that was said ready before it, whatever stops that one, and lands on the head that one left", async () => {
     const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN], worktrees: { ...POND, ...WALK }, then: second });
     await using claude = open(one);
     await call(claude, SUBMIT, { task: "T1" });
+    git(one.project, "remote", "add", "origin", codeHost().bare);
     const { result } = await call(claude, SUBMIT, { task: "T2" });
     expect(result).toEqual(did(ruleSays(["landing-waits-its-turn", { task: "T2", behind: ["T1"] }])));
+    git(one.project, "remote", "remove", "origin");
     expect(entriesOf(one, "landing-prepared")).toHaveLength(1);
     await typed(claude, one, "passed");
     const { commit } = preparedOf(one);
@@ -578,6 +613,18 @@ describe("SUBMIT, ONE AFTER ANOTHER", () => {
     await using claude = open(one);
     await call(claude, SUBMIT, { task: "T2" });
     expect(entriesOf(one, "landed")).toEqual([{ kind: "landed", task: T1, commit: merge, how: "by-hand" }, { kind: "landed", task: T2, commit: headOf(project), how: "queue" }]);
+  }, LIMIT);
+  test("so does work the working branch was only moved on to, which nobody could land after, and not where its worktree was taken away", async () => {
+    for (const isGone of [false, true]) {
+      const one = atWork({ worktrees: { ...POND, ...WALK }, then: second });
+      const { project } = one;
+      git(project, "merge", "-q", "--ff-only", "wt/T1-pond");
+      const head = headOf(project);
+      if (isGone) { git(project, "worktree", "remove", treeOf(one)); put(join(treeOf(one), "left.txt"), "1\n"); }
+      await using claude = open(one);
+      await call(claude, SUBMIT, { task: "T2" });
+      expect(entriesOf(one, "landed")).toMatchObject([...isGone ? [] : [{ task: T1, commit: head, how: "by-hand" }], { task: T2, how: "queue" }]);
+    }
   }, LIMIT);
   test("and a worktree that only took the working branch in brought nothing there, so its task stays at work", async () => {
     const one = atWork({ files: {}, worktrees: { ...POND, ...WALK }, then: second });
