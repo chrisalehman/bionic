@@ -611,15 +611,13 @@ describe("WHAT CANNOT BE READ", () => {
       expect(kept(one, "agent-started").map(({ agentCall }) => String(agentCall))).toEqual(["toolu_1", "toolu_3"]);
     }, LIMIT);
   }
-  test("no agent starts where git cannot be asked, for a full test run may then be under way, and one starts once it can be again", async () => {
-    const one = ready({ start: LOOKS });
+  test("an agent starts where git cannot be asked, though nobody knows then whether a full test run is under way", async () => {
+    const one = ready({ head: ["regression: 1"], then: landed("c.ts"), start: LOOKS });
     await using claude = open(one);
+    expect((await heardOf(claude, one, LOOKS)).decision).toBe("refused");
     git(one.project, "config", "filter.one.clean", "cat");
-    const heard = await heardOf(claude, one, LOOKS);
-    expect(heard.decision).toBe("refused");
-    expect(heard.reasons.join()).toMatch(/^bionic: no agent was started, because a full test run may be under way, and whether one is cannot be told: .*filter\.one\.clean/);
-    git(one.project, "config", "--unset", "filter.one.clean");
-    expect((await heardOf(claude, one, { ...LOOKS, call: "toolu_2" })).decision).toBe("none");
+    const { decision, entries } = await heardOf(claude, one, { ...LOOKS, call: "toolu_2" });
+    expect([decision, entries]).toEqual(["none", [{ tool: "before-agent-start", came: "answer" }]]);
   }, LIMIT);
 });
 

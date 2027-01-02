@@ -532,7 +532,6 @@ rule(noStartWhileAFullTestRunIsDue, wordings["no-start-while-a-full-test-run-is-
     ["a start while the timed tests are to run", { due: NOT_DUE, timed: FIRST }, { run: "first", commit: B, landed: 0 }, [short(B), "timed tests"]],
     ["a start while missed limits are to be measured again", { due: NOT_DUE, timed: AGAIN }, { run: "again", commit: B, landed: 0 }, [short(B), "time limit"]],
     ["a start while the timed tests are running", { due: NOT_DUE, timed: { is: "under-way", commit: B } }, { run: "under-way", commit: B, landed: 0 }, ["under way"]],
-    ["a start while git cannot be asked whether a run is under way", { due: { due: "not-asked", why: "git timed out" }, timed: NO_TIMED }, { run: "not-known", why: "git timed out" }, ["may be under way", "git timed out"]],
   ],
   [
     ["a start before enough has landed", { due: NOT_DUE, timed: NO_TIMED }],
@@ -542,6 +541,7 @@ rule(noStartWhileAFullTestRunIsDue, wordings["no-start-while-a-full-test-run-is-
     ["a start while the timed tests wait for the build", { due: NOT_DUE, timed: { ...FIRST, now: false } }],
     ["a start after timed tests that failed, for their fix", { due: NOT_DUE, timed: { is: "failed", commit: B, why: "measured-again" } }],
     ["a start where it is not known whether a run is due", { due: { due: "not-known" }, timed: NO_TIMED }],
+    ["a start while git cannot be asked, so that nobody knows whether a run is under way", { due: { due: "not-asked", why: "timed-out" }, timed: NO_TIMED }],
   ]);
 
 describe("the work under way", () => {

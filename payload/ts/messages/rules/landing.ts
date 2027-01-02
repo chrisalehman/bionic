@@ -34,7 +34,7 @@ const FOUND: { readonly [Found in Facts["landing-check-passed"]["found"]]: (comm
   "no-evidence": (commit) => `the run of its landing check on the merged commit ${commit} is evidence of nothing so far. What is missing is said with the run`,
 };
 
-const HELD: { readonly [Run in Exclude<Facts["no-start-while-a-full-test-run-is-due"]["run"], "not-known">]: (commit: string, landed: number) => string } = {
+const HELD: { readonly [Run in Facts["no-start-while-a-full-test-run-is-due"]["run"]]: (commit: string, landed: number) => string } = {
   "under-way": () => "a test run of the working branch is under way, and it has the machine to itself. Start the agent once it has its result",
   "full": (commit, landed) => `a full test run is due on ${commit}: ${landed} ${landed === 1 ? "commit" : "commits"} landed since the last one. Have it made, and start the agent once it has its result`,
   "first": (commit) => `the timed tests are due on ${commit}. Have them run, and start the agent once they have their result`,
@@ -182,9 +182,7 @@ export const wordings: Wordings<Facts> = {
     : `the copy of ${branch} at the code host could not be read. See that the code host answers`}, ${AGAIN}; or the principal lets this landing go before the copy.`,
 
   "full-test-run-is-told": ({ run, commit, command }) => `bionic: ${DUE[run]} on ${short(commit)}. It is typed through the shell tool in the foreground, in a worktree that stands at that commit and holds no change, exactly as it stands here:\n${command}`,
-  "no-start-while-a-full-test-run-is-due": (held) => (held.run === "not-known"
-    ? `bionic: no agent was started, because a full test run may be under way, and whether one is cannot be told: ${held.why}. See to that, then start the agent again.`
-    : `bionic: no agent was started, because ${HELD[held.run](short(held.commit), held.landed)}.`),
+  "no-start-while-a-full-test-run-is-due": ({ run, commit, landed }) => `bionic: no agent was started, because ${HELD[run](short(commit), landed)}.`,
   "full-test-run-waits-for-work-under-way": ({ commit, atWork, ended, isRead }) => {
     const waits = [
       ...(isRead ? [] : ["which agents are at work could not be read"]),

@@ -202,20 +202,16 @@ export const fullTestRunIsTold = tells({
   },
 });
 
-type Held =
-  | { readonly run: ToRun["run"] | "under-way"; /** Empty where it is not known. */ readonly commit: string; readonly landed: number }
-  /** One may be under way, and git could not be asked. */
-  | { readonly run: "not-known"; readonly why: string };
+type Held = { readonly run: ToRun["run"] | "under-way"; /** Empty where it is not known. */ readonly commit: string; readonly landed: number };
 /** Where a run is due only since nothing else can go on, a start would be something that can, so it is held by that run no longer. */
 export const noStartWhileAFullTestRunIsDue = refuses({
   name: "no-start-while-a-full-test-run-is-due",
-  decides: "While a full test run or the timed tests are under way, or are due for what has landed, no agent of any role is started: the run has the machine to itself, and new work would put it off for ever. Nor is one while git cannot be asked, for a run may then be under way and nobody knows.",
+  decides: "While a full test run or the timed tests are under way, or are due for what has landed, no agent of any role is started: the run has the machine to itself, and new work would put it off for ever.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: (runs: DueRuns): Held | null => {
     const { due, timed } = runs;
     if (timed.is === "under-way" && !isNever(due)) return { run: "under-way", commit: timed.commit, landed: 0 };
     if (due.due === false && due.why === "under-way") return { run: "under-way", commit: "", landed: 0 };
-    if (due.due === "not-asked") return { run: "not-known", why: due.why };
     const now = due.due === true && due.because !== "landings" ? null : toRunNow(runs);
     return now === null ? null : { run: now.run, commit: now.commit, landed: due.due === true ? due.landed ?? 0 : 0 };
   },

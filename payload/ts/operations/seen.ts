@@ -257,9 +257,7 @@ async function plannedWork(asked: Asked, { plan, writers }: ReadPlan, agents: re
   const all = [...plan.tasks.values()];
   const entries = agents.map(({ entry }) => entry);
   const { followed, runs, begunTasks, atStart, order: isHeldByNone } = await followedBranchOf(asked, plan, entries);
-  const held = noStartWhileAFullTestRunIsDue.decide(runs);
-  // Where git cannot be asked the tasks are told as ready all the same: the refusal of the start says what keeps git back, and nothing else here does.
-  const order = held === null || held.run === "not-known" ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
+  const order = noStartWhileAFullTestRunIsDue.decide(runs) === null ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
   const begun = begunTasks.filter(takesAPlace).map(({ id }) => id);
   const free = writersFree({
     allowed: writingAgentsAllowed.decide({ set: writers, scale: plan.header.scale }),
