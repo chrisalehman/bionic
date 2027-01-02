@@ -2,7 +2,7 @@
 import type { TaskId } from "../../core/ids.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TaskStart } from "../admission/types.ts";
-import { type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, type RecordedCause, resultNow, reviewLoop, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
+import { type CauseState, type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, type RecordedCause, resultNow, reviewLoop, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
 import { questionsOf } from "../plan/readers.ts";
 import { USUAL_FULL_TEST_RUNS } from "../plan/scales.ts";
 import type { Plan } from "../plan/types.ts";
@@ -33,7 +33,7 @@ export function waitingReviewOf(reviewed: QuestionAsRead, { run, plan, order }: 
   const { question } = reviewed;
   const loop = reviewLoop(reviewed, run.diagnoses.flatMap((one) => (one.question === question ? [{ question, at: one.at }] : [])), passesGranted(plan, run));
   const causes = standingCauses(reviewed).filter(({ reading }) => resultNow(reading) !== "pass").map((one) => ({
-    ...one, tasks: tasksOf(one.cause, one.reading, run).map((task) => ({ task, landed: stateOfTask(run, task).is === "landed" })),
+    ...one, tasks: tasksOf(one.cause, one.reading.file, run).map((task) => ({ task, landed: stateOfTask(run, task).is === "landed" })),
   }));
   const readings = new Set([...plan.tasks.values()].flatMap((task) => (task.kind === "review" && questionsOf(task).includes(question) ? [task.id] : [])));
   return { question, loop, unrecorded: null, causes, heldBy: decisionBefore(order.filter(({ task }) => readings.has(task))), fullTestRuns: (plan.header.fullTestRuns ?? USUAL_FULL_TEST_RUNS).when !== "never" };
@@ -43,9 +43,11 @@ function decisionBefore(starts: readonly TaskStart[]): WaitingReview["heldBy"] {
   const wait = starts.flatMap(({ waits }) => waits).find((one) => one.for === "decision");
   return wait?.decision ?? null;
 }
-/** The tasks that mend a cause, those nobody does any more left out. */
-function tasksOf(cause: Pick<RecordedCause, "cause" | "resolution">, { file }: Pick<Reading, "file">, run: RunState): readonly TaskId[] {
-  const ofPage = new Set(run.reviews.flatMap((one) => (one.file === file ? [one.digest] : [])));
+/** A page as it was at each of its readings: what is recorded of a cause names one of them. */
+const digestsOf = (page: Reading["file"], { reviews }: RunState): ReadonlySet<Reading["digest"]> => new Set(reviews.flatMap((one) => (one.file === page ? [one.digest] : [])));
+/** The tasks that mend a cause of a page, those nobody does any more left out. */
+function tasksOf(cause: Pick<RecordedCause, "cause" | "resolution">, page: Reading["file"], run: RunState): readonly TaskId[] {
+  const ofPage = digestsOf(page, run);
   const linked = run.causeLinks.filter((one) => one.cause === cause.cause && ofPage.has(one.review)).map(({ task }) => task);
   return [...new Set([...cause.resolution?.task == null ? [] : [cause.resolution.task], ...linked])].filter((task) => stateOfTask(run, task).is !== "dropped");
 }
@@ -66,18 +68,22 @@ function reviewOf(of: string, reviewed: readonly QuestionAsRead[]): QuestionAsRe
   return reviewed.find(({ question }) => question === of || question === refuting);
 }
 
+/** What was decided of a cause that no longer stands. A later reading says no more of it, and its question is still about it. */
+const AS_DECIDED = { fix: "to-fix", defer: "deferred", refute: "refuted" } as const satisfies Readonly<Record<RunState["resolutions"][number]["resolution"], CauseState>>;
 function causeAsked({ review, cause: number }: { readonly review: RunState["reviews"][number]["digest"]; readonly cause: number }, { run, reviewed }: RunWithQuestions): QuestionAbout {
-  const file = run.reviews.findLast(({ digest }) => digest === review)?.file;
-  const one = reviewed.flatMap(standingCauses).findLast(({ reading, cause }) => reading.file === file && cause.cause === number);
   const settled = (settledBy: Extract<QuestionAbout, { readonly about: "cause" }>["settledBy"]): QuestionAbout => ({ about: "cause", settledBy, isDeferred: false });
-  // A cause that no longer stands was answered by a later reading, and that one's words on it are in its resolution.
-  if (one === undefined) return settled(run.resolutions.some((by) => by.review === review && by.cause === number) ? "cause-resolved" : null);
-  if (one.waived || one.cause.waived) return settled("waiver-given");
-  if (one.state === "deferred") return { about: "cause", settledBy: null, isDeferred: true };
+  const file = run.reviews.findLast(({ digest }) => digest === review)?.file;
+  if (file === undefined) return settled(null);
+  const one = reviewed.flatMap(standingCauses).findLast(({ reading, cause }) => reading.file === file && cause.cause === number);
+  if (one?.waived === true || one?.cause.waived === true) return settled("waiver-given");
+  const last = run.resolutions.findLast((by) => by.cause === number && digestsOf(file, run).has(by.review)) ?? null;
+  const resolution = one === undefined ? last : one.cause.resolution;
+  const state = one?.state ?? (last === null ? "undecided" : AS_DECIDED[last.resolution]);
+  if (state === "deferred") return { about: "cause", settledBy: null, isDeferred: true };
   // One that is to be fixed and has no task yet is still a question of what becomes of it.
-  const [task] = tasksOf(one.cause, one.reading, run);
-  if (task !== undefined) return settled(one.cause.resolution?.task === task ? "cause-resolved" : "cause-linked");
-  return settled(one.state === "fixed" || one.state === "refuted" ? "cause-resolved" : null);
+  const [task] = tasksOf({ cause: number, resolution }, file, run);
+  if (task !== undefined) return settled(resolution?.task === task ? "cause-resolved" : "cause-linked");
+  return settled(state === "fixed" || state === "refuted" ? "cause-resolved" : null);
 }
 
 /** What the question is about, with what is known of it now. The waivers a held merge waits for are judged before it. */
