@@ -12,7 +12,7 @@ import type { PlanHeader } from "../domain/plan/types.ts";
 import type { Configuration } from "../formats/documents/configuration.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
-import { type Commit, COMMANDS, type NotAnswered } from "../system/git.ts";
+import { type Commit, COMMANDS, type GitCommand, type NotAnswered } from "../system/git.ts";
 import { locate, worktreesFolder } from "../system/owned.ts";
 import { holds } from "../system/paths.ts";
 import { ask, askInTime } from "./git-answers.ts";
@@ -48,12 +48,13 @@ function placeUnder(owner: OwnedPath["owner"], id: WorktreeId): Result<LandingPl
 const OF_A_LANDING = /^landing-[0-9a-f]{16}-([0-9a-f]{16})$/;
 /**
  * Removes the worktrees in which these commits of a task were joined, but the one that is kept, and gives the folders that stay. A merge that
- * was left there unfinished is given up first. None is forced, so one that somebody changed stays for them to look at.
+ * was left there unfinished is given up first. None is forced, so one that somebody changed stays for them to look at. Null where nobody can
+ * say which there are.
  */
-export async function clearLandings(project: string, joined: readonly Commit[], keep: WorktreeId | null): Promise<readonly string[]> {
+export async function clearLandings(project: string, joined: readonly Commit[], keep: WorktreeId | null): Promise<readonly string[] | null> {
   const owner = worktreesFolder(project);
   const standing = owner.ok ? await ask(COMMANDS.worktrees(project)) : null;
-  if (!owner.ok || standing === null) return [];
+  if (!owner.ok || standing === null) return null;
   const own = standing.flatMap(({ path }): readonly LandingPlace[] => {
     const [id, joins] = [parseId("worktree", nameIn(path)), OF_A_LANDING.exec(nameIn(path))?.[1]];
     if (!id.ok || id.value === keep || joins === undefined || !joined.some((commit) => commit.startsWith(joins))) return [];
@@ -98,7 +99,9 @@ export async function standsAt({ folder, isThere }: LandingPlace, { project, hea
     return succeeded({ is: "unfinished", left: { underWay: true, conflicts }, of: { base: commit, joins: joins.value } });
   }
   if (commit === head) return succeeded({ is: "at-the-head" });
-  return succeeded(commit !== null && (await joinedBy(project, { commit, base: head })) === ready ? { is: "merged", commit } : { is: "something-else" });
+  const joined = commit === null ? succeeded(null) : await joinedBy(project, { commit, base: head });
+  if (!joined.ok) return joined;
+  return succeeded(commit !== null && joined.value === ready ? { is: "merged", commit } : { is: "something-else" });
 }
 /** Every file that differs from what a merge left where it stopped, a new one too. Null where git could not compare them. */
 export async function changedSince(folder: string): Promise<readonly string[] | null> {
@@ -144,10 +147,17 @@ export const neededCheck = async (joined: Pick<Joined, "task" | "commit">, { id,
   check: { task: joined.task, worktree: id, commit: joined.commit, command }, folder, configuration: digestOf(under.configuration.bytes), made: await testRunsMadeIn(id, under),
 });
 
+/** What git says of commits an entry names, which may be gone since: null where it refused. It fails where git could not be asked. */
+export async function askOfKept<Gives>(command: GitCommand<Gives>): Promise<Result<Gives | null, NotAnswered>> {
+  const answer = await askInTime(command);
+  return !answer.ok && "said" in answer.error ? succeeded(null) : answer;
+}
 /** The commit of the task's that a merge joins. Null where git says of it what no landing's merge is. */
-export async function joinedBy(project: string, { commit, base }: Pick<Joined, "commit" | "base">): Promise<Commit | null> {
-  const [merge] = (await ask(COMMANDS.lineage(project, { from: commit, since: base }))) ?? [];
-  return merge?.parents.length === 2 && merge.parents[0] === base ? merge.parents[1] ?? null : null;
+export async function joinedBy(project: string, { commit, base }: Pick<Joined, "commit" | "base">): Promise<Result<Commit | null, NotAnswered>> {
+  const made = await askOfKept(COMMANDS.lineage(project, { from: commit, since: base }));
+  if (!made.ok) return made;
+  const [merge] = made.value ?? [];
+  return succeeded(merge?.parents.length === 2 && merge.parents[0] === base ? merge.parents[1] ?? null : null);
 }
 
 // ---- the working branch

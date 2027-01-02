@@ -136,7 +136,7 @@ describe("WITHDRAW", () => {
     const one = twoReady();
     await using claude = open(one);
     const { id, result } = await call(claude, WITHDRAW, { task: "T1" });
-    expect(result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: ["T2"] } })));
+    expect(result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: ["T2"], left: [], isLeftKnown: true } })));
     expect(returned(one)).toEqual([{ kind: "landing-returned", task: T1, reason: "withdrawn", direction: byTheCall(id) }]);
     await claude.endCore();
     expect((await call(claude, WITHDRAW, { task: "T1" })).result).toEqual(refused(["no-withdrawal-of-task-not-queued", { task: "T1", queue: ["T2"] }]));
@@ -200,7 +200,7 @@ const notChecked = (one: World, found: FactsByRule["landing-check-passed"]["foun
   return ["landing-check-passed", { task, commit, folder: madeAt(one, base, joins), command: commandOn(base, commit), found }];
 };
 const landedWith = (commit: string, more: Partial<FactsByMessage["landing-landed"]> = {}): string =>
-  says({ message: "landing-landed", facts: { task: "T1", branch: "work", commit, how: "queue", queue: [], left: [], ...more } });
+  says({ message: "landing-landed", facts: { task: "T1", branch: "work", commit, how: "queue", queue: [], left: [], isLeftKnown: true, ...more } });
 
 const SHOWN: SessionEntry["entry"] = { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_failed"), exitLine: "Exit code 1" };
 const showFailure = (one: World): void => appendFileSync(keptAt(one, sessionRecord.place, { session: SESSION }), `\n${lineOf(at(3), SHOWN)}`);
@@ -262,6 +262,21 @@ describe("SUBMIT", () => {
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(prepared.commit)));
     expect(headOf(project)).toBe(prepared.commit);
     expect(landingsOf(one).map(({ kind }) => kind)).toEqual(["task-ready", "landing-prepared", "landed"]);
+  }, LIMIT);
+
+  test("the folder a landing was made in stays where it was changed since, and goes where it was not, also when the task is withdrawn", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    await using claude = open(one);
+    const folder = madeAt(one, headOf(one.project), headOf(treeOf(one)));
+    await call(claude, SUBMIT, { task: "T1" });
+    expect((await call(claude, "landing_withdraw", { task: "T1" })).result).toEqual(did(says({ message: "landing-withdrawn", facts: { task: "T1", queue: [], left: [], isLeftKnown: true } })));
+    expect(existsSync(folder)).toBe(false);
+    await call(claude, SUBMIT, { task: "T1" });
+    await typed(claude, one, "passed");
+    put(join(folder, "a.ts"), "2\n");
+    const { commit } = preparedOf(one);
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(landedWith(commit, { left: [folder] })));
+    expect(readFileSync(join(folder, "a.ts"), "utf8")).toBe("2\n");
   }, LIMIT);
 
   test("a pass in a session that has shown no failure is answered with the one sentence on it, and counts with no second run once it has", async () => {

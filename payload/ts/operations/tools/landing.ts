@@ -8,6 +8,7 @@ import { maskCommand, type MaskedText } from "../../core/mask.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { short } from "../../core/text/commit.ts";
 import { pathIn } from "../../core/text/paths.ts";
+import { type Result, succeeded } from "../../core/result.ts";
 import { secondsBetween } from "../../core/time.ts";
 import { noChangeToWhatIsNoWorktree, noLandingWithStateFolder } from "../../domain/agents/worktrees.ts";
 import { releaseCheckLeavesItsCopy } from "../../domain/close-out/release-check.ts";
@@ -51,6 +52,7 @@ import { type Commit, COMMANDS, type NotAnswered } from "../../system/git.ts";
 import { holds } from "../../system/paths.ts";
 import { addAndRead } from "../added.ts";
 import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { known } from "../checkout.ts";
 import { ask, askInTime, faultOfGit } from "../git-answers.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
 import {
@@ -58,7 +60,7 @@ import {
   stateOfTheHead, taskOf, worktreeAt, worktreeOfRecord,
 } from "../landing-tasks.ts";
 import {
-  changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, CODE_HOST, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
+  askOfKept, changedSince, checkIsSet, checkOfALanding, checkoutsOf, clearLandings, CODE_HOST, copyAtTheCodeHost, headOfBranch, joinedBy, type LandingPlace, neededCheck, placeOfALanding, standsAt, testRunsMadeIn,
 } from "../landings.ts";
 import { testRunsKeptUnder } from "../named-commands.ts";
 import { CHECKS_FROM, copyOfChecks } from "../release-checks.ts";
@@ -88,8 +90,9 @@ async function runOfTheCall(called: Called): Promise<Settled | { readonly answer
   const own = await openRunOf(called);
   if (!own.ok) return { answer: own.error };
   const at = await atWork(own.value.run, called);
-  const moved = (await Promise.all(landingQueueOf(at.under.run).map(async (waiting) => landingGetsItsEntry.decide({ waiting, ...(await movedFor(waiting, at)) })))).flatMap((entry) => entry ?? []);
-  const landed = moved.length > 0 ? moved : await mergedByHand(at);
+  const held = await heldWithNoEntry(at);
+  if (!held.ok) return { answer: byGit(held.error) };
+  const landed = held.value;
   if (landed.length === 0) return { at, landed };
   for (const entry of landed) {
     const fault = await added(at.under.run, entry, called);
@@ -98,39 +101,54 @@ async function runOfTheCall(called: Called): Promise<Settled | { readonly answer
   const now = await openRunOf(called);
   return now.ok ? { at: await atWork(now.value.run, called), landed } : { answer: now.error };
 }
+/** The entries the run lacks of the work its working branch holds: of each landing whose move has none, or else of what somebody brought there with git. */
+async function heldWithNoEntry(at: AtWork): Promise<Result<readonly Landed[], NotAnswered>> {
+  const { under: { run, begun: { project } }, read: { plan: { header: { workingBranch: branch } } } } = at;
+  const head = await headOfBranch(project, branch);
+  if (!head.ok) return head;
+  if (head.value === null || branch === null) return succeeded([]);
+  const moved: Landed[] = [];
+  for (const waiting of landingQueueOf(run)) {
+    const now = await movedFor(waiting, branch, at);
+    if (!now.ok) return now;
+    const entry = landingGetsItsEntry.decide({ waiting, ...now.value });
+    if (entry !== null) moved.push(entry);
+  }
+  return succeeded(moved.length > 0 ? moved : await mergedByHand({ branch, head: head.value }, at));
+}
 /** Whether the working branch went to the commit that was prepared for a task, and whether that commit was checked. */
-async function movedFor({ task, prepared }: QueuedTask, { under, read: { plan: { header } } }: AtWork): Promise<Omit<Parameters<typeof landingGetsItsEntry.decide>[0], "waiting">> {
+async function movedFor({ task, prepared }: QueuedTask, branch: string, { under, read: { plan: { header } } }: AtWork): Promise<Result<Omit<Parameters<typeof landingGetsItsEntry.decide>[0], "waiting">, NotAnswered>> {
   const { project } = under.begun;
-  const branch = header.workingBranch;
-  const since = prepared === null || branch === null ? null : await ask(COMMANDS.commitsSince(project, { branch, since: prepared.base }));
-  if (prepared === null || since?.includes(prepared.commit) !== true) return { since, passed: false };
+  const made = prepared === null ? succeeded(null) : await askOfKept(COMMANDS.commitsSince(project, { branch, since: prepared.base }));
+  if (!made.ok) return made;
+  const since = made.value;
+  if (prepared === null || since?.includes(prepared.commit) !== true) return succeeded({ since, passed: false });
   const joins = await joinedBy(project, prepared);
-  const place = joins === null ? null : placeOfALanding(project, { base: prepared.base, joins });
-  if (place?.ok !== true) return { since, passed: false };
+  if (!joins.ok) return joins;
+  if (joins.value === null) return succeeded({ since, passed: false });
+  const place = placeOfALanding(project, { base: prepared.base, joins: joins.value });
+  if (!place.ok) return place;
   const check = await checkOfALanding({ ...under, header, joined: prepared, folder: place.value.folder });
-  if (!check.ok) return { since, passed: false };
+  if (!check.ok) return check;
   const { command } = check.value;
-  return { since, passed: command === null || landingCheckPassed.decide(await neededCheck({ task, commit: prepared.commit }, place.value, command, under)) === null };
+  return succeeded({ since, passed: command === null || landingCheckPassed.decide(await neededCheck({ task, commit: prepared.commit }, place.value, command, under)) === null });
 }
 /** The tasks whose work somebody brought to the working branch with git alone. */
-async function mergedByHand({ under: { run, begun: { project }, store }, read: { plan: { header } } }: AtWork): Promise<readonly Landed[]> {
-  const branch = header.workingBranch;
-  const head = await headOfBranch(project, branch);
-  if (!head.ok || head.value === null || branch === null) return [];
+async function mergedByHand({ branch, head }: { readonly branch: string; readonly head: Commit }, { under: { run, begun: { project }, store }, read: { plan: { header } } }: AtWork): Promise<readonly Landed[]> {
   const states = [...run.tasks];
   const landings = states.flatMap(([, state]) => (state.is === "landed" ? [state.landed] : [])).toSorted((one, other) => Date.parse(one.at) - Date.parse(other.at));
-  const [isLanding, from] = [landings.some(({ commit }) => commit === head.value), landings.at(-1)?.commit ?? header.base];
+  const [isLanding, from] = [landings.some(({ commit }) => commit === head), landings.at(-1)?.commit ?? header.base];
   const since = isLanding || from === null ? null : await ask(COMMANDS.commitAt(project, { name: from }));
   if (since === null) return [];
   const brought = await ask(COMMANDS.everyCommitSince(project, { branch, since }));
   const tasks = await Promise.all(states.map(async ([task, state]) => {
     const worktree = "started" in state ? state.started.worktree : null;
     return {
-      task, hasLanded: state.is === "landed", holdsReadyWork: state.is === "ready" && worktree !== null && (await ask(COMMANDS.isHeldBy(project, { commit: state.ready.commit, by: head.value ?? state.ready.commit }))) === true,
+      task, hasLanded: state.is === "landed", holdsReadyWork: state.is === "ready" && worktree !== null && (await ask(COMMANDS.isHeldBy(project, { commit: state.ready.commit, by: head }))) === true,
       made: worktree === null ? [] : await madeIn(await worktreeOfRecord(worktree, store), { project, branch }),
     };
   }));
-  return mergeByHandLandsItsTasks.decide({ head: head.value, isLanding, brought, tasks });
+  return mergeByHandLandsItsTasks.decide({ head, isLanding, brought, tasks });
 }
 /** The commits made in a worktree that the working branch has not as its own, for a worktree stands at the head of that branch from the start. */
 async function madeIn(own: OwnWorktree | null, { project, branch }: { readonly project: string; readonly branch: string }): Promise<readonly Commit[]> {
@@ -175,14 +193,14 @@ export async function withdraw({ given: { task }, ...called }: Called & { readon
   // Another session may have landed it or taken it out since it was read.
   const queue = landingQueueOf(gone.value.run);
   if (!gone.value.counts) return not(...consult(OUT, { queue, task, is: stateOfTask(gone.value.run, task).is }, openedIn(OUT, called), "never"));
-  await clearedFor(task, own.at, null);
-  return did({ message: "landing-withdrawn", facts: { task, queue: queue.map((one) => one.task) } });
+  return did({ message: "landing-withdrawn", facts: { task, queue: queue.map((one) => one.task), ...await clearedFor(task, own.at, null) } });
 }
 
 /** Removes what was made to land a task in, and gives the folders that stay. */
-async function clearedFor(task: TaskId, { under: { run, begun, store } }: AtWork, keep: WorktreeId | null): Promise<readonly string[]> {
+async function clearedFor(task: TaskId, { under: { run, begun, store } }: AtWork, keep: WorktreeId | null): Promise<Pick<FactsByMessage["landing-landed"], "left" | "isLeftKnown">> {
   const entries = await recordAt(runRecord, { run: run.run }, store, failsOnUnread);
-  return clearLandings(begun.project, entriesOfKind(entries, "task-ready").flatMap((one) => (one.task === task ? [one.commit] : [])), keep);
+  const left = await clearLandings(begun.project, entriesOfKind(entries, "task-ready").flatMap((one) => (one.task === task ? [one.commit] : [])), keep);
+  return { left: left ?? [], isLeftKnown: left !== null };
 }
 
 // ---- a landing
@@ -362,7 +380,9 @@ async function goOn(landing: ReadyToLand, called: Called): Promise<ToolAnswer> {
 
   const place = placeOfALanding(project, { base: head.value, joins: ready.commit });
   if (!place.ok) return byGit(place.error);
-  const state = stateOfALanding.decide({ queue, task, head: head.value, joins: prepared === null ? null : await joinedBy(project, prepared) });
+  const joins = prepared === null ? succeeded(null) : await joinedBy(project, prepared);
+  if (!joins.ok) return byGit(joins.error);
+  const state = stateOfALanding.decide({ queue, task, head: head.value, joins: joins.value });
   if (state.is === "prepared" && place.value.isThere && prepared?.how === how) {
     const checkouts = await checkoutsOf(project, onto);
     const move = moveOfTheWorkingBranch.decide({ state, branch: onto, checkouts: checkouts ?? [] });
@@ -455,13 +475,15 @@ async function finish({ at: { under: { begun: { project } } }, task: { id: task 
   if (!finished.ok) return { answer: byGit(finished.error) };
   const commit = await askInTime(COMMANDS.commitAt(folder, { name: "HEAD" }));
   if (!commit.ok) return { answer: byGit(commit.error) };
-  if (commit.value === null || (await joinedBy(project, { commit: commit.value, base: head })) !== ready) throw new Error(`the merge of ${task} that was finished in ${folder} does not join what it was begun with`);
+  const joins = commit.value === null ? succeeded(null) : await joinedBy(project, { commit: commit.value, base: head });
+  if (!joins.ok) return { answer: byGit(joins.error) };
+  if (commit.value === null || joins.value !== ready) throw new Error(`the merge of ${task} that was finished in ${folder} does not join what it was begun with`);
   return { commit: commit.value };
 }
-/** Null where no file is there that can be read. */
+/** Null where no file is there. */
 async function textAt(path: string): Promise<RawText | null> {
-  const text = await readAnyText(path);
-  return text.ok && text.value !== null ? { raw: text.value } : null;
+  const text = known(await readAnyText(path));
+  return text === null ? null : { raw: text };
 }
 
 interface Prepared {
@@ -550,7 +572,7 @@ async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, c
   const { followed } = await standingOf(at);
   const copy = followed.head === null ? null : await copyAtTheCodeHost(project, { branch, here: followed.head, readAt: called.clock.now() });
   return did(
-    { message: "landing-landed", facts: { task, branch, commit, how, queue: landingQueueOf(run).map((one) => one.task), left } },
+    { message: "landing-landed", facts: { task, branch, commit, how, queue: landingQueueOf(run).map((one) => one.task), ...left } },
     ...consult(PUSH, { copy: copy === "not-read" ? null : copy, remote: CODE_HOST }, openedIn(PUSH, called), "never"),
     // What is owed of the timed tests nobody reads yet, so none is told of.
     ...consult(TESTS, { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } }, openedIn(TESTS, called), "never"),
@@ -588,11 +610,13 @@ async function landAsRecord(landing: Landing, called: Called): Promise<ToolAnswe
   const standing = await standingOf(at);
   const notCovered = task.kind === "review" && step >= STEP_OF_THE_REVIEWS ? notCoveredOf(questionsOf(task), standing) : [];
   const isTheWalk = kind === "walk";
+  const entry = kind === "integrate" ? await reviewsLeftOut(at, commit) : succeeded({ release: "", missing: 0 });
+  if (!entry.ok) return byGit(entry.error);
   const refused = await firstRefusal(
     () => consult(REVIEW, { task: id, kind, record: named, head: commit, notCovered, isRecorded: run.reviews.some((one) => one.file === file) }, openedIn(REVIEW, called), "at-first-refusal"),
     async () => consult(WALK, { task: id, isTheWalk, record: named, isRecorded: run.walks.some((one) => one.file === file), ...(isTheWalk ? await criteriaShown(at) : { criteria: 0, shown: 0 }) }, openedIn(WALK, called), "at-first-refusal"),
     () => consult(WHOLE, { task: id, kind, head: commit, state: stateOfTheHead(standing) }, openedIn(WHOLE, called), "at-first-refusal"),
-    async () => consult(REVIEWS, { task: id, kind, branch: workingBranch, ...await reviewsLeftOut(at, commit) }, openedIn(REVIEWS, called), "at-first-refusal"),
+    () => consult(REVIEWS, { task: id, kind, branch: workingBranch, ...entry.value }, openedIn(REVIEWS, called), "at-first-refusal"),
     () => unreadBy(landing, standing, called),
     ...owedByItsRecord(landing, called),
   );
@@ -636,15 +660,19 @@ export async function manual({ given: { path, why, tests = [], greenAt, log }, .
   const now = landed.find((one) => one.task === task.id);
   if (now !== undefined) return landedNow({ at, task, how: now.how, byHand }, now, called);
   const state = stateOfTask(run, task.id);
+  const isHeld = greenAt === undefined ? succeeded(null) : await isHeldByBranch(project, work.branch, greenAt);
+  if (!isHeld.ok) return byGit(isHeld.error);
   // A task nobody was started for is started by this very landing.
   const refused = await firstRefusal(
     () => atWorkIn(work, run, task.id, { is: state.is === "pending" ? "working" : state.is, leaves: "commits" }, called),
-    async () => (greenAt === undefined ? [] : consult(TESTED, { task: task.id, branch: work.branch, passedAt: greenAt, isHeld: await isHeldByBranch(project, work.branch, greenAt) }, openedIn(TESTED, called), "at-first-refusal")),
+    () => (greenAt === undefined ? [] : consult(TESTED, { task: task.id, branch: work.branch, passedAt: greenAt, isHeld: isHeld.value }, openedIn(TESTED, called), "at-first-refusal")),
   );
   return refused.length > 0 ? not(...refused) : landFrom({ at, task, how: "by-hand", work, byHand }, called);
 }
 /** Null where it names no commit. */
-async function isHeldByBranch(project: string, branch: string, name: string): Promise<boolean | null> {
-  const [commit, head] = await Promise.all([ask(COMMANDS.commitAt(project, { name })), ask(COMMANDS.commitAt(project, { name: `refs/heads/${branch}` }))]);
-  return commit === null || head === null ? null : ask(COMMANDS.isHeldBy(project, { commit, by: head }));
+async function isHeldByBranch(project: string, branch: string, name: string): Promise<Result<boolean | null, NotAnswered>> {
+  const [commit, head] = await Promise.all([askInTime(COMMANDS.commitAt(project, { name })), headOfBranch(project, branch)]);
+  if (!commit.ok) return commit;
+  if (!head.ok) return head;
+  return commit.value === null ? succeeded(null) : head.value === null ? succeeded(false) : askInTime(COMMANDS.isHeldBy(project, { commit: commit.value, by: head.value }));
 }

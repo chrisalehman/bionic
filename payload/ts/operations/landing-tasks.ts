@@ -154,12 +154,17 @@ export const notCoveredOf = (questions: readonly ReviewQuestion[], { atStart }: 
 export const stateOfTheHead = ({ followed }: Standing): ReturnType<typeof headState> => headState(followed.said);
 
 /** How many of the run's reviews and waivers the entry of its release leaves out, as the head holds that entry. Where there is no entry yet, nothing waits for one. */
-export async function reviewsLeftOut({ under: { run, begun }, read: { plan } }: AtWork, head: Commit): Promise<{ readonly release: string; readonly missing: number }> {
-  const { release } = plan.header;
-  const text = release === null ? null : await ask(COMMANDS.fileAt(begun.project, { commit: head, path: "CHANGELOG.md" }));
-  const entry = text === null || release === null ? null : entryOf(release, text.raw);
-  return { release: release ?? "", missing: entry === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - reviewsListed(entry)) };
+export async function reviewsLeftOut({ under: { run, begun: { project } }, read: { plan: { header: { release } } } }: AtWork, head: Commit): Promise<Result<{ readonly release: string; readonly missing: number }, NotAnswered>> {
+  const files = await askInTime(COMMANDS.filesAt(project, { commit: head }));
+  if (!files.ok) return files;
+  if (release === null || !files.value.includes(RELEASES)) return succeeded({ release: release ?? "", missing: 0 });
+  const text = await askInTime(COMMANDS.fileAt(project, { commit: head, path: RELEASES }));
+  if (!text.ok) return text;
+  const entry = entryOf(release, text.value.raw);
+  return succeeded({ release, missing: entry === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - reviewsListed(entry)) });
 }
+/** The list of the project's releases. */
+const RELEASES = "CHANGELOG.md";
 /** The lines of one release in the list of releases. Null where it has none. */
 function entryOf(release: string, text: string): readonly string[] | null {
   const lines = text.split("\n");
