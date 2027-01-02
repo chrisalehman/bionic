@@ -32,7 +32,10 @@ const shape = members({
      */
     "room-seen": {
       request,
-      /** The cores it is promised from here on, for work of an unknown cost takes what each look finds free. Null where the look did not say. */
+      /**
+       * The cores it asks to be promised from here on, for work of an unknown cost takes what each look finds free. What others were let in
+       * on before this entry stays theirs. Null where the look did not say.
+       */
       cores: addedOrNull(amount),
       room: orNull(room),
     },
