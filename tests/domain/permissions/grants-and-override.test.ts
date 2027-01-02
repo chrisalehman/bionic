@@ -345,7 +345,7 @@ rule(permittedThingIsOne, wordings["permitted-thing-is-one"],
   ],
   [["one thing", thing("git push origin v1")], ["a merge at its commit", thing("gh pr merge 5 at 1234567890ab")], ["the longest that is shown whole", thing("a".repeat(299 - "push-tag  ".length), "")]]);
 rule(standingWordsAreOnOneLine, wordings["standing-words-are-on-one-line"],
-  [["two lines", { words: "a\nb" }, { words: "a\nb" }, ["not on one line"]], ["a line that is ended as another system ends one", { words: "a\r\nb" }, { words: "a\r\nb" }, ["not on one line"]], ["a tab", { words: "a\tb" }, { words: "a\tb" }, ["no tab"]]],
+  [["two lines", { words: "a\nb" }, { words: "a\nb" }, ["not on one line"]], ["a line that is ended as another system ends one", { words: "a\r\nb" }, { words: "a\r\nb" }, ["not on one line"]], ["a line that goes back to its beginning", { words: "a\rb" }, { words: "a\rb" }, ["not on one line"]], ["a tab", { words: "a\tb" }, { words: "a\tb" }, ["no tab"]]],
   [["one line", { words: "try it once more, and then not again" }]]);
 rule(standingWordIsThereToWithdraw, wordings["standing-word-is-there-to-withdraw"],
   [["a number that is not there", { number: 4, given: [1, 3] }, { number: 4, given: ["1", "3"] }, ["4", "1, 3"]], ["any where none stands", { number: 1, given: [] }, { number: 1, given: [] }, ["none"]]],
