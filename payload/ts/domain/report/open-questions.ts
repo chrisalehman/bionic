@@ -2,12 +2,12 @@
 import type { TaskId } from "../../core/ids.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TaskStart } from "../admission/types.ts";
-import { type CauseState, type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, type RecordedCause, resultNow, reviewLoop, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
+import { DECIDED, type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, type RecordedCause, resultNow, reviewLoop, saidOfACause, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
 import { questionsOf } from "../plan/readers.ts";
 import { USUAL_FULL_TEST_RUNS } from "../plan/scales.ts";
 import type { Plan } from "../plan/types.ts";
 import type { RunQuestion, RunState } from "../run/types.ts";
-import { limitNow, RELEASE } from "../steps/approvals.ts";
+import { latestApproval, limitNow, RELEASE } from "../steps/approvals.ts";
 import { whatAnOpenQuestionWaitsOn } from "../steps/question-rules.ts";
 import { isOver, type QuestionAbout } from "../steps/questions.ts";
 import type { QuestionWait } from "../steps/types.ts";
@@ -47,8 +47,7 @@ function decisionBefore(starts: readonly TaskStart[]): WaitingReview["heldBy"] {
 const digestsOf = (page: Reading["file"], { reviews }: RunState): ReadonlySet<Reading["digest"]> => new Set(reviews.flatMap((one) => (one.file === page ? [one.digest] : [])));
 /** The tasks that mend a cause of a page, those nobody does any more left out. */
 function tasksOf(cause: Pick<RecordedCause, "cause" | "resolution">, page: Reading["file"], run: RunState): readonly TaskId[] {
-  const ofPage = digestsOf(page, run);
-  const linked = run.causeLinks.filter((one) => one.cause === cause.cause && ofPage.has(one.review)).map(({ task }) => task);
+  const linked = saidOfACause(run.causeLinks, cause.cause, digestsOf(page, run)).map(({ task }) => task);
   return [...new Set([...cause.resolution?.task == null ? [] : [cause.resolution.task], ...linked])].filter((task) => stateOfTask(run, task).is !== "dropped");
 }
 
@@ -68,17 +67,17 @@ function reviewOf(of: string, reviewed: readonly QuestionAsRead[]): QuestionAsRe
   return reviewed.find(({ question }) => question === of || question === refuting);
 }
 
-/** What was decided of a cause that no longer stands. A later reading says no more of it, and its question is still about it. */
-const AS_DECIDED = { fix: "to-fix", defer: "deferred", refute: "refuted" } as const satisfies Readonly<Record<RunState["resolutions"][number]["resolution"], CauseState>>;
+
 function causeAsked({ review, cause: number }: { readonly review: RunState["reviews"][number]["digest"]; readonly cause: number }, { run, reviewed }: RunWithQuestions): QuestionAbout {
   const settled = (settledBy: Extract<QuestionAbout, { readonly about: "cause" }>["settledBy"]): QuestionAbout => ({ about: "cause", settledBy, isDeferred: false });
   const file = run.reviews.findLast(({ digest }) => digest === review)?.file;
   if (file === undefined) return settled(null);
   const one = reviewed.flatMap(standingCauses).findLast(({ reading, cause }) => reading.file === file && cause.cause === number);
   if (one?.waived === true || one?.cause.waived === true) return settled("waiver-given");
-  const last = run.resolutions.findLast((by) => by.cause === number && digestsOf(file, run).has(by.review)) ?? null;
+  // A later reading says no more of a cause that no longer stands, and its question is still about it: what was decided of it last is then asked.
+  const last = saidOfACause(run.resolutions, number, digestsOf(file, run)).at(-1) ?? null;
   const resolution = one === undefined ? last : one.cause.resolution;
-  const state = one?.state ?? (last === null ? "undecided" : AS_DECIDED[last.resolution]);
+  const state = one?.state ?? (last === null ? "undecided" : DECIDED[last.resolution]);
   if (state === "deferred") return { about: "cause", settledBy: null, isDeferred: true };
   // One that is to be fixed and has no task yet is still a question of what becomes of it.
   const [task] = tasksOf({ cause: number, resolution }, file, run);
@@ -94,7 +93,7 @@ function aboutOf({ about }: RunQuestion, at: RunWithQuestions, waivers: readonly
   switch (about?.is) {
     case "carried-forward": case "delivery": return { about: about.is };
     case "decision": return { about: "decision", ruled: run.decisions.get(about.decision)?.ruled ?? null, isWaitedFor: !approved.has(about.decision) && waiting(about.decision).some((is) => !isOver(is)) };
-    case "approval": return { about: "approval", given: run.approvals.findLast(({ of, early }) => of === about.approval && !early) ?? null, tasks: waiting(about.approval) };
+    case "approval": return { about: "approval", given: latestApproval(run.approvals, about.approval), tasks: waiting(about.approval) };
     case "limit": return { about: "limit", task: stateOfTask(run, about.task).is };
     case "review-passes": return { about: "review-passes", areInside: reviewed.map((one) => waitingReviewOf(one, at)).every(({ loop }) => loop.waived || !passesAreSpent(loop)) };
     case "cause": return causeAsked(about, at);

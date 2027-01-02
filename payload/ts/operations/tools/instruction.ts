@@ -1,7 +1,7 @@
 // What the tools on the instructions of a run do. An instruction is given to every agent, and stands until it is withdrawn or until it is
 // said where it lives on after the run.
 import { consult } from "../../core/consult.ts";
-import { numberAfter } from "../../core/numbers.ts";
+import { endNumber } from "../../core/text/numbers.ts";
 import { secondsBetween } from "../../core/time.ts";
 import { directionHasWords, type EndingInstruction, instructionStands } from "../../domain/run/rules.ts";
 import type { Instruction, InstructionTakenBack, RunState } from "../../domain/run/types.ts";
@@ -59,7 +59,7 @@ const isTakenBack = (one: Instruction | InstructionTakenBack): one is Instructio
 /** In the order they were given in. Of those given in one second the number says it. */
 function inOrder(a: Instruction, b: Instruction): number {
   const apart = secondsBetween(b.at, a.at);
-  return apart === 0 ? numberAfter("I", [a.instruction]) - numberAfter("I", [b.instruction]) : apart;
+  return apart === 0 ? endNumber(a.instruction) - endNumber(b.instruction) : apart;
 }
 function chosen({ instructions, instructionsTakenBack }: RunState, which: Which): readonly (Instruction | InstructionTakenBack)[] {
   if (which === "unsettled") return instructions.filter(({ settled }) => settled === null);
