@@ -1,0 +1,16 @@
+{
+  "format": "monitor-pass",
+  "version": 1,
+  "at": "2027-01-04T11:07:00Z",
+  "core": {
+    "pid": 4211,
+    "startedAt": "2027-01-04T09:00:02Z"
+  },
+  "tookMs": 900004,
+  "pendingActions": [],
+  "failed": {
+    "passes": 3,
+    "why": "too-long",
+    "fault": "the pass was given up"
+  }
+}

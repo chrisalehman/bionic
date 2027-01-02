@@ -1,5 +1,6 @@
 // A machine on which a heavy command is held for room: full until a test makes room on it, and with the plugin as it ships but for what
-// the machine is busy with, so that what else runs beside the tests changes no answer.
+// the machine is busy with, so that what else runs beside the tests changes no answer, and for the core's own measuring, so that each one
+// there was is an event's or a tool's.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseTimestamp, secondsBetween, type Timestamp } from "../../payload/ts/core/time.ts";
@@ -11,7 +12,7 @@ import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { idOf } from "../formats/samples.ts";
 import { instead, planted, type World, session } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
-import { keepInAdmission, lineIn } from "./admission-record.ts";
+import { keepInAdmission, lineIn, MEASURES_NOTHING_ITSELF } from "./admission-record.ts";
 import { heardOf, type Setting, type Typed } from "./guarded-command.ts";
 import { keepLines, lineOf, SESSION } from "./recorded-session.ts";
 import { valueOf } from "./value-of.ts";
@@ -19,6 +20,7 @@ import { valueOf } from "./value-of.ts";
 /** Every measuring takes its time, finds a machine with nearly nothing in use, and says in Claude Code's folder that there was one. */
 const MEASURED = "measurings";
 const loads = (seconds: number) => ({
+  ...MEASURES_NOTHING_ITSELF,
   "ts/system/load.ts": (text: string): string => [
     (of: string): string => of.replace(/(?<=\nconst BETWEEN = )\d+(?=;\n)/, String(seconds)),
     instead("import { statfs }", "import { appendFile, statfs }"),
