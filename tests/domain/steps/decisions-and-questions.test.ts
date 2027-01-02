@@ -378,7 +378,7 @@ rule(on.answerIsOneOfTheDecisions, wordings["answer-is-one-of-the-decisions"], [
   ["an option it has not", answering(answered(3), TWO), { decision: "D7", answer: "3", options: 2 }, ["“3”", "2 options"]], ["option 0", answering(answered(0), TWO), { decision: "D7", answer: "0", options: 2 }, ["“0”"]],
   ["a yes to options", answering(answered("yes"), TWO), { decision: "D7", answer: "yes", options: 2 }, ["“yes”"]], ["a number to a yes or no", answering(answered(1), YES_NO), { decision: "D7", answer: "1", options: 0 }, ["“1”", "yes or no"]],
 ], passing(["an option it has", answering(answered(2), TWO)], ["a no", answering(answered("no"), YES_NO)], ["a question sent back", answering(SENT_BACK, TWO)], ["the orchestrator's own", answering(OWN, TWO)], ["one never put, which another rule refuses", answering(answered(9), null)]));
-const ruled = (direction: typeof yes | null): NonNullable<PutDecision["ruled"]> => ({ at: at(1), decision: D7, ruling: "2", direction });
+const ruled = (direction: typeof yes | null): NonNullable<PutDecision["ruled"]> => ({ at: at(1), decision: D7, ruling: "2", settled: null, direction });
 const again = (more: Partial<Parameters<typeof on.decisionIsRuledOnce.decide>[0]>) => ({ decision: D7, by: "principal", ruled: ruled(yes), rejected: false, isWaitedFor: false, ...more }) as const;
 rule(on.rejectedDecisionTakesNoAnswer, wordings["rejected-decision-takes-no-answer"], [["an answer", again({ rejected: true }), { decision: "D7" }, ["D7", "new words"]], ["a ruling of the orchestrator's own", again({ rejected: true, by: "orchestrator" }), { decision: "D7" }, ["D7"]]],
   passing(["one that is open", again({ ruled: null })], ["one that was answered", again({})]));

@@ -213,7 +213,7 @@ describe("what needs no reading", () => {
   test("what the principal ordered needs none after their waiver, and does after a reading", async () => {
     const plan = planWith(EPIC, "approval:D1");
     const decided = (direction: Extract<Entry, { kind: "decision-ruled" }>["direction"], ruling = "1"): readonly Entry[] => [
-      { kind: "decision-put", decision: idOf("decision", "D1"), question: "Which one?", options: ["this", "that"], recommended: null }, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling, direction },
+      { kind: "decision-put", decision: idOf("decision", "D1"), question: "Which one?", options: ["this", "that"], recommended: null, whole: null }, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling, settled: null, direction },
     ];
     const waiver = waived("evidence", at.first);
     expect(await where([waiver, landed(at.fix)], { plan })).toBe("not covered, owes a reading");

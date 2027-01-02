@@ -49,9 +49,13 @@ export interface WaitingReply extends EntryOf<RunEntry, "reply-awaited"> {
   readonly used: ReplyUse | null;
 }
 
-/** A decision as it was put the last time, and the ruling on it where there is one. A ruling of the orchestrator's own has no direction. */
-export interface PutDecision extends EntryOf<RunEntry, "decision-put"> {
+/** One time a decision was put, and the ruling on it where there is one. A ruling of the orchestrator's own has no direction. */
+export interface Putting extends EntryOf<RunEntry, "decision-put"> {
   readonly ruled: EntryOf<RunEntry, "decision-ruled"> | null;
+}
+/** A decision as it was put the last time, with each time before it in their order. */
+export interface PutDecision extends Putting {
+  readonly earlier: readonly Putting[];
 }
 
 /** What a task is in at one moment. */
@@ -127,7 +131,7 @@ export interface RunState {
   readonly causeLinks: readonly EntryOf<RunEntry, "cause-linked">[];
   readonly causeSentences: readonly EntryOf<RunEntry, "cause-sentence-given">[];
   readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
-  readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null }[];
+  readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null; /** Why the text stands over what it says. */ readonly kept: EntryOf<RunEntry, "opinion-kept"> | null }[];
 
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
   /** The latest for each action and what it is about. It holds while the facts are those of its digest. */

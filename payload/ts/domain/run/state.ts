@@ -7,7 +7,7 @@ import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
-  Allowance, EntryOf, GivenApproval, Halt, Instruction, NotCounted, OpenQuestion, PutDecision, RunState, SettingChoice, TaskState, WaitingReply,
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, NotCounted, OpenQuestion, PutDecision, Putting, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
 
 type Entry = RunEntry["entry"];
@@ -59,6 +59,9 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
       return before.is === "ready" ? { is: "returned", started: before.started, returned: said(at, entry) } : "names-nothing";
   }
 }
+
+/** One time the decision was put, without the times before it. */
+const puttingOf = ({ earlier: _, ...putting }: PutDecision): Putting => putting;
 
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
   let orchestrator: RunState["orchestrator"] = null;
@@ -131,9 +134,11 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       case "approval-withdrawn":
         return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
-      case "decision-put":
-        decisions.set(entry.decision, { ...said(at, entry), ruled: null });
+      case "decision-put": {
+        const before = decisions.get(entry.decision);
+        decisions.set(entry.decision, { ...said(at, entry), ruled: null, earlier: before === undefined ? [] : [...before.earlier, puttingOf(before)] });
         return null;
+      }
       case "decision-ruled": {
         const decision = decisions.get(entry.decision);
         if (decision === undefined) return "names-nothing";
@@ -241,12 +246,18 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         diagnoses.push(said(at, entry));
         return null;
       case "opinion-asked":
-        opinions.set(entry.opinion, { asked: said(at, entry), given: null });
+        opinions.set(entry.opinion, { asked: said(at, entry), given: null, kept: null });
         return null;
       case "opinion-given": {
         const opinion = opinions.get(entry.opinion);
         if (opinion === undefined) return "names-nothing";
         opinions.set(entry.opinion, { ...opinion, given: said(at, entry) });
+        return null;
+      }
+      case "opinion-kept": {
+        const opinion = opinions.get(entry.opinion);
+        if (opinion === undefined || opinion.given === null) return "names-nothing";
+        opinions.set(entry.opinion, { ...opinion, kept: said(at, entry) });
         return null;
       }
 
