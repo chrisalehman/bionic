@@ -3,7 +3,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { Putting, RunState } from "../../../payload/ts/domain/run/types.ts";
-import { decisionIn, grantsIn, isRejected, opinionsOn, putAs, rulingIn } from "../../../payload/ts/domain/steps/recorded-decisions.ts";
+import { decisionIn, decisionsThatHold, grantsIn, isRejected, opinionsOn, putAs, rulingIn } from "../../../payload/ts/domain/steps/recorded-decisions.ts";
 import { idOf } from "../../formats/samples.ts";
 import { at } from "../../support/rule-cases.ts";
 
@@ -41,6 +41,23 @@ describe("a decision that was put", () => {
     expect(decisionIn(put({ whole: null }), 1)).toBeNull();
     expect(grantsIn(put({ whole: null }))).toEqual([]);
     expect(putAs(put({ whole: null }))).toEqual({ form: "options", options: 2 });
+  });
+});
+
+describe("the tasks a decision holds", () => {
+  const plan = { tasks: new Map([idOf("task", "T1"), idOf("task", "T2")].map((id) => [id, {} as never])) };
+  const held = (one: Putting) => decisionsThatHold({ decisions: new Map([[D7, { ...one, isAsked: true, earlier: [] }]]) }, plan);
+  const T1 = [{ decision: D7, holds: [idOf("task", "T1")] }];
+  test("they are held until the principal's yes, and a ruling of the orchestrator's own lets them go", () => {
+    expect(held(put())).toEqual(T1);
+    expect(held(ruled("no", { how: "yes-or-no", answer: "no" }))).toEqual(T1);
+    expect(held(ruled("It is no pond.", { how: "rejected", words: "It is no pond." }))).toEqual(T1);
+    expect(held(ruled("2", { how: "option", option: 2 }))).toEqual([]);
+    expect(held(ruled("Dig once.", { how: "own", rule: "Dig once.", cause: "rock", belongs: "the garden", adds: 5, kept: null }, null))).toEqual([]);
+  });
+  test("what is no task of the plan is held by none, and neither is anything by a decision that names no task", () => {
+    expect(held(put({ whole: { ...WHOLE, holds: ["T9"] } }))).toEqual([]);
+    expect(held(put({ whole: null }))).toEqual([]);
   });
 });
 

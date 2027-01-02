@@ -2,13 +2,11 @@
 // word, and show how an approval stands.
 import { consult } from "../../core/consult.ts";
 import { changedLines } from "../../core/text/changed-lines.ts";
-import { readPlan, soundOf } from "../../domain/plan/reader.ts";
-import type { AllowanceName, PlanHeader } from "../../domain/plan/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import {
-  approvalIsAsked, approvalStandsAlready, approvalStandsToBeTakenBack, changedPlanIsApprovedAsAnAmendment, documentIsSoundBeforeItIsApproved, limitHasAValueToRaise, raiseGoesAboveTheLimit,
+  approvalIsAsked, approvalStandsAlready, approvalStandsToBeTakenBack, changedPlanIsApprovedAsAnAmendment, documentIsSoundBeforeItIsApproved,
 } from "../../domain/steps/approval-rules.ts";
-import { approvalIn, APPROVED_AT, PLAN } from "../../domain/steps/approvals.ts";
+import { approvalIn, APPROVED_AT } from "../../domain/steps/approvals.ts";
 import type { AskForOpinion, GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import { approvalInAList, approvalReplyLine, inWords } from "../../messages/tell/approval.ts";
@@ -18,10 +16,10 @@ import { type BeforeAsking, type Called, type CallToCome, did, directed, not, op
 import { factsOf } from "../document-facts.ts";
 import { secondOpinionOn } from "../opinions.ts";
 import { changeOfPlan } from "../plan-change.ts";
-import { documentOf } from "../plan-written.ts";
-import { closeQuestions, type Direction, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../principals-answers.ts";
+import { closeQuestions, faultsAgainst, giveApproval, judgedApproval, putFor, type WhatCame } from "../approvals-given.ts";
 import { putToPrincipal, questionOfApproval } from "../put-to-principal.ts";
-import { approvalsOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import { againstRaising, type Raise, recordRaise } from "../raises.ts";
+import { approvalsOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
 import { planUnderWay } from "../step-facts.ts";
 
@@ -167,40 +165,18 @@ export function answerTo(of: string, what: "given" | "raised", came: WhatCame): 
 
 // ---- a limit is raised
 
-const TO_RAISE = [limitHasAValueToRaise, raiseGoesAboveTheLimit] as const;
-export interface Raise {
-  readonly allowance: AllowanceName;
-  readonly to: number;
-  /** The minutes it adds to the run. Null where the call names none. */
-  readonly adds: number | null;
-}
-async function againstRaising({ allowance, to }: Raise, run: RunState, called: CallToCome): Promise<BeforeAsking["refusals"]> {
-  const { allowances: approved } = await approvedHeader(await runUnderWay(run, called.caller.session, called.store));
-  return consult(TO_RAISE, { allowance, to, approved, raised: run.allowances }, openedIn(TO_RAISE, called), "never");
-}
-/** The head of the plan as they approved it: a line somebody wrote since gives no limit. Where no copy was kept it is the plan as it stands. */
-async function approvedHeader(under: RunUnderWay): Promise<PlanHeader> {
-  const was = await approvedText(await documentToPut(PLAN, under));
-  return was === null ? (await planUnderWay(under)).plan.header : soundOf(readPlan(documentOf(was))).header;
-}
 export async function beforeRaise(raise: Raise, call: CallToCome): Promise<BeforeAsking["refusals"]> {
   const own = await openRunOf(call);
-  return own.ok ? againstRaising(raise, own.value.run, call) : [];
+  return own.ok ? againstRaising(raise, own.value.run, { ...call, session: call.caller.session }) : [];
 }
 export async function raise(given: Raise, called: Called): Promise<ToolAnswer> {
   const own = await openRunOf(called);
   if (!own.ok) return own.error;
   const { run } = own.value;
-  const refused = await againstRaising(given, run, called);
+  const by = { ...called, session: called.caller.session };
+  const refused = await againstRaising(given, run, by);
   if (refused.length > 0) return not(...refused);
-  return answerTo(given.allowance, "raised", await recordRaise(given, run, directed(called), { ...called, session: called.caller.session }));
-}
-/** Raises the limit and closes what was asked about it. A task held by another limit too is held again when it is next tried. */
-export async function recordRaise({ allowance, to, adds }: Raise, run: RunState, direction: Direction, by: Parameters<typeof closeQuestions>[3]): Promise<WhatCame> {
-  const fault = notKept(await addToRun(run.run, by.session, { kind: "allowance-raised", allowance, to, adds, direction }, by, by.call));
-  if (fault !== null) return { is: "not-recorded", fault };
-  const closed = await closeQuestions(({ is }) => (allowance === "review-passes" ? is === "review-passes" : allowance !== "live-spend" && is === "limit"), run, direction, by);
-  return { is: "recorded", says: [{ message: "limit-was-raised", facts: { allowance, to, adds: adds ?? 0 } }, ...closed] };
+  return answerTo(given.allowance, "raised", await recordRaise(given, run, directed(called), by));
 }
 
 // ---- one is shown

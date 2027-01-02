@@ -27,6 +27,7 @@ import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
+import { decisionsThatHold } from "../domain/steps/recorded-decisions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
@@ -256,7 +257,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
-    approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
+    approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: decisionsThatHold(run, plan),
   };
   const order = orderOfTaskStarts.decide(atStart);
   const followed: FollowedBranch = {

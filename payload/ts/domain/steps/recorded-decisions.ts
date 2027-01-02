@@ -1,7 +1,9 @@
 // A decision, a ruling and a second opinion as the run's record keeps them, in the form in which the rules on them take them.
+import type { Plan } from "../plan/types.ts";
 import type { Putting, RunState } from "../run/types.ts";
+import type { RunAtAStart } from "../admission/start-order.ts";
 import type { PutAs } from "./decision-rules.ts";
-import type { Answer, DecisionToPut, Grant, Ruling } from "./decisions.ts";
+import { type Answer, type DecisionToPut, type Grant, type Ruling, whatARulingDoes } from "./decisions.ts";
 import type { GivenOpinionOnAText, OpinionQuestion } from "./opinions.ts";
 
 /** The grant alone, without what the record keeps of what the principal was shown of it. */
@@ -54,6 +56,16 @@ export function isRejected(put: Pick<Putting, "ruled">): boolean {
   const ruling = rulingIn(put);
   return ruling !== null && "rejects" in ruling;
 }
+
+/**
+ * The decisions that keep tasks of the plan from starting, each with those it was put to hold. It holds them while it is open, and also
+ * once the principal said no to it or sent it back: the work that rested on a yes has none.
+ */
+export const decisionsThatHold = ({ decisions }: Pick<RunState, "decisions">, { tasks }: Pick<Plan, "tasks">): RunAtAStart["decisions"] => [...decisions.values()].flatMap((put) => {
+  const ruling = rulingIn(put);
+  const holds = [...tasks.keys()].filter((task) => put.whole?.holds.includes(task) === true);
+  return holds.length > 0 && (ruling === null || whatARulingDoes(put.decision, ruling, []).declines) ? [{ decision: put.decision, holds }] : [];
+});
 
 const RESULTS = ["agrees", "objects", "no-answer"] as const satisfies readonly GivenOpinionOnAText["result"][];
 /**

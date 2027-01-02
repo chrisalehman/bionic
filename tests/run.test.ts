@@ -31,7 +31,7 @@ const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "setting-chosen": ["settings"], "setting-withdrawn": ["settings"],
   "reply-awaited": ["replies"], "reply-shown": ["replies"],
   "approval-given": ["approvals", "in-advance"], "approval-withdrawn": ["approvals"],
-  "decision-put": ["decisions"], "decision-ruled": ["decisions"],
+  "decision-put": ["decisions", "approvals"], "decision-ruled": ["decisions"],
   "standing-ruling-given": ["rulings", "in-advance"], "standing-ruling-withdrawn": ["rulings"],
   "waiver-given": ["waivers"], "halt-given": ["halt"], "halt-ended": ["halt"],
   "instruction-given": ["instructions"], "instruction-shown": ["instructions"], "instruction-ended": ["instructions"],

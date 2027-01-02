@@ -70,6 +70,7 @@ const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: 
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
 const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null, whole: null });
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, settled: null, direction });
+const ownRuling: Entry = { kind: "decision-ruled", decision: D1, ruling: "the smallest one", settled: { how: "own", rule: "the smallest one", cause: "two would do", belongs: "the ledger", adds: 0, kept: null }, direction: null };
 const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
 const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
 const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, agent: null, own: null, direction });
@@ -114,7 +115,7 @@ interface Case {
 const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, session, shown: isShown, used: null }]]) });
 /** A decision as it was put last, with each time before. */
 const decided = (decision: Held | undefined, by: Held | null | undefined, ...earlier: readonly (readonly [Held | undefined, Held | null | undefined])[]): Gives =>
-  ({ decisions: new Map([[D1, { ...decision, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
+  ({ decisions: new Map([[D1, { ...decision, isAsked: true, ruled: by, earlier: earlier.map(([one, ruling]) => ({ ...one, ruled: ruling })) }]]) });
 const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
 const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
 const nothing = (): Gives => ({});
@@ -164,6 +165,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
     { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (one, by, again) => decided(again, null, [one, by]) },
     { does: "each time it was put is kept, in their order", entries: [put("a?"), put("b?"), ruled("b", yes), put("c?")], gives: (one, two, by, again) => decided(again, null, [one, null], [two, by]) },
+    { does: "put again, what its last answer approved is approved no more", entries: [put("a?"), { ...approval(false), of: "D1" } as Entry, put("b?"), approval(false)], gives: (one, _, again, other) => ({ ...decided(again, null, [one, null]), approvals: [other] }) },
   ],
   "decision-ruled": [
     { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
@@ -172,6 +174,11 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "the orchestrator's own never stands over the principal's", entries: [put("a?"), ruled("a", yes), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a second ruling of the same hand does not count", entries: [put("a?"), ruled("a", null), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
     { does: "a ruling on a decision that was not put is none", entries: [ruled("a", yes)], gives: nothing, not: { 0: "names-nothing" } },
+    {
+      does: "what the orchestrator took by itself stands without a question, and is no time it was put", entries: [ownRuling],
+      gives: (by) => ({ decisions: new Map([[D1, { at: by?.["at"], decision: D1, question: "two would do", options: [], recommended: null, whole: null, isAsked: false, ruled: by, earlier: [] }]]) }),
+    },
+    { does: "once that is put, it waits for the principal as for the first time", entries: [ownRuling, put("a?")], gives: (_, one) => decided(one, null) },
     { does: "by a reply that was not shown, it is none of the principal's", entries: [put("a?"), ruled("a", byReply)], gives: (one) => decided(one, null), not: { 1: "reply-not-shown" } },
   ],
   "standing-ruling-given": [

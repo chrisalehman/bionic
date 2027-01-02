@@ -63,6 +63,8 @@ export interface Putting extends EntryOf<RunEntry, "decision-put"> {
 }
 /** A decision as it was put the last time, with each time before it in their order. */
 export interface PutDecision extends Putting {
+  /** False for one that the orchestrator ruled by itself and never put to the principal. Its question is then the cause it ruled on. */
+  readonly isAsked: boolean;
   readonly earlier: readonly Putting[];
 }
 

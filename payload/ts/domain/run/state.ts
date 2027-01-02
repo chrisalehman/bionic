@@ -61,7 +61,7 @@ function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: 
 }
 
 /** One time the decision was put, without the times before it. */
-const puttingOf = ({ earlier: _, ...putting }: PutDecision): Putting => putting;
+const puttingOf = ({ earlier: _, isAsked: __, ...putting }: PutDecision): Putting => putting;
 
 export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
   let orchestrator: RunState["orchestrator"] = null;
@@ -142,12 +142,20 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
       case "decision-put": {
         const before = decisions.get(entry.decision);
-        decisions.set(entry.decision, { ...said(at, entry), ruled: null, earlier: before === undefined ? [] : [...before.earlier, puttingOf(before)] });
+        // Asked anew, its last answer approves nothing any more: what waits for it waits for the next one.
+        approvals.itself.delete(entry.decision);
+        decisions.set(entry.decision, { ...said(at, entry), isAsked: true, ruled: null, earlier: before === undefined || !before.isAsked ? [] : [...before.earlier, puttingOf(before)] });
         return null;
       }
       case "decision-ruled": {
         const decision = decisions.get(entry.decision);
-        if (decision === undefined) return "names-nothing";
+        if (decision === undefined) {
+          const { direction, settled } = entry;
+          if (direction !== null || settled?.how !== "own") return "names-nothing";
+          // What the orchestrator takes by itself needs no question before it.
+          decisions.set(entry.decision, { at, decision: entry.decision, question: settled.cause, options: [], recommended: null, whole: null, isAsked: false, ruled: said(at, entry), earlier: [] });
+          return null;
+        }
         // Of two rulings the first stands, but the principal's stands over one the orchestrator made itself.
         if (decision.ruled !== null && (decision.ruled.direction !== null || entry.direction === null)) return "stands-already";
         decisions.set(entry.decision, { ...decision, ruled: said(at, entry) });
