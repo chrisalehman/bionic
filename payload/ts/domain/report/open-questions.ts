@@ -2,10 +2,11 @@
 import type { TaskId } from "../../core/ids.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TaskStart } from "../admission/types.ts";
-import { DECIDED, type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, type RecordedCause, resultNow, reviewLoop, saidOfACause, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
+import { DECIDED, type NextForAReview, nextForAReview, passesAreSpent, type QuestionAsRead, type Reading, readingsIn, type RecordedCause, resultNow, reviewLoop, saidOfACause, standingCauses, standingRefutations, type WaitingReview } from "../evidence/reviews.ts";
 import { questionsOf } from "../plan/readers.ts";
 import { USUAL_FULL_TEST_RUNS } from "../plan/scales.ts";
 import type { Plan } from "../plan/types.ts";
+import { approvalsNamedBy } from "../plan/waits.ts";
 import type { RunQuestion, RunState } from "../run/types.ts";
 import { latestApproval, limitNow, RELEASE } from "../steps/approvals.ts";
 import { whatAnOpenQuestionWaitsOn } from "../steps/question-rules.ts";
@@ -62,8 +63,7 @@ const ENDS_THE_NEED = {
 
 /** The question of the reviews that a waiver is asked for, or whose reading refutes the criterion it is asked for. */
 function reviewOf(of: string, reviewed: readonly QuestionAsRead[]): QuestionAsRead | undefined {
-  const readings = reviewed.flatMap(({ links }) => links.flatMap((link) => (link.is === "reading" ? [link.reading] : [])));
-  const refuting = standingRefutations(readings, reviewed[0]?.branch ?? []).findLast(({ criterion }) => criterion === of)?.by.question;
+  const refuting = standingRefutations(reviewed.flatMap(({ links }) => readingsIn(links)), reviewed[0]?.branch ?? []).findLast(({ criterion }) => criterion === of)?.by.question;
   return reviewed.find(({ question }) => question === of || question === refuting);
 }
 
@@ -89,7 +89,7 @@ function causeAsked({ review, cause: number }: { readonly review: RunState["revi
 function aboutOf({ about }: RunQuestion, at: RunWithQuestions, waivers: readonly QuestionWait[]): QuestionAbout {
   const { run, plan, reviewed, approved } = at;
   const waiting = (name: string): readonly ReturnType<typeof stateOfTask>["is"][] =>
-    [...plan.tasks.values()].filter(({ needs }) => needs.some((need) => need.on === "approval" && need.name === name)).map(({ id }) => stateOfTask(run, id).is);
+    [...plan.tasks.values()].filter((task) => approvalsNamedBy(task).includes(name)).map(({ id }) => stateOfTask(run, id).is);
   switch (about?.is) {
     case "carried-forward": case "delivery": return { about: about.is };
     case "decision": return { about: "decision", ruled: run.decisions.get(about.decision)?.ruled ?? null, isWaitedFor: !approved.has(about.decision) && waiting(about.decision).some((is) => !isOver(is)) };
