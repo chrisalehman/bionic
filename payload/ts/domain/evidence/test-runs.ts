@@ -117,6 +117,15 @@ export function testRunAt(named: NamedTestRun, commit: Id<"commit">, made: reado
   return there.findLast(({ shows }) => shows !== "nothing") ?? there.at(-1) ?? null;
 }
 
+/**
+ * The newest run at a commit, whatever its command: of those that showed something where one did, for a run that shows nothing takes
+ * nothing back. One whose commit could not be read may have been made there. Null where there is none.
+ */
+export function newestRunAt({ configuration, commit }: Pick<NamedTestRun, "configuration"> & { readonly commit: Id<"commit"> }, made: readonly MadeTestRun[]): MadeTestRun | null {
+  const there = made.filter(({ run: { intended } }) => intended.configuration === configuration && (intended.state === null || intended.state.commit === commit));
+  return there.findLast(({ run, shown }) => testRunEvidence(run, shown).shows !== "nothing") ?? there.at(-1) ?? null;
+}
+
 /** What the project's whole test command showed, at each commit it showed something of, in the order of the results. */
 export const fullTestRunsOf = (named: NamedTestRun, made: readonly MadeTestRun[]): readonly FullTestRun[] =>
   shownByRunsOf(named, made).flatMap(({ showed }) => (showed.shows === "nothing" ? [] : [{ commit: showed.commit, at: showed.at, passed: showed.shows === "passed" }]));
@@ -132,6 +141,11 @@ export type CommitsSince =
   /** What a commit changes: prose alone; the documents a release writes, and prose with them; or anything else, which is code. */
   | readonly { readonly commit: Id<"commit">; readonly changes: "prose" | "release-documents" | "code" }[];
 
+/** The test files that the logs of a failed run name. Null where one of them names more or fewer than it counts, or none names any: what failed is then not known. */
+export function failedTestsIn(logs: readonly { readonly counted: number | null; readonly names: readonly string[] }[]): readonly string[] | null {
+  const names = [...new Set(logs.flatMap((one) => one.names))];
+  return names.length === 0 || logs.some((one) => one.counted !== one.names.length) ? null : names;
+}
 /** The test files that failed in the full test run of a commit, as the run's record names them. None where it names none. */
 export const failedTestsAt = (commit: Id<"commit">, { evidence }: Pick<RunState, "evidence">): readonly string[] =>
   evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];

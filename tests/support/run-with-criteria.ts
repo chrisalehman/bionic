@@ -1,7 +1,7 @@
 // A project under git with a run whose plan names criteria, for a test of a tool that records what shows the work. The run is the first of
 // the two that `twoRuns` begins, so the callers of that world may make the calls here too.
 import { expect } from "bun:test";
-import { appendFileSync, chmodSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
@@ -13,7 +13,7 @@ import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import { git } from "./host.ts";
-import { CORE, keptAt } from "./recorded-session.ts";
+import { CORE, keepLines, keptAt, lineOf } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
 import { inRepository, put } from "./run-on-disk.ts";
 import type { Arguments } from "./sample-calls.ts";
@@ -90,16 +90,19 @@ export interface KeptTestRun {
   readonly clean?: boolean;
   readonly session?: string;
 }
-/** The record of one run of a command that a tool named, and how it was reported. */
+/** Adds one run of a command that a tool named to what is kept of a worktree's, and how it was reported. */
 export function keepTestRun(where: World, { command, when, report, commit = headOf(where), clean = true, session = OF_PAYMENTS }: KeptTestRun): void {
   const state = { commit: idOf("commit", commit), clean };
   const ran = maskCommand({ raw: command });
   const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: when, core: CORE, session: idOf("session", session), call: idOf("tool-call", `t${when}`.replace(/[^A-Za-z0-9]/g, "")), override: null, entry });
   const configuration = digestOf(new Uint8Array(readFileSync(join(where.project, ".bionic/config.yaml"))));
   const place = keptAt(where, testRuns.place, { worktree: "w1" });
-  put(place, "");
-  writeFileSync(place, [line({ kind: "test-run-intended", command: ran, configuration, state }), line({ kind: "test-run-reported", report, ran, state })].map((text) => `\n${text}`).join(""));
+  if (!existsSync(place)) put(place, "");
+  appendFileSync(place, [line({ kind: "test-run-intended", command: ran, configuration, state }), line({ kind: "test-run-reported", report, ran, state })].map((text) => `\n${text}`).join(""));
 }
+/** The shell of a session was seen to report a command that failed. */
+export const keepShownFailure = (where: World, when: Timestamp, session: string = OF_PAYMENTS): void =>
+  keepLines(where, [lineOf(when, { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_false"), exitLine: "Exit code 1" }, session)], session);
 
 // ---- where a tool cannot go on
 

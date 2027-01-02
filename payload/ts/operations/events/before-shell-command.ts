@@ -27,7 +27,7 @@ import { entriesOfKind } from "../../domain/run/entries.ts";
 import { readCommand } from "../../domain/shell-command/command-text.ts";
 import { filesTouched } from "../../domain/shell-command/files-touched.ts";
 import { commitsIn, gitCommandsIn } from "../../domain/shell-command/git-commands.ts";
-import { kindsIn, RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
+import { kindsIn } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { commandsRun } from "../../domain/shell-command/where.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
@@ -41,7 +41,7 @@ import { wordingToKeep } from "../../messages/tell/before-shell-command.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { readAnyText } from "../../system/files.ts";
 import { COMMANDS } from "../../system/git.ts";
-import { holds, repositoryOver, resolved } from "../../system/paths.ts";
+import { holds, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
@@ -51,7 +51,7 @@ import { type Checkout, checkoutOf, known, projectOf } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { ask } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
-import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
+import { hasRunnerAt, namedTestRun, type PlaceOfARun } from "../named-commands.ts";
 import { configurationOf, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -173,7 +173,7 @@ async function gathered(typed: Typed, session: ActiveSession, store: Store): Pro
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
   const configuration = await configurationOf(checkout.main);
-  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
+  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run });
   return {
     ...typed, ...actions, who, run, configuration, testRun, heavy: await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
     judged: open === null ? { refusals: [], context: [], inProject: false } : await commitsJudged(commits, open, checkout),
@@ -249,11 +249,6 @@ async function heavyIn({ session, agent, folder, commands, background, timeLimit
   // What the session was told is read only where it can change what is told.
   return heavyCommandIsMoreForAnAgent.decide(one)?.once === true
     ? { ...one, toldBefore: entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : [])) } : one;
-}
-/** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
-async function hasRunnerAt(folder: string): Promise<boolean> {
-  const at = known(resolved(folder));
-  return known(await readAnyText(pathIn(known(repositoryOver(at)) ?? at, RUNNER)))?.includes(THESE_ALONE) === true;
 }
 
 const TELLING = [heavyCommandIsMoreForAnAgent] as const;

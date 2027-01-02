@@ -1,0 +1,247 @@
+// What the tools on the evidence of a run do. A file that shows the work is recorded with the commit it is of, and what a test run showed
+// is worked out each time from the harness's report of it: no tool here starts a test, and none takes a log's word for how a run ended.
+import { consult } from "../../core/consult.ts";
+import { failed, type Result, succeeded } from "../../core/result.ts";
+import { digestOf } from "../../core/text/digest.ts";
+import { type CriterionResult, criterionResultIn } from "../../domain/evidence/criterion.ts";
+import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
+import {
+  commitTheRunBeganFromIsKnown, criterionIsOfTheRequirements, earlierFailureFailedAtTheStart, earlierFailureFailedInTheFullTestRun, earlierFailureFollowsAFullTestRun, earlierFailureWasThereAtTheStart,
+  evidenceIsOfCommittedWork, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfTheWorkingBranch, evidenceSaysThatItPassed, type GivenEvidence, headPassesItsFullTestRun, passingTestRunNeedsAShownFailure,
+  type TestAtTheStart, testRunIsOfCommittedCode, testRunRanToItsEnd, walkKeepsWhatItShowed, walkRecordHasItsForm,
+} from "../../domain/evidence/rules.ts";
+import { failedTestsIn, headState, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
+import { commandOfATasksTestRun, fileOfATest } from "../../domain/landing/full-test-runs.ts";
+import { RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
+import { notKept } from "../../formats/change.ts";
+import { readingsIn } from "../../formats/documents/review-page.ts";
+import { failuresIn } from "../../formats/documents/test-run-log.ts";
+import { walkIn, type WalkLines } from "../../formats/documents/walk-page.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
+import type { FactsByMessage } from "../../messages/message.ts";
+import { type Commit, COMMANDS } from "../../system/git.ts";
+import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { commitNamed, evidenceGiven, type FoundEvidence, type HeadOfBranch, judged, type NamedCommit, toldByGit, workingHead } from "../evidence-files.ts";
+import { madeRunsOf, proseOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import { addToRun, openRunOf } from "../runs.ts";
+import { criteriaOfRun } from "../step-facts.ts";
+
+type Judging<Ready> = Promise<Result<Ready, ToolAnswer>>;
+
+// ---- what a call is judged by
+
+/** The caller's open run, its criteria as they stand, and the head of its working branch. */
+interface Standing extends HeadOfBranch {
+  readonly under: RunUnderWay;
+  readonly all: Awaited<ReturnType<typeof criteriaOfRun>>;
+}
+async function standingOf(called: Called): Judging<Standing> {
+  const own = await openRunOf(called);
+  if (!own.ok) return own;
+  const under = await runUnderWay(own.value.run, called.caller.session, called.store);
+  const all = await criteriaOfRun(under);
+  const at = workingHead({ branch: all.plan.header.workingBranch, commit: all.branch.head });
+  const main = under.begun.project;
+  return at.ok ? succeeded({ ...at.value, under, all, main, prose: proseOf(main, under.configuration.values) }) : at;
+}
+
+/** Why a test run that was made shows nothing. It is empty where the run shows something, or was made under another configuration. */
+const TELLING = [testRunRanToItsEnd, testRunIsOfCommittedCode, passingTestRunNeedsAShownFailure] as const;
+const whyNothing = (made: MadeTestRun | null | undefined): readonly Said[] => (made == null ? [] : consult(TELLING, made, [], "never"));
+
+/** What is to be recorded, and what the tool says once it is. */
+interface Ready {
+  readonly under: RunUnderWay;
+  readonly entries: readonly RunEntry["entry"][];
+  /** As it is named where it could not be recorded. */
+  readonly of: string;
+  readonly says: readonly Said[];
+}
+/** One after the other, and none after one that could not be made sure of. */
+async function recorded(what: FactsByMessage["evidence-not-recorded"]["what"], judging: Judging<Ready>, { call, caller: { session }, ...working }: Called): Promise<ToolAnswer> {
+  const ready = await judged(judging);
+  if (!ready.ok) return ready.error;
+  const { under: { run }, entries, of, says } = ready.value;
+  for (const entry of entries) {
+    const fault = notKept(await addToRun(run.run, session, entry, working, call));
+    if (fault !== null) return not({ message: "evidence-not-recorded", facts: { what, of, fault } });
+  }
+  return did(...says);
+}
+
+// ---- what shows the work
+
+export type KindOfEvidence = "full-test-run" | "walk" | "task";
+type Kinds = { readonly [Kind in KindOfEvidence]: (standing: Standing, files: readonly FoundEvidence[], environments: readonly string[], called: Called) => Judging<Omit<Ready, "under">> };
+const KINDS: Kinds = { "full-test-run": fullTestRun, "walk": walks, "task": shownTask };
+
+export function add(kind: KindOfEvidence, files: readonly string[], environments: readonly string[], called: Called): Promise<ToolAnswer> {
+  return recorded(kind, (async () => {
+    const standing = await standingOf(called);
+    if (!standing.ok) return standing;
+    const found = await Promise.all([...new Set(files)].map((file) => evidenceGiven(file, standing.value, called)));
+    const refused = found.flatMap((one) => (one.ok ? [] : one.error));
+    if (refused.length > 0) return failed(not(...refused));
+    const ready = await KINDS[kind](standing.value, found.flatMap((one) => (one.ok ? [one.value] : [])), environments, called);
+    return ready.ok ? succeeded({ under: standing.value.under, ...ready.value }) : ready;
+  })(), called);
+}
+
+const TESTED = [headPassesItsFullTestRun] as const;
+/** The run stands by the harness's report alone. What failed in it only its log says. */
+async function fullTestRun({ under, all: { said, command }, head }: Standing, files: readonly FoundEvidence[]): ReturnType<Kinds["full-test-run"]> {
+  // That the principal releases over a failure changes nothing of what the run was.
+  const state = headState(said.filter(({ kind }) => kind === "full-test-run"));
+  const refused = consult(TESTED, { head, state }, [], "never");
+  if (state.is !== "passed" && state.is !== "failed") {
+    const why = whyNothing(command === null ? null : (await madeRunsOf(under, (typed) => typed === command)).at(-1));
+    // A run that was made and shows nothing is told of by itself: that none was made would be wrong.
+    return failed(not(...(why.length > 0 && state.is === "never-run" ? [] : refused), ...why));
+  }
+  const { commit, passed } = state.run;
+  const names = passed ? [] : failedTestsIn(files.map(({ text }) => failuresIn(text ?? "")));
+  const paths = files.map(({ at }) => at);
+  if (names === null) return failed(not(...refused, { message: "full-test-run-names-no-failures", facts: { files: paths } }));
+  return succeeded({
+    of: paths.join(", "), says: [{ message: "full-test-run-was-recorded", facts: { commit, passed, failed: names, files: paths } }],
+    entries: paths.map((file) => ({ kind: "evidence-recorded", step: under.run.step, name: "full-test-run", value: passed ? "passed" : "failed", failed: names, commit, file })),
+  });
+}
+
+// ---- a walk
+
+const HAS_ITS_FORM = [walkRecordHasItsForm] as const;
+const ON_THE_BRANCH = [evidenceIsOfTheWorkingBranch] as const;
+const OF_THE_RUN = [criterionIsOfTheRequirements] as const;
+const KEEPS = [walkKeepsWhatItShowed] as const;
+interface FoundWalk {
+  readonly file: string;
+  readonly commit: Commit;
+  readonly whole: string;
+  readonly confirmed: readonly string[];
+  readonly refuted: readonly string[];
+  /** What it says nothing for or against. */
+  readonly left: readonly string[];
+}
+async function walks(standing: Standing, files: readonly FoundEvidence[], environments: readonly string[], called: Called): ReturnType<Kinds["walk"]> {
+  const pages = files.map(({ at: file, text }) => ({ file, page: walkIn(text ?? "") }));
+  const malformed = pages.flatMap((one) => consult(HAS_ITS_FORM, one, [], "never"));
+  if (malformed.length > 0) return failed(not(...malformed));
+  const { all: { criteria } } = standing;
+  const ids = criteria.map(({ criterion: { id } }) => id);
+  const shown = criteria.flatMap(({ criterion: { id }, state }) => (state.is === "shown" && !("name" in state.by) ? [id] : []));
+  // What one of them leaves out another may hold.
+  const named = pages.flatMap(({ page }) => page.rows.map(({ criterion }) => criterion));
+  const found = await Promise.all(pages.map(({ file, page }) => walkAt(file, page, standing)));
+  const refused = [
+    ...found.flatMap((one) => (one.ok ? [] : one.error)),
+    ...consult(OF_THE_RUN, { named, criteria: ids }, [], "never"), ...consult(KEEPS, { file: pages.map(({ file }) => file).join(", "), named, shown, criteria: ids }, openedIn(KEEPS, called), "never"),
+  ];
+  if (refused.length > 0) return failed(not(...refused));
+  const made = found.flatMap((one) => (one.ok ? [one.value] : []));
+  const isHeld = new Set(criteria.flatMap(({ criterion: { id }, state }) => (state.is === "refuted" ? [id] : [])));
+  return succeeded({
+    of: made.map(({ file }) => file).join(", "),
+    says: made.map((one) => ({ message: "walk-was-recorded", facts: { ...one, held: one.confirmed.filter((id) => isHeld.has(id)) } })),
+    entries: made.flatMap(({ file, commit, confirmed, refuted }) => {
+      const entry = (passed: boolean, of: readonly string[]): RunEntry["entry"] => ({ kind: "walk-recorded", criteria: of, environments, commit, passed, file });
+      // A walk that neither met nor refuted anything was made all the same.
+      return [...(refuted.length === 0 ? [] : [entry(false, refuted)]), ...(confirmed.length === 0 && refuted.length > 0 ? [] : [entry(true, confirmed)])];
+    }),
+  });
+}
+/** A walk is recorded at the commit its record names, and at the head where it names none. */
+async function walkAt(file: string, page: WalkLines, standing: Standing): Promise<Result<FoundWalk, readonly Said[]>> {
+  const { head } = standing;
+  const { found: commit, ...made }: NamedCommit = page.commit === null ? { commit: head, found: head, between: "no-code" } : await commitNamed(page.commit, standing);
+  const refused = consult(ON_THE_BRANCH, { of: "walk", file, head, ...made, uncommitted: false, passed: null }, [], "never");
+  if (refused.length > 0 || commit === null) return failed(refused);
+  const as = (...results: readonly CriterionResult[]): readonly string[] => page.rows.flatMap(({ criterion, result }) => (results.some((one) => one === criterionResultIn(result)) ? [criterion] : []));
+  return succeeded({ file, commit, whole: page.wholes.at(-1) ?? "", confirmed: as("confirmed"), refuted: as("refuted"), left: as("unverifiable", "waived") });
+}
+
+// ---- a task
+
+const SHOWS_A_TASK = [evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed] as const;
+/** A page that says which commits were read is a review. Of any other file the test run it was kept of is what shows the task. */
+async function shownTask(standing: Standing, files: readonly FoundEvidence[], _: readonly string[], called: Called): ReturnType<Kinds["task"]> {
+  const { head, under: { run } } = standing;
+  let ran: RunAtTheHead | null = null;
+  const shown: { readonly given: GivenEvidence; readonly command: string }[] = [];
+  for (const file of files) {
+    const review = await asAReview(file, standing);
+    if (review === null && ran === null) {
+      const at = await runAtTheHead(standing);
+      if (!at.ok) return at;
+      ran = at.value;
+    }
+    shown.push(review === null ? { given: { of: "task", file: file.at, head, commit: head, between: "no-code", uncommitted: ran?.uncommitted ?? false, passed: ran?.passed ?? null }, command: ran?.command ?? "" } : { given: review, command: "" });
+  }
+  const refused = shown.flatMap(({ given }) => consult(SHOWS_A_TASK, given, openedIn(SHOWS_A_TASK, called), "never"));
+  if (refused.length > 0) return failed(not(...refused));
+  const paths = files.map(({ at }) => at);
+  return succeeded({
+    of: paths.join(", "), says: shown.map(({ given: { file }, command }) => ({ message: "task-was-shown", facts: { file, commit: head, command } })),
+    entries: paths.map((file) => ({ kind: "evidence-recorded", step: run.step, name: "task", value: "passed", failed: [], commit: head, file })),
+  });
+}
+async function asAReview({ at: file, text }: FoundEvidence, standing: Standing): Promise<GivenEvidence | null> {
+  const last = readingsIn(text ?? "").at(-1);
+  if (last === undefined) return null;
+  const { commit, between } = await commitNamed(last.range?.to ?? "", standing);
+  const says = last.head.find(({ name }) => name === "result")?.says ?? "";
+  // A review that found something was made, and what it found is decided where it is recorded.
+  return { of: "task", file, head: standing.head, commit, between, uncommitted: false, passed: REVIEW_RESULTS.some((result) => result === says) ? says !== "fail" : null };
+}
+interface RunAtTheHead extends Pick<GivenEvidence, "uncommitted" | "passed"> {
+  readonly command: string;
+}
+async function runAtTheHead({ under, head }: Standing): Judging<RunAtTheHead> {
+  const made = newestRunAt({ configuration: digestOf(under.configuration.bytes), commit: head }, await madeRunsOf(under, () => true));
+  if (made === null) return failed(not({ message: "task-has-no-run-at-the-head", facts: { head } }));
+  const showed = testRunEvidence(made.run, made.shown);
+  const uncommitted = showed.shows === "nothing" && showed.why === "uncommitted-change";
+  if (showed.shows === "nothing" && !uncommitted) return failed(not(...whyNothing(made)));
+  const as = made.run.reported?.report.as;
+  return succeeded({ command: made.run.intended.command, uncommitted, passed: as === "passed" ? true : as === "failed" ? false : null });
+}
+
+// ---- a test that failed before the run began
+
+const FAILED_NOW = [earlierFailureFollowsAFullTestRun, earlierFailureFailedInTheFullTestRun, commitTheRunBeganFromIsKnown] as const;
+const FAILED_THEN = [earlierFailureWasThereAtTheStart, earlierFailureFailedAtTheStart] as const;
+/** The test is run where the run began by whoever asks, for bionic starts none. What that run showed is read from its report. */
+export const addInherited = (named: string, called: Called): Promise<ToolAnswer> => recorded("earlier-failure", (async () => {
+  const standing = await standingOf(called);
+  if (!standing.ok) return standing;
+  const { under, all: { branch: { base }, plan: { header } }, main } = standing.value;
+  const { run, configuration: { values, bytes } } = under;
+  const last = run.evidence.findLast(({ name, commit }) => name === "full-test-run" && commit !== null);
+  const fullTestRun = last === undefined || last.commit === null ? null : { commit: last.commit, failed: last.failed };
+  const path = fileOfATest(named);
+  // A file may be named by its path where the log names it by its name alone.
+  const test = fullTestRun?.failed.find((one) => fileOfATest(one) === path) ?? named;
+  const refused = consult(FAILED_NOW, { test, fullTestRun, base: { written: header.base, commit: base } }, openedIn(FAILED_NOW, called), "at-first-refusal");
+  if (refused.length > 0 || base === null || fullTestRun === null) return failed(not(...refused));
+
+  const files = await toldByGit(COMMANDS.filesAt(main, { commit: base }));
+  const runner = files.includes(RUNNER) ? await toldByGit(COMMANDS.fileAt(main, { commit: base, path: RUNNER })) : null;
+  const { command } = commandOfATasksTestRun.decide({ files: [path], named: values["test-files"] ?? null, testCommand: values["test-command"] ?? null, runsTheseAlone: runner?.raw.includes(THESE_ALONE) === true });
+  const there = files.includes(path);
+  if (there && command === null) return failed(not({ message: "earlier-failure-has-no-command", facts: { file: path } }));
+  const made = there ? await madeRunsOf(under, (typed) => typed === command) : [];
+  const first = made[0]?.run.intended.command;
+  const configuration = digestOf(bytes);
+  const showed = first === undefined ? null : testRunAt({ command: first, configuration }, base, made);
+  const found: TestAtTheStart["found"] = !there ? "no-such-test" : showed === null || showed.shows === "nothing" ? "not-run" : showed.shows;
+  const against = consult(FAILED_THEN, { test, base, found }, openedIn(FAILED_THEN, called), "never");
+  if (against.length > 0) {
+    const why = found === "not-run" ? whyNothing(newestRunAt({ configuration, commit: base }, made)) : [];
+    return failed(not(...(why.length > 0 ? why : against), ...(found === "not-run" && why.length === 0 ? [{ message: "earlier-failure-is-to-be-run", facts: { base, command: command ?? "" } } as const] : [])));
+  }
+  const before = new Set(run.evidence.flatMap(({ name, commit, value }) => (name === "earlier-failure" && commit === fullTestRun.commit ? [value] : [])));
+  return succeeded({
+    under, of: test, says: [{ message: "earlier-failure-was-recorded", facts: { test, base, commit: fullTestRun.commit, left: fullTestRun.failed.filter((one) => one !== test && !before.has(one)) } }],
+    entries: [{ kind: "evidence-recorded", step: run.step, name: "earlier-failure", value: test, failed: [], commit: fullTestRun.commit, file: null }],
+  });
+})(), called);

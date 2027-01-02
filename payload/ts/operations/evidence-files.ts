@@ -81,14 +81,19 @@ export interface NamedCommit extends Pick<GivenEvidence, "commit" | "between"> {
 }
 /** A commit is named by its id or the beginning of it. Any other word git takes for a name could mean another commit tomorrow. */
 const IS_AN_ID = /^[0-9a-f]{5,}$/i;
-/** What lies between a commit that a file names and the head of the branch. It throws where git cannot be asked. */
+/** The commit that a word names. Null where git knows none by it. It throws where git cannot be asked. */
+export const commitCalled = async (written: string, { main }: Pick<HeadOfBranch, "main">): Promise<Commit | null> => (IS_AN_ID.test(written) ? toldByGit(COMMANDS.commitAt(main, { name: written })) : null);
+/** Whether a commit is one of those a head stands on. */
+export const isInHistory = (commit: Commit, { main, head }: Pick<HeadOfBranch, "main" | "head">): Promise<boolean> => toldByGit(COMMANDS.isHeldBy(main, { commit, by: head }));
+/** What lies between a commit that a file names and the head of the branch. */
 export async function commitNamed(written: string, { main, branch, head, prose }: HeadOfBranch): Promise<NamedCommit> {
-  const found = IS_AN_ID.test(written) ? await told(COMMANDS.commitAt(main, { name: written })) : null;
-  if (found === null || !await told(COMMANDS.isHeldBy(main, { commit: found, by: head }))) return { commit: found ?? written, between: "another-branch", found };
-  const since = found === head ? [] : commitsSinceOf(await told(COMMANDS.changesSince(main, { branch, since: found })), prose);
+  const found = await commitCalled(written, { main });
+  if (found === null || !await isInHistory(found, { main, head })) return { commit: found ?? written, between: "another-branch", found };
+  const since = found === head ? [] : commitsSinceOf(await toldByGit(COMMANDS.changesSince(main, { branch, since: found })), prose);
   return { commit: found, between: since.every(({ changes }) => changes === "prose") ? "no-code" : "code", found };
 }
-async function told<Gives>(command: GitCommand<Gives>): Promise<Gives> {
+/** What git answers, for whoever judges nothing without it. */
+export async function toldByGit<Gives>(command: GitCommand<Gives>): Promise<Gives> {
   const answer = await askInTime(command);
   if (!answer.ok) throw new Error(`git did not say what the evidence is of: ${answer.error.why}`);
   return answer.value;
