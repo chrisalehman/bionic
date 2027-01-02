@@ -30,6 +30,7 @@ import type { RunEntry } from "../../formats/records/run-record.ts";
 import { readBytes } from "../../system/files.ts";
 import { isFile, namedFrom } from "../../system/paths.ts";
 import { activate } from "../activation.ts";
+import { addAndRead } from "../added.ts";
 import type { Working } from "../apply.ts";
 import { type Asked, byThisCore, type Called, did, directed, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { failsOnUnread, tried, valueAt } from "../kept.ts";
@@ -258,8 +259,9 @@ async function judged(step: Step, run: RunState, called: Called): Promise<Judged
 /** Adds one entry to the run for a call. Null where it stands, and otherwise what the tool answers. */
 async function notRecorded(run: RunName, entry: RunEntry["entry"], { caller: { session }, call, ...working }: Called): Promise<ToolAnswer | null> {
   const fault = notKept(await addToRun(run, session, entry, working, call));
-  return fault === null ? null : not({ message: "entry-not-recorded", facts: { run, fault } });
+  return fault === null ? null : notSure(run, fault);
 }
+const notSure = (run: RunName, fault: string): ToolAnswer => not({ message: "entry-not-recorded", facts: { run, fault } });
 
 const HALT = [directionHasWords] as const;
 export async function halt(words: string, called: Called): Promise<ToolAnswer> {
@@ -278,7 +280,10 @@ export async function goOn(called: Called): Promise<ToolAnswer> {
   const { run } = open.value;
   const mayNot = consult(GOES_ON, run, [], "never");
   if (mayNot.length > 0) return not(...mayNot);
-  return await notRecorded(run.run, { kind: "halt-ended", direction: directed(called) }, called) ?? did({ message: "halt-was-ended", facts: { run: run.run } });
+  const added = await addAndRead(run, { kind: "halt-ended", direction: directed(called) }, called);
+  if (!added.ok) return notSure(run.run, added.error);
+  // Another call may have ended it since the run was read. None stood then for this one.
+  return added.value.counts ? did({ message: "halt-was-ended", facts: { run: run.run } }) : not(...consult(GOES_ON, { ...added.value.run, halt: null }, [], "never"));
 }
 
 const BY_HAND = [manualActionSaysWhy] as const;
@@ -309,14 +314,15 @@ export async function set({ setting, value }: ChosenSetting, called: Called): Pr
   if (value === null) {
     const mayNot = consult(TAKEN_BACK, { setting, choices: settings }, [], "never");
     if (mayNot.length > 0) return not(...mayNot);
-    return await notRecorded(run, { kind: "setting-withdrawn", setting, direction }, called) ?? did({ message: "setting-taken-back", facts: { run, ...sayingSo(choiceIn(settings, setting)) } });
+    const added = await addAndRead({ run }, { kind: "setting-withdrawn", setting, direction }, called);
+    if (!added.ok) return notSure(run, added.error);
+    // Another call may have taken it back since the run was read. None stood then for this one.
+    return added.value.counts ? did({ message: "setting-taken-back", facts: { run, ...sayingSo(choiceIn(settings, setting)) } })
+      : not(...consult(TAKEN_BACK, { setting, choices: added.value.run.settings.filter((one) => one.setting !== setting) }, [], "never"));
   }
-  const fault = await notRecorded(run, { kind: "setting-chosen", setting, value, direction }, called);
-  if (fault !== null) return fault;
   // The line names the day of the entry, so the entry is read.
-  const now = await runNamed(run, called.store);
-  if (now.is !== "read") throw new Error(`the run ${run} could not be read once a setting was recorded in it`);
-  return did({ message: "setting-recorded", facts: { run, value, ...sayingSo(choiceIn(now.run.settings, setting)) } });
+  const added = await addAndRead({ run }, { kind: "setting-chosen", setting, value, direction }, called);
+  return added.ok ? did({ message: "setting-recorded", facts: { run, value, ...sayingSo(choiceIn(added.value.run.settings, setting)) } }) : notSure(run, added.error);
 }
 function choiceIn(settings: readonly SettingChoice[], setting: string): SettingChoice {
   const one = settings.find((each) => each.setting === setting);

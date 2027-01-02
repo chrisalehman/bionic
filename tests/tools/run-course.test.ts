@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { directionFoundIn } from "../../payload/ts/domain/steps/direction.ts";
 import { runBegun } from "../../payload/ts/formats/claims/run-begun.ts";
 import { read, write } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -14,9 +15,9 @@ import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/recor
 import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { idsKept } from "../../payload/ts/operations/kept.ts";
-import type { Called } from "../../payload/ts/operations/caller.ts";
+import type { Called, ToolAnswer } from "../../payload/ts/operations/caller.ts";
 import { CONFIGURATION } from "../../payload/ts/operations/run-read.ts";
-import { advance, declareManual, halt, PAGES_THAT_TAKE_A_RUN_UP, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
+import { advance, declareManual, goOn, halt, PAGES_THAT_TAKE_A_RUN_UP, set, takeUpTyped } from "../../payload/ts/operations/tools/run-course.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import type { Refusal } from "../../payload/ts/domain/declared.ts";
 import { idOf } from "../formats/samples.ts";
@@ -362,6 +363,21 @@ describe("run halt and run continue", () => {
     expect(await halt(" \n", await calledIn(where))).toMatchObject({ did: false, says: [{ rule: "direction-has-words", facts: { given: "halt" } }] });
     expect(await call(claude, "run_continue", {})).toEqual(refused({ rule: "halt-stands-to-be-ended", facts: { run: PAYMENTS } }));
     expect(entries(where)).toEqual(then);
+  });
+});
+
+describe("a word of the principal's that two calls take back at once", () => {
+  const given = (tool: string) => ({ call: idOf("tool-call", tool), direction: directionFoundIn({ how: "permission-prompt", call: idOf("tool-call", tool), answer: { is: "question", question: "May it?", moves: null } }) });
+  const byTwo = async (where: World, act: (called: Called) => Promise<ToolAnswer>) => {
+    const called = await calledIn(where);
+    return (await Promise.all(["toolu_one", "toolu_two"].map((tool) => act({ ...called, ...given(tool) })))).toSorted((one, other) => Number(other.did) - Number(one.did));
+  };
+  test("is taken back by one, and the other is refused as it is once nothing stands", async () => {
+    const { where } = setOut([HALTED, { kind: "setting-chosen", setting: "rigor", value: "single", direction: HALTED.direction }]);
+    expect(await byTwo(where, goOn)).toMatchObject([{ did: true, says: [{ message: "halt-was-ended" }] }, { did: false, says: [{ rule: "halt-stands-to-be-ended", facts: { run: PAYMENTS } }] }]);
+    expect(await byTwo(where, (called) => set({ setting: "rigor", value: null }, called))).toMatchObject([
+      { did: true, says: [{ message: "setting-taken-back" }] }, { did: false, says: [{ rule: "setting-choice-stands-to-be-taken-back", facts: { setting: "rigor", standing: [] } }] },
+    ]);
   });
 });
 

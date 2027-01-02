@@ -65,7 +65,7 @@ export const wordings: Wordings<Facts> = {
   "halt-recorded": ({ run, words }) => `bionic: the run ${run} is halted: “${words}”. No task and no test run starts until the principal says that it goes on, which the tool run continue records.`,
   "halt-was-ended": ({ run }) => `bionic: the halt of the run ${run} is ended. Tasks and test runs start again.`,
   "manual-action-recorded": ({ run, action, why }) => `bionic: recorded for the run ${run} that this was done outside bionic's tools: ${action}. The reason given: ${why}. It counts as evidence of nothing.`,
-  "entry-not-recorded": ({ run, fault }) => `bionic: nothing was recorded for the run ${run}: ${fault}. Mend that, then call the tool again.`,
+  "entry-not-recorded": ({ run, fault }) => `bionic: it could not be made sure that this was recorded for the run ${run}: ${fault}. Mend that, then call the tool again.`,
 
   "step-was-taken": ({ run, from, step }) => `bionic: the run ${run} stands at step ${step} from here on. It stood at step ${from}.`,
   "step-not-judged": ({ run, step, fault }) => `bionic: whether the run ${run} can take step ${step} is not known: ${fault}. Nothing was recorded. Mend that, then call the tool again.`,
