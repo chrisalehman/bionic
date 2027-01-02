@@ -8,18 +8,23 @@ import { digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
 import type { Timestamp } from "../core/time.ts";
 import type { NamedTestRun } from "../domain/evidence/test-runs.ts";
-import { readPlan } from "../domain/plan/reader.ts";
+import { readPlan, soundOf } from "../domain/plan/reader.ts";
+import { PLAN } from "../domain/plan/steps.ts";
 import type { Plan } from "../domain/plan/types.ts";
 import { type RecordedRun, reportIsOfOneRun, runOfAReport, upToItsEnd } from "../domain/report/run-of-a-report.ts";
 import { accountOfTheTime } from "../domain/report/time.ts";
 import type { TimeAccount } from "../domain/report/types.ts";
+import type { PlannedWork } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { runOfAReading } from "../domain/run/rules.ts";
+import { documentCopy } from "../formats/claims/document-copy.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
-import type { WrittenDocument } from "../formats/documents/written-document.ts";
+import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
+import { pathOf, read } from "../formats/format.ts";
+import type { RunEntry } from "../formats/records/run-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { COMMANDS } from "../system/git.ts";
-import type { Store } from "../system/store.ts";
+import { readKept, type Store } from "../system/store.ts";
 import type { Called, ToolAnswer } from "./caller.ts";
 import { ask } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
@@ -71,6 +76,19 @@ export async function recordedRun(run: RunName, now: Timestamp, store: Store): P
   const testing = [...inWorktrees.values()].flat().filter(({ at }) => at >= begun.at).map(({ session }) => session);
   const kept = await keptOf([...sessions, ...testing], store, failsOnUnread);
   return upToItsEnd({ ...facts, sessions, kept, testRuns: inWorktrees, now });
+}
+
+/** Each text of the plan that the principal approved, from the copies the store keeps by their digest. With one that is not there none says what was added since. */
+export async function plansApproved(entries: readonly RunEntry[], store: Store): Promise<PlannedWork["approvedPlans"]> {
+  const given = entriesOfKind(entries, "approval-given").filter(({ of, early }) => of === PLAN && !early);
+  const plans = await Promise.all(given.map(async ({ documents: [digest] }): Promise<Plan | null> => {
+    if (digest === undefined) return null;
+    const copy = read(documentCopy, await readKept(pathOf(store.protected, documentCopy.place, { digest })), digest);
+    const text = copy.ok && copy.value.found ? readWrittenDocument({ ok: true, value: copy.value.value }) : null;
+    return text?.ok === true && text.value.found ? soundOf(readPlan(text.value.value)) : null;
+  }));
+  const found = plans.flatMap((plan) => plan ?? []);
+  return found.length === plans.length ? found : "not-read";
 }
 
 // ---- where its time went
