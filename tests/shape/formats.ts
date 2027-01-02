@@ -24,6 +24,7 @@ const MAY: readonly (readonly [place: string, use: "parse" | "stringify", why: s
   ["tool-calls/called.ts", "stringify", "each argument of a call is shown to the principal on one line, which another argument cannot look like"],
   [SEARCHES, "stringify", "what it looks for is written as Claude Code writes it"],
   ["system/gh.ts", "parse", "what gh prints, which is no file of bionic's"],
+  ["system/harness-sessions.ts", "parse", "the file Claude Code keeps of each of its processes, which is no file of bionic's"],
 ];
 /** Where the writers of a line and of a file of JSON stand, and what may take them: the formats, what speaks the harness's protocol, and the digest of a value, which is taken of its line. */
 const WRITERS = `${PROGRAM}core/text/json.ts`;
