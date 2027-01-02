@@ -20,7 +20,7 @@ import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { COMMANDS } from "../system/git.ts";
 import type { Store } from "../system/store.ts";
-import type { Called, ToolAnswer } from "./caller.ts";
+import { type Called, not, type ToolAnswer } from "./caller.ts";
 import { ask } from "./git-answers.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 import { commandOf, configurationOf, withChoices } from "./run-read.ts";
@@ -43,7 +43,7 @@ export async function runReportedOn({ caller, clock, store }: Pick<Called, "call
   const found = await runAskedAbout({ caller: { ...caller, run: chosen.value }, store });
   if (!found.ok) return found;
   const recorded = await tried(recordedRun(chosen.value, clock.now(), store));
-  if (!recorded.ok) return failed({ did: false, says: [{ message: "report-not-made", facts: { run: chosen.value, why: recorded.error } }] });
+  if (!recorded.ok) return failed(not({ message: "report-not-made", facts: { run: chosen.value, why: recorded.error } }));
   return succeeded({ recorded: recorded.value, plan: found.value.plan });
 }
 
@@ -52,9 +52,9 @@ async function runLookedBackOn(store: Store): Promise<Result<RunName, ToolAnswer
   const open = runs.filter(({ closed }) => closed === null).map(({ run }) => run);
   const of = runOfAReport.decide({ of: runOfAReading.decide({ named: null, own: { found: "none" }, open }), runs });
   const notRead = unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } } as const];
-  if (of.found !== "one") return failed({ did: false, says: [...consult([reportIsOfOneRun] as const, of, [], "never"), ...notRead] });
+  if (of.found !== "one") return failed(not(...consult([reportIsOfOneRun] as const, of, [], "never"), ...notRead));
   // One that cannot be read may be open, or be the one that was closed last, so none is chosen in its place.
-  return notRead.length === 0 ? succeeded(of.run) : failed({ did: false, says: [{ message: "run-not-named", facts: { open } }, ...notRead] });
+  return notRead.length === 0 ? succeeded(of.run) : failed(not({ message: "run-not-named", facts: { open } }, ...notRead));
 }
 
 /**

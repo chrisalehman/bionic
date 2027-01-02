@@ -11,13 +11,13 @@ import { scorecardFigureIsTold, scorecardOfARun } from "../../domain/report/scor
 import { accountOfTheTime, timeRules } from "../../domain/report/time.ts";
 import type { TimeAccount } from "../../domain/report/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import type { Called, Said, ToolAnswer } from "../caller.ts";
+import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
 import { tried } from "../kept.ts";
 import { planReportedOn, runReportedOn, timeOf } from "../recorded-run.ts";
 
 /** What a report says after its first line, which says what it is of. */
 const reported = ({ state, until }: RecordedRun, lines: readonly Said[]): ToolAnswer =>
-  ({ did: true, says: [{ message: "report-is-of", facts: { run: state.run, until, isOver: state.closed !== null } }, ...lines] });
+  did({ message: "report-is-of", facts: { run: state.run, until, isOver: state.closed !== null } }, ...lines);
 const notRecorded = (asked: readonly ReportedFigure[], told: readonly ReportedFigure[]): readonly Said[] => consult([figuresAreNotRecorded] as const, { asked, told }, [], "never");
 
 // ---- the account of time
@@ -28,7 +28,7 @@ export async function reportTime(called: Called): Promise<ToolAnswer> {
   if (!on.ok) return on.error;
   const { recorded } = on.value;
   const account = await tried(timeOf(recorded, planReportedOn(on.value), called.store));
-  if (!account.ok) return { did: false, says: [{ message: "report-not-made", facts: { run: recorded.state.run, why: account.error } }] };
+  if (!account.ok) return not({ message: "report-not-made", facts: { run: recorded.state.run, why: account.error } });
   return reported(recorded, linesOfTime(account.value, recorded.state));
 }
 /** Where tasks landed and none has minutes, the plan lacks them and not the record, so that line is not named as one the record holds nothing of. */
