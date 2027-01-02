@@ -3,7 +3,8 @@
 // each way in which nothing may be recorded stands beside the same world in which the reply is.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { replyUse } from "../../payload/ts/formats/claims/reply-use.ts";
 import { questionOfApproval } from "../../payload/ts/operations/put-to-principal.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
@@ -164,6 +165,16 @@ describe("PRINCIPAL-NAME", () => {
       }, LIMIT);
     }
   });
+
+  test("where the use of the reply cannot be kept nothing is recorded, and both are told", async () => {
+    const one = asks(between());
+    const folder = dirname(keptAt(one, replyUse.place, { run: RUN, reply: "r1" }));
+    mkdirSync(dirname(folder), { mode: 0o500 });
+    const { says, notices } = saidIn(await submitted(one, LONG));
+    expect(recordedBy(one)).toEqual([]);
+    expect(says).toStartWith(message({ message: "reply-not-recorded", facts: { answer: LONG, fault: `EACCES, at ${folder}` } }));
+    expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer: LONG } })]);
+  }, LIMIT);
 
   test("after the document the question names has changed nothing is recorded, and both are told", async () => {
     const one = asks(between());
