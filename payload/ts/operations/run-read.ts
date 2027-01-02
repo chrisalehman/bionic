@@ -12,7 +12,7 @@ import type { TaskStart } from "../domain/admission/types.ts";
 import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
-import { questionNow } from "../domain/evidence/reviews.ts";
+import { type QuestionAsRead, questionNow } from "../domain/evidence/reviews.ts";
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, newestShowsNothing, type SaidOfHead, shownFailure, type ShowsNothing, testRunsOf } from "../domain/evidence/test-runs.ts";
 import type { TestRun } from "../domain/evidence/types.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
@@ -236,6 +236,8 @@ export interface BranchFollowed {
   /** The run as its tasks are put in order, and that order, as long as no test run keeps an agent from starting. */
   readonly atStart: RunAtAStart;
   readonly order: readonly TaskStart[];
+  /** Each question the plan has reviewed, with all that bears on it. */
+  readonly reviewed: readonly QuestionAsRead[];
 }
 /** `agents` are those of the run, each once, whoever holds them. */
 export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: readonly AgentEntry[]): Promise<BranchFollowed> {
@@ -265,5 +267,5 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     run, project: begun.project, header, head, state: headState(said), isQuiet: isBuilding(followed) && !followed.buildIsOpen && begunTasks.length === 0,
     ...approvedNow, made, underWay: made.findLast((one) => isUnderWay(under, one.run)) ?? null, commandAt: (commit) => commandOf(begun.project, commit, configuration.values),
   });
-  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: newestShowsNothing(approvedNow, made) }, begunTasks };
+  return { atStart, order, reviewed, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: newestShowsNothing(approvedNow, made) }, begunTasks };
 }

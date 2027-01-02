@@ -191,7 +191,9 @@ test("a write of a plan leaves the one entry that was made before it, and nothin
 
 const T1 = { type: WRITER, joined: { task: "T1" } };
 const UNJOINED = { type: WRITER };
-const instruct = (name: string, task: string | null = null): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", name), words: `Do ${name}.`, task: task === null ? null : idOf("task", task), direction: null });
+const instruct = (name: string, task: string | null = null, agent: string | null = null): Entry => ({
+  kind: "instruction-given", instruction: idOf("instruction", name), words: `Do ${name}.`, task: task === null ? null : idOf("task", task), agent: agent === null ? null : idOf("agent", agent), own: null, direction: null,
+});
 const shown = (name: string, agent = "a1"): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", name), agent: idOf("agent", agent) });
 const tells = (...names: readonly string[]): readonly string[] => [wordingOfRule({ rule: "instruction-is-told-to-its-agent", facts: { instructions: names.map((name) => `${name}: Do ${name}.`) } })];
 /** What the run's record says was shown: each instruction, to whom, and by which call. */
@@ -259,7 +261,8 @@ describe("an instruction", () => {
     ["an agent no entry is joined to is told those to everybody", { by: UNJOINED, run: [instruct("i1", "T1"), instruct("i2")] }, "a1", tells("i2")],
     ["an agent is told one that was shown to another agent", { by: T1, run: [instruct("i1"), shown("i1", "a2")] }, "a1", tells("i1")],
     ["an agent is told none that is for another task", { by: T1, run: [instruct("i1", "T2")] }, "a1", []],
-    ["an agent is told none that was taken back", { by: T1, run: [instruct("i1"), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn" }] }, "a1", []],
+    ["an agent is told one that is for it alone, and none that is for another agent, also of its task", { by: T1, run: [instruct("i1", null, "a2"), instruct("i2", "T1", "a2"), instruct("i3", null, "a1")] }, "a1", tells("i3")],
+    ["an agent is told none that was taken back", { by: T1, run: [instruct("i1"), { kind: "instruction-ended", instruction: idOf("instruction", "i1"), how: "withdrawn", home: null, direction: null }] }, "a1", []],
     ["the main thread is told none", { by: T1, run: [instruct("i1")] }, undefined, []],
     ["nobody is told one of a run that is closed", { by: T1, run: [instruct("i1"), { kind: "run-closed", how: "finished", reason: null }] }, "a1", []],
     ["nobody is told anything in a session in which bionic is not active", { by: T1, inactive: true, run: [instruct("i1")] }, "a1", []],
