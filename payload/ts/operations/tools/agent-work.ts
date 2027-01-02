@@ -10,7 +10,7 @@ import { noAddedFilesNotUnderstood, noStartWhereNothingCanBeWritten } from "../.
 import { agentName, agentsHeld, filesAdded, type HeldAgent, isOpen } from "../../domain/agents/entries.ts";
 import { binds } from "../../domain/agents/instructions.ts";
 import { noChangeToUnlistedAgent, noFilesAlreadyHeld, noFilesForClosedEntry, noFilesForTaskNotStarted, noWorkInInactiveSession, openAgentsTakenOver } from "../../domain/agents/rules.ts";
-import type { AgentEntry, SessionState } from "../../domain/agents/types.ts";
+import type { AgentEntry } from "../../domain/agents/types.ts";
 import { readPlan } from "../../domain/plan/reader.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
 import { callHasAnOpenRun, runOfACall } from "../../domain/run/rules.ts";
@@ -20,7 +20,7 @@ import type { AskForOpinion } from "../../domain/steps/opinions.ts";
 import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { agentNamed, agentsHeldBy } from "../agents-named.ts";
+import { agentNamed, type AgentsOfRun, agentsHeldBy, agentsOfRun, type AllSessions, allSessions } from "../agents-named.ts";
 import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectOf } from "../checkout.ts";
 import { giveInstruction } from "../numbered.ts";
@@ -28,7 +28,7 @@ import { secondOpinionOn } from "../opinions.ts";
 import { probedNow } from "../readiness.ts";
 import { openRunOf, runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
 import { briefOf, deliveryNow } from "../seen.ts";
-import { addToSession, otherSessionsOf, sessionOf } from "../sessions.ts";
+import { addToSession } from "../sessions.ts";
 
 type Says = ToolAnswer["says"];
 const did = (...says: Says): ToolAnswer => ({ did: true, says });
@@ -43,16 +43,6 @@ function mainFolder(): string {
 
 /** The sessions of which not every entry could be read, as they are told of. */
 const notReadTold = (sessions: ReadonlySet<SessionId>): Says => (sessions.size === 0 ? [] : [{ message: "agents-not-read", facts: { sessions: [...sessions] } }]);
-interface AllSessions {
-  readonly session: SessionState;
-  readonly others: readonly SessionState[];
-  readonly notRead: ReadonlySet<SessionId>;
-}
-async function allSessions({ caller: { session: id }, store }: Pick<Called, "caller" | "store">): Promise<AllSessions> {
-  const notRead = new Set<SessionId>();
-  const [session, others] = await Promise.all([sessionOf(id, store), otherSessionsOf(id, store, (one) => notRead.add(one))]);
-  return { session, others, notRead };
-}
 
 // ---- whether an agent can be started
 
@@ -95,7 +85,7 @@ interface Adoption {
 }
 export async function adopt({ isDryRun, why }: Adoption, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session: id }, ...working } = called;
-  const [{ session, others, notRead }, { runs, unread }] = await Promise.all([allSessions(called), runsOf(called.store)]);
+  const [{ session, others, notRead }, { runs, unread }] = await Promise.all([allSessions(id, called.store), runsOf(called.store)]);
   const refusals = consult(ADOPTION_RULES, { session }, openedIn(ADOPTION_RULES, called), "never");
   if (refusals.length > 0) return didNot(...refusals);
 
@@ -113,7 +103,7 @@ export async function adopt({ isDryRun, why }: Adoption, called: Called): Promis
     else faults.push({ message: "agent-not-taken-over", facts: { agent: agentName(one.entry), from: one.holder, fault } });
   }
   // Another session may have taken one in the same moment, and only the records say which of the two has it.
-  const after = isDryRun ? null : await allSessions(called);
+  const after = isDryRun ? null : await allSessions(id, called.store);
   const holders = new Map(after === null ? [] : agentsHeld([after.session, ...after.others]).map(({ entry, holder }) => [entry.agentCall, holder]));
   const main = mainFolder();
   const told = await Promise.all(taken.map((one) => takeoverTold(one, holders.get(one.entry.agentCall) ?? id, { isDryRun, session: id, main, called })));
@@ -157,21 +147,17 @@ async function deliveryTold(entry: AgentEntry, project: string, { clock, store }
   };
 }
 
-interface AgentsOfRun {
+interface AskedAbout extends AgentsOfRun {
   readonly run: RunState;
-  /** Whichever session holds them. */
-  readonly agents: readonly AgentEntry[];
-  readonly notRead: Says;
 }
 /** The agents of the run a call is about, or what is answered where nothing can be said of it. */
-async function agentsAskedAbout(called: Called): Promise<AgentsOfRun | ToolAnswer> {
+async function agentsAskedAbout(called: Called): Promise<AskedAbout | ToolAnswer> {
   const about = await runAskedAbout(called);
   if (!about.ok) return about.error;
-  const { session, others, notRead } = await allSessions(called);
   const { run } = about.value;
-  return { run, agents: agentsHeld([session, ...others]).map(({ entry }) => entry).filter((entry) => entry.run === run.run), notRead: notReadTold(notRead) };
+  return { run, ...await agentsOfRun(run.run, called.caller.session, called.store) };
 }
-const notOfRun = (given: string, { run: { run }, agents, notRead }: AgentsOfRun): ToolAnswer => didNot({ message: "agent-not-of-run", facts: { agent: given, run, agents: agents.map(agentName) } }, ...notRead);
+const notOfRun = (given: string, { run: { run }, agents, notRead }: AskedAbout): ToolAnswer => didNot({ message: "agent-not-of-run", facts: { agent: given, run, agents: agents.map(agentName) } }, ...notReadTold(notRead));
 
 export async function checkDelivery(given: string | null, called: Called): Promise<ToolAnswer> {
   const asked = await agentsAskedAbout(called);
@@ -181,7 +167,7 @@ export async function checkDelivery(given: string | null, called: Called): Promi
   if (given !== null && one === null) return notOfRun(given, asked);
   const main = mainFolder();
   const told = await Promise.all((one === null ? agents : [one]).map((entry) => deliveryTold(entry, main, called)));
-  return did(...(told.length === 0 ? [{ message: "run-without-agents", facts: { run } } as const] : told), ...notRead);
+  return did(...(told.length === 0 ? [{ message: "run-without-agents", facts: { run } } as const] : told), ...notReadTold(notRead));
 }
 
 // ---- more time
@@ -305,5 +291,5 @@ export async function rulingsFor(given: string, called: Called): Promise<ToolAns
       byPrincipal: one.direction !== null, isShown: agent !== null && one.shownTo.has(agent),
     },
   }) as const);
-  return did(...(told.length === 0 ? [{ message: "no-rulings-for-agent", facts: { agent: agentName(entry), run } } as const] : told), ...notRead);
+  return did(...(told.length === 0 ? [{ message: "no-rulings-for-agent", facts: { agent: agentName(entry), run } } as const] : told), ...notReadTold(notRead));
 }
