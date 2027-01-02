@@ -20,11 +20,11 @@ import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { matching, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
-import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
+import type { Plan, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { approvalThatCounts, APPROVED_AT, PLAN, tasksWaitingFor, textOfTask } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
 import type { Approval } from "../domain/steps/types.ts";
@@ -133,7 +133,8 @@ export function withChoices(document: WrittenDocument, choices: RunState["settin
 }
 
 /** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
-export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWay, "run" | "begun" | "configuration">, { requirements, design }: Pick<PlanHeader, "requirements" | "design">): Promise<readonly Approval[]> {
+export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWay, "run" | "begun" | "configuration">, plan: Pick<Plan, "header" | "tasks">): Promise<readonly Approval[]> {
+  const { requirements, design } = plan.header;
   const digestAt = async (path: string | null): Promise<readonly ReturnType<typeof digestOf>[]> => {
     const file = path === null ? null : await readBytes(path);
     return file?.ok === true && file.value !== null ? [digestOf(file.value)] : [];
@@ -142,7 +143,7 @@ export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWa
   const now = new Map<string, readonly ReturnType<typeof digestOf>[]>([
     [APPROVED_AT[0], [digestOf(configuration.bytes)]], [APPROVED_AT[1], await digestAt(pointed(requirements))], [APPROVED_AT[2], await digestAt(pointed(design))], [APPROVED_AT[3], await digestAt(begun.plan)],
   ]);
-  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalOf({ of, given: run.approvals, now: now.get(of) ?? [] }));
+  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalThatCounts({ of, given: run.approvals, now: now.get(of) ?? [], waiting: tasksWaitingFor(of, plan).map(textOfTask) }));
 }
 
 // ---- what git says
@@ -224,7 +225,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const { header } = plan;
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
-  const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
+  const approved = new Set((await approvalsOf(under, plan)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
   const { base, head, sinceTheBase, since } = await branchOf(begun.project, header.workingBranch, header.base, prose);
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
   const { said, underWay } = await fullTestRunsIn(under, command, since);

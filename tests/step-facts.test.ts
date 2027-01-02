@@ -6,14 +6,15 @@ import { chmodSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
+import { approvalIn, tasksWaitingFor, textOfTask } from "../payload/ts/domain/steps/approvals.ts";
 import { conditionsOf, type FactsOfAStep } from "../payload/ts/domain/steps/conditions.ts";
 import { write } from "../payload/ts/formats/format.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
-import { runUnderWay } from "../payload/ts/operations/run-read.ts";
+import { followedBranchOf, runUnderWay } from "../payload/ts/operations/run-read.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
-import { type AskedFacts, stepFacts } from "../payload/ts/operations/step-facts.ts";
+import { type AskedFacts, planUnderWay, stepFacts } from "../payload/ts/operations/step-facts.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import { codeHost, git } from "./support/host.ts";
@@ -221,6 +222,41 @@ describe("BRANCH", () => {
     expect(await factsOf(one)).toMatchObject({ approvedAt: approved, head: code, since: [{ commit: prose, changes: "prose" }, { commit: code, changes: "code" }] });
   }, LIMIT);
 });
+
+// ---- an approval given in advance
+
+test("an approval given in advance lets the tasks that waited for it start, and none once one of them changed, came new, or it was withdrawn", async () => {
+  const waits = (id: string, does: string): string => `| ${id} | 4 | build | ${does} | approval:deploy-db | 30 | - | ${id}.ts | - |`;
+  const [six, eight] = [waits("T6", "Fill the pond"), waits("T8", "Stock it")];
+  const one = atWork({ tasks: [...TASKS, six, eight] });
+  const written = (...tasks: readonly string[]): void => put(planAt(one), planText(head(one), { tasks: [...TASKS, ...tasks] }));
+  /** What is known of the approval, and the tasks that still wait for it. */
+  const seen = async () => {
+    const store = await storeOf(one);
+    const run = await runOf(idOf("run", RUN), store);
+    if (run === null) throw new Error("no run");
+    const under = await runUnderWay(run, idOf("session", SESSION), store);
+    const { plan } = await planUnderWay(under);
+    const { order } = await followedBranchOf(under, plan, []);
+    const waiting = order.filter((start) => start.waits.some((wait) => wait.for === "dependency" && wait.dependency.on === "approval" && wait.dependency.name === "deploy-db"));
+    return [approvalIn((await factsOf(one)).approvals, "deploy-db").is, waiting.map(({ task }) => String(task)).toSorted(), plan] as const;
+  };
+  const [before, held, plan] = await seen();
+  expect([before, held]).toEqual(["absent", ["T6", "T8"]]);
+  keepInRun(one, at(2), [{ kind: "approval-given", of: "deploy-db", documents: tasksWaitingFor("deploy-db", plan).map(textOfTask), commit: null, early: true, number: idOf("early-approval", "standing-1"), direction: PROMPT }]);
+  expect((await seen()).slice(0, 2)).toEqual(["standing", []]);
+  // The size of a task and another task's text are not what was said yes to.
+  written(six.replace("| 30 |", "| 45 |"), eight, "| T9 | 4 | build | Weed it | - | 30 | - | w.ts | - |");
+  expect((await seen()).slice(0, 2)).toEqual(["standing", []]);
+  written(six, eight.replace("Stock it", "Stock it with carp"));
+  expect((await seen()).slice(0, 2)).toEqual(["absent", ["T6", "T8"]]);
+  written(six, eight, waits("T9", "Fill the second pond"));
+  expect((await seen()).slice(0, 2)).toEqual(["absent", ["T6", "T8", "T9"]]);
+  written(six);
+  expect((await seen()).slice(0, 2)).toEqual(["standing", []]);
+  keepInRun(one, at(3), [{ kind: "approval-withdrawn", of: "deploy-db", early: true, direction: PROMPT }]);
+  expect((await seen()).slice(0, 2)).toEqual(["absent", ["T6"]]);
+}, LIMIT);
 
 // ---- test runs, criteria and reviews
 

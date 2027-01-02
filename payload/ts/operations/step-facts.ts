@@ -67,7 +67,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const faults = text === null ? 1 : faultsOfPlan(await planOfRun({ file: begun.plan, document: written, present: text, at: begun.plan, pointsTo }, run));
 
   const [approvals, design, branch] = await Promise.all([
-    approvalsOf(asked, header), designOf(document, begun.plan, pointsTo), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
+    approvalsOf(asked, plan), designOf(document, begun.plan, pointsTo), branchOf(main, header.workingBranch, header.base, proseOf(main, configuration.values)),
   ]);
   const head = branch.head ?? await ask(COMMANDS.commitAt(main, { name: "HEAD" }));
   if (head === null) throw new Error("git did not say at which commit the project stands");
