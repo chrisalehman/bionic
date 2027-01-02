@@ -99,7 +99,8 @@ export interface Table {
   readonly faults: readonly TableFault[];
 }
 
-const ROW = /^[ \t]*[|]/;
+/** What a line of a table begins with. */
+export const ROW = /^[ \t]*[|]/;
 /** A line that begins as a heading does ends a table, though it may be none. */
 const ENDS_TABLES = /^[ \t]*#/;
 const UNDER_THE_NAMES = /^[-: ]+$/;

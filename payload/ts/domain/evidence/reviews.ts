@@ -163,7 +163,7 @@ export type QuestionState =
   | { readonly is: "not-covered"; readonly after: Id<"commit">; readonly owes: "reading" | "release-check" }
   | { readonly is: "covered" };
 
-const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
+export const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
 
 // ---- a cause that is said again
 
