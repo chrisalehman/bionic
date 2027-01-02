@@ -63,16 +63,18 @@ describe("FIELDS", () => {
     for (const name of EVENT_NAMES) expect([name, Object.keys(read(name))]).toEqual([name, [...TABLE[name].fields]]);
   });
 
-  test("the recipient of a message to an agent is read as the call gave it, and a call without one has none", () => {
+  test("the recipient of a message to an agent is read as the call gave it, and a call without one has none, and the call says whether the message is text", () => {
     const recipient = (input: Sent): unknown => {
       const start = field("before-agent-start", "agentStart", call("SendMessage", input));
-      return start.how === "message" ? [start.recipient, start.message.raw] : "no message";
+      return start.how === "message" ? [start.recipient, start.message.raw, start.isText] : "no message";
     };
-    expect(recipient({ to: "a1b2c3d4e5f6", message: "Go on." })).toEqual(["a1b2c3d4e5f6", "Go on."]);
-    expect(recipient({ to: "the builder", message: "Go on." })).toEqual(["the builder", "Go on."]);
-    expect(recipient({ message: "Go on." })).toEqual([null, "Go on."]);
-    expect(recipient({ to: "", message: "Go on." })).toEqual([null, "Go on."]);
-    expect(recipient({ to: 7, message: { type: "shutdown_request" } })).toEqual([null, "{\"type\":\"shutdown_request\"}"]);
+    expect(recipient({ to: "a1b2c3d4e5f6", message: "Go on." })).toEqual(["a1b2c3d4e5f6", "Go on.", true]);
+    expect(recipient({ to: "the builder", message: "Go on." })).toEqual(["the builder", "Go on.", true]);
+    expect(recipient({ message: "Go on." })).toEqual([null, "Go on.", true]);
+    expect(recipient({ to: "", message: "Go on." })).toEqual([null, "Go on.", true]);
+    expect(recipient({ to: 7, message: { type: "shutdown_request" } })).toEqual([null, "{\"type\":\"shutdown_request\"}", false]);
+    // A text that is written like such an object is a text.
+    expect(recipient({ to: "a1b2c3d4e5f6", message: "{\"type\":\"shutdown_request\"}" })).toEqual(["a1b2c3d4e5f6", "{\"type\":\"shutdown_request\"}", true]);
   });
 
   test("a shell call's time limit is a number of milliseconds or none, and the tool that watches names it its own way", () => {

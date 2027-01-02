@@ -19,7 +19,6 @@ import { coresInUse } from "../payload/ts/formats/home-store/cores-in-use.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
-import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { slotsOf } from "../payload/ts/domain/admission/slots.ts";
 import { admissionEntries, settledEntries } from "../payload/ts/operations/admission.ts";
@@ -657,12 +656,6 @@ describe("WHAT CANNOT BE READ", () => {
       expect(kept(one, "agent-started").map(({ agentCall }) => String(agentCall))).toEqual(["toolu_1", "toolu_3"]);
     }, LIMIT);
   }
-  test("a message to an agent is refused, for its answer is not built", async () => {
-    const one = ready({});
-    await using claude = open(one);
-    const heard = await claude.happened("PreToolUse", "SendMessage", { tool_use_id: "toolu_1", tool_input: { to: "digger", message: "dig" } });
-    expect([heard.decision, heard.reasons]).toEqual(["refused", [wordingOfMessage({ message: "event-not-built", facts: { event: "before-agent-start" } })]]);
-  }, LIMIT);
 });
 
 // ---- beside the released shell
