@@ -59,11 +59,12 @@ export async function changeOfPlan(doc: DocumentToPut, opened: Parameters<typeof
   };
 }
 
+const isList = (fact: FactsShape[string]): fact is readonly string[] => typeof fact === "object";
 /** What a check found, task by task where it says so: of each, what it has in the same place of its other lists. */
 function shownFaults(refusal: Refusal): readonly ShownFault[] {
   const facts: FactsShape = refusal.facts;
   const { tasks } = facts;
-  if (!Array.isArray(tasks)) return [{ task: null, says: wordingToKeep(refusal) }];
-  const beside = Object.entries(facts).flatMap(([name, list]) => (name !== "tasks" && Array.isArray(list) && list.length === tasks.length ? [list] : []));
-  return tasks.map((task, at) => ({ task, says: [refusal.rule, ...beside.map((list) => String(list[at]))].join(" ") }));
+  if (tasks === undefined || !isList(tasks)) return [{ task: null, says: wordingToKeep(refusal) }];
+  const beside = Object.entries(facts).flatMap(([name, list]) => (name !== "tasks" && isList(list) && list.length === tasks.length ? [list] : []));
+  return tasks.map((task, at) => ({ task, says: [refusal.rule, ...beside.map((list) => list[at] ?? "")].join(" ") }));
 }

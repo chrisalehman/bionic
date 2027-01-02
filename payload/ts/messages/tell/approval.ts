@@ -3,7 +3,7 @@ import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import type { Question } from "../../domain/declared.ts";
 import { wordingOfRule } from "../rule.ts";
-import type { Wording, Wordings } from "../wording.ts";
+import type { Wordings } from "../wording.ts";
 
 /** Lists of one length say of one thing what stands at the same place in each. */
 type List = readonly string[];
@@ -54,10 +54,15 @@ const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", s
 const called = (of: string): string => CALLED[of] ?? `“${of}”`;
 
 /** A question as the principal is asked it, where a tool prints it and keeps it with the reply it waits for. */
-export const inWords = (one: Question): Wording => wordingOfRule(one);
+export const inWords = (one: Question): string => wordingOfRule(one);
+interface Asked {
+  readonly of: string;
+  /** Whether it is for a change of what they approved. */
+  readonly amends: boolean;
+}
 /** The line by which a list names the question for an approval. */
-export const approvalInAList = (of: string, amends: boolean): string => `The principal's approval of ${amends ? `a change to ${called(of)}` : called(of)}`;
-export const approvalReplyLine = (of: string): string => `Reply **approve ${of}**, or say what to change.`;
+export const approvalInAList = ({ of, amends }: Asked): string => `The principal's approval of ${amends ? `a change to ${called(of)}` : called(of)}`;
+export const approvalReplyLine = ({ of }: Pick<Asked, "of">): string => `Reply **approve ${of}**, or say what to change.`;
 
 const lines = (...all: readonly (string | false)[]): string => all.filter((one) => one !== false && one !== "").join("\n");
 const under = (head: string, items: List): string => (items.length === 0 ? "" : [`${head}:`, ...items.map((one) => `- ${one}`)].join("\n"));
