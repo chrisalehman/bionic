@@ -408,7 +408,7 @@ table("the script of a test run", scripts("just test"), [
   ["the runner that is told its files", "tests/run.sh --only a.test.sh; cd tests && bash run.sh --jobs 2 --only a.test.sh b.test.sh", "runner of files runner of files"],
   ["a file of tests", "bash -x tests/a.test.sh b.test.sh; ./B.test.sh; env A=1 bash tests/run.test.sh tests/run.sh", "a.test.sh B.test.sh run.test.sh"],
   ["a run of tests by no script", "just test tests/run.sh; npm test tests/a.test.sh; cargo test", "- - -"],
-  ["a script whose name only the shell knows", "bash \"$X\"; bash $X/run.sh", "- -"],
+  ["a script whose name only the shell knows", "bash \"$X\"; bash $X/run.sh; cd /p/tests/run.sh && bash \"$X\"", "- - -"],
   ["work of another kind that names one", "just bench tests/run.sh; eslint a.test.sh", "- -"],
 ]);
 table("the script of a test run where the project names a script of the runner's name for its tests", scripts("scripts/run.sh"), [
