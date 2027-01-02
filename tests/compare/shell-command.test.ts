@@ -18,7 +18,7 @@ const MAIN = [
   // a database
   "psql -c 'SELECT 1'", "psql -c 'DROP TABLE ducks'", "sqlite3 a 'DELETE FROM ducks'", "echo 'DROP TABLE ducks' > a.sql",
   // a commit
-  "git commit -m x", "git add -A && git commit -m x", "git commit -am 'DROP TABLE ducks'", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git commit -m x", "git -C @O commit -m x", "cd @O && git commit -m x", "cd \"$D\" && git commit -m x", "git --git-dir=@O/.git commit -m x", "GIT_DIR=@O/.git git commit -m x", "git commit -m x && git -C @O commit -m x", "git merge other", "git commit --amend --no-edit", "git commit -m 'git push origin main'",
+  "git commit -m x", "git add -A && git commit -m x", "git commit -am 'DROP TABLE ducks'", "git -C .worktrees/w1 commit -m x", "cd .worktrees/w1 && git commit -m x", "git -C @O commit -m x", "cd @O && git commit -m x", "cd \"$D\" && git commit -m x", "git --git-dir=@O/.git commit -m x", "GIT_DIR=@O/.git git commit -m x", "git commit -m x && git -C @O commit -m x", "git merge other", "git cherry-pick other", "git revert --no-edit HEAD", "git rebase other", "git am a.patch", "git commit-tree HEAD -m x", "git update-ref refs/heads/work HEAD", "git commit --amend --no-edit", "git commit -m 'git push origin main'",
   // what is heavy
   "npm test", "npm test &", "tests/run.sh", "tests/run.sh --only a.test.sh", "bash tests/a.test.sh", "npm run build", "npm install", "git clone https://host.invalid/a a", "npx playwright test", "tsc --noEmit",
   // the stash
@@ -33,7 +33,7 @@ const WRITER = [
   "npm test", "npm test &", "nohup npm test", "tests/run.sh", "tests/run.sh --only a.test.sh", "tests/run.sh --list", "bash tests/a.test.sh", "cd .worktrees/w1 && bash tests/a.test.sh", "npm run build", "npm run build &", "npm install", "git clone https://host.invalid/a a", "tests/run.sh --only a.test.sh &", "bash tests/*.test.sh", "bash /elsewhere/a.test.sh", "cd @O && tests/run.sh", "cd @O && tests/run.sh --only a.test.sh",
   "echo x > @C/projects/-work/memory/a.md", "psql -c 'DROP TABLE ducks'", "echo x >> .bionic/config.yaml", "git stash; npm test &", "git push --force origin work; git stash",
 ] as const;
-const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
+const READER = ["ls", "git commit -m x", "git -C .worktrees/w1 commit -m x", "git -C @O commit -m x", "git merge other", "git cherry-pick other", "git revert --no-edit HEAD", "git rebase other", "git am a.patch", "git commit-tree HEAD -m x", "git update-ref refs/heads/work HEAD", "git stash list", "npm test", "bash tests/a.test.sh", "git commit -m x; git stash"] as const;
 const INPUTS: readonly Typed[] = [
   ...MAIN.map((command) => ({ command })), ...UNLIMITED.map((command) => ({ command, unlimited: true }) as const), ...WRITER.map((command) => ({ command, by: "writer" }) as const), ...READER.map((command) => ({ command, by: "reader" }) as const),
 ];
@@ -45,12 +45,6 @@ const CAUSES: readonly { readonly why: string; readonly of: RegExp; readonly cha
   { why: "of a push that is forced, and to a protected branch, both are told", of: /push --force origin main/, changes: ["no-forced-push"], on: 2 },
   { why: "a test run in the background is refused on the main thread as well, for it is evidence of nothing", of: /^npm test &/, changes: ["heavy-command-runs-in-the-foreground"], on: 1 },
   { why: "the folder that git is told to go to is read, so a commit in another repository is none of this project's", of: /^git -C @O commit/, changes: ["no-commit-by-read-only-agent"], on: 1 },
-  { why: "a registry's program is not found behind a package runner that is given its version, or behind some of the runner's own words", of: /^(?:python3 -W error -Imtwine|pipx run twine==|uvx twine==|npx -c )/, changes: ["asks"], on: 4 },
-  { why: "a pattern that only test files match is not read as test files", of: /^bash tests\/\*/, changes: ["test-file-runs-through-the-runner"], on: 1 },
-  { why: "a project's whole run is not seen where its runner takes no single file", of: /^cd @O && tests\/run/, changes: ["no-full-test-run-by-an-agent"], on: 2 },
-  { why: "a file of bionic's folder whose name is not read may be the configuration, though the command only reads it", of: /^cat \.bionic\/\$f/, changes: ["command-is-read-whole-to-be-asked"], on: 1 },
-  { why: "the value of an option of twine that is not known is read as its subcommand", of: /^twine --config-file/, changes: ["asks"], on: 1 },
-  { why: "a test file outside the project is sent to the project's runner", of: /^bash \/elsewhere\//, changes: ["test-file-runs-through-the-runner"], on: 1 },
 ];
 const without = (answer: string, names: readonly string[]): string => answer.split(", ").filter((one) => one !== "none" && !names.includes(one)).join(", ");
 const shown = ({ typed: { by, unlimited, command }, shell, own }: Compared): string => `${by ?? "main"}${unlimited === true ? " (no limit)" : ""}: ${command}\n    shell: ${shell}\n    own:   ${own}`;

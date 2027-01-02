@@ -82,7 +82,7 @@ export const pendingActionHasItsMoment = chooses({
 });
 
 /** The longest a shell call of Claude Code's may last where nothing is set, in milliseconds. */
-const USUAL_LONGEST_CALL = 600_000;
+export const USUAL_LONGEST_CALL = 600_000;
 /** The seconds a session may take after a call before it shows a sign again. */
 const AFTER_A_CALL = 300;
 /** An interrupted turn leaves no end, so one that has shown nothing for longer than a call can last is taken for over. */

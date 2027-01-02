@@ -4,7 +4,7 @@ import { failed, type Result, succeeded } from "../../core/result.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { type Digest, digestOf } from "../../core/text/digest.ts";
 import { type Contents, type DamagedFile, textOf, type ValueRead } from "../format.ts";
-import { type BodyLine, bodyOf, tableIn } from "./written-document.ts";
+import { type BodyLine, bodyOf, ROW, tableIn } from "./written-document.ts";
 
 /** What a line says of the cause it numbers, beside where the cause is seen. */
 export type CausePart = "met-by" | "by-mistake" | "sentence" | "shown" | "restates" | "refutes";
@@ -55,7 +55,6 @@ function rangeIn(says: string): ReadingLines["range"] {
   return range.includes("..") && from !== "" && to !== "" ? { from, to } : null;
 }
 
-const ROW = /^[ \t]*[|]/;
 /** The columns of the table that says something of each criterion: the criterion, and what is said of it. */
 const SAYS = ["ac", "verdict"] as const;
 const OF_A_CRITERION = /^([A-Za-z]+-[0-9][0-9.]*):(.*)$/s;
