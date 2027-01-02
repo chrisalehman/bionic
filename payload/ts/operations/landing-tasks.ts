@@ -6,6 +6,7 @@ import { nameIn, pathIn } from "../core/text/paths.ts";
 import { agentsHeld } from "../domain/agents/entries.ts";
 import type { AgentEntry, TaskWorktree } from "../domain/agents/types.ts";
 import type { Brought } from "../domain/agents/worktrees.ts";
+import { CHANGELOG, listedIn } from "../domain/close-out/list-of-changes.ts";
 import type { EvidenceFile } from "../domain/evidence/rules.ts";
 import { headState } from "../domain/evidence/test-runs.ts";
 import { taskRecordIn } from "../domain/landing/task-record.ts";
@@ -163,29 +164,10 @@ export const stateOfTheHead = ({ followed }: Standing): ReturnType<typeof headSt
 export async function reviewsLeftOut({ under: { run, begun: { project } }, read: { plan: { header: { release } } } }: AtWork, head: Commit): Promise<Result<{ readonly release: string; readonly missing: number }, NotAnswered>> {
   const files = await askInTime(COMMANDS.filesAt(project, { commit: head }));
   if (!files.ok) return files;
-  if (release === null || !files.value.includes(RELEASES)) return succeeded({ release: release ?? "", missing: 0 });
-  const text = await askInTime(COMMANDS.fileAt(project, { commit: head, path: RELEASES }));
+  const text = files.value.includes(CHANGELOG) ? await askInTime(COMMANDS.fileAt(project, { commit: head, path: CHANGELOG })) : succeeded(null);
   if (!text.ok) return text;
-  const entry = entryOf(release, text.value.raw);
-  return succeeded({ release, missing: entry === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - reviewsListed(entry)) });
-}
-/** The list of the project's releases. */
-const RELEASES = "CHANGELOG.md";
-/** The lines of one release in the list of releases. Null where it has none. */
-function entryOf(release: string, text: string): readonly string[] | null {
-  const lines = text.split("\n");
-  const isOfTheRelease = (line: string): boolean => line.startsWith("## ") && line.slice("## ".length).split(/[\s[\]()]+/).some((word) => word === release || word === `v${release}`);
-  const from = lines.findIndex(isOfTheRelease);
-  if (from < 0) return null;
-  const rest = lines.slice(from + 1);
-  const end = rest.findIndex((line) => line.startsWith("## "));
-  return end < 0 ? rest : rest.slice(0, end);
-}
-function reviewsListed(entry: readonly string[]): number {
-  const from = entry.findIndex((line) => line.trimEnd() === "### The reviews");
-  const rest = from < 0 ? [] : entry.slice(from + 1);
-  const end = rest.findIndex((line) => line.startsWith("### "));
-  return (end < 0 ? rest : rest.slice(0, end)).filter((line) => line.startsWith("- ")).length;
+  const listed = listedIn({ changelog: text.value?.raw ?? null, version: release, part: "reviews" });
+  return succeeded({ release: release ?? "", missing: listed === null ? 0 : Math.max(0, run.reviews.length + run.waivers.length - listed) });
 }
 
 /** The task of the plan with this id. */

@@ -9,7 +9,7 @@ import {
   changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionRules, correctionStaysInItsEntry,
 } from "../../../payload/ts/domain/close-out/correction.ts";
 import {
-  branchCanTakeAPart, branchOfAPart, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
+  branchCanTakeAPart, branchOfAPart, listedIn, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
 } from "../../../payload/ts/domain/close-out/list-of-changes.ts";
 import {
   factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, pullRequestRules, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
@@ -374,6 +374,12 @@ describe("part-of-an-entry", () => {
   });
   test("leaves the entry with its last limit", () => expect(written({ ...LIMITS, changelog: written(LIMITS), items: [] })).toBe(CHANGELOG));
   test("is in no other entry", () => expect(written({ ...LIMITS, version: "2.0.0" }).split("## 2.0.0")[0]).toBe(CHANGELOG.split("## 2.0.0")[0]));
+  test("lists what was written into it and nothing of another part or another entry", () => {
+    const changelog = written({ ...REVIEWS, changelog: written(LIMITS), items: ["evidence", "structure"] });
+    const listed = (more: Partial<PartToWrite>) => listedIn({ changelog, version: "3.0.0", part: "reviews", ...more });
+    expect([listed({}), listed({ part: "known-limits" }), listed({ version: "2.0.0" })]).toEqual([2, 1, 0]);
+    expect([listed({ version: "3.1.0" }), listed({ version: null }), listed({ changelog: null })]).toEqual([null, null, null]);
+  });
 });
 rule(partHasItsEntry, wordings["part-has-its-entry"],
   [

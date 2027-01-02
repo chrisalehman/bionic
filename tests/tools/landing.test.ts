@@ -629,14 +629,14 @@ describe("SUBMIT A RECORD", () => {
       kind: "test", configuration: `regression-command: ${TESTS}\n`, entries: [SHOWN], says: ({ project }) => ["test-task-waits-for-a-full-test-run", { task: "T1", head: headOf(project) }],
     },
     "the work brought together while the release's entry leaves out a review": {
-      kind: "integrate", head: ["release: 1.2.0"], then: (one) => { committed(one.project, { "CHANGELOG.md": "# Changes\n\n## 1.2.0\n\n### The reviews\n\n- evidence passed\n\n## 1.1.0\n" }); },
+      kind: "integrate", head: ["release: 1.2.0"], then: (one) => { committed(one.project, { "CHANGELOG.md": "# Changes\n\n## 1.2.0 — a pond\n\n### The reviews\n\n- evidence passed\n\n## 1.1.0 — a hole\n" }); },
       says: () => ["integration-task-waits-for-the-reviews", { task: "T1", release: "1.2.0", branch: "work", missing: 1 }],
     },
   };
   for (const [what, { kind, says: said, then, ...setting }] of Object.entries(CASES)) {
     test(`refused, and nothing is recorded: ${what}`, async () => {
       const one = ofARecord(kind, setting);
-      if (kind === "integrate") { committed(one.project, { "CHANGELOG.md": "# Changes\n\n## 1.2.0\n\nA pond.\n\n## 1.1.0\n\n### The reviews\n\n- evidence passed\n" }); keep(one, review(one, "evidence")); }
+      if (kind === "integrate") { committed(one.project, { "CHANGELOG.md": "# Changes\n\n## 1.2.0 — a pond\n\n- It is deep.\n\n## 1.1.0 — a hole\n\n### The reviews\n\n- evidence passed\n" }); keep(one, review(one, "evidence")); }
       await using claude = open(one);
       expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(refused(said(one)));
       expect(entriesOf(one, ...NO_LANDING)).toEqual([]);
