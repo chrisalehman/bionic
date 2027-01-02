@@ -54,6 +54,12 @@ export interface PlanHeader {
   readonly goals: readonly Goal[];
 }
 
+/** A test, as somebody names one. */
+export interface NamedTest {
+  readonly file: string;
+  readonly title: string;
+}
+
 /** When the project's whole test command is due: after so many landings, once before the release, or never. */
 export type FullTestRuns =
   | { readonly when: "end" | "never" }

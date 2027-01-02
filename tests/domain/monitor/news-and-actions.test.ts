@@ -269,7 +269,7 @@ rule(intervalCanBeTaken, wordings["interval-can-be-taken"], [
 // ---- the run as a whole
 
 const KEY = { rules: ["no-force-push"], action: { kind: "shell-command", digest: digestOf("git push -f") }, facts: digestOf("x") };
-const refusedOne: RefusedAction = { at: ago(800), rules: ["no-force-push"], key: KEY, agent: agent(), isPut: false };
+const refusedOne: RefusedAction = { at: ago(800), rules: ["no-force-push"], key: KEY, action: null, said: [], agent: agent(), isPut: false };
 const REFUSED = { agent: "T1", rules: ["no-force-push"], key: digestOfValue(KEY) };
 rule(refusedActionIsPut, wordings["refused-action-is-put"], [["an agent's action that the principal may let through", refusedOne, REFUSED, ["T1", "no-force-push", "override request", REFUSED.key]]], [
   ["one the orchestrator tried itself", { ...refusedOne, agent: null }], ["one nobody can let through", { ...refusedOne, key: null }], ["one the principal was asked for", { ...refusedOne, isPut: true }],
