@@ -1,12 +1,12 @@
 // The landing check: the one shell call of the orchestrator's that a landing rests on. Which commit it is made on, its command to the
 // letter, and what the harness has to have reported of it. bionic starts none.
 import type { Id, TaskId } from "../../core/ids.ts";
-import type { MaskedText } from "../../core/mask.ts";
+import { maskCommand } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
-import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
+import { type MadeTestRun, testRunAt, typedAs } from "../evidence/test-runs.ts";
 import type { Halt } from "../run/types.ts";
 import { tasksBefore } from "./queue.ts";
 import type { LandingCheck, LandingQueue } from "./types.ts";
@@ -83,7 +83,7 @@ export const noLandingCheckUnderAHalt = refuses({
 
 /** A landing that needs a check, and the runs of the project's tests there were, in the order of their results. */
 export interface NeededCheck {
-  readonly check: Omit<LandingCheck, "command"> & { readonly command: MaskedText };
+  readonly check: LandingCheck;
   /** Where it is typed: the folder that holds the merged commit. */
   readonly folder: string;
   /** Of the configuration as it is approved now. */
@@ -94,11 +94,12 @@ type Found = "no-run" | "failed" | "another-commit" | "another-configuration" | 
 type NotPassed = { readonly task: string; readonly commit: string; readonly folder: string; readonly command: string; readonly found: Found };
 
 function foundOf({ check: { commit, command }, configuration, made }: NeededCheck): Found | null {
-  const there = testRunAt({ command, configuration }, commit, made);
+  // The command names both ends of the change, which the text kept of it covers, so only what was typed tells it from that of another landing.
+  const own = typedAs(command, made);
+  const there = testRunAt({ command: maskCommand({ raw: command }), configuration }, commit, own);
   if (there === null) {
-    const others = made.filter(({ run }) => run.intended.command === command);
-    if (others.length === 0) return "no-run";
-    return others.some(({ run }) => run.intended.state !== null) ? "another-commit" : "no-evidence";
+    if (own.length === 0) return "no-run";
+    return own.some(({ run }) => run.intended.state !== null) ? "another-commit" : "no-evidence";
   }
   if (there.shows !== "nothing") return there.shows === "passed" ? null : "failed";
   return there.why === "other-configuration" ? "another-configuration" : "no-evidence";
