@@ -21,7 +21,7 @@ export type Facts = {
 
 export const wordings: Wordings<Facts> = {
   "worktree-created": ({ path, branch, base, agent, task }) => `bionic: the worktree ${path} stands, on the new branch ${branch} from ${base}. ${agent === ""
-    ? "It is given to no agent yet, so no agent may write in it. `worktree assign` gives it to one."
+    ? "It is given to no agent yet, so no agent may write in it. Call worktree assign to give it to one."
     : `It is ${agent}'s${task === "" ? "" : `, for the task ${task}`}: of the agents only that one writes in it.`}`,
   "worktrees-not-passed-over": ({ folder, list, why }) =>
     `bionic: git now shows ${folder} as a change of the main checkout, because the line that tells it to pass over that folder could not be added to ${list}: ${why}. Add the line /${folder}/ there.`,

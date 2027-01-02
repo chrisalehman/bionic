@@ -186,6 +186,6 @@ describe("CALLER", () => {
     // The file it was written for is taken up by the one tool.
     expect((await claude.send("setup_version", {}, other.id)).failed).toBe(false);
     expect(taken(other.id)).toBe(true);
-    expect((await claude.call(`${OWN_TOOL}task_start`, plainCall("task_start"))).result.text).toBe("bionic: task_start did nothing, because it is not built yet.");
+    expect((await claude.call(`${OWN_TOOL}task_start`, plainCall("task_start"))).result.text).toBe(wordingOfRule({ rule: "named-task-is-of-the-plan", facts: { task: "T7", tasks: [] } }));
   }, 60_000);
 });

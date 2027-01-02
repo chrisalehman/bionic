@@ -17,7 +17,7 @@ const signed = (lines: number): string => (lines > 0 ? `+${lines}` : String(line
 
 const REUSE_LINE = "reuse: searched '<pattern>' in <paths> · reused <site>";
 const NO_REUSE_LINE = "reuse: searched '<pattern>' in <paths> · none fits: <why>";
-const OWED_AGAIN = "Where work is owed again, write a new task into the plan and register it with `task add`.";
+const OWED_AGAIN = "Where work is owed again, write a new task into the plan and register it with task add.";
 const FAULT_OF_A_ROW: Readonly<Record<string, (found: string) => string>> = {
   "missing": () => "says nothing",
   "not-understood": (found) => (found === "" ? "has more cells than the table has columns" : `says ${written(found)}`),
@@ -142,11 +142,11 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "fixes-are-forecast": ({ found }) => `bionic: the plan does not say how many fixes it expects${found === "" ? "" : `: its line says “${found}”`}. Add a whole number to its head, as \`fix-forecast: 3\`.`,
 
   // ---- a task that a call names, and dropping one
-  "named-task-is-of-the-plan": ({ task, tasks }) => `bionic: the plan has no task ${task}, so nothing was done. ${tasks.length === 0 ? "It has no task at all." : `Its tasks are ${listed(tasks)}.`} Name one of the plan's. One that is still to be made is written into the plan first, and \`task add\` then registers it.`,
+  "named-task-is-of-the-plan": ({ task, tasks }) => `bionic: the plan has no task ${task}, so nothing was done. ${tasks.length === 0 ? "It has no task at all." : `Its tasks are ${listed(tasks)}.`} Name one of the plan's. One that is still to be made is written into the plan first, and task add then registers it.`,
   "named-task-can-be-read": ({ task, columns, why, found }) =>
     `bionic: the plan's row of ${task} is not understood, so nothing was done. ${each(columns, (column, at) => `${column === "" ? "The row" : `\`${column}\``} ${FAULT_OF_A_ROW[at(why)]?.(at(found)) ?? at(why)}`)}. Mend the row and make this call again.`,
   "no-start-outside-the-approved-plan": ({ task, isApproved }) => (isApproved
-    ? `bionic: ${task} was not started, because the plan that was approved does not have it. Register it with \`task add\`, and then start it.`
+    ? `bionic: ${task} was not started, because the plan that was approved does not have it. Register it with task add, and then start it.`
     : `bionic: ${task} was not started, because the principal has not approved the plan. Have it approved first.`),
   "no-start-of-landed-task": ({ task }) => `bionic: ${task} was not started, because its work has landed. ${OWED_AGAIN}`,
   "drop-follows-the-approved-plan": ({ task, step }) =>
@@ -154,7 +154,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-drop-of-landed-task": ({ task }) =>
     `bionic: ${task} was not dropped, because its work has landed. ${OWED_AGAIN}`,
   "no-drop-of-task-at-work": ({ task, agents, waitsToLand }) => `bionic: ${task} was not dropped. ${[
-    ...(agents.length === 0 ? [] : [`${listed(agents)} ${agents.length === 1 ? "works" : "work"} on it: ask for the stop with \`agent request-stop\`, and once the agent has stopped record that with \`agent confirm-stopped\`.`]),
-    ...(waitsToLand ? ["It waits to land: take it out of the landing queue with `landing withdraw`."] : []),
+    ...(agents.length === 0 ? [] : [`${listed(agents)} ${agents.length === 1 ? "works" : "work"} on it: ask for the stop with agent request-stop, and once the agent has stopped record that with agent confirm-stopped.`]),
+    ...(waitsToLand ? ["It waits to land: take it out of the landing queue with landing withdraw."] : []),
   ].join(" ")} Then make this call again.`,
 };

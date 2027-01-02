@@ -505,7 +505,7 @@ describe("task-waits-for", () => {
 
 const two = { tasks: new Map(ids("T1", "T2").map((id) => [id, null] as const)) };
 rule(namedTaskIsOfThePlan, wordings["named-task-is-of-the-plan"], [
-  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "`task add`"]],
+  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "task add"]],
   ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["It has no task at all."]],
 ], [["one of the plan's", { task: "T2", plan: two }]]);
 const faultAt = (task: string, column: string | null, why: PlanFault["why"], found: string | null): PlanFault => ({ line: 1, in: { part: "task", task, column }, why, found });
@@ -520,20 +520,20 @@ rule(namedTaskCanBeRead, wordings["named-task-can-be-read"], [
 ], [["one whose row has none, whatever another lacks", { task: "T1", faults: [atHead, faultAt("T2", "step", "missing", null)] }], ["any where the plan has none", { task: "T1", faults: [] }]]);
 const other = { tasks: new Map(ids("T3").map((id) => [id, null] as const)) };
 rule(noStartOutsideTheApprovedPlan, wordings["no-start-outside-the-approved-plan"], [
-  ["a task that came into the plan after its approval", { task: "T3", approved: [two] }, { task: "T3", isApproved: true }, ["T3 was not started", "`task add`"]],
+  ["a task that came into the plan after its approval", { task: "T3", approved: [two] }, { task: "T3", isApproved: true }, ["T3 was not started", "task add"]],
   ["any task of a plan nobody approved", { task: "T1", approved: [] }, { task: "T1", isApproved: false }, ["has not approved the plan"]],
 ], [["one the approved plan has", { task: "T1", approved: [two] }], ["one that was registered since", { task: "T3", approved: [two, other] }]]);
-rule(noStartOfLandedTask, wordings["no-start-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not started", "has landed", "`task add`"]]],
+rule(noStartOfLandedTask, wordings["no-start-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not started", "has landed", "task add"]]],
   [["any other", { task: "T1", hasLanded: false }]]);
 rule(dropFollowsTheApprovedPlan, wordings["drop-follows-the-approved-plan"], [
   ["a drop at the step of the plan", { task: "T1", step: 3 }, { task: "T1", step: 3 }, ["the run stands at step 3", "by an edit"]], ["one at the first step", { task: "T1", step: 0 }, { task: "T1", step: 0 }, ["step 0"]],
 ], [["one at the step of the work", { task: "T1", step: 4 }], ["one at a later step", { task: "T1", step: 7 }]]);
-rule(noDropOfLandedTask, wordings["no-drop-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not dropped", "has landed", "`task add`"]]],
+rule(noDropOfLandedTask, wordings["no-drop-of-landed-task"], [["a task that has landed", { task: "T1", hasLanded: true }, { task: "T1" }, ["T1 was not dropped", "has landed", "task add"]]],
   [["any other", { task: "T1", hasLanded: false }]]);
 rule(noDropOfTaskAtWork, wordings["no-drop-of-task-at-work"], [
-  ["a task an agent works on", { task: "T1", waitsToLand: false, agents: ["digger"] }, { task: "T1", agents: ["digger"], waitsToLand: false }, ["digger works on it", "`agent request-stop`", "`agent confirm-stopped`"]],
+  ["a task an agent works on", { task: "T1", waitsToLand: false, agents: ["digger"] }, { task: "T1", agents: ["digger"], waitsToLand: false }, ["digger works on it", "agent request-stop", "agent confirm-stopped"]],
   ["one two agents work on", { task: "T1", waitsToLand: false, agents: ["a", "b"] }, { task: "T1", agents: ["a", "b"], waitsToLand: false }, ["a, b work on it"]],
-  ["one that waits to land", { task: "T1", waitsToLand: true, agents: [] }, { task: "T1", agents: [], waitsToLand: true }, ["`landing withdraw`", "Then make this call again."]],
+  ["one that waits to land", { task: "T1", waitsToLand: true, agents: [] }, { task: "T1", agents: [], waitsToLand: true }, ["landing withdraw", "Then make this call again."]],
   ["one that waits to land while its agent goes on", { task: "T1", waitsToLand: true, agents: ["a"] }, { task: "T1", agents: ["a"], waitsToLand: true }, ["a works on it", "It waits to land"]],
 ], [["a task no agent has and that does not wait to land", { task: "T1", waitsToLand: false, agents: [] }]]);
 

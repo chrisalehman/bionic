@@ -2,20 +2,24 @@
 // call it refuses, and who may not call. Each call is put to the plugin as it ships, through the stub.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { digestOf } from "../../payload/ts/core/text/digest.ts";
+import { readBrief } from "../../payload/ts/domain/agents/brief-reader.ts";
 import type { FactsByRule, Refusal } from "../../payload/ts/domain/declared.ts";
 import { commandOfALandingCheck } from "../../payload/ts/domain/landing/check.ts";
-import { type DeclaredMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
+import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
+import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { Called, Caller } from "../stub/claude-code.ts";
-import { type Entry, headOf, open, type Setting, worldOf } from "../support/guarded-command.ts";
+import { type Entry, headOf, kept, open, type Setting, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
-import { SESSION } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { committed, keepInRun, RUN, runEntriesOf } from "../support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
@@ -83,7 +87,7 @@ describe("DROP", () => {
     const { failed, text } = await answerOf(claude, DROP, { ...GIVEN, task: "T1" });
     expect(failed).toBe(false);
     expect(text).toContain(join(one.project, ".worktrees/T1-pond"));
-    expect(text).toContain("`worktree remove`");
+    expect(text).toContain("worktree remove");
     expect(text).not.toContain("T2-walk");
   }, LIMIT);
 
@@ -287,4 +291,390 @@ describe("SHOW", () => {
     expect(reasons).toEqual([]);
     expect(await claude.send(SHOW, { task: "T1" }, "toolu_agent")).toMatchObject({ failed: false, text: expect.stringContaining("digger-T1") });
   }, LIMIT);
+});
+
+// ---- brief
+
+/** What the principal approved is kept beside the yes to it. */
+const keepPlan = (one: World): void => {
+  const bytes = readFileSync(planAt(one));
+  put(keptAt(one, documentCopy.place, { digest: digestOf(new Uint8Array(bytes)) }), bytes.toString());
+};
+const approvedWorld = (setting: Setting = {}): World => worldOf({ ...setting, then: (one) => { keepPlan(one); setting.then?.(one); } });
+const REUSE = "Reuse: searched 'pond' in src · none fits: there is no water yet";
+/** A section of the plan for a task, which stands after the table. */
+const section = (task: string, ...lines: readonly string[]): readonly string[] => ["", `## ${task}: what to know`, "", ...lines];
+const briefAt = (one: World, name: string): string => join(one.project, ".bionic/state/runs", RUN, name, "document.md");
+const briefOf = (one: World, name: string): string => readFileSync(briefAt(one, name), "utf8");
+const madeAs = (task: string, name: string, other: Partial<FactsByMessage["task-brief-made"]> = {}): string =>
+  says({ message: "task-brief-made", facts: { task, name, path: `.bionic/state/runs/${RUN}/${name}/document.md`, lacks: [], hasSection: true, ...other } });
+
+describe("BRIEF", () => {
+  const BRIEF = "task_brief";
+  const brief = (claude: Caller, given: Given = { task: "T1" }) => answerOf(claude, BRIEF, given);
+  const rendered = (one: World): readonly Entry[] => entriesOf(one, "document-rendered");
+  const T1_ROW = row("T1", { does: "Dig the pond. It is deep", serves: "R1, AC-1.2", files: "a.ts, record/w/T1.md" });
+
+  test("it says what the plan says of the task, is kept under its agent's name with its digest, and made again it is the same", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, row("T2"), ...section("T1", "Dig where it is wet.", "", REUSE)] });
+    const [records, head] = [join(one.project, ".bionic/docs/record"), headOf(one.project)];
+    await using claude = open(one);
+    const result = await brief(claude, { task: "T1", agent: "digger-T1" });
+    expect(result).toEqual(did(madeAs("T1", "digger-T1")));
+    const text = briefOf(one, "digger-T1");
+    expect(text.slice(text.indexOf("Expected duration"))).toBe([
+      "Expected duration: 30 minutes", `Expected artifact: ${records}/w/T1.md`, `Progress artifact: ${records}/T1.progress.md`, "Cadence: 15 min", `Files: a.ts, ${records}/w/T1.md`, "Row: T1",
+      "Lands-by: call the tool landing submit once the work is committed in your worktree and its tests pass", "", "## The task", "", "Dig the pond. It is deep", "",
+      "Task T1: build, step 4, serves R1, AC-1.2, waits for nothing the plan names.", `Project: ${one.project}. What is under \`.bionic/\` is there alone, and no worktree has it.`, `Plan: ${planAt(one)}`, `Working head: ${head} (work)`,
+      "Your work is read against the checks you are given at your start. Hold it to each of them before you say that it is ready.", "", "## What the plan says of it", "", "Dig where it is wet.", "", REUSE, "",
+    ].join("\n"));
+    const entry = { kind: "document-rendered", document: idOf("document", "digger-T1"), digest: digestOf(new Uint8Array(readFileSync(briefAt(one, "digger-T1")))) };
+    expect(rendered(one)).toEqual([entry] as never);
+    await claude.endCore();
+    expect(await brief(claude, { task: "T1", agent: "digger-T1" })).toEqual(result);
+    expect(briefOf(one, "digger-T1")).toBe(text);
+    expect(rendered(one)).toEqual([entry, entry] as never);
+  }, LIMIT);
+
+  test("the reader of briefs reads in it what the plan says", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, row("T2"), ...section("T1", REUSE)] });
+    await using claude = open(one);
+    await brief(claude);
+    const records = join(one.project, ".bionic/docs/record");
+    expect(readBrief(briefOf(one, "T1"))).toMatchObject({
+      task: T1, minutes: 30, minutesBetweenReports: 15, artifact: { path: `${records}/w/T1.md` }, progress: `${records}/T1.progress.md`, files: ["a.ts", `${records}/w/T1.md`], reuse: REUSE.slice("Reuse: ".length),
+      notUnderstood: { task: null, minutes: null, files: null },
+    });
+  }, LIMIT);
+
+  test("where no name is given the agent has the task's, and one that is started again has the next", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, row("T2"), ...section("T1", REUSE)] });
+    await using claude = open(one);
+    expect(await brief(claude)).toEqual(did(madeAs("T1", "T1")));
+    digger(one, "T1", "T1");
+    expect(await brief(claude)).toEqual(did(madeAs("T1", "T1-r2")));
+  }, LIMIT);
+
+  test("the files an agent of the task was given since are in each later brief of it, and those of another task's agent are not", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, row("T2")] });
+    for (const task of ["T1", "T2"]) {
+      digger(one, task);
+      keepLines(one, [lineOf(at(3), { kind: "agent-files-added", agentCall: idOf("tool-call", `toolu_digger-${task}`), files: [`added-${task}.ts`, "a.ts"], reason: "it is needed" })]);
+    }
+    await using claude = open(one);
+    await brief(claude, { task: "T1", agent: "digger-T1-r2" });
+    expect(readBrief(briefOf(one, "digger-T1-r2")).files).toEqual(["a.ts", join(one.project, ".bionic/docs/record/w/T1.md"), "added-T1.ts"]);
+  }, LIMIT);
+
+  test("the files a shell test of the task says it reads are the task's too, each with the test that reads it", async () => {
+    const tasks = [row("T1", { files: "a.ts, tests/a.test.sh, tests/b.test.sh" }), row("T2")];
+    const one = approvedWorld({ tasks, then: ({ project }) => { committed(project, { "tests/a.test.sh": "#!/bin/sh\n# pins: a.ts lib/one.sh\n\n# pins: lib/two.sh\necho\n# pins: none.sh\n", "tests/b.test.sh": "# pins: lib/two.sh\n" }); } });
+    await using claude = open(one);
+    await brief(claude);
+    const text = briefOf(one, "T1");
+    expect(text).toContain("\nFiles: a.ts, tests/a.test.sh, tests/b.test.sh\nlib/one.sh  # (pinned by a.test.sh)\nlib/two.sh  # (pinned by a.test.sh, b.test.sh)\nRow: T1\n");
+    expect(readBrief(text).files).toEqual(["a.ts", "tests/a.test.sh", "tests/b.test.sh", "lib/one.sh", "lib/two.sh"]);
+  }, LIMIT);
+
+  test("what the plan does not say is no line of the brief, and the answer says what is missing", async () => {
+    const one = approvedWorld({ tasks: [row("T1", { size: "-" }), row("T2")] });
+    await using claude = open(one);
+    expect(await brief(claude)).toEqual(did(madeAs("T1", "T1", { lacks: ["minutes", "artifact"], hasSection: false })));
+    const text = briefOf(one, "T1");
+    expect(text).not.toMatch(/Expected|Progress|Cadence/);
+    expect(text).toContain("a section that is written now is refused");
+    expect(text).toContain("agent rule");
+  }, LIMIT);
+
+  test("a task that came back says why, and before the plan is approved its section may still be written", async () => {
+    const one = worldOf({ unapproved: true, step: 3, tasks: [T1_ROW, row("T2")], then: (world) => keep(world, started(T1, "w1"), ready(world, T1), { kind: "landing-returned", task: T1, reason: "its test fails", direction: null }) });
+    await using claude = open(one);
+    expect(await brief(claude)).toEqual(did(madeAs("T1", "T1", { hasSection: false })));
+    expect(briefOf(one, "T1")).toContain("\nIt came back from its landing: its test fails\n");
+    expect(briefOf(one, "T1")).toContain("Write it into the plan under a heading that begins with T1");
+  }, LIMIT);
+
+  test("a task that was registered after the approval is briefed from what the plan said of it then", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, ...section("T1", REUSE)] });
+    const register = (): void => { keepPlan(one); keepInRun(one, at(3), [{ kind: "plan-changed", digest: digestOf(new Uint8Array(readFileSync(planAt(one)))), reason: "one more" }]); };
+    const plan = readFileSync(planAt(one), "utf8");
+    put(planAt(one), plan.replace(T1_ROW, `${T1_ROW}\n${row("T3")}`) + `${section("T3", "As registered.").join("\n")}\n`);
+    register();
+    await using claude = open(one);
+    expect((await brief(claude, { task: "T3" })).failed).toBe(false);
+    put(planAt(one), readFileSync(planAt(one), "utf8").replace("As registered.", "Otherwise."));
+    expect(await brief(claude, { task: "T3" })).toEqual(refused(["no-brief-from-changed-section", { task: "T3" }]));
+    // A later text of the plan does not stand for the one the task was approved with.
+    register();
+    expect(await brief(claude, { task: "T3" })).toEqual(refused(["no-brief-from-changed-section", { task: "T3" }]));
+  }, LIMIT);
+
+  const change = (from: string, to: string) => (one: World): void => put(planAt(one), readFileSync(planAt(one), "utf8").replace(from, to));
+  const WITH_SECTION = [T1_ROW, row("T2"), ...section("T1", "Dig.", REUSE)];
+  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Given; readonly says: Said }>> = {
+    "no task of the plan": { given: { task: "T9" }, says: ["no-brief-for-unknown-task", { task: "T9", tasks: ["T1", "T2"] }] },
+    "a task whose row is not understood": { tasks: [row("T1", { kind: "digging" }), row("T2")], says: ["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }] },
+    "an agent's name of another task": { given: { task: "T1", agent: "walker-T2" }, says: ["no-brief-under-name-not-of-its-task", { name: "walker-T2", task: "T1", ofName: ["T2"] }] },
+    "a document that bionic did not make there": { then: (one) => put(briefAt(one, "T1"), "by hand\n"), says: ["no-brief-over-another-document", { path: `.bionic/state/runs/${RUN}/T1/document.md` }] },
+    "a section that is not as it was approved": { then: change("Dig.", "Fill."), says: ["no-brief-from-changed-section", { task: "T1" }] },
+    "a section that types a label of bionic's": { tasks: [T1_ROW, row("T2"), ...section("T1", "Files: b.ts")], says: ["no-label-in-task-section", { task: "T1", labels: ["Files"] }] },
+    "a section that names no tool of bionic's": { tasks: [T1_ROW, row("T2"), ...section("T1", `Call ${OWN_TOOL}task_fly, and then ${OWN_TOOL}task_show.`)], says: ["no-brief-naming-unknown-tool", { task: "T1", tools: ["task_fly"] }] },
+  };
+  for (const [what, { given = { task: "T1" }, says: why, ...setting }] of Object.entries(REFUSED)) {
+    test(`no brief is made for ${what}, and the same call after the core was ended says the same`, async () => {
+      const one = approvedWorld({ tasks: WITH_SECTION, ...setting });
+      const before = existsSync(briefAt(one, "T1")) ? briefOf(one, "T1") : null;
+      await using claude = open(one);
+      expect(await brief(claude, given)).toEqual(refused(why));
+      await claude.endCore();
+      expect(await brief(claude, given)).toEqual(refused(why));
+      expect(rendered(one)).toEqual([]);
+      expect(existsSync(briefAt(one, "T1")) ? briefOf(one, "T1") : null).toBe(before);
+    }, LIMIT);
+  }
+  test("where no copy of the approved plan is kept no brief is made, and a name that is no name of an agent is said to be none", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    expect(await brief(claude)).toEqual(refused(["approved-text-is-kept", { run: RUN, approved: "plan", missing: [digestOf(new Uint8Array(readFileSync(planAt(one))))] }]));
+    keepPlan(one);
+    expect(await brief(claude, { task: "T1", agent: "a.b-T1" })).toEqual({ failed: true, text: says({ message: "task-brief-has-no-name", facts: { task: "T1", name: "a.b-T1" } }) });
+    expect(rendered(one)).toEqual([]);
+  }, LIMIT);
+
+  test("an agent of the run may make one", async () => {
+    const one = approvedWorld({ tasks: WITH_SECTION });
+    const agent = digger(one);
+    await using claude = open(one);
+    const { reasons } = await claude.happened("PreToolUse", `${OWN_TOOL}${BRIEF}`, { tool_input: { task: "T2" }, tool_use_id: "toolu_agent", ...agent });
+    expect(reasons).toEqual([]);
+    expect(await claude.send(BRIEF, { task: "T2" }, "toolu_agent")).toMatchObject({ failed: false });
+    expect(rendered(one)).toHaveLength(1);
+  }, LIMIT);
+  notForOthers(BRIEF, { task: "T1" }, ["another-session"]);
+
+  // ---- a review and its fixes
+
+  /** A page of a review with one cause, in the folder of the records, and its entry. */
+  const reviewed = (one: World, name: string, { question = "evidence", result = "fail", commit = headOf(one.project) }: { readonly question?: "evidence" | "structure"; readonly result?: "pass" | "fail"; readonly commit?: string } = {}): Extract<Entry, { kind: "review-recorded" }> => {
+    const path = join(one.project, ".bionic/docs/record", name);
+    put(path, [
+      `reviewed: ${headOf(one.project).slice(0, 9)}..${commit}`, `question: ${question}`, `result: ${result}`, "scope: piece",
+      ...(result === "pass" ? ["causes: 0"] : ["causes: 1", "cause: 1 S2 on the sum", "met-by: 1 whoever pays", "by-mistake: 1 no", "sentence: 1 A bill is a cent too high.", "shown: 1 bun test a", "refutes: 1 AC-1.1", "finding: 1 a.ts:1 the sum"]), "",
+    ].join("\n"));
+    return { kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: path, digest: digestOf(new Uint8Array(readFileSync(path))), result };
+  };
+  const REVIEW = row("T2", { step: "6", kind: "review", does: "Read it · questions: evidence,structure", files: "record/w/critic-evidence.md, record/w/critic-structure.md" });
+
+  test("a review is told its questions and, for each, the range it reads: the whole at first, and later what came after the last reading", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, REVIEW] });
+    const base = headOf(one.project);
+    await using claude = open(one);
+    expect((await brief(claude, { task: "T2" })).text).toContain("is made");
+    expect(readBrief(briefOf(one, "T2"))).toMatchObject({ questions: ["evidence", "structure"], artifact: { path: join(one.project, ".bionic/docs/record/w/critic-evidence.md") } });
+    expect(briefOf(one, "T2")).toContain(`\nReviewed range (evidence): ${base}..${base} (scope: whole)\nReviewed range (structure): ${base}..${base} (scope: whole)\n`);
+    const read = committed(one.project, { "a.ts": "1\n" });
+    keep(one, reviewed(one, "w/critic-evidence-2.md", { result: "pass", commit: read }));
+    const head = committed(one.project, { "a.ts": "2\n" });
+    expect(await brief(claude, { task: "T2" })).toMatchObject({ failed: false });
+    const text = briefOf(one, "T2");
+    expect(text).toContain(`\nReviewed range (evidence): ${read}..${head} (scope: piece)\nReviewed range (structure): ${base}..${head} (scope: whole)\n`);
+    expect(text).not.toContain("that failed");
+    // A question that is read on a second page goes on there.
+    expect(readBrief(text).files).toEqual(["critic-evidence-2.md", "critic-structure.md"].map((name) => join(one.project, ".bionic/docs/record/w", name)));
+  }, LIMIT);
+
+  test("the task of a fix is told each finding it mends and what a fix owes, and the next review every finding with its fix and why the last one missed", async () => {
+    const one = approvedWorld({ tasks: [T1_ROW, REVIEW] });
+    const read = committed(one.project, { "a.ts": "1\n" });
+    const entry = reviewed(one, "w/critic-evidence.md", { commit: read });
+    keep(one, entry, { kind: "cause-resolved", review: entry.digest, cause: 1, resolution: "fix", reason: "it is wrong", task: T1, direction: null });
+    const finding = `Finding ${entry.file}#1: S2 on, in a.ts: A bill is a cent too high.`;
+    await using claude = open(one);
+    await brief(claude);
+    expect(briefOf(one, "T1")).toContain(`\n${finding}\nA fix answers its finding's class:`);
+    const fix = committed(one.project, { "a.ts": "2\n" });
+    keepInRun(one, at(3), [
+      { kind: "diagnosis-recorded", question: "evidence", missed: "one caller was not seen", cause: "two sums", belongs: "the sum", adds: 5, kept: null, decided: "one sum" },
+      started(T1), { kind: "landed", task: T1, commit: idOf("commit", fix), how: "queue" },
+    ]);
+    expect(await brief(claude, { task: "T2" })).toMatchObject({ failed: false });
+    const text = briefOf(one, "T2");
+    expect(text).toContain(`\nReviewed range (evidence): ${read}..${fix} (scope: piece)\n`);
+    expect(text).toContain(`\nThe reading of evidence that failed is ${entry.file}, at ${read}.`);
+    expect(text).toContain(`\n${finding}\nFix T1 of ${entry.file}#1 landed at ${fix}\nWhy the fixes of evidence did not hold: the cause is two sums; its mend belongs in the sum; the last attempt missed it because one caller was not seen; what the fixes change is one sum.`);
+    // A page that was changed since says nothing of its finding any more, and the finding is named all the same.
+    put(entry.file, "changed\n");
+    await brief(claude);
+    expect(briefOf(one, "T1")).toContain(`\nFinding ${entry.file}#1: its page can no longer be read\n`);
+  }, LIMIT);
+
+  test("a review of the structure is asked about what the orchestrator decided alone since the approval, and no other review is", async () => {
+    const one = approvedWorld({
+      tasks: [T1_ROW, REVIEW, row("T3", { step: "6", kind: "review", does: "Read it · questions: adversarial" })],
+      then: (world) => keep(world, { kind: "instruction-given", instruction: idOf("instruction", "i1"), words: "one sum", task: T1, direction: null }, { kind: "instruction-given", instruction: idOf("instruction", "i2"), words: "by hand", task: null, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } }),
+    });
+    await using claude = open(one);
+    expect(await brief(claude, { task: "T2" })).toMatchObject({ failed: false });
+    expect(briefOf(one, "T2")).toContain("\ncall i1: one sum\n");
+    expect(briefOf(one, "T2")).not.toContain("by hand");
+    await brief(claude, { task: "T3" });
+    expect(briefOf(one, "T3")).not.toContain("call i1");
+    expect(readBrief(briefOf(one, "T3")).artifact).toEqual({ path: join(one.project, ".bionic/docs/record/T3.md") });
+  }, LIMIT);
+});
+
+// ---- start
+
+describe("START", () => {
+  const START = "task_start";
+  const start = (claude: Caller, given: Given = { task: "T1" }) => answerOf(claude, START, given);
+  const begun = (one: World): readonly Entry[] => entriesOf(one, "task-started");
+  const ARTIFACT = "record/w/T1.md";
+  const T1_ROW = row("T1", { does: "Dig the pond. It is deep · complexity: standard", files: `a.ts, ${ARTIFACT}` });
+  const WITH_SECTION = [T1_ROW, row("T2"), ...section("T1", "Dig.", REUSE)];
+  const readyWorld = (setting: Setting = {}): World => approvedWorld({ tasks: WITH_SECTION, ...setting });
+  /** The call an answer tells to make, as the tool takes it. */
+  const callIn = (text: string): Readonly<Record<string, unknown>> => JSON.parse(text.split("\n").find((line) => line.startsWith("{")) ?? "null") as Readonly<Record<string, unknown>>;
+  const briefPath = (name: string): string => `.bionic/state/runs/${RUN}/${name}/document.md`;
+  const branches = (one: World): readonly string[] => git(one.project, "for-each-ref", "--format=%(refname:short)", "refs/heads/wt").split("\n").filter((name) => name !== "");
+
+  test("a task gets its brief, its worktree and the call that starts its agent, is recorded as started, and asked again the answer is the same", async () => {
+    const one = readyWorld({ head: ["epic: epic-24-typed-program"] });
+    const [head, path] = [headOf(one.project), join(one.project, ".worktrees/24-1-T1")];
+    await using claude = open(one);
+    const result = await start(claude);
+    expect(result).toEqual(did(says({
+      message: "task-started", facts: { task: "T1", step: 4, title: "Dig the pond", name: "T1", agentType: "bionic:implementor", brief: briefPath("T1"), project: one.project, worktree: path, branch: "wt/24-1-T1", base: head },
+    })));
+    expect(callIn(result.text)).toEqual({
+      name: "T1", subagent_type: "bionic:implementor", description: "T1: Dig the pond", run_in_background: true,
+      prompt: [
+        `brief: ${briefPath("T1")}`, "Read the brief first, whole: it is your contract.",
+        `Project root ${one.project}. Your worktree is ${path}, on the branch wt/24-1-T1, made from ${head}. Write code only there, and open every command with \`cd ${path} || exit 1\`.`,
+      ].join("\n"),
+    });
+    expect(result.text).toEndWith("4/T1: Dig the pond");
+    expect(briefOf(one, "T1")).toContain("Dig the pond. It is deep");
+    expect([git(path, "branch", "--show-current").trim(), headOf(path)]).toEqual(["wt/24-1-T1", head]);
+    expect(begun(one)).toEqual([started(T1, "24-1-T1")]);
+    await claude.endCore();
+    expect(await start(claude)).toEqual(result);
+    expect(branches(one)).toEqual(["wt/24-1-T1"]);
+    expect(begun(one)).toEqual([started(T1, "24-1-T1"), started(T1, "24-1-T1")]);
+  }, LIMIT);
+
+  test("the event before the agent's start takes the call as it is told, and a second agent for the task is then refused", async () => {
+    const one = readyWorld();
+    await using claude = open(one);
+    const { text } = await start(claude);
+    expect((await claude.happened("PreToolUse", "Agent", { tool_input: callIn(text), tool_use_id: "toolu_agent" })).reasons).toEqual([]);
+    expect(kept(one, "agent-started")).toMatchObject([{ name: "T1", task: T1, worktree: "1-T1", brief: "T1" }]);
+    const again = await start(claude);
+    expect(again.failed).toBe(true);
+    expect(again.text).toStartWith(says({ message: "task-not-started", facts: { task: "T1", brief: briefPath("T1-r2") } }));
+    expect(begun(one)).toHaveLength(1);
+  }, LIMIT);
+
+  test("a task whose agent is gone goes on in the worktree it has, under the next name, and waits for nothing again", async () => {
+    const one = readyWorld({ worktrees: { "T1-pond": { agent: "T1", task: "T1" } }, run: [started(T1, "T1-pond")], tasks: [row("T1", { deps: "T2", files: "a.ts", artifact: ARTIFACT, does: "Dig · complexity: complex" }), row("T2"), ...section("T1", REUSE)] });
+    digger(one, "T1", "T1");
+    keepLines(one, [lineOf(at(3), { kind: "agent-entry-closed", agentCall: idOf("tool-call", "toolu_T1"), how: "ended" })]);
+    await using claude = open(one);
+    const { failed, text } = await start(claude);
+    expect({ failed, text }).toMatchObject({ failed: false });
+    expect(callIn(text)).toMatchObject({ name: "T1-r2", subagent_type: "bionic:senior-implementor", prompt: expect.stringContaining(`Your worktree is ${join(one.project, ".worktrees/T1-pond")}, on the branch wt/T1-pond`) });
+    expect(branches(one)).toEqual(["wt/T1-pond"]);
+  }, LIMIT);
+
+  test("a task that writes no file of the project has no worktree, and the name and the role a call gives are its agent's", async () => {
+    const one = readyWorld({ tasks: [row("T1", { kind: "verify", files: "record/w/T1.md" })] });
+    await using claude = open(one);
+    const { failed, text } = await start(claude, { task: "T1", agent: "walker-T1", role: "test-runner" });
+    expect({ failed, text }).toMatchObject({ failed: false });
+    expect(callIn(text)).toMatchObject({ name: "walker-T1", subagent_type: "bionic:test-runner", prompt: expect.stringContaining("has no worktree: work from the project root.") });
+    expect(begun(one)).toEqual([started(T1)]);
+    expect(branches(one)).toEqual([]);
+  }, LIMIT);
+
+  test("the worktree of a correction begins at the merge of the release, and before the merge was seen none is started", async () => {
+    const one = readyWorld({ step: 8, tasks: [row("T1", { step: "8", kind: "correction", does: "Mend it · complexity: standard", files: "a.ts", artifact: ARTIFACT }), ...section("T1", REUSE)] });
+    const { project } = one;
+    git(project, "branch", "trunk", "work~0");
+    committed(project, { "a.ts": "1\n" });
+    await using claude = open(one);
+    expect(await start(claude)).toEqual(refused(["no-correction-before-the-merge", { task: "T1", merge: "not-seen" }]));
+    git(project, "checkout", "-q", "trunk");
+    git(project, "merge", "-q", "--no-ff", "-m", "release", "work");
+    const merge = headOf(project);
+    git(project, "checkout", "-q", "work");
+    const { failed, text } = await start(claude);
+    expect({ failed, text }).toMatchObject({ failed: false, text: expect.stringContaining(`made from ${merge}.`) });
+    expect(headOf(join(project, ".worktrees/1-T1"))).toBe(merge);
+  }, LIMIT);
+
+  const REVIEW = row("T1", { step: "6", kind: "review", does: "Read it · questions: evidence", files: "record/w/critic-evidence.md" });
+  test("nobody is started to read for a question whose last review is written and not recorded, and once it is recorded somebody is", async () => {
+    const one = readyWorld({ step: 6, tasks: [REVIEW, row("T2")], run: [started(T1)] });
+    const page = join(one.project, ".bionic/docs/record/w/critic-evidence.md");
+    const read = headOf(one.project);
+    // A page with no result is one its reader still writes.
+    put(page, `reviewed: ${read.slice(0, 9)}..${read}\nquestion: evidence\n`);
+    await using claude = open(one);
+    expect((await start(claude)).failed).toBe(false);
+    put(page, `reviewed: ${read.slice(0, 9)}..${read}\nquestion: evidence\nresult: pass\nscope: piece\ncauses: 0\n`);
+    expect(await start(claude)).toEqual(refused(["no-second-reader-of-an-unrecorded-review", { task: "T1", questions: ["evidence"], files: [page] }]));
+    keep(one, { kind: "review-recorded", question: "evidence", commit: read, reviewer: null, file: page, digest: digestOf(new Uint8Array(readFileSync(page))), result: "pass" });
+    expect((await start(claude)).text).not.toContain("not recorded");
+  }, LIMIT);
+
+  const HALT = { words: "stop", at: at(1) } as const;
+  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Given; readonly brief?: string; readonly says: readonly Said[] | ((one: World) => readonly Said[]) }>> = {
+    "no task of the plan": { given: { task: "T9" }, says: [["named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] }]] },
+    "a task whose row is not understood": { tasks: [row("T1", { kind: "digging" }), row("T2")], says: [["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }]] },
+    "a task that has landed": { then: (one) => keep(one, started(T1), landed(one, T1)), says: [["no-start-of-landed-task", { task: "T1" }]] },
+    "a task that came into the plan after its approval": { then: (one) => put(planAt(one), readFileSync(planAt(one), "utf8").replace(row("T2"), `${row("T2")}\n${row("T3", { does: "Fill it · complexity: standard" })}`)), given: { task: "T3" }, says: [["no-start-outside-the-approved-plan", { task: "T3", isApproved: true }]] },
+    "a task that tells no role": { tasks: [row("T1"), row("T2")], says: [["task-tells-its-role", { task: "T1", kind: "build", roles: ["implementor", "senior-implementor"] }]] },
+    "a task that waits, while the run is halted": {
+      tasks: [row("T1", { deps: "T2", does: "Dig · complexity: standard" }), row("T2")], run: [{ kind: "halt-given", words: HALT.words, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_yes") } }],
+      says: [["no-start-before-its-waits-are-met", { task: "T1", tasks: ["T2"], outside: [], decisions: [], files: [], also: [] }], ["no-start-under-a-halt", HALT]],
+    },
+    "a task while a full test run is due": {
+      head: ["regression: 1"], then: ({ project }) => { committed(project, { "c.ts": "1\n" }); },
+      says: ({ project }) => [["no-start-while-a-full-test-run-is-due", { run: "full", commit: headOf(project), landed: 1 }]],
+    },
+    "a task whose section says nothing of what there is": { tasks: [T1_ROW, row("T2"), ...section("T1", "Dig.")], brief: "T1", says: [["no-start-without-search-for-reuse", { task: "T1", stated: "" }]] },
+    "a task under the name of another's agent": { given: { task: "T1", agent: "walker-T2" }, says: [["no-brief-under-name-not-of-its-task", { name: "walker-T2", task: "T1", ofName: ["T2"] }]] },
+  };
+  for (const [what, { given = { task: "T1" }, says: why, brief, ...setting }] of Object.entries(REFUSED)) {
+    test(`${what} is not started, and the same call after the core was ended says the same`, async () => {
+      const one = readyWorld(setting);
+      const before = begun(one);
+      await using claude = open(one);
+      const result = await start(claude, given);
+      const text = [...(brief === undefined ? [] : [says({ message: "task-not-started", facts: { task: "T1", brief: briefPath(brief) } })]), ...(typeof why === "function" ? why(one) : why).map(ruleSays)].join("\n\n");
+      expect(result).toEqual({ failed: true, text });
+      await claude.endCore();
+      expect(await start(claude, given)).toEqual(result);
+      expect(begun(one)).toEqual(before);
+      expect(branches(one)).toEqual([]);
+      expect(entriesOf(one, "document-rendered")).toHaveLength(brief === undefined ? 0 : 2);
+    }, LIMIT);
+  }
+
+  test("a task whose working branch has no commit is not started, and one whose worktree cannot be made keeps its brief and is not recorded", async () => {
+    const one = readyWorld();
+    git(one.project, "checkout", "-q", "--detach");
+    git(one.project, "branch", "-q", "-D", "work");
+    await using claude = open(one);
+    expect(await start(claude)).toEqual({ failed: true, text: says({ message: "task-has-no-base", facts: { task: "T1", branch: "work" } }) });
+    git(one.project, "checkout", "-q", "-b", "work");
+    const head = headOf(one.project);
+    git(one.project, "branch", "wt/1-T1");
+    const { failed, text } = await start(claude);
+    expect({ failed, text }).toMatchObject({ failed: true, text: expect.stringContaining(ruleSays(["no-worktree-on-existing-branch", { branch: "wt/1-T1", head, subject: git(one.project, "log", "-1", "--format=%s").trim() }])) });
+    expect(text).toStartWith(says({ message: "task-not-started", facts: { task: "T1", brief: briefPath("T1") } }));
+    expect(begun(one)).toEqual([]);
+  }, LIMIT);
+
+  notForOthers(START, { task: "T1" }, ["agent", "another-session"]);
 });
