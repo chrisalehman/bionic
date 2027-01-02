@@ -6,6 +6,7 @@ import type { Timestamp } from "../../core/time.ts";
 import type { TestType } from "../../formats/documents/criteria-table.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
+import type { NamedTest } from "../plan/criteria.ts";
 import type { ReviewQuestion, Step } from "../plan/types.ts";
 import type { EntryOf } from "../run/types.ts";
 
@@ -36,7 +37,7 @@ export interface Criterion {
   /** What is done and what must then be seen. */
   readonly shows: string;
   /** Null where the criterion is shown by no test. */
-  readonly test: { readonly file: string; readonly title: string } | null;
+  readonly test: NamedTest | null;
 }
 
 export type CriterionState =

@@ -1,6 +1,20 @@
 // Where a criterion stands, worked out from everything that was said of it, and which test shows it.
 import type { Id } from "../../core/ids.ts";
-import type { Criterion, CriterionState, Evidence, Review, Walk } from "./types.ts";
+import { STEPS } from "../../formats/documents/head.ts";
+import type { NamedTest } from "../plan/criteria.ts";
+import type { RunState } from "../run/types.ts";
+import type { Criterion, CriterionState, Evidence, EvidenceName, Review, Walk } from "./types.ts";
+
+const NAMES: Readonly<Record<EvidenceName, true>> = {
+  task: true, "landing-check": true, "full-test-run": true, criterion: true, "release-check": true, "timed-test-run": true, "earlier-failure": true, cleanup: true, "temporary-files-removed": true, "tasks-done": true,
+  delivered: true, archived: true, deployed: true, verified: true, monitored: true,
+};
+const isName = (words: string): words is EvidenceName => Object.hasOwn(NAMES, words);
+/** What an entry of the record is evidence of. Null where its name or its step is none a run has, and it then shows nothing. */
+export function evidenceIn({ step: number, name, ...says }: RunState["evidence"][number]): Evidence | null {
+  const step = STEPS.find((one) => one === number);
+  return step === undefined || !isName(name) ? null : { ...says, step, name };
+}
 
 type Waiver = Extract<CriterionState, { readonly is: "waived" }>["by"];
 
@@ -69,8 +83,7 @@ export function criterionResultIn(words: string): CriterionResult | null {
   return CRITERION_RESULTS.find((result) => result === first) ?? null;
 }
 
-/** A test, as a criterion names one. */
-export type NamedTest = NonNullable<Criterion["test"]>;
+export type { NamedTest };
 export const isSameTest = (one: NamedTest, other: NamedTest): boolean => one.file === other.file && one.title === other.title;
 
 /** A criterion and what was recorded about the test it names. */

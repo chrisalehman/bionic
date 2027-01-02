@@ -330,3 +330,14 @@ function lineIn(path: string): Result<string | null, Unread> {
     return failed({ path, code: codeOf(error) });
   }
 }
+
+/**
+ * A resolved path as it is named from a folder it lies in, or null where it does not lie there. The disk may take two cases of a name for
+ * one, and what is not there yet still has the name it was given: each name below the folder that is one of `names` for the disk is given as that one.
+ */
+export function namedFrom(folder: string, path: string, names: readonly string[] = []): string | null {
+  if (!holds(folder, path)) return null;
+  const above = dirname(path);
+  const from = above === path ? null : namedFrom(folder, above, names);
+  return from === null ? folder : join(from, names.find((name) => holds(join(above, name), path)) ?? basename(path));
+}

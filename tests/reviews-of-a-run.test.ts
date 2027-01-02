@@ -105,12 +105,15 @@ const landed = (of: Commit, task = "T1"): Entry => ({ kind: "landed", task: idOf
 const waived = (of: string, commit: Commit): Entry => ({ kind: "waiver-given", of, commit, reason: "not this year", direction: PROMPT });
 const checked = (commit: Commit, value = "passed"): Entry => ({ kind: "evidence-recorded", step: 8, name: "release-check", value, failed: [], commit, file: null });
 
-/** Each entry a second after the one before. */
-async function reviewed(entries: readonly Entry[], other: Partial<AskedReviews> = {}): Promise<Readonly<Record<ReviewQuestion, ReviewedQuestion>>> {
+interface Other extends Partial<AskedReviews> {
+  /** The seconds between one entry and the next. */
+  readonly apart?: number;
+}
+async function reviewed(entries: readonly Entry[], { apart = 1, ...other }: Other = {}): Promise<Readonly<Record<ReviewQuestion, ReviewedQuestion>>> {
   const head = { core: CORE, session: idOf("session", SESSION), call: null, override: null };
   const moment = (seconds: number) => valueOf(timestampAt(1_798_704_000 + seconds));
   const run = stateOf({
-    run: idOf("run", "a"), replyUses: new Map(), entries: entries.map((entry, index) => ({ ...head, at: moment(index), entry })),
+    run: idOf("run", "a"), replyUses: new Map(), entries: entries.map((entry, index) => ({ ...head, at: moment(index * apart), entry })),
     begun: { ...head, at: moment(0), bionic: "3.0.0", plan: join(main, "a.plan.md"), project: main, recordFolder: join(main, "record"), beginsAgain: false } as unknown as Parameters<typeof stateOf>[0]["begun"],
   });
   const all = await questionsReviewed({ run, plan: planWith(EPIC), main, branch: await since("fix"), tests: [], ...other });
@@ -119,7 +122,7 @@ async function reviewed(entries: readonly Entry[], other: Partial<AskedReviews> 
 }
 const readings = ({ links }: ReviewedQuestion): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
 const told = (state: QuestionState): string => (state.is === "failing" ? `failing, waits for a ${state.waits}` : state.is === "not-covered" ? `not covered, owes a ${state.owes}` : state.is);
-async function where(entries: readonly Entry[], other?: Partial<AskedReviews>, question: ReviewQuestion = "evidence"): Promise<string> {
+async function where(entries: readonly Entry[], other?: Other, question: ReviewQuestion = "evidence"): Promise<string> {
   return told(questionState((await reviewed(entries, other))[question]));
 }
 
@@ -148,6 +151,7 @@ describe("where a question stands", () => {
     expect(await where([found, resolved(found), waived("structure", at.fix)])).toBe("failing, waits for a fix");
     // The same two in the other order: what was read after the waiver is not answered by it.
     expect(await where([waived("evidence", at.fix), found])).toBe("failing, waits for a decision");
+    expect(await where([found, waived("evidence", at.fix)], { apart: 0 })).toBe("failing, waits for a decision");
     // What was given up is no fault of the reading any more.
     expect(await where([found, resolved(found, { resolution: "defer" })], { branch: await since("first") })).toBe("covered");
   }, LIMIT);

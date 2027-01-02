@@ -170,6 +170,14 @@ export const COMMANDS = {
   filesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
     command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", pathOr)),
 
+  /** What a file held at a commit, by its path from the top of the worktree. git refuses where the commit holds no such file. */
+  fileAt: (folder: string, { commit, path }: { readonly commit: Commit; readonly path: string }) =>
+    command(folder, ["cat-file", "blob", "--end-of-options", `${commit}:${path}`], (out) => succeeded(out)),
+
+  /** Whether a commit is one of those another was made from, or that very one. */
+  isHeldBy: (folder: string, { commit, by }: { readonly commit: Commit; readonly by: Commit }) =>
+    command<boolean>(folder, ["merge-base", "--is-ancestor", "--end-of-options", commit, by], () => succeeded(true), { codes: new Map([[1, false]]) }),
+
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),

@@ -97,6 +97,8 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     commitsAhead: [[COMMANDS.commitsAhead(folder("behind"), { of: main }), 0], [COMMANDS.commitsAhead(clone, { of: first }), 1]],
     filesAhead: [[COMMANDS.filesAhead(folder("behind"), { of: main }), []], [COMMANDS.filesAhead(clone, { of: task }), ["a.txt"]]],
     filesAt: [[COMMANDS.filesAt(folder("behind"), { commit: task }), [".gitattributes", "a.txt", "b.txt"]]],
+    fileAt: [[COMMANDS.fileAt(folder("behind"), { commit: task, path: "b.txt" }), { raw: "task\n" }], [COMMANDS.fileAt(clone, { commit: first, path: "a.txt" }), { raw: "one\n" }]],
+    isHeldBy: [[COMMANDS.isHeldBy(clone, { commit: first, by: task }), true], [COMMANDS.isHeldBy(clone, { commit: main, by: main }), true], [COMMANDS.isHeldBy(clone, { commit: task, by: main }), false]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     lineage: [[COMMANDS.lineage(clone, { from: main, since: first }), [{ commit: main, tree: git(clone, "rev-parse", `${main}^{tree}`), parents: [first] }]], [COMMANDS.lineage(clone, { from: main, since: main }), []]],
     mergedTree: [[COMMANDS.mergedTree(clone, { into: first, commit: task }), git(clone, "rev-parse", `${task}^{tree}`)], [COMMANDS.mergedTree(clone, { into: task, commit: clash }), git(clone, "merge-tree", "--write-tree", task, clash)], [COMMANDS.mergedTree(clone, { into: main, commit: clash }), null]],
@@ -433,7 +435,7 @@ describe("GIT-CHILD", () => {
           if (isOld) beforeLazyFetches();
           for (const command of [
             COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }),
-            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.fileAt(one.clone, { commit: missing, path: "a.txt" }), COMMANDS.isHeldBy(one.clone, { commit: missing, by: one.main }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
             COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
           ] as const) {
             await ask<unknown>(command);
@@ -710,6 +712,8 @@ describe("EDGE", () => {
     commitsAhead: { usual: "12\n", odd: [["-1\n", "-1"], ["1.5\n", "1.5"], ["3", "3"], ["", ""], ["1\n2\n", "1\n2\n"]] },
     filesAhead: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     filesAt: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
+    // Every text may stand in a file.
+    fileAt: { usual: "a\n\0\uFFFD", odd: [] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     worktrees: {
       usual: `worktree /a\0HEAD ${ID}\0branch refs/heads/b/c\0\0worktree /d\0HEAD ${ID}\0detached\0locked for a reason\0prunable\0\0worktree /e\0bare\0\0`,
@@ -719,14 +723,14 @@ describe("EDGE", () => {
       ],
     },
     // These print nothing that is read: that they ended well is their answer.
-    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, abandonMerge: null, moveBranch: null, fastForward: null,
+    addWorktree: null, removeWorktree: null, merge: null, commitMerge: null, abandonMerge: null, moveBranch: null, fastForward: null, isHeldBy: null,
   };
 
   test("a line git never prints is the refusal, and no value comes out of what stands round it", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
-      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), fileAt: COMMANDS.fileAt("/", { commit: some, path: "a" }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
       lineage: COMMANDS.lineage("/", { from: some, since: some }), mergedTree: COMMANDS.mergedTree("/", { into: some, commit: some }),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));

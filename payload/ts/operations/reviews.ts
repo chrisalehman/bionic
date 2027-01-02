@@ -7,6 +7,7 @@ import { type NamesOnAPage, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPag
 import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type ReviewedQuestion, type ReviewLink } from "../domain/evidence/reviews.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
 import type { Finding } from "../domain/evidence/types.ts";
+import { testNamedIn } from "../domain/plan/criteria.ts";
 import type { Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import type { EntryOf, RunState } from "../domain/run/types.ts";
 import { type ReadingLines, readReviewPage } from "../formats/documents/review-page.ts";
@@ -39,9 +40,10 @@ export async function questionsReviewed(asked: AskedReviews): Promise<readonly R
 }
 
 function linksOf(question: ReviewQuestion, readings: readonly Reading[], { waivers }: RunState): readonly ReviewLink[] {
+  // Of a reading and a waiver of one second the reading counts as the newer, as everywhere a question is judged.
   const links: readonly ReviewLink[] = [
-    ...readings.filter((reading) => reading.question === question).map((reading) => ({ is: "reading", reading }) as const),
     ...waivers.filter(({ of }) => of === question || of === "all").map((by) => ({ is: "waiver", by }) as const),
+    ...readings.filter((reading) => reading.question === question).map((reading) => ({ is: "reading", reading }) as const),
   ];
   const at = (link: ReviewLink): string => (link.is === "reading" ? link.reading.at : link.by.at);
   return links.toSorted((one, other) => byBytes(at(one), at(other)));
@@ -129,11 +131,7 @@ async function readingsOf(asked: AskedReviews): Promise<readonly Reading[]> {
 
 /** The tests of the criteria as they are and as they once were: a review may have been written before the test was corrected. */
 function testsOf({ run, tests }: AskedReviews): readonly NamedTest[] {
-  const named = (words: string): readonly NamedTest[] => {
-    const [file = "", ...title] = words.split(" § ");
-    return title.length === 0 ? [] : [{ file, title: title.join(" § ") }];
-  };
-  return [...tests, ...run.criterionTests.flatMap(({ from, to }) => [...named(from), ...named(to)])];
+  return [...tests, ...run.criterionTests.flatMap(({ from, to }) => [testNamedIn(from) ?? [], testNamedIn(to) ?? []].flat())];
 }
 
 /**
