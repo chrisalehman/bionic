@@ -3,7 +3,7 @@
 // rewritten the command. What the command printed is kept nowhere: of a failure the line with its exit code is.
 import type { RawText } from "../core/calls.ts";
 import { consult } from "../core/consult.ts";
-import type { SessionId, ToolCallId, WorktreeId } from "../core/ids.ts";
+import type { AgentId, SessionId, ToolCallId, WorktreeId } from "../core/ids.ts";
 import { maskCommand } from "../core/mask.ts";
 import { slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
 import { isActive } from "../domain/agents/session-state.ts";
@@ -20,16 +20,19 @@ import { resolved } from "../system/paths.ts";
 import { admissionEntries, endSlots } from "./admission.ts";
 import type { Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
-import { checkoutOf, known, projectOf, worktreeOf } from "./checkout.ts";
+import { checkoutHere, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
 import { tried } from "./kept.ts";
 import { type StateOfAWorktree, stateOfAWorktree, testRunsKeptUnder } from "./named-commands.ts";
 import { testRunsKept } from "./run-read.ts";
 import { addToSession, sessionOf } from "./sessions.ts";
+import { keepUnadmittedCommits } from "./unadmitted-commits.ts";
 
 /** A shell call, as the harness reports that it ended. */
 export interface EndedShellCall {
   readonly session: SessionId;
+  /** The agent that made the call. Null for the main thread. */
+  readonly agent: AgentId | null;
   readonly toolCall: ToolCallId;
   /** The folder the shell stands in after the call. */
   readonly folder: string;
@@ -57,6 +60,8 @@ async function shownBy(call: EndedShellCall, working: Working): Promise<{ readon
   const { end, toolCall } = call;
   const exitLine = exitLineOf(end);
   if (callThatShowsAFailure.decide(end) && exitLine !== null) must(await addToSession(call.session, { kind: "failure-shown", shellCall: toolCall, exitLine }, working, toolCall));
+  // A command that failed may have made no commit, and the head would then be one that was let through.
+  if (!end.failed) await keepUnadmittedCommits({ ...call, session }, working);
   return { isActive: true, says: await ofTheTests(call, session, working) };
 }
 const exitLineOf = (end: EndOfShellCall): string | null => (end.failed && end.exitCode !== null ? `Exit code ${end.exitCode}` : null);
@@ -91,9 +96,7 @@ function reportOf(end: EndOfShellCall): Extract<TestRunEntry["entry"], { readonl
 
 /** The worktree of a run as it stands after it. Where the shell stands in another one by then, it was not read. */
 async function stateNow(folder: string, ofTheRun: WorktreeId): Promise<StateOfAWorktree> {
-  const project = projectOf(readEnvironment());
-  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
-  const checkout = checkoutOf(project.value);
+  const checkout = checkoutHere(readEnvironment());
   const worktree = worktreeOf(known(resolved(folder)), checkout);
   if (testRunsKeptUnder(worktree) !== ofTheRun) return null;
   const top = worktree ?? checkout.main;

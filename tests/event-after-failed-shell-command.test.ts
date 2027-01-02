@@ -13,6 +13,7 @@ import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { admissionAt, admissionOf } from "./support/admission-record.ts";
 import { headOf, kept, open, type Setting, testEntries, TESTS, worldOf } from "./support/guarded-command.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
+import { runEntriesOf } from "./support/run-on-disk.ts";
 import { heldByCommand, intended } from "./support/shell-call.ts";
 
 const LIMIT = 60_000;
@@ -80,6 +81,14 @@ describe("a command that failed", () => {
     expect([kept(one, "failure-shown"), testEntries(one, MAIN).length, admissionOf(one).standing]).toEqual([[], 1, ["toolu_9"]]);
   }, LIMIT);
 });
+
+test("a commit by a call that failed is not recorded as one no rule was asked about, for none may have been made", async () => {
+  const { one, heard } = await after({}, { command: "git commit -m x" });
+  expect(answered(heard)).toEqual(["answer"]);
+  expect(runEntriesOf(one).filter(({ kind }) => kind === "commit-not-admitted")).toEqual([]);
+  // It was read all the same.
+  expect(kept(one, "failure-shown")).toHaveLength(1);
+}, LIMIT);
 
 describe("a test run", () => {
   test("that failed is recorded with the line of its exit code and the command as it ran, and shows a failure too", async () => {

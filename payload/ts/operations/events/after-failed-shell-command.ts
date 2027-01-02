@@ -5,9 +5,9 @@ import type { AddedContext } from "../../domain/declared.ts";
 import type { Working } from "../apply.ts";
 import { type EndedShellCall, shellCallEnded } from "../shell-call-ended.ts";
 
-export interface ReportedFailure extends Pick<EndedShellCall, "session" | "toolCall" | "folder"> {
+export interface ReportedFailure extends Pick<EndedShellCall, "session" | "agent" | "toolCall" | "folder"> {
   readonly shellCommand: Pick<ShellCommandCall, "command">;
   readonly failure: FailedShellCommand;
 }
-export const afterFailedCommand = ({ session, toolCall, folder, shellCommand: { command }, failure }: ReportedFailure, working: Working): Promise<readonly AddedContext[]> =>
-  shellCallEnded({ session, toolCall, folder, command, end: { failed: true, ...failure } }, working);
+export const afterFailedCommand = ({ shellCommand: { command }, failure, ...call }: ReportedFailure, working: Working): Promise<readonly AddedContext[]> =>
+  shellCallEnded({ ...call, command, end: { failed: true, ...failure } }, working);

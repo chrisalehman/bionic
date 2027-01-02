@@ -25,6 +25,13 @@ export function checkoutOf(project: Project): Checkout {
   return { main: isLinked && gitFolder !== null && nameIn(gitFolder) === GIT ? folderOf(gitFolder) : folder, gitFolder };
 }
 
+/** That of the project Claude Code was started in. */
+export function checkoutHere(environment: Pick<Environment, "project" | "claudeHome">): Checkout {
+  const project = projectOf(environment);
+  if (!project.ok) throw new Error(`the project is not known: ${project.error.name}`);
+  return checkoutOf(project.value);
+}
+
 /** The worktree beside the main checkout in which a path lies, by its top, or null. The path is a resolved one. */
 export function worktreeOf(path: string, { main, gitFolder }: Checkout): string | null {
   const isFile = known(standing(path))?.isDirectory() === false;

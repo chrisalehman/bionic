@@ -44,7 +44,7 @@ export interface UntilDeadline extends Working {
 /** What an agent is told comes last, for it is recorded as shown, and nothing after that may fail. */
 export async function afterCall({ ended, agent, folder, ...by }: ReportedEnd, working: UntilDeadline): Promise<readonly AddedContext[]> {
   if (ended.of === "agent-start" && ended.call.how === "new" && ended.agent !== null) await joinToItsEntry({ ...by, agent: ended.agent, inBackground: ended.call.background }, working);
-  const showed = ended.of === "shell-command" ? await shellCallEnded({ ...by, folder, command: ended.call.command, end: { failed: false, report: ended.report } }, working) : [];
+  const showed = ended.of === "shell-command" ? await shellCallEnded({ ...by, agent, folder, command: ended.call.command, end: { failed: false, report: ended.report } }, working) : [];
   return [...showed, ...(agent === null ? [] : await told({ ...by, agent }, working))];
 }
 
