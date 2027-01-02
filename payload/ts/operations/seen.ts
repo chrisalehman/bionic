@@ -17,7 +17,6 @@ import { type Branch, questionByTheRecord } from "../domain/evidence/reviews.ts"
 import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun, workUnderWay } from "../domain/landing/full-test-runs.ts";
-import { RUNNER } from "../domain/landing/timed-tests.ts";
 import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-actions.ts";
 import type { SeenAgent, SeenWorktree, StatedInterval } from "../domain/monitor/what-stands.ts";
 import { mendedSince, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
@@ -26,10 +25,12 @@ import { readPlan } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import type { Plan, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
+import { entriesOfKind } from "../domain/run/entries.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState } from "../domain/run/types.ts";
+import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
@@ -177,7 +178,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
   if (state === null || begun === null) throw new Error(`the run ${run} was taken away while it was read`);
   const configuration = await configurationOf(begun.project);
   const asked: Asked = {
-    run: state, begun, session, turnBeganAt: entries.findLast(({ entry }) => entry.kind === "turn-started")?.at ?? null, held, now: clock.now(), running, configuration, entries: await recordAt(runRecord, { run }, store, failsOnUnread), store,
+    run: state, begun, session, turnBeganAt: entriesOfKind(entries, "turn-started").at(-1)?.at ?? null, held, now: clock.now(), running, configuration, entries: await recordAt(runRecord, { run }, store, failsOnUnread), store,
   };
   const { work, plan, agents } = await seenOfPlan(asked);
   return {
@@ -186,7 +187,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
       is: "read", run,
       seen: {
         ...ofNothing(state, asked.now), interval: configuration.interval, stated: configuration.stated, reading: { run, record: "read", plan }, work, agents,
-        takenUpAt: asked.entries.findLast(({ entry }) => entry.kind === "orchestrator-named")?.at ?? state.begunAt,
+        takenUpAt: entriesOfKind(asked.entries, "orchestrator-named").at(-1)?.at ?? state.begunAt,
         ...toldIn(entries), questions: (state.closed === null ? [...state.questions, ...session.questions] : []).map(({ question, words, at }) => ({ question, words, at, holds: [] })),
         onNoList: onNoList(asked),
       },
@@ -200,8 +201,7 @@ const ofNothing = (run: RunState, now: Timestamp): Seen => ({
   told: [], late: [], refused: [], questions: [], agents: [], onNoList: [], changed: null, merged: null, work: null,
 });
 const toldIn = (entries: readonly SessionEntry[]): Pick<Seen, "told" | "late"> => ({
-  told: entries.flatMap(({ at, entry }) => (entry.kind === "told" ? [{ at, what: entry.what, about: entry.about }] : [])),
-  late: entries.flatMap(({ at, entry }) => (entry.kind === "answer-was-late" ? [{ at, event: entry.event }] : [])),
+  told: entriesOfKind(entries, "told"), late: entriesOfKind(entries, "answer-was-late"),
 });
 
 /** What of a damaged record still counts: who directs the run, whether it is closed, and what was told of it. None of these lets anything through. */
@@ -409,9 +409,9 @@ async function branchOf(project: string, name: string | null, base: string | nul
 /** What a task left where it was begun. */
 async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entries, store }: Asked, head: Commit | null): Promise<SeenTask> {
   const state = stateOfTask(run, task);
-  const ready = entries.findLast(({ entry }) => entry.kind === "task-ready" && entry.task === task)?.entry;
+  const ready = entriesOfKind(entries, "task-ready").findLast((one) => one.task === task);
   return {
-    task, isOwn: kind === "integrate", saidReady: ready?.kind === "task-ready" ? ready.commit : null, isLeft: kind === "integrate" && artifact !== null && whatStandsAt(pointedFrom(artifact, { main: begun.project })).is === "written",
+    task, isOwn: kind === "integrate", saidReady: ready?.commit ?? null, isLeft: kind === "integrate" && artifact !== null && whatStandsAt(pointedFrom(artifact, { main: begun.project })).is === "written",
     worktree: !("started" in state) || state.started.worktree === null || head === null ? null : await seenWorktree(state.started.worktree, head, store),
     // What the landing of a task is refused for is not read here, so a finished one is told of without it.
     waits: [],
