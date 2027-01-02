@@ -103,7 +103,7 @@ step	One of the numbered steps of a run.	-	-
 step condition	What a step needs before the run moves on, or before a commit is allowed in it.	step gate, step gates; evidence gate, evidence gates; matrix, matrices (of what a step needs)	-
 session plan	The plan a session works on, as its record says.	binding, bindings (of a session to a plan)	-
 requirements	The first of the three documents a person writes for a run: what is wanted, with its criteria.	-	-
-design	The second of the three documents a person writes for a run: how the requirements are met.	spec, specs	.spec.md; specs/; spec:; --spec
+design	The second of the three documents a person writes for a run: how the requirements are met.	spec, specs	.spec.md; specs/; spec:; --spec; {specs,plans
 plan	The third of the three documents a person writes for a run: its header and its tasks.	-	-
 record folder	The folder of one run's documents, named for its plan, in the project's folder of documents.	record (the folder)	record/
 task	One piece of work of the plan.	row, rows (of the plan); unit, units (of the plan); slice, slices (of the plan)	-
