@@ -13,7 +13,7 @@ import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { wordingOfSaid } from "../../payload/ts/messages/said.ts";
 import type { Called } from "../../payload/ts/operations/caller.ts";
-import { knownLimitsAnew } from "../../payload/ts/operations/tools/release.ts";
+import { knownLimitsAnew } from "../../payload/ts/operations/releases.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { CODE_HOST } from "../../payload/ts/system/gh.ts";
 import { idOf } from "../formats/samples.ts";
