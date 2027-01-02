@@ -666,6 +666,32 @@ describe("TEST RUNS", () => {
     keepInRun(one, at(102), [waiverOf("evidence", merged)]);
     expect(await waitsIn(one)).toEqual({ T8: [], T9: ["code"] });
   });
+  /** A review of the whole branch up to a commit, with its page on the disk. */
+  function readAs(one: World, question: string, commit: string, result: "pass" | "fail", name = question): Told {
+    const page = join(one.project, `.bionic/docs/record/${name}.md`);
+    put(page, `reviewed: ${git(one.project, "rev-parse", `${commit}~1`)}..${commit}\nquestion: ${question}\nresult: ${result}\nscope: whole\ncauses: 0\n`);
+    return { kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: page, digest: digestOf(new Uint8Array(readFileSync(page))), result };
+  }
+  test("a review that passed is to be read again once code has landed after it, and not for prose", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", READ]);
+    keepTestRun(one, merged, 100, "passed");
+    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, readAs(one, "evidence", merged, "pass")]);
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
+    committed(one.project, { "README.md": "1" });
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
+    keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
+    expect(await waitsIn(one)).toEqual({ T9: [] });
+  });
+  test("a question whose page says that it failed holds the last test, until the principal waives it or a later reading passes", async () => {
+    for (const answer of ["waiver", "reading"] as const) {
+      const { one, merged } = withALanding([TASKS[0] ?? "", LAST, READ]);
+      keepTestRun(one, merged, 100, "passed");
+      keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, readAs(one, "adversarial", merged, "pass"), readAs(one, "structure", merged, "pass"), readAs(one, "evidence", merged, "fail")]);
+      expect((await waitsIn(one))["T8"]).toEqual(["reviews"]);
+      keepInRun(one, at(102), [answer === "waiver" ? waiverOf("evidence", merged) : readAs(one, "evidence", merged, "pass", "evidence-again")]);
+      expect((await waitsIn(one))["T8"]).toEqual([]);
+    }
+  });
   test("a question that was waived is to be read once code has landed after that, and not for prose", async () => {
     const { one, merged } = withALanding([TASKS[0] ?? "", READ]);
     keepTestRun(one, merged, 100, "passed");
