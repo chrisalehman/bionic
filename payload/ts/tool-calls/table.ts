@@ -234,11 +234,11 @@ export const TABLE = {
   ), "own"),
 
   question_list: reads("Lists what waits for an answer of the principal's.", { run, holding: maybe(mark, "Only what the run cannot go on without.") }),
-  question_close: directs("orchestrator", ["open-question-closed"], "Closes a question that no longer needs an answer.", { question: needed(wordedText, "The question, by the name the list gives it."), why }),
+  question_close: directs("orchestrator", [], "Closes a question that no longer needs an answer.", { question: needed(wordedText, "The question, by the name the list gives it."), why }),
 
   instruction_add: onlyWith(directs("orchestrator", ["instruction-given"], "Gives every agent of the run an instruction, until it is withdrawn or settled.", { text: needed(wordedText, "The instruction."), byPrincipal }), "byPrincipal"),
-  instruction_withdraw: onlyWith(directs("orchestrator", ["instruction-ended"], "Withdraws an instruction.", { instruction, byPrincipal }), "byPrincipal"),
-  instruction_settle: onlyWith(directs("orchestrator", ["instruction-ended"], "Says where an instruction lives on after the run, which settles it.",
+  instruction_withdraw: onlyWith(directs("orchestrator", [], "Withdraws an instruction.", { instruction, byPrincipal }), "byPrincipal"),
+  instruction_settle: onlyWith(directs("orchestrator", [], "Says where an instruction lives on after the run, which settles it.",
     { instruction, home: needed(oneOf("task"), home), ref: needed(task, ref), byPrincipal },
     { instruction, home: needed(oneOf("requirement", "carried"), home), ref: needed(wordedText, ref), byPrincipal },
     { instruction, home: needed(oneOf("file"), home), byPrincipal },

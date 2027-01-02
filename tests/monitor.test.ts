@@ -759,7 +759,7 @@ describe("TEST RUNS", () => {
 
 describe("NOTIFICATIONS", () => {
   const TO: NonNullable<MachineSettings["notifications"]> = { topicFile: "/none/topic", topicName: "TOPIC", titlePrefix: "", reader: { is: "confirmed", topic: digestOf(new Uint8Array()) } };
-  const question = (id: string): Told => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `May ${id}?`, about: null });
+  const question = (id: string): Told => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `May ${id}?` });
   async function withPhone(one: World): Promise<World> {
     await apply(replaceValue(machineSettings, {}, { sharePercent: 50, coresKeptBack: 1, notifications: TO }), workingAt(await storeOf(one), 0));
     return one;

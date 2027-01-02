@@ -131,8 +131,8 @@ const short = (told: readonly string[], plugin = SHIPPED): readonly string[] => 
 });
 const common = (leaf: string, ...more: readonly string[]): string => text("[survival]", `[scratch ${SESSION}/${leaf}]`, ...more);
 
-const given = (number: string, words: string, more: Partial<Extract<Ran, { readonly kind: "instruction-given" }>> = {}): Ran => ({ kind: "instruction-given", instruction: idOf("instruction", number), words, task: null, agent: null, own: null, direction: null, ...more });
-const ended = (number: string, how: "withdrawn" | "settled"): Ran => ({ kind: "instruction-ended", instruction: idOf("instruction", number), how, home: null, direction: null });
+const given = (number: string, words: string, more: Partial<Extract<Ran, { readonly kind: "instruction-given" }>> = {}): Ran => ({ kind: "instruction-given", instruction: idOf("instruction", number), words, task: null, direction: null, ...more });
+const ended = (number: string, how: "withdrawn" | "settled"): Ran => ({ kind: "instruction-ended", instruction: idOf("instruction", number), how });
 const HEADING = "Standing instructions of this run; each binds you until it is withdrawn:";
 const TO_READ = "Standing instructions of this run bind you, and they are not written here: read them before anything else, with bionic's tool instruction_list.";
 

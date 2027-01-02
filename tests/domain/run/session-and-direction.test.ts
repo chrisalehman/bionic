@@ -280,7 +280,7 @@ describe("what stands by the principal's direction", () => {
   const yes = { how: "permission-prompt", call: idOf("tool-call", "toolu_1") } as const;
   const instruction = (name: string, isSettled: boolean): Instruction => {
     const id = idOf("instruction", name);
-    return { at: NOW, instruction: id, words: "do it", task: null, agent: null, own: null, direction: yes, shownTo: new Set(), settled: isSettled ? { at: NOW, instruction: id, how: "settled", home: null, direction: null } : null };
+    return { at: NOW, instruction: id, words: "do it", task: null, direction: yes, shownTo: new Set(), settled: isSettled ? { at: NOW, instruction: id, how: "settled" } : null };
   };
   const I1 = idOf("instruction", "I1");
   const I2 = idOf("instruction", "I2");
