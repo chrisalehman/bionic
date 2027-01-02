@@ -82,27 +82,34 @@ export function changeOf(path: string): Timestamp | null {
 // ---- the project's configuration
 
 export interface ReadConfiguration {
+  /** False where a file is there that nobody can read. What stands for its settings is then no word of the project's. */
+  readonly isRead: boolean;
   readonly values: Settings;
   /** What an approval or a test run is bound to. */
   readonly bytes: Uint8Array;
   readonly interval: number;
   readonly stated: readonly StatedInterval[];
 }
-const CONFIGURATION = ".bionic/config.yaml";
-/** One that is not there states nothing, and so does one that cannot be read: each setting then has its usual value. */
+export const CONFIGURATION = ".bionic/config.yaml";
+/** One that is not there states nothing, and each setting then has its usual value. A letter that cannot be read hides nothing of the rest. */
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
   const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
-  const found = readConfiguration(file);
+  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
   const values: Settings = configuration.values ?? {};
   const at = changeOf(path);
   const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
   return {
-    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
+    isRead: file.ok, values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
     interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
     stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
   };
+}
+/** The same for whoever judges a command or a step by it, where a setting nobody can read would count as one nobody made. So it throws. */
+export function mustBeRead(configuration: ReadConfiguration): ReadConfiguration {
+  if (!configuration.isRead) throw new Error("the configuration of the project cannot be read, so what it asks is not known");
+  return configuration;
 }
 /** A folder of documents is named from the project, or by its whole path. */
 export function proseOf(project: string, settings: Settings): ProseOfProject {

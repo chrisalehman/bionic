@@ -3,7 +3,7 @@
 // not known, and a question is never taken for answered on a page nobody can read.
 import { byBytes } from "../core/text/order.ts";
 import type { NamedTest } from "../domain/evidence/criterion.ts";
-import { type NamesOnAPage, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
+import { type NamesOnAPage, oneOf, pageNotRead, REACHES, REVIEW_RESULTS, type ReviewPage, reviewAsRead, reviewPage, SEVERITIES, type WrittenCause } from "../domain/evidence/review-page.ts";
 import { type Branch, type BranchCommit, dealtQuestions, type LandedFix, type Reading, type RecordedCause, type QuestionAsRead, type ReviewLink, saidOfACause } from "../domain/evidence/reviews.ts";
 import type { CommitsSince } from "../domain/evidence/test-runs.ts";
 import type { Finding } from "../domain/evidence/types.ts";
@@ -15,7 +15,7 @@ import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import { readBytes } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
-import { ask } from "./git-answers.ts";
+import { ask, tipOfIntegration } from "./git-answers.ts";
 import { pointedFrom } from "./plan-written.ts";
 
 export interface AskedReviews {
@@ -60,16 +60,14 @@ async function branchOf({ run, plan, main, branch }: AskedReviews): Promise<Bran
   const head = all.at(-1)?.commit ?? base;
   const merges = since.some(({ changes }) => changes !== "prose") ? await cleanMerges({ main, base, head, integration: plan.header.integrationBranch }) : new Set();
   const ordered = orderedLandings(run, plan);
-  const passed = checksPassed(run);
-  const lastChecked = all.findLastIndex(({ commit }) => passed.has(commit));
+  const passed = releaseChecksIn(run);
+  const lastChecked = all.findLastIndex(({ commit }) => passed.get(commit) === true);
   return all.map(({ commit, changes }, at): BranchCommit => ({ commit, changes, checked: at <= lastChecked, is: ordered.has(commit) ? "ordered-landing" : merges.has(commit) ? "clean-merge" : null }));
 }
 
-/** The commits at which the last release check passed. */
-function checksPassed({ evidence }: RunState): ReadonlySet<Commit> {
-  const last = new Map(evidence.flatMap(({ name, commit, value }) => (name === "release-check" && commit !== null ? [[commit, value] as const] : [])));
-  return new Set([...last].flatMap(([commit, value]) => (value === "passed" ? [commit] : [])));
-}
+/** Each commit the release check was made at, and whether the last one made there passed. */
+export const releaseChecksIn = ({ evidence }: RunState): ReadonlyMap<Commit, boolean> =>
+  new Map(evidence.flatMap(({ name, commit, value }) => (name === "release-check" && commit !== null ? [[commit, value === "passed"] as const] : [])));
 
 /** The landings of the tasks that wait on a decision the principal ruled. A ruling of the orchestrator's own orders nothing, and neither does a no. */
 function orderedLandings({ tasks, decisions }: RunState, plan: Plan): ReadonlySet<Commit> {
@@ -88,8 +86,9 @@ async function cleanMerges({ main, base, head, integration }: { readonly main: s
   const own = await ask(COMMANDS.lineage(main, { from: head, since: base }));
   const merges = own?.filter(({ parents }) => parents.length === 2) ?? [];
   if (merges.length === 0) return new Set();
-  const named = (name: string): Promise<Commit | null> => ask(COMMANDS.commitAt(main, { name }));
-  const tip = await named(`refs/remotes/origin/${integration}`) ?? await named(`refs/heads/${integration}`);
+  // Whether anybody wrote in a merge is asked of git's own making of it, and that is the same for the local branch. So that one counts where the
+  // branch of `origin` was never fetched.
+  const tip = await tipOfIntegration(main, { branch: integration, neverFetched: "the-local-branch" });
   const line = tip === null ? null : await ask(COMMANDS.lineage(main, { from: tip, since: base }));
   const isOfTheLine = new Set(line?.map(({ commit }) => commit));
   const clean = await Promise.all(merges.map(async ({ commit, tree, parents: [into, from] }): Promise<readonly Commit[]> => {
@@ -176,8 +175,6 @@ function pageOf({ file, result }: Recorded, question: ReviewQuestion, lines: rea
 }
 
 // ---- what was recorded of a reading
-
-const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
 
 function readingOf({ entry, page }: ReadEntry, all: readonly ReadEntry[], run: RunState): Reading {
   const findings = run.findings.flatMap((one): readonly Finding[] => {
