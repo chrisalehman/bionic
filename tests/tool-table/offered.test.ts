@@ -205,14 +205,16 @@ describe("OFFERED", () => {
 
   test("every tool is taken in each way its line has, with every argument and with those it needs alone", async () => {
     for (const name of TOOL_NAMES) {
-      const answer = name === "setup_version"
-        ? { text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false }
-        : { text: `bionic: ${name} did nothing, because it is not built yet.`, failed: true };
       for (const form of lineOf(name).forms) {
-        for (const which of ["every", "needed"] as const) expect([name, await call(name, madeIn(form, which))]).toEqual([name, answer]);
+        for (const which of ["every", "needed"] as const) {
+          const { text, failed } = await call(name, madeIn(form, which));
+          // What a tool that is built answers is its own test's. That it was not turned away for an argument is what is asked here.
+          if (HANDLERS[name] === NOT_BUILT) expect([name, failed, text]).toEqual([name, true, `bionic: ${name} did nothing, because it is not built yet.`]);
+          else expect([name, text]).not.toEqual([name, expect.stringContaining("its arguments are not those it takes")]);
+        }
       }
     }
-    expect(TOOL_NAMES.filter((name) => HANDLERS[name] !== NOT_BUILT)).toEqual(["setup_version"]);
+    expect(await call("setup_version", {})).toEqual({ text: `bionic ${BIONIC_VERSION}. This session runs it, from ${SHIPPED}.`, failed: false });
   }, 300_000);
 
   test("an argument the table does not show is refused for every tool, and is not repeated", async () => {
