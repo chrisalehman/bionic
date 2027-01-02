@@ -370,7 +370,7 @@ describe("a question that stood on the screen as the turn ended", () => {
     });
     expect(shownIn(one)).toEqual([mark(WIDE), mark(DEEP)]);
   }, LIMIT);
-  test("is marked where the event names no beginning of the turn, and where the rules cannot be asked", async () => {
+  test("is marked where the beginning of the turn was not seen, and where the rules cannot be asked", async () => {
     const one = withQuestions();
     keep(one, 3 * MINUTE, { kind: "turn-ended", turn: 3 });
     const sessions = join(one.git, "bionic-3/sessions");
