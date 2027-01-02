@@ -42,3 +42,8 @@ export function localTime(at: Timestamp): LocalTime {
     time: `${hour % 12 === 0 ? 12 : hour % 12}:${filled(here.getMinutes(), 2)} ${hour < 12 ? "AM" : "PM"}`,
   };
 }
+/** The same in the words a sentence has for it. */
+export function localMoment(at: Timestamp): string {
+  const { day, time } = localTime(at);
+  return `${day} ${time}`;
+}

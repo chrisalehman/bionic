@@ -12,3 +12,6 @@ export const FIRST_PRINCIPLES = "What is the most architecturally elegant soluti
 
 /** What Claude passes on when the core is not there to say it. A core that did not start offers no tool, so only a page can. */
 export const CORE_NOT_STARTED = `When Claude Code offers none of bionic's tools, bionic's core did not start: tell the principal so, and that Bun ${OLDEST_BUN} or later must be installed.`;
+
+/** Why no second opinion is given while no fresh agent can be asked for one. It stands in the sentence of the rule that tells of it. */
+export const NOBODY_TO_ASK = "bionic cannot start the agent that would be asked yet.";

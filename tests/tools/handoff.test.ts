@@ -13,7 +13,7 @@ import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { RULINGS_LISTED, stateOfAHandoff } from "../../payload/ts/messages/tell/handoff.ts";
 import { handedPage } from "../../payload/ts/operations/handoffs.ts";
-import { inWords } from "../../payload/ts/operations/tools/report.ts";
+import { localMoment } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { Called, ClaudeCode } from "../stub/claude-code.ts";
@@ -96,7 +96,7 @@ describe("a page of a run", () => {
     const [monitor, ...stands] = state.toReversed();
     expect(monitor).toMatch(/^- Monitor: /);
     expect(stands.toReversed()).toEqual([
-      "- Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(1))}). It waits for the principal. It holds nothing back.`,
+      "- Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${localMoment(at(1))}). It waits for the principal. It holds nothing back.`,
       "- Branch: main", `- Head: ${head}`, "- Uncommitted (1):", "  - loose.txt · untracked",
       "- Agents (1), open on this session's list:",
       `  - reeds · bionic:implementor · at work · brief: .bionic/state/runs/wave-1/b2/document.md · progress: .bionic/docs/record/T2.progress.md`,
@@ -109,7 +109,7 @@ describe("a page of a run", () => {
   }, LIMIT);
 });
 
-const DECISION: ReturnType<typeof runEntriesOf>[number] = { kind: "decision-put", decision: idOf("decision", "D1"), question: "Which form has the pond?", options: ["round", "square"], recommended: "round" };
+const DECISION: ReturnType<typeof runEntriesOf>[number] = { kind: "decision-put", decision: idOf("decision", "D1"), question: "Which form has the pond?", options: ["round", "square"], recommended: "round", whole: null };
 
 describe("the forms a page has", () => {
   test("a session that directs no run writes a page of none, named for its purpose, and no run is told of it", async () => {
@@ -190,7 +190,7 @@ describe("the forms a page has", () => {
     const told = under(pageOf(one).text, "State").find((line) => line.includes("Is it pushed?"));
     const [, listed] = (await claude.call(`${OWN_TOOL}question_list`, {})).result.text.split("q2, asked ")[1]?.split("\n") ?? [];
     expect(listed).toStartWith("It waits for the close of the run, and for no word of the principal's until then.");
-    expect(told).toBe(`  - “Is it pushed?” (q2, put ${inWords(at(3))}). ${listed}`);
+    expect(told).toBe(`  - “Is it pushed?” (q2, put ${localMoment(at(3))}). ${listed}`);
   }, LIMIT);
 
   test("a run that was given up is handed to nobody, so the page is of no run", async () => {
@@ -215,7 +215,7 @@ describe("the forms a page has", () => {
     await using claude = claudeIn(one);
     await handedOn(claude, { sections: [{ heading: "decisions", text: "the pond is round" }] });
     expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round"]);
-    keepInRun(one, at(3), [DECISION, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "round", direction: null }]);
+    keepInRun(one, at(3), [DECISION, { kind: "decision-ruled", decision: idOf("decision", "D1"), ruling: "round", settled: null, direction: null }]);
     await handedOn(claude, { sections: [{ heading: "decisions", text: "the pond is round" }] });
     expect(under(pageOf(one).text, "Decisions")).toEqual(["- the pond is round", RULINGS_LISTED]);
   }, LIMIT);
@@ -298,7 +298,7 @@ describe("the forms a page has", () => {
     await using claude = claudeIn(one);
     await handedOn(claude);
     expect(under(pageOf(one).text, "State").filter((line) => /^- (?:Plan|Closed|Nothing|Working|On its end)/.test(line))).toEqual([
-      "- Plan: .bionic/docs/plans/a.plan.md, which is gone or cannot be read. Its branches and whether it was put off are not known.", `- Closed: ${inWords(at(3))}`, "- On its end: no page is there",
+      "- Plan: .bionic/docs/plans/a.plan.md, which is gone or cannot be read. Its branches and whether it was put off are not known.", `- Closed: ${localMoment(at(3))}`, "- On its end: no page is there",
     ]);
   }, LIMIT);
 

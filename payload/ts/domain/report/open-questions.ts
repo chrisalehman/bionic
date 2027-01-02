@@ -7,7 +7,7 @@ import { questionsOf } from "../plan/readers.ts";
 import { USUAL_FULL_TEST_RUNS } from "../plan/scales.ts";
 import type { Plan } from "../plan/types.ts";
 import { approvalsNamedBy } from "../plan/waits.ts";
-import type { RunQuestion, RunState } from "../run/types.ts";
+import type { GivenApproval, RunQuestion, RunState } from "../run/types.ts";
 import { latestApproval, limitNow, RELEASE } from "../steps/approvals.ts";
 import { whatAnOpenQuestionWaitsOn } from "../steps/question-rules.ts";
 import { isOver, type QuestionAbout } from "../steps/questions.ts";
@@ -85,6 +85,10 @@ function causeAsked({ review, cause: number }: { readonly review: RunState["revi
   return settled(state === "fixed" || state === "refuted" ? "cause-resolved" : null);
 }
 
+/** The approval a question may be settled by: itself as it was given last, or an early one that counts for it now. */
+const givenFor = (of: string, { run, approved }: RunWithQuestions): GivenApproval | null =>
+  latestApproval(run.approvals, of) ?? (approved.has(of) ? run.approvals.findLast((one) => one.of === of) ?? null : null);
+
 /** What the question is about, with what is known of it now. The waivers a held merge waits for are judged before it. */
 function aboutOf({ about }: RunQuestion, at: RunWithQuestions, waivers: readonly QuestionWait[]): QuestionAbout {
   const { run, plan, reviewed, approved } = at;
@@ -93,7 +97,7 @@ function aboutOf({ about }: RunQuestion, at: RunWithQuestions, waivers: readonly
   switch (about?.is) {
     case "carried-forward": case "delivery": return { about: about.is };
     case "decision": return { about: "decision", ruled: run.decisions.get(about.decision)?.ruled ?? null, isWaitedFor: !approved.has(about.decision) && waiting(about.decision).some((is) => !isOver(is)) };
-    case "approval": return { about: "approval", given: latestApproval(run.approvals, about.approval), tasks: waiting(about.approval) };
+    case "approval": return { about: "approval", given: givenFor(about.approval, at), tasks: waiting(about.approval) };
     case "limit": return { about: "limit", task: stateOfTask(run, about.task).is };
     case "review-passes": return { about: "review-passes", areInside: reviewed.map((one) => waitingReviewOf(one, at)).every(({ loop }) => loop.waived || !passesAreSpent(loop)) };
     case "cause": return causeAsked(about, at);

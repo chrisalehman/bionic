@@ -14,7 +14,7 @@ import type { Finding } from "../domain/evidence/types.ts";
 import { testNamedIn } from "../domain/plan/criteria.ts";
 import type { Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
 import { approvalsNamedBy } from "../domain/plan/waits.ts";
-import type { EntryOf, RunState } from "../domain/run/types.ts";
+import type { EntryOf, PutDecision, RunState } from "../domain/run/types.ts";
 import { type ReadingLines, readingsIn, readReviewPage } from "../formats/documents/review-page.ts";
 import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { sectionsNamed } from "../formats/documents/written-document.ts";
@@ -87,8 +87,11 @@ function orderedLandings({ tasks, decisions }: RunState, plan: Plan): ReadonlySe
   return new Set([...plan.tasks.values()].filter(isOrdered).flatMap(({ id }) => landedOf(tasks, id) ?? []));
 }
 export function landedOf(tasks: RunState["tasks"], task: Task["id"]): Commit | null {
+  return landingOf(tasks, task)?.commit ?? null;
+}
+function landingOf(tasks: RunState["tasks"], task: Task["id"]): EntryOf<RunEntry, "landed"> | null {
   const state = tasks.get(task);
-  return state?.is === "landed" ? state.landed.commit : null;
+  return state?.is === "landed" ? state.landed : null;
 }
 
 /** The merges of the integration branch that hold just what git makes of the two by itself, so that nobody wrote anything in them. */
@@ -196,27 +199,54 @@ function readingOf({ entry, page }: ReadEntry, all: readonly ReadEntry[], run: R
   return { ...entry, ...page, findings, causes: page.causes.map((cause) => causeOf(cause, entry, own, run)) };
 }
 
-/** What a page says of a cause, with what became of it since. */
+/**
+ * What a page says of a cause, with what became of it since. A decision takes back what landed before it: whoever decides a cause that a
+ * fix had settled says that the fix did not hold. One that lands, or is named, from that moment on counts again.
+ */
 function causeOf(cause: WrittenCause, entry: Recorded, own: readonly ReadEntry[], run: RunState): RecordedCause {
   const digests = new Set(own.map((one) => one.entry.digest));
   const ofThis = <One extends { readonly review: Recorded["digest"]; readonly cause: number }>(entries: readonly One[]): readonly One[] => saidOfACause(entries, cause.cause, digests);
   const resolutions = ofThis(run.resolutions);
   const resolution = resolutions.at(-1) ?? null;
-  const landed = (task: Task["id"] | null, is: LandedFix["is"]): readonly LandedFix[] => {
-    const commit = task === null ? null : landedOf(run.tasks, task);
-    return task === null || commit === null ? [] : [{ task, commit, is }];
+  const decidedAt = resolution?.at ?? "";
+  const landed = (task: Task["id"] | null, is: LandedFix["is"], namedAt = ""): readonly LandedFix[] => {
+    const landing = task === null ? null : landingOf(run.tasks, task);
+    return task === null || landing === null || (landing.at < decidedAt && namedAt < decidedAt) ? [] : [{ task, commit: landing.commit, is }];
   };
   const toFix = resolutions.findLast((one) => one.resolution === "fix")?.at ?? "";
   return {
     ...cause, review: entry.digest, resolution,
     sentence: ofThis(run.causeSentences).at(-1)?.sentence ?? cause.sentence,
     decidedOn: resolution === null ? null : own.findLast((one) => one.entry.digest === resolution.review)?.page.causes.find((one) => one.cause === cause.cause) ?? null,
-    // No entry says which cause an open decision asks about, so none is taken for asked: it then waits to be decided, which holds as much.
-    asked: null,
-    fixes: [...resolutions.flatMap(({ task }) => landed(task, "made-for-it")), ...ofThis(run.causeLinks).flatMap(({ task, review }) => landed(task, review === entry.digest ? "linked" : "made-for-it"))],
+    asked: [...run.decisions.values()].findLast(({ ruled, whole }) => ruled === null && ofThis(causesPutIn(whole)).length > 0)?.decision ?? null,
+    fixes: [...resolutions.flatMap(({ task }) => landed(task, "made-for-it")), ...ofThis(run.causeLinks).flatMap(({ task, review, at }) => landed(task, review === entry.digest ? "linked" : "made-for-it", at))],
     waived: cause.refutes.length > 0 && cause.refutes.every((criterion) => run.waivers.some(({ of, at }) => of === criterion && at > toFix)),
   };
 }
+
+/** The causes that an answer to a decision decides, as the principal was shown them. */
+const causesPutIn = (whole: PutDecision["whole"]): readonly { readonly review: Recorded["digest"]; readonly cause: number }[] =>
+  whole?.grants.flatMap((grant) => (grant.what === "cause" ? [{ review: grant.review, cause: grant.number }] : [])) ?? [];
+
+// ---- what is recorded where a cause is decided
+
+export interface DecidedCause extends Pick<EntryOf<RunEntry, "cause-resolved">, "resolution" | "reason" | "direction"> {
+  readonly cause: Pick<RecordedCause, "review" | "cause" | "refutes">;
+  /** What the release tells of it, where it was given with the decision. */
+  readonly sentence: string | null;
+  /** The head of the working branch. */
+  readonly head: Commit;
+}
+/**
+ * The entries of a decision on a cause, in their order. A sentence goes before it, so a decision that stands in the record has the words
+ * that were given with it. Where the principal directs that a cause ships, each criterion it refutes is released not met: nobody else lets
+ * one go.
+ */
+export const decisionRecorded = ({ cause: { review, cause, refutes }, resolution, reason, direction, sentence, head }: DecidedCause): readonly RunEntry["entry"][] => [
+  ...(sentence === null ? [] : [{ kind: "cause-sentence-given", review, cause, sentence } as const]),
+  { kind: "cause-resolved", review, cause, resolution, reason, task: null, direction },
+  ...(direction === null || resolution === "fix" ? [] : refutes.map((of) => ({ kind: "waiver-given", of, commit: head, reason, direction } as const))),
+];
 
 // ---- a page that is given as a review
 

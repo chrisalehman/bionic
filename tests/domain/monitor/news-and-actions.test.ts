@@ -464,7 +464,7 @@ describe("the last change of a run", () => {
   const moment = (run: Partial<RunState>, agents: readonly SeenAgent[] = []) => movedAt({ ...EMPTY, ...run }, agents);
   const decision = (ruled: number | null) => {
     const name = idOf("decision", "D1");
-    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", direction: null } }]]);
+    return new Map([[name, { at: ago(90), decision: name, question: "Which?", options: [], recommended: null, whole: null, isAsked: true, earlier: [], ruled: ruled === null ? null : { at: ago(ruled), decision: name, ruling: "the first", settled: null, direction: null } }]]);
   };
   test("is its beginning, or the latest of what was recorded of its plan, its tasks, its decisions and its agents", () => {
     const dropped: TaskState = { is: "dropped", dropped: { at: ago(33), task: T1, reason: "not needed", direction: null } };

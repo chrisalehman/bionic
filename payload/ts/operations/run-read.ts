@@ -20,16 +20,17 @@ import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnder
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { isOfTheTimedTests, type TimedTests } from "../domain/landing/timed-tests.ts";
-import { matching, writesCode } from "../domain/plan/files.ts";
+import { fittingOneOf, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { isBuilding } from "../domain/plan/steps.ts";
 import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import type { RunState } from "../domain/run/types.ts";
-import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { approvalThatCounts, APPROVED_AT, PLAN, tasksWaitingFor, textOfTask } from "../domain/steps/approvals.ts";
 import { isAtWork } from "../domain/steps/asked.ts";
 import { isOver } from "../domain/steps/questions.ts";
+import { decisionsThatHold } from "../domain/steps/recorded-decisions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
@@ -38,7 +39,7 @@ import { settled } from "../formats/documents/settings.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
-import { bytesOf, readBytes } from "../system/files.ts";
+import { bytesOf, readBytes, textIn } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { changedAt, filesUnder, gitFolderOver, holds, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
@@ -102,7 +103,7 @@ export const CONFIGURATION = ".bionic/config.yaml";
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
   const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
-  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
+  const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(textIn(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};
   const values: Settings = configuration.values ?? {};
   const at = changeOf(path);
@@ -137,17 +138,27 @@ export function withChoices(document: WrittenDocument, choices: RunState["settin
   return { ...document, head: { stated, values: settled(headSettings, stated).values } };
 }
 
-/** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
-export async function approvalsOf({ run, begun, configuration }: Pick<RunUnderWay, "run" | "begun" | "configuration">, { requirements, design }: Pick<PlanHeader, "requirements" | "design">): Promise<readonly Approval[]> {
-  const digestAt = async (path: string | null): Promise<readonly ReturnType<typeof digestOf>[]> => {
-    const file = path === null ? null : await readBytes(path);
-    return file?.ok === true && file.value !== null ? [digestOf(file.value)] : [];
+/** A document that is approved, as it stands. */
+export interface StandingDocument {
+  readonly file: string;
+  readonly bytes: Uint8Array;
+}
+/** What each approval of the first steps is given for. Null where the plan names no page for it, or no file is there. */
+export async function documentsToApprove({ begun, configuration }: Pick<RunUnderWay, "begun" | "configuration">, { requirements, design }: Pick<PlanHeader, "requirements" | "design">): Promise<ReadonlyMap<string, StandingDocument | null>> {
+  const at = async (file: string | null): Promise<StandingDocument | null> => {
+    const read = file === null ? null : await readBytes(file);
+    return file !== null && read?.ok === true && read.value !== null ? { file, bytes: read.value } : null;
   };
   const pointed = (pointer: string | null): string | null => (pointer === null ? null : pointedFrom(pointer, { main: begun.project }));
-  const now = new Map<string, readonly ReturnType<typeof digestOf>[]>([
-    [APPROVED_AT[0], [digestOf(configuration.bytes)]], [APPROVED_AT[1], await digestAt(pointed(requirements))], [APPROVED_AT[2], await digestAt(pointed(design))], [APPROVED_AT[3], await digestAt(begun.plan)],
+  return new Map([
+    [APPROVED_AT[0], { file: pathIn(begun.project, CONFIGURATION), bytes: configuration.bytes }], [APPROVED_AT[1], await at(pointed(requirements))], [APPROVED_AT[2], await at(pointed(design))], [APPROVED_AT[3], await at(begun.plan)],
   ]);
-  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalOf({ of, given: run.approvals, now: now.get(of) ?? [] }));
+}
+/** What is known of each approval that was given, and of the one each of the first steps ends with. One of no document of its own stands once it was given. */
+export async function approvalsOf(under: Pick<RunUnderWay, "run" | "begun" | "configuration">, plan: Pick<Plan, "header" | "tasks">): Promise<readonly Approval[]> {
+  const { run } = under;
+  const now = new Map([...await documentsToApprove(under, plan.header)].map(([of, one]) => [of, one === null ? [] : [digestOf(one.bytes)]]));
+  return [...new Set([...now.keys(), ...run.approvals.map((one) => one.of)])].map((of) => approvalThatCounts({ of, given: run.approvals, now: now.get(of) ?? [], waiting: tasksWaitingFor(of, plan).map(textOfTask) }));
 }
 
 // ---- what git says
@@ -179,9 +190,8 @@ export function committedAfter(commit: Commit, { base, sinceTheBase }: Pick<Seen
 export async function commandOf(project: string, head: Commit, settings: Settings): Promise<string | null> {
   const files = await toldByGit(COMMANDS.filesAt(project, { commit: head }));
   const named = settings["test-files"] ?? null;
-  const patterns = named?.map(matching);
   return commandOfAFullTestRun.decide({
-    testCommand: settings["test-command"] ?? null, files: patterns === undefined ? null : files.filter((file) => patterns.some((one) => one.test(file))).map(shellWord),
+    testCommand: settings["test-command"] ?? null, files: named === null ? null : files.filter(fittingOneOf(named)).map(shellWord),
     regressionCommand: settings["regression-command"] ?? null, hasRunner: files.includes(RUNNER),
   })?.command ?? null;
 }
@@ -258,7 +268,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const { header } = plan;
   const all = [...plan.tasks.values()];
   const prose = proseOf(begun.project, configuration.values);
-  const approved = new Set((await approvalsOf(under, header)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
+  const approved = new Set((await approvalsOf(under, plan)).flatMap((one) => (one.is === "standing" ? [one.of] : [])));
   const asked = await tried((async () => {
     const seen = await branchOf(begun.project, header.workingBranch, header.base, prose);
     return { branch: seen, command: seen.head === null ? null : await commandOf(begun.project, seen.head, configuration.values) };
@@ -270,7 +280,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
-    approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],
+    approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: decisionsThatHold(run, plan),
   };
   const order = orderOfTaskStarts.decide(atStart);
   const followed: FollowedBranch = {

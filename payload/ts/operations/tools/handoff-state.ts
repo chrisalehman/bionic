@@ -17,6 +17,7 @@ import { pathOf } from "../../formats/format.ts";
 import { monitorPass } from "../../formats/home-store/monitor-pass.ts";
 import { heldQuestionSaid, lackSaid, statusLine } from "../../messages/tell/report.ts";
 import type { HandedAgent, HandedBranch, HandedFolder, HandedLanding, HandedRun, HandedState, HandedTask } from "../../messages/tell/handoff.ts";
+import { localMoment } from "../../system/clock.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
 import { standing } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
@@ -29,7 +30,7 @@ import { followedBranchOf, mustBeRead, type RunUnderWay, runUnderWay, withChoice
 import { briefOf, deliveryNow } from "../seen.ts";
 import { otherSessionsOf, sessionOf } from "../sessions.ts";
 import { mergeOf, planUnderWay } from "../step-facts.ts";
-import { inWords, readReport } from "./report.ts";
+import { readReport } from "./report.ts";
 
 /** The run a handoff is of, as it was read, with its plan. */
 export interface RunToHand {
@@ -65,7 +66,7 @@ export async function stateToHand({ session: id, run, checkout, now, store }: To
 
 async function lastPass(session: SessionId, store: Store): Promise<HandedState["monitored"]> {
   const pass = await tried(valueAt(monitorPass, { session }, store, failsOnUnread));
-  return !pass.ok ? { is: "not-read" } : pass.value === null ? { is: "never" } : { is: "at", when: inWords(pass.value.at) };
+  return !pass.ok ? { is: "not-read" } : pass.value === null ? { is: "never" } : { is: "at", when: localMoment(pass.value.at) };
 }
 
 /** The one line of the status report, each question with what it holds back, and what could not be read for it. */
@@ -135,7 +136,7 @@ async function finishedRun({ run, begun }: RunUnderWay, closedAt: Timestamp, pla
   const page = pathIn(begun.recordFolder, renderedDocument.copy.names.join("/"));
   const there = standing(page);
   return {
-    is: "finished", plan: shown(begun.plan, main), when: inWords(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
+    is: "finished", plan: shown(begun.plan, main), when: localMoment(closedAt), isPutOff: plan === null ? null : isPutOff(plan), working, integration,
     merge: working.head === null ? null : await mergeOf({ main, head: working.head, integration: integration.name }),
     continuation: !there.ok ? { is: "not-read" } : there.value?.isFile() === true ? { is: "there", page: shown(page, main) } : { is: "absent" },
   };

@@ -17,6 +17,9 @@ export const readBytes = (path: string): Promise<Result<Uint8Array | null, Unrea
 /** A text as a file would hold it, for what reads a kept file's bytes and is asked about a file that is still to be written. */
 export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+/** What bytes say. A letter that cannot be read stands for itself, so that one of them hides nothing of the rest. */
+export const textIn = (bytes: Uint8Array): string => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+
 /** A file's text, or null where there is none. Bytes that are no text are an error, since a letter in their place would hide the damage. */
 export async function readText(path: string): Promise<Result<string | null, Unread>> {
   const bytes = await readBytes(path);
@@ -40,7 +43,7 @@ export async function readAnyText(path: string): Promise<Result<string | null, U
   if (!there.ok) return there;
   if (there.value?.isFile() !== true) return succeeded(null);
   const bytes = await readBytes(real.value);
-  return !bytes.ok ? bytes : succeeded(bytes.value === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.value));
+  return !bytes.ok ? bytes : succeeded(bytes.value === null ? null : textIn(bytes.value));
 }
 
 // ---- writing

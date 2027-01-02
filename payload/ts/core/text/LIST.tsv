@@ -29,4 +29,7 @@ endNumber	numbers.ts	Of two tasks that may start, and of two permissions that co
 together	lists.ts	The folders of a grant, and the questions an answer moves, are read in one sentence, however many there are.
 listed	lists.ts	A report names the tasks that may start and the criteria that are not shown, and says so where there is none.
 itemized	lists.ts	A report and a handoff put each agent, task and question on a line of its own under what they are, and say so where there is none.
+NONE	lists.ts	A person who has no fact or no work to name says so with one word, which is told from a name and from a cell left empty.
+isNone	lists.ts	A list that says there is nothing to name is not read as a list of one thing of that name.
 short	commit.ts	A sentence names a commit by its first characters, and every sentence by as many, so a person can tell two commits apart.
+changedLines	changed-lines.ts	The principal is asked about a change to a text they approved, and reads the lines it changes with those about them, and not the whole text again.

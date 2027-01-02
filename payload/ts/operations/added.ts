@@ -6,8 +6,8 @@ import type { RunState } from "../domain/run/types.ts";
 import { notKept } from "../formats/change.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import type { Store } from "../system/store.ts";
-import type { Adding } from "./numbered.ts";
 import { tried } from "./kept.ts";
+import { type Adding, isOurs } from "./numbered.ts";
 import { addToRun, runOf } from "./runs.ts";
 
 export interface Added {
@@ -16,12 +16,12 @@ export interface Added {
   /** Whether the entry changed anything. One that came second did not. */
   readonly counts: boolean;
 }
-/** Adds an entry for a call to an open run, and says what came of it, or in words why that is not known. */
+/** Adds an entry to an open run, and says what came of it, or in words why that is not known. */
 export async function addAndRead({ run }: Pick<RunState, "run">, entry: RunEntry["entry"], { call, caller: { session }, ...working }: Adding): Promise<Result<Added, string>> {
   const fault = notKept(await addToRun(run, session, entry, working, call));
   if (fault !== null) return failed(fault);
   const after = await tried(thereStill(run, working.store));
-  return after.ok ? succeeded({ run: after.value, counts: !after.value.notCounted.some(({ entry: one }) => one.call === call && one.entry.kind === entry.kind) }) : after;
+  return after.ok ? succeeded({ run: after.value, counts: !after.value.notCounted.map((one) => one.entry).some(isOurs(entry, call)) }) : after;
 }
 async function thereStill(run: RunName, store: Store): Promise<RunState> {
   const state = await runOf(run, store);

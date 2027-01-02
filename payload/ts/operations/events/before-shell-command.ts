@@ -20,23 +20,19 @@ import { COMMIT_LET_THROUGH, noCommitOverAnUnadmittedOne } from "../../domain/la
 import { USUAL_LONGEST_CALL } from "../../domain/monitor/turn-and-notice.ts";
 import { actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand } from "../../domain/permissions/action-rules.ts";
 import { noDestructiveDatabaseStatement } from "../../domain/permissions/database.ts";
-import { keyOf, openedRefusalStillAsks, overrideIsOffered, overrideStands, overrideWaitsForItsUseToBeKept } from "../../domain/permissions/override.ts";
+import { openedRefusalStillAsks } from "../../domain/permissions/override.ts";
 import { noCommandIntoMemoryStore, noCommandIntoProtectedStore, noForcedPush, noPushToProtectedBranch, noStashOfAgents, pushIsWrittenOut, pushRunsOnItsOwnBranch } from "../../domain/permissions/places.ts";
 import { permittedActionIsRecordedFirst } from "../../domain/permissions/standing.ts";
-import type { Override, OverrideKey } from "../../domain/permissions/types.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { commitsIn, gitCommandsIn, makesACommit } from "../../domain/shell-command/git-commands.ts";
 import { kindsIn } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
-import { addEntry, type ChangeResult, claimName, notKept } from "../../formats/change.ts";
-import { overrideUse } from "../../formats/claims/override-use.ts";
+import { addEntry, type ChangeResult, notKept } from "../../formats/change.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
 import { testRuns } from "../../formats/records/test-runs.ts";
-import { wordingToKeep } from "../../messages/tell/before-shell-command.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { COMMANDS } from "../../system/git.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import { type ActionsFound, actionsIn, changing, permissionFor, readTyped, runIfKnown, runOfTheCall } from "../actions-asked.ts";
@@ -45,13 +41,12 @@ import { type InputOf, memoryWritten, ownerOf, type Place, placeOf } from "../as
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, projectHere } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
-import { ask } from "../git-answers.ts";
 import { markShown } from "../instructions.ts";
-import { failsOnUnread, recordAt, valueAt, valuesOf } from "../kept.ts";
+import { failsOnUnread, recordAt } from "../kept.ts";
 import { hasRunnerAt, namedTestRun, type PlaceOfARun, stateOfAWorktree } from "../named-commands.ts";
+import { keptAsRefused, overrideFor, passedBy, type RefusedAction } from "../overrides.ts";
 import { configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
-import { planUnderWay } from "../step-facts.ts";
 import { unadmittedUnder } from "../unadmitted-commits.ts";
 import { heldForRoom } from "./heavy-command-hold.ts";
 
@@ -82,10 +77,7 @@ export async function beforeCommand(call: ReportedCommand, working: Working): Pr
   const found = await gathered(typed, session, working);
   const refusals = [...ofStore, ...refusalsOf(found)];
   const context = [...found.judged.context, ...(await toldOfHeavyWork(found, working))];
-  if (refusals.length === 0) return goesOn(found, { opened: [], context }, working);
-  const { key, opened, standing: left } = await overridden(refusals, found, working);
-  if (opened.length > 0) return goesOn(found, { opened, context }, working);
-  return { ...QUIET, refusals: left, context: [...context, ...(await keptAsRefused({ refusals, key }, found, working))] };
+  return refusals.length === 0 ? goesOn(found, { opened: [], context }, working) : refusedFor(refusals, context, found, working);
 }
 
 // ---- the rules, in their order
@@ -218,47 +210,22 @@ async function toldOfHeavyWork({ session, onTheMainThread }: Found, working: Wor
 
 // ---- a command that is refused
 
-interface Overridden {
-  readonly key: OverrideKey<Refusal["rule"]> | null;
-  /** The rules whose refusals an override opened. */
-  readonly opened: readonly string[];
-  readonly standing: readonly Refusal[];
+/** The command as an override knows it: by its text and the folder it is typed in. */
+async function asRefused(found: Found): Promise<RefusedAction> {
+  const { session, toolCall: call, command, folder } = found;
+  return { action: { kind: "shell-command", digest: digestOfValue({ command: command.raw, folder }) }, shown: maskCommand(command), session, call, run: await runIfKnown(found) };
 }
-async function overridden(refusals: readonly Refusal[], found: Found, working: Working): Promise<Overridden> {
-  const { session, toolCall, command, folder } = found;
-  const key = keyOf(refusals, REFUSING, { kind: "shell-command", digest: digestOfValue({ command: command.raw, folder }) });
-  const run = key === null ? null : await runIfKnown(found);
-  const one = key === null || run === null || run.run.overrides.length === 0 ? null : await overrideFor(key, run, found, working.store);
-  if (key === null || one === null) return { key, opened: [], standing: refusals };
+async function refusedFor(refusals: readonly Refusal[], context: readonly AddedContext[], found: Found, working: Working): Promise<Answer> {
+  const of = await asRefused(found);
+  const standing = await overrideFor(refusals, REFUSING, of, working.store);
   // Without room the command does not run, and the override is there for the next time it is typed.
-  if ((await found.room()).length > 0) return { key, opened: key.rules, standing: [] };
-
-  const claimed = await byThisCore(working, (by) => claimName(overrideUse, { "tool-call": one.direction.call }, { ...by, session, call: toolCall, key }));
-  const entry = { kind: "action-let-through", action: "override", object: maskCommand(command) } as const;
-  const changes = claimed.gave !== "done" ? [claimed] : [claimed, await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: key, entry }))];
-  const notUsed = consult(USE, { changes }, [], "never");
-  return notUsed.length > 0 ? { key, opened: [], standing: [...refusals, ...notUsed] } : { key, opened: key.rules, standing: [] };
-}
-const USE = [overrideWaitsForItsUseToBeKept] as const;
-/** The override that stands for these refusals. It was given at one commit of the run's working branch. */
-async function overrideFor(key: NonNullable<Overridden["key"]>, under: RunUnderWay, { session, checkout: { main } }: Found, store: Store): Promise<Override | null> {
-  const { plan: { header: { workingBranch } } } = await planUnderWay(under);
-  const commit = workingBranch === null ? null : await ask(COMMANDS.commitAt(main, { name: `refs/heads/${workingBranch}` }));
-  const given = (await recordAt(runRecord, { run: under.run.run }, store, failsOnUnread)).flatMap(({ at, session: by, entry }) => (entry.kind === "override-given" ? [{ ...entry, at, session: by }] : []));
-  const uses = await valuesOf(given.map(({ direction }) => direction.call), (call) => valueAt(overrideUse, { "tool-call": call }, store, failsOnUnread));
-  return overrideStands.decide({ overrides: given.map((one) => ({ ...one, used: uses.get(one.direction.call) ?? null })), key, session, commit, isDryRun: false });
-}
-
-const OFFER = [overrideIsOffered] as const;
-/** Keeps what was refused, and gives the way to have it let through, which rests on that: the tool that asks for it shows what was kept. */
-async function keptAsRefused({ refusals, key }: Pick<Overridden, "key"> & { readonly refusals: readonly Refusal[] }, found: Found, working: Working): Promise<readonly AddedContext[]> {
-  const { session, toolCall, command, instructed } = found;
-  const run = await runIfKnown(found);
+  const noRoom = standing.override === null ? [] : await found.room();
+  if (noRoom.length > 0) return { ...QUIET, refusals: noRoom, context };
+  const { key, opened, standing: left } = await passedBy(refusals, standing, of, working);
+  if (opened.length > 0) return goesOn(found, { opened: opened.map(({ rule }) => rule), context }, working);
   // The answer shows them. Where that cannot be recorded they are told once more.
-  if (run !== null && instructed !== null) await markShown(instructed, { run: run.run.run, session, call: toolCall }, working);
-  const said = refusals.map((one) => wordingToKeep(one));
-  const kept = await addToSession(session, { kind: "refused", rules: refusals.map(({ rule }) => rule), key, action: maskCommand(command), said }, working, toolCall);
-  return consult(OFFER, { key: notKept(kept) === null ? key : null, hasRun: run !== null, isDryRun: false }, [], "never");
+  if (of.run !== null && found.instructed !== null) await markShown(found.instructed, { run: of.run.run.run, session: of.session, call: of.call }, working);
+  return { ...QUIET, refusals: left, context: [...context, ...(await keptAsRefused(refusals, key, of, working))] };
 }
 
 // ---- a command that goes on

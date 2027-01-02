@@ -2,6 +2,33 @@
 import type { Digest } from "../../core/text/digest.ts";
 import type { SecondOpinion } from "./types.ts";
 
+// ---- what a fresh agent is asked, and what it answers
+
+/** What is asked about, in the texts themselves: whoever answers is handed them and looks for none. */
+export type OpinionQuestion =
+  /** What the orchestrator decides by itself. */
+  | { readonly of: "call"; readonly decided: string; readonly cause: string; readonly belongs: string }
+  | {
+    readonly of: "design";
+    readonly design: string;
+    /** Null where the run has no page of its own for them, and then the design holds them. */
+    readonly requirements: string | null;
+    /** Null where all of it is asked about. */
+    readonly change: {
+      /** The lines in which it differs from the text the last answer was on. */
+      readonly changed: string;
+      /** The objection that answer left open. Null where it left none. */
+      readonly open: string | null;
+      /** The objections an earlier form was kept over, each with the reason. They are not to be raised again. */
+      readonly kept: readonly { readonly objection: string; readonly because: string }[];
+    } | null;
+  };
+export interface OpinionAnswer extends Pick<GivenOpinionOnAText, "result" | "reason"> {}
+/** Asks a fresh agent, and gives what it answered, or that it did not and why. */
+export type AskForOpinion = (question: OpinionQuestion) => Promise<OpinionAnswer>;
+
+// ---- what was given
+
 /** An opinion that was asked for and came back, and what was done with it. */
 export interface GivenOpinionOnAText extends Pick<SecondOpinion, "opinion" | "documents"> {
   readonly result: NonNullable<SecondOpinion["given"]>["result"];

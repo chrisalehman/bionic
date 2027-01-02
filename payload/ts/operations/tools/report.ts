@@ -29,7 +29,7 @@ import { runBegun } from "../../formats/claims/run-begun.ts";
 import { STEPS } from "../../formats/documents/head.ts";
 import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
 import { type Lack, lackSaid, type ReportWords, sheetSaid, standsSaid, statusLine } from "../../messages/tell/report.ts";
-import { localTime } from "../../system/clock.ts";
+import { localMoment } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
 import type { Store } from "../../system/store.ts";
 import { type Called, did, not, type Said, type ToolAnswer } from "../caller.ts";
@@ -42,9 +42,6 @@ import { factsOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
 import { otherSessionsOf } from "../sessions.ts";
 import { planUnderWay, stepFacts } from "../step-facts.ts";
-
-/** A moment as a person names it who was there on that day or a few days after. */
-export const inWords = (at: Timestamp): string => { const { day, weekday, time } = localTime(at); return `${weekday} ${day} at ${time}`; };
 
 export async function reportStatus({ line }: { readonly line: boolean }, called: Called): Promise<ToolAnswer> {
   const of = await runReportedOn(called);
@@ -122,7 +119,7 @@ export async function readReport({ recorded, session: id, now, store }: ToReport
   });
   return {
     stands, sheet, purpose: purposeIn(document),
-    words: { when: inWords, does: (task) => plan.tasks.get(task)?.does ?? null, opens: (theme) => (requirements === null ? null : openingOf(requirements, requirements.sections.find(({ title }) => title === theme))) },
+    words: { when: localMoment, does: (task) => plan.tasks.get(task)?.does ?? null, opens: (theme) => (requirements === null ? null : openingOf(requirements, requirements.sections.find(({ title }) => title === theme))) },
     needs: run.closed === null ? { step: facts.step, asked: conditions.length, lacks: consult(conditionRules, facts, [], "never"), faults } : null,
     uncounted: passesNotCounted(recorded, digestOf(under.configuration.bytes)),
     lacks: [

@@ -13,7 +13,7 @@ import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
 import { testRuns } from "../../payload/ts/formats/records/test-runs.ts";
-import { inWords } from "../../payload/ts/operations/tools/report.ts";
+import { localMoment } from "../../payload/ts/system/clock.ts";
 import { TABLE } from "../../payload/ts/tool-calls/table.ts";
 import { idOf, samplesOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
@@ -101,10 +101,10 @@ describe("a run at work", () => {
     expect(text).toContain(`The run ${RUN}, `);
     expect(told(text, "What it is for")).toEqual(["What it is for: A pond that holds its water."]);
     expect(told(text, "Step:")).toEqual(["Step: 4"]);
-    expect(told(text, "Tasks (")).toEqual(["Tasks (4):", `  - T1 · landed ${inWords(at(50))} · Dig the pond`, "  - T2 · at work · Plant the reeds", "  - T3 · not begun · Build the jetty", "  - T4 · not begun · Set the bench"]);
+    expect(told(text, "Tasks (")).toEqual(["Tasks (4):", `  - T1 · landed ${localMoment(at(50))} · Dig the pond`, "  - T2 · at work · Plant the reeds", "  - T3 · not begun · Build the jetty", "  - T4 · not begun · Set the bench"]);
     expect(told(text, "Tasks that may start now")).toEqual(["Tasks that may start now: T4"]);
     expect(told(text, "Tasks that wait")).toEqual(["Tasks that wait (1):", "  - T3 waits for T2"]);
-    expect(told(text, "Agents at work")).toEqual(["Agents at work (1):", `  - reeds · bionic:implementor · T2 · started ${inWords(at(20))}`]);
+    expect(told(text, "Agents at work")).toEqual(["Agents at work (1):", `  - reeds · bionic:implementor · T2 · started ${localMoment(at(20))}`]);
     expect(told(text, "Tasks waiting to land")).toEqual(["Tasks waiting to land, in their order: none"]);
     expect(told(text, "Criteria:")).toEqual(["Criteria: 0 of 2 shown. nothing shows AC-1, AC-2"]);
     expect(told(text, "What the reviews found")).toEqual(["What the reviews found that is open: none"]);
@@ -119,16 +119,16 @@ describe("a run at work", () => {
     keepInRun(one, at(52), [{ kind: "walk-recorded", criteria: ["AC-1"], environments: [], commit: headOf(one), passed: true, file: join(one.project, ".bionic/docs/record/walk.md") }]);
     const text = await statusOf(one);
     expect(told(text, "Steps (")).toContain("  - 4 · under way · 4 tasks");
-    expect(told(text, "Plan approved")[0]).toBe(`Plan approved: ${inWords(at(10))} — when the principal approved the plan first`);
-    expect(told(text, "Forecast:")[0]).toContain(`90 min, ends ${inWords(at(100))}, by the plan's own forecast`);
+    expect(told(text, "Plan approved")[0]).toBe(`Plan approved: ${localMoment(at(10))} — when the principal approved the plan first`);
+    expect(told(text, "Forecast:")[0]).toContain(`90 min, ends ${localMoment(at(100))}, by the plan's own forecast`);
     expect(told(text, "Landed:")[0]).toContain("1 task, 30 min");
     expect(told(text, "Work landed")[0]).toContain("33%");
     expect(told(text, "Left:")[0]).toContain("3 tasks, 60 min");
-    expect(told(text, "Last landing")[0]).toContain(inWords(at(50)));
+    expect(told(text, "Last landing")[0]).toContain(localMoment(at(50)));
     expect(told(text, "Time the landed tasks took")[0]).toContain("30 min for 1 task the plan gave 30 min");
     expect(told(text, "Longest line")[0]).toContain("T2, then T3: 50 min");
     expect(told(text, "Done by hand")[0]).toContain("1 — ");
-    expect(told(text, "Questions open to the principal (")).toEqual(["Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${inWords(at(50))}). It waits for the principal. It holds nothing back.`]);
+    expect(told(text, "Questions open to the principal (")).toEqual(["Questions open to the principal (1):", `  - “How deep is the pond to be?” (q1, put ${localMoment(at(50))}). It waits for the principal. It holds nothing back.`]);
     expect(told(text, "Goals of the plan")).toEqual(["Goals of the plan (1):", "  - Landing is fast, measured by median under 30 min: met, 10 min from ready to landed, the median of 1 landing"]);
     expect(told(text, "Sections of the requirements")).toEqual(["Sections of the requirements (1):", "  - It holds water: on course, 1 of 2 shown, open in REQ-1 · The pond stays full in summer."]);
     expect(told(text, "Time of a landing")[0]).toContain("10 min as the median");
@@ -197,23 +197,23 @@ test("every entry under the principal's name is told with its moment, how it was
   const entries = directedEntries();
   expect(entries.length).toBeGreaterThan(15);
   keepDirected(one, entries);
-  keepInRun(one, at(200), [{ kind: "approval-given", of: "plan", documents: [], commit: null, early: false, direction: { how: "waiting-reply", reply: idOf("reply", "never-shown"), said: "approve" } }]);
+  keepInRun(one, at(200), [{ kind: "approval-given", of: "plan", documents: [], commit: null, early: false, number: null, direction: { how: "waiting-reply", reply: idOf("reply", "never-shown"), said: "approve" } }]);
   const lines = told(await statusOf(one), "Recorded under the principal's name");
   // Beside these stand the direction to begin the run and the approval of its plan.
   expect(lines[0]).toBe(`Recorded under the principal's name (${entries.length + 3}):`);
   for (const [i, { kind }] of entries.entries()) {
-    const line = lines.find((each) => each.startsWith(`  - ${inWords(at(60 + i))}, by a yes at the permission prompt: `));
+    const line = lines.find((each) => each.startsWith(`  - ${localMoment(at(60 + i))}, by a yes at the permission prompt: `));
     expect([kind, line?.includes("Undone by ") === true || line?.includes("It counts for nothing, because ") === true]).toEqual([kind, true]);
   }
-  expect(lines.at(-1)).toBe(`  - ${inWords(at(200))}, by a reply that was waited for: approval of plan. It counts for nothing, because its question never stood whole in front of the principal.`);
+  expect(lines.at(-1)).toBe(`  - ${localMoment(at(200))}, by a reply that was waited for: approval of plan. It counts for nothing, because its question never stood whole in front of the principal.`);
 }, LIMIT);
 
 test("an approval in advance is told apart from the approval itself, and so are the ways each is taken back", async () => {
   const one = atWork();
-  const given = (of: string, early: boolean): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+  const given = (of: string, early: boolean): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, number: null, direction: PROMPT });
   const withdrawn = (of: string, early: boolean): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
   keepDirected(one, [given("deploy", true), given("design", false), withdrawn("deploy", true), withdrawn("design", false)]);
-  const how = (i: number): string => `  - ${inWords(at(60 + i))}, by a yes at the permission prompt: `;
+  const how = (i: number): string => `  - ${localMoment(at(60 + i))}, by a yes at the permission prompt: `;
   expect(told(await statusOf(one), "Recorded under the principal's name").slice(-4)).toEqual([
     `${how(0)}approval of deploy in advance. Undone by bionic's tool standing_withdraw.`,
     `${how(1)}approval of design. Undone by bionic's tool approval_record, with undo.`,
@@ -227,7 +227,7 @@ test("a task the principal took out of the landing queue and what was done by ha
   const byHand = (action: string, direction: typeof PROMPT | null): Entry => ({ kind: "manual-action", action, reason: "its agent is gone", direction });
   keepInRun(one, at(59), [{ kind: "task-ready", task: T("T2"), commit: headOf(one) }]);
   keepDirected(one, [byHand("land T1", null), byHand("land T2", PROMPT), { kind: "landing-returned", task: T("T2"), reason: "withdrawn", direction: PROMPT }]);
-  const how = (i: number): string => `  - ${inWords(at(60 + i))}, by a yes at the permission prompt: `;
+  const how = (i: number): string => `  - ${localMoment(at(60 + i))}, by a yes at the permission prompt: `;
   const lines = told(await statusOf(one), "Recorded under the principal's name");
   expect(lines.slice(-2)).toEqual([
     `${how(1)}land T2, by hand, because its agent is gone. Undone by nothing: what was done by hand is undone by hand.`,
@@ -275,7 +275,7 @@ describe("the full test run", () => {
     keepFullTestRun(one, 55, "failed");
     const after = await statusIn(claude);
     expect(told(after, "Full test run:")).toEqual(["Full test run: not due, for the head of the working branch has a result"]);
-    expect(told(after, "Last full test run")).toEqual([`Last full test run: it failed on the commit ${head}, ${inWords(at(55))}`]);
+    expect(told(after, "Last full test run")).toEqual([`Last full test run: it failed on the commit ${head}, ${localMoment(at(55))}`]);
     expect(after).not.toContain(SENTENCE);
   }, LIMIT);
 
@@ -290,7 +290,7 @@ describe("the full test run", () => {
     keepLines(one, [lineOf(at(56), { kind: "failure-shown", shellCall: idOf("tool-call", "toolu_false"), exitLine: "Exit code 1" })]);
     const after = await statusIn(claude);
     expect(after).not.toContain(SENTENCE);
-    expect(told(after, "Last full test run")).toEqual([`Last full test run: it passed on the commit ${headOf(one).slice(0, 12)}, ${inWords(at(55))}`]);
+    expect(told(after, "Last full test run")).toEqual([`Last full test run: it passed on the commit ${headOf(one).slice(0, 12)}, ${localMoment(at(55))}`]);
     expect(told(after, "Full test run:")).toEqual(["Full test run: not due, for the head of the working branch has a result"]);
   }, LIMIT);
 
@@ -328,7 +328,7 @@ describe("the run a report is of", () => {
     keepInRun(one, at(70), [{ kind: "run-closed", how: "finished", reason: null }]);
     await using claude = claudeIn(one, ALONE);
     const text = await statusIn(claude);
-    expect(told(text, "Expected end")[0]).toContain(`it ended ${inWords(at(70))}`);
+    expect(told(text, "Expected end")[0]).toContain(`it ended ${localMoment(at(70))}`);
     expect(told(text, "Time since the approval")[0]).toContain("60 min");
     expect(text).not.toMatch(/is the next, and it lacks|could be taken now/);
   }, LIMIT);

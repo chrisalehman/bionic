@@ -64,11 +64,11 @@ test("where the record cannot be read no number is given, for the highest one is
 });
 
 test("a name that is given away outside the run's record is given to nothing else", async () => {
-  const where = holding({ kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: ["a", "b"], recommended: null });
+  const where = holding({ kind: "decision-put", decision: idOf("decision", "D2"), question: "Which?", options: ["a", "b"], recommended: null, whole: null });
   const store = await storeOf(where);
   const put = (elsewhere: readonly string[]) => addNumbered({
     kind: "decision", letter: "D", next: (used) => numberAfter("D", used), named: (entry) => (entry.kind === "decision-put" ? entry.decision : null), elsewhere: elsewhere.map((name) => idOf("decision", name)),
-    entry: (decision) => ({ kind: "decision-put", decision, question: "And?", options: ["a", "b"], recommended: null }),
+    entry: (decision) => ({ kind: "decision-put", decision, question: "And?", options: ["a", "b"], recommended: null, whole: null }),
   }, RUN, calledAs(`toolu_${String(elsewhere.length)}`, "s-1", store));
   expect([await put([]), await put(["D7"])]).toEqual([{ ok: true, value: idOf("decision", "D3") }, { ok: true, value: idOf("decision", "D8") }]);
 });

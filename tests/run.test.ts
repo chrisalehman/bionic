@@ -23,26 +23,26 @@ const stateFrom = (entries: readonly RunEntry[]): RunState => stateOf({ run: idO
 
 /**
  * What an entry is about: two entries about the same thing keep their order, and two about nothing in common may stand either way. The
- * tasks that are ready wait in the order of their entries, so those keep theirs across all tasks. A kind with no subject here does not
- * compile.
+ * tasks that are ready wait in the order of their entries, so those keep theirs across all tasks. What the principal gives in advance has
+ * its numbers from one row, so the kinds of it share a subject. A kind with no subject here does not compile.
  */
 const SUBJECT: { readonly [One in Kind]: readonly string[] } = {
   "orchestrator-named": ["orchestrator"], "step-taken": ["step"],
   "setting-chosen": ["settings"], "setting-withdrawn": ["settings"],
   "reply-awaited": ["replies"], "reply-shown": ["replies"],
-  "approval-given": ["approvals"], "approval-withdrawn": ["approvals"],
-  "decision-put": ["decisions"], "decision-ruled": ["decisions"],
-  "standing-ruling-given": ["rulings"], "standing-ruling-withdrawn": ["rulings"],
+  "approval-given": ["approvals", "in-advance"], "approval-withdrawn": ["approvals"],
+  "decision-put": ["decisions", "approvals"], "decision-ruled": ["decisions"],
+  "standing-ruling-given": ["rulings", "in-advance"], "standing-ruling-withdrawn": ["rulings"],
   "waiver-given": ["waivers"], "halt-given": ["halt"], "halt-ended": ["halt"],
   "instruction-given": ["instructions"], "instruction-shown": ["instructions"], "instruction-ended": ["instructions"],
   "override-given": ["overrides"], "action-permitted": ["permitted"], "allowance-raised": ["allowances"], "criterion-test-changed": ["criteria"],
-  "standing-permission-given": ["permissions"], "standing-permission-withdrawn": ["permissions"],
+  "standing-permission-given": ["permissions", "in-advance"], "standing-permission-withdrawn": ["permissions"],
   "open-question-asked": ["questions"], "open-question-closed": ["questions"],
   "plan-changed": ["plan"],
   "task-started": [], "task-dropped": [], "task-ready": ["ready"], "landing-prepared": [], "landed": [], "landing-returned": [],
   "evidence-recorded": ["evidence"], "walk-recorded": ["walks"], "review-recorded": ["reviews"], "finding-recorded": ["findings"], "cause-resolved": ["resolutions"],
   "cause-linked": ["links"], "cause-sentence-given": ["sentences"], "diagnosis-recorded": ["diagnoses"],
-  "opinion-asked": ["opinions"], "opinion-given": ["opinions"],
+  "opinion-asked": ["opinions"], "opinion-given": ["opinions"], "opinion-kept": ["opinions"],
   "manual-action": ["told", "unadmitted"], "commit-not-admitted": ["unadmitted"], "entry-corrected": ["told"], "context-used": ["told"], "document-rendered": ["told"],
   "pending-action-told": ["pending"], "pending-action-acknowledged": ["acknowledged"], "notification-sent": ["notifications"], "handoff-written": ["handoffs"],
   "close-out-part-done": ["parts"], "close-out-call-ended": ["calls"], "run-closed": ["closed"], "run-opened-again": ["closed"],
@@ -88,8 +88,9 @@ function madeEntry(pick: Draws["pick"], below: Draws["below"]): Entry {
     { kind: "task-started", task, worktree: null }, { kind: "task-ready", task, commit }, { kind: "landing-prepared", task, commit, base: commit, how: "by-hand" },
     { kind: "landed", task, commit, how: "queue" }, { kind: "landing-returned", task, reason: "red", direction: pick([null, direction]) }, { kind: "task-dropped", task, reason: "not wanted", direction: pick([null, direction]) },
     { kind: "reply-awaited", reply, turn: below(9), digest: idOf("digest", "d".repeat(64)), replies: ["yes"], sentence: "Is it?", replyLine: "Reply: yes" }, { kind: "reply-shown", reply },
-    { kind: "decision-put", decision, question: pick(["a?", "b?"]), options: [], recommended: null }, { kind: "decision-ruled", decision, ruling: pick(["a", "b"]), direction: pick([null, direction]) },
-    { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
+    { kind: "decision-put", decision, question: pick(["a?", "b?"]), options: [], recommended: null, whole: null }, { kind: "decision-ruled", decision, ruling: pick(["a", "b"]), settled: null, direction: pick([null, direction]) },
+    { kind: "approval-given", of: pick(["plan", "release"]), documents: [], commit: null, early: below(2) === 0, number: pick([null, idOf("early-approval", "standing-1")]), direction }, { kind: "approval-withdrawn", of: "plan", early: below(2) === 0, direction },
+    { kind: "standing-ruling-given", ruling: idOf("ruling", "standing-1"), words: pick(["a", "b"]), direction }, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "standing-1"), direction },
     { kind: "halt-given", words: pick(["stop", "stop all"]), direction }, { kind: "halt-ended", direction }, { kind: "step-taken", step: below(12) },
     { kind: "instruction-given", instruction, words: "do it", task: null, agent: null, own: null, direction: pick([null, yes]) }, { kind: "instruction-shown", instruction, agent: idOf("agent", "a1") }, { kind: "instruction-ended", instruction, how: pick(["withdrawn", "settled"]), home: null, direction: pick([null, yes]) },
     { kind: "run-closed", how: "abandoned", reason: null }, { kind: "run-opened-again" },
@@ -101,7 +102,7 @@ function at(second: number): RunEntry["at"] {
   if (!moment.ok) throw new Error("no moment");
   return moment.value;
 }
-const made = some(35, 60, (pick, below): readonly RunEntry[] => Array.from({ length: 40 }, (_, i) => ({ at: at(i), core, session, call: null, override: null, entry: madeEntry(pick, below) })));
+const made = some(35, 160, (pick, below): readonly RunEntry[] => Array.from({ length: 40 }, (_, i) => ({ at: at(i), core, session, call: null, override: null, entry: madeEntry(pick, below) })));
 /** A task whose landing was given back, and nothing after it. By chance alone a made record may end none so. */
 const returned = ((task, commit): readonly RunEntry[] => [
   ...(made[0] ?? []),

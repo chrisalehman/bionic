@@ -247,7 +247,7 @@ async function gathered({ session: id, ...call }: StartAsked, { session, where, 
   };
 
   const writes = !isReadOnly(start.agentType);
-  const approvals = run === null || plan === null ? [] : await approvalsOf(run, plan.header);
+  const approvals = run === null || plan === null ? [] : await approvalsOf(run, plan);
   const followed = run === null || plan === null ? null : await followedBranchOf(run, plan, agentsIn(asked));
   const runs = followed?.runs ?? null;
   const takesOne = agent === null && isInAPlace(start.agentType, task) && runs !== null && noStartWhileAFullTestRunIsDue.decide(runs) === null;
@@ -517,7 +517,7 @@ interface ToInstruct extends Omit<Reached, "askedAt"> {
  */
 async function instructed({ session: { session }, run: { run }, entry, toolCall: call, words, isAtWork }: ToInstruct, working: Working): Promise<readonly DeclaredMessage[]> {
   const { task, joined: { agent } } = entry;
-  const given = await giveInstruction({ words: maskCommand(words), task, agent, direction: null, own: null }, run, { ...working, call, caller: { session, agent: null, run } });
+  const given = await giveInstruction({ words: maskCommand(words), task, agent, direction: null, own: null }, run, { ...working, call, caller: { session } });
   if (!given.ok) return [{ message: "message-not-recorded", facts: { agent: agentName(entry), fault: given.error } }];
   if (isAtWork) return [];
   // Where its record cannot be read again the agent is told the message twice, which loses nothing.

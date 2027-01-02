@@ -43,6 +43,15 @@ export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Giv
   throw new Error(`no answer of git in ${command.folder}: ${answer.error.why}`);
 }
 
+/** Where a branch of this repository stands. Null where none is named, and where it has no commit. It fails where git does not say. */
+export const headOfBranch = async (main: string, branch: string | null): Promise<Result<Commit | null, NotAnswered>> =>
+  (branch === null ? succeeded(null) : askInTime(COMMANDS.commitAt(main, { name: `refs/heads/${branch}` })));
+/** The same for whoever goes on alike where git does not say: that is null too. */
+export async function headWhereKnown(main: string, branch: string | null): Promise<Commit | null> {
+  const head = await headOfBranch(main, branch);
+  return head.ok ? head.value : null;
+}
+
 interface Integration {
   readonly branch: string;
   /**
