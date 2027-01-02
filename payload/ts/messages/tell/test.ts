@@ -1,14 +1,12 @@
 // What the tools on the full test run say, beside what a rule says.
 import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
-import type { HeadState } from "../../domain/evidence/test-runs.ts";
-import type { TestRunEvidence } from "../../domain/evidence/types.ts";
+import type { HeadState, ShowsNothing } from "../../domain/evidence/test-runs.ts";
 import type { TimedResult } from "../../domain/landing/timed-tests.ts";
 import type { FullTestRunDue } from "../../domain/landing/types.ts";
 import { NOT_TIMED } from "../rules/landing.ts";
 import type { Wordings } from "../wording.ts";
 
-type NothingShown = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];
 export type Facts = {
   readonly "regression-of-closed-run": { readonly run: string };
   /** A commit that is not known, or that there is none of, is empty. */
@@ -28,7 +26,7 @@ export type Facts = {
     readonly landed: number;
   };
   /** Why the newest run of those tests is evidence of nothing. */
-  readonly "test-run-shows-nothing": { readonly of: "full" | "timed"; readonly why: NothingShown };
+  readonly "test-run-shows-nothing": { readonly of: "full" | "timed"; readonly why: ShowsNothing };
   readonly "timed-tests-stand": Parameters<(typeof NOT_TIMED)[keyof typeof NOT_TIMED]>[0];
   /** What was read of the timed tests and recorded. `limits`: those that were missed, or that stand. */
   readonly "timed-tests-read": { readonly commit: string; readonly result: TimedResult; readonly limits: readonly string[]; readonly file: string };
@@ -54,7 +52,7 @@ const DUE: { readonly [Is in Facts["regression-status"]["due"]]: (facts: Facts["
   "later": ({ count, landed }) => `None is due yet${count === 0 ? "" : `: the plan has one after every ${counted(count, "landing")}, and ${landed} landed since the last`}`,
   "not-known": () => "Whether one is due is not known, because git did not say what is on the branch",
 };
-const NOTHING: { readonly [Why in NothingShown]: string } = {
+const NOTHING: { readonly [Why in ShowsNothing]: string } = {
   "not-reported": "what it came to was not reported, as of a run in the background. Type it again, in the foreground",
   "state-not-read": "git could not say what the folder held while it ran. Type it again",
   "uncommitted-change": "the folder held a change that was not committed. Type it again in a worktree that holds none",

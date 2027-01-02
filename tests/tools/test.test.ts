@@ -10,6 +10,7 @@ import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { short } from "../../payload/ts/core/text/commit.ts";
 import { write } from "../../payload/ts/formats/format.ts";
 import { testRuns, type TestRunEntry } from "../../payload/ts/formats/records/test-runs.ts";
+import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { idOf } from "../formats/samples.ts";
@@ -19,7 +20,7 @@ import { type Entry, headOf, heardOf, open, type Setting, testEntries, worldOf }
 import { git } from "../support/host.ts";
 import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { committed, keepInRun, planAt, put, runEntriesOf } from "../support/run-on-disk.ts";
+import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
 import { answer, done, expectOnlyTheOrchestrator, message, not, ruled } from "../support/tool-answers.ts";
 import { ALONE, inSession, twoRuns } from "../support/two-runs.ts";
 
@@ -61,12 +62,14 @@ interface Ends {
   readonly prints?: string;
   /** What befalls the project between the end of the command and the report of it. */
   readonly meanwhile?: () => void;
+  /** The folder holds a change that is not committed once it ended. */
+  readonly leavesAChange?: true;
   /** Nothing is reported of it. */
   readonly goesOn?: true;
 }
 let calls = 0;
 /** Has the command typed on the main thread, judged, run by a shell, and reported as the harness would. */
-async function typed(claude: ClaudeCode, one: World, command: string, { passed, prints = "", meanwhile, goesOn }: Ends): Promise<void> {
+async function typed(claude: ClaudeCode, one: World, command: string, { passed, prints = "", meanwhile, leavesAChange, goesOn }: Ends): Promise<void> {
   calls += 1;
   const call = `toolu_run_${calls}`;
   const heard = await heardOf(claude, one, command, {}, { call });
@@ -78,7 +81,7 @@ async function typed(claude: ClaudeCode, one: World, command: string, { passed, 
   const intended = testEntries(one, MAIN).find((entry) => String(entry.call) === call)?.entry;
   expect(intended).toMatchObject({ kind: "test-run-intended", command });
   if (goesOn === true) return;
-  const entry: TestRunEntry["entry"] = { kind: "test-run-reported", report: passed ? { as: "passed" } : { as: "failed", exitLine: "Exit code 1" }, ran: maskCommand({ raw: command }), state: { commit: headOf(one.project), clean: true } };
+  const entry: TestRunEntry["entry"] = { kind: "test-run-reported", report: passed ? { as: "passed" } : { as: "failed", exitLine: "Exit code 1" }, ran: maskCommand({ raw: command }), state: { commit: headOf(one.project), clean: leavesAChange !== true } };
   appendFileSync(keptAt(one, testRuns.place, { worktree: MAIN }), `\n${write(testRuns, { at: clock.now(), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", call), override: null, entry })}`);
 }
 /** The session is in a turn from now on, and a run that it begins goes on in it. */
@@ -175,6 +178,27 @@ describe("test regression-status", () => {
     inATurn(running);
     await typed(third, running, RUNNER, { passed: true, goesOn: true });
     expect(await regressionStatus(third)).toEqual(done(status(running, { due: "under-way" })));
+    await using another = inSession(running, ALONE);
+    expect(await answer(another, "test_regression-status", { run: RUN })).toEqual(done(status(running, { due: "under-way" })));
+  }, LIMIT);
+  test("names no command while the agents of another session cannot be read, since one may be at work", async () => {
+    const one = project();
+    keepLines(one, [lineOf(at(2), { kind: "turn-started", turn: 1 })], ALONE);
+    await using claude = open(one);
+    expect(await regressionStatus(claude)).toEqual(done(status(one, {}), told(one, "full", RUNNER)));
+    chmodSync(keptAt(one, sessionRecord.place, { session: ALONE }), 0);
+    const [words, failed] = await regressionStatus(claude);
+    expect([failed, words.startsWith(status(one, {})), words.includes(told(one, "full", RUNNER))]).toEqual([false, true, false]);
+    expect(words).toContain(ruled("full-test-run-waits-for-work-under-way", { commit: headOf(one.project), atWork: [], ended: [], isRead: false }));
+  }, LIMIT);
+  test("says why a run of the timed tests counts for nothing, and names the same command again", async () => {
+    const one = project();
+    await using claude = open(one);
+    await typed(claude, one, RUNNER, { passed: true });
+    await typed(claude, one, firstOf(one), { passed: true, prints: ok(["start"]), leavesAChange: true });
+    expect(await regressionStatus(claude)).toEqual(done(
+      passedHere(one), stands(one, "first"), message("test-run-shows-nothing", { of: "timed", why: "uncommitted-change" }), told(one, "first", firstOf(one)),
+    ));
   }, LIMIT);
   test("is answered to anyone about a run they name, a closed one too, and is refused one that is none or cannot be read", async () => {
     const { where } = twoRuns();

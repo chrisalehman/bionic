@@ -13,8 +13,8 @@ import type { AtPath } from "../domain/agents/delivery.ts";
 import { isOpen } from "../domain/agents/entries.ts";
 import type { AgentEntry, SessionState } from "../domain/agents/types.ts";
 import { questionNow } from "../domain/evidence/reviews.ts";
-import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type NamedTestRun, type SaidOfHead, shownFailure, testRunEvidence, testRunsOf } from "../domain/evidence/test-runs.ts";
-import type { TestRun, TestRunEvidence } from "../domain/evidence/types.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type NamedTestRun, newestShowsNothing, type SaidOfHead, shownFailure, type ShowsNothing, testRunsOf } from "../domain/evidence/test-runs.ts";
+import type { TestRun } from "../domain/evidence/types.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
 import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/shell-command/kinds.ts";
@@ -187,15 +187,6 @@ export interface FullTestRuns {
 /** Whether a run was begun in the turn the session is in and was not reported. One goes on only as long as its turn does. */
 const isUnderWay = ({ session, turnBeganAt }: Pick<RunUnderWay, "session" | "turnBeganAt">, one: TestRun): boolean =>
   session.turn !== null && one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt;
-/** Why the newest of these runs is evidence of nothing. Null where it shows something, or none was made. */
-export type ShowsNothing = Extract<TestRunEvidence, { readonly shows: "nothing" }>["why"];
-function whyNothing({ configuration, made }: MadeRuns): ShowsNothing | null {
-  const last = made.at(-1);
-  if (last === undefined) return null;
-  if (last.run.intended.configuration !== configuration) return "other-configuration";
-  const showed = testRunEvidence(last.run, last.shown);
-  return showed.shows === "nothing" ? showed.why : null;
-}
 export async function fullTestRunsIn(under: RunUnderWay, command: string | null, since: SeenBranch["since"]): Promise<FullTestRuns> {
   const { run } = under;
   if (command === null) return { said: [], underWay: false, nothing: null };
@@ -209,7 +200,7 @@ export async function fullTestRunsIn(under: RunUnderWay, command: string | null,
   ];
   return {
     said: said.toSorted((one, other) => secondsBetween(other.at, one.at)),
-    underWay: made.some((one) => isUnderWay(under, one.run)), nothing: whyNothing(ofCommand),
+    underWay: made.some((one) => isUnderWay(under, one.run)), nothing: newestShowsNothing(ofCommand, made),
   };
 }
 
@@ -272,5 +263,5 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
     run, project: begun.project, header, head, state: headState(said), isQuiet: isBuilding(followed) && !followed.buildIsOpen && begunTasks.length === 0,
     configuration: every.configuration, made, underWay: made.findLast((one) => isUnderWay(under, one.run)) ?? null, commandAt: (commit) => commandOf(begun.project, commit, configuration.values),
   });
-  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: whyNothing({ ...every, made }) }, begunTasks };
+  return { atStart, order, followed, runs: { due: fullTestRunIsDue.decide(followed), timed }, timedRun: reported, nothing: { full: nothing, timed: newestShowsNothing(every, made) }, begunTasks };
 }
