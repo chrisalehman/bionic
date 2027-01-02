@@ -10,6 +10,7 @@ import { conditionsOf, type FactsOfAStep } from "../payload/ts/domain/steps/cond
 import { write } from "../payload/ts/formats/format.ts";
 import type { RunEntry } from "../payload/ts/formats/records/run-record.ts";
 import { type TestRunEntry, testRuns } from "../payload/ts/formats/records/test-runs.ts";
+import { worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
 import { runUnderWay } from "../payload/ts/operations/run-read.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { type AskedFacts, stepFacts } from "../payload/ts/operations/step-facts.ts";
@@ -165,6 +166,12 @@ describe("RECORD", () => {
     expect((await factsOf(one)).standing).toEqual([]);
     const path = keepWorktree(one, "w1", null, at(2));
     expect((await factsOf(one)).standing).toEqual([{ worktree: "w1", kind: "build" }]);
+    const record = keptAt(one, worktreeOwner.place, { worktree: "w1" });
+    const own = readFileSync(record, "utf8");
+    put(record, own.replaceAll(`"${RUN}"`, '"another"'));
+    expect((await factsOf(one)).standing).toEqual([]);
+    put(record, own);
+    expect((await factsOf(one)).standing).toHaveLength(1);
     git(one.project, "worktree", "remove", path);
     expect((await factsOf(one)).standing).toEqual([]);
   }, LIMIT);
@@ -226,6 +233,27 @@ describe("CRITERIA", () => {
     expect(await states()).toEqual(["passed", "shown", "not-shown", "not-shown"]);
     committed(one.project, { "a.ts": "1" });
     expect(await states()).toEqual(["changed-since", "not-shown", "not-shown", "not-shown"]);
+  }, LIMIT);
+  test("a full test run counts for the configuration it was made with, and for the branch its commit is on", async () => {
+    const one = atWork();
+    keepTestRun(one, head(one), 5, "passed");
+    expect((await factsOf(one)).state.is).toBe("passed");
+    put(join(one.project, ".bionic/config.yaml"), `regression-command: ${TESTS}\n# with another word in it\n`);
+    expect((await factsOf(one)).state.is).toBe("never-run");
+    git(one.project, "checkout", "-q", "-b", "side");
+    const beside = committed(one.project, { "a.ts": "1" });
+    git(one.project, "checkout", "-q", "main");
+    keepTestRun(one, beside, 6, "passed");
+    expect((await factsOf(one)).state.is).toBe("run-elsewhere");
+  }, LIMIT);
+  test("a criterion that several tasks show is due once all of them are over, at the step of the last", async () => {
+    const one = atWork({ criteria: [shows("AC-1", "live", "-", "T1, T2")] });
+    const due = async () => criterion(await factsOf(one), "AC-1").isDue;
+    expect(await due()).toBe(false);
+    keepInRun(one, at(2), [landed(one, "T1")]);
+    expect(await due()).toBe(false);
+    keepInRun(one, at(3), [landed(one, "T2")]);
+    expect(await due()).toBe(true);
   }, LIMIT);
   test("a criterion is due once its task is over, and the file that shows it is looked for", async () => {
     const one = atWork({ criteria: [shows("AC-1", "measure", "-", "T2"), shows("AC-2", "live", "-", "9")] });

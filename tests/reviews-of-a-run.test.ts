@@ -42,7 +42,7 @@ function commit(name: string, text: string): Commit {
 const head = (): Commit => idOf("commit", git(main, "rev-parse", "HEAD"));
 const NONE = idOf("commit", "0".repeat(40));
 /** Each is made before the first test. */
-const at = { base: NONE, first: NONE, fix: NONE, prose: NONE, merge: NONE, written: NONE };
+const at = { base: NONE, first: NONE, fix: NONE, prose: NONE, merge: NONE, written: NONE, beside: NONE };
 beforeAll(() => {
   main = codeHost().clone;
   put(".gitignore", ".bionic/\n");
@@ -65,6 +65,11 @@ beforeAll(() => {
   git(main, "add", "c.ts");
   git(main, "commit", "-q", "-m", "a merge somebody wrote in");
   at.written = head();
+  git(main, "checkout", "-q", "-b", "side");
+  commit("d.ts", "of another branch\n");
+  git(main, "checkout", "-q", "work");
+  git(main, "merge", "-q", "--no-ff", "-m", "another branch", "side");
+  at.beside = head();
 });
 
 /** What was committed since the base, up to a commit. */
@@ -186,10 +191,12 @@ describe("where a question stands", () => {
 describe("what needs no reading", () => {
   const upTo = (to: Commit, question: ReviewQuestion = "evidence"): Entry => page(`to-${question}.md`, reading(at.base, to, question, "pass"), question, to, "pass");
 
-  test("git's own merge of the integration branch needs none, and one that somebody wrote in does", async () => {
+  test("git's own merge of the integration branch needs none, and one that somebody wrote in or of another branch does", async () => {
     expect(await where([upTo(at.fix)], { branch: await since("merge") })).toBe("covered");
     expect(await where([upTo(at.fix)], { branch: await since("written") })).toBe("not covered, owes a reading");
     expect(await where([upTo(at.merge)], { branch: await since("written") })).toBe("not covered, owes a reading");
+    expect(await where([upTo(at.written)], { branch: await since("written") })).toBe("covered");
+    expect(await where([upTo(at.written)], { branch: await since("beside") })).toBe("not covered, owes a reading");
   }, LIMIT);
 
   test("documents of the release need none once the release check passed at them or later", async () => {
@@ -217,6 +224,16 @@ describe("what needs no reading", () => {
     expect(await where([...decided(PROMPT), upTo(at.first), landed(at.fix)], { plan })).toBe("not covered, owes a reading");
   }, LIMIT);
 });
+
+// ---- what was recorded of a reading
+
+test("a reading has the result and the findings that were recorded of it, whatever its page or another reading says", async () => {
+  const one = page("one.md", reading(at.base, at.first, "evidence", "pass"), "evidence", at.first, "flag");
+  const two = page("two.md", reading(at.first, at.fix, "evidence", "pass"), "evidence", at.fix, "pass");
+  const found = (review: Entry & { kind: "review-recorded" }, title: string): Entry => ({ kind: "finding-recorded", review: review.digest, finding: 1, cause: 1, severity: "S2", reach: "on", title });
+  const read = readings((await reviewed([one, two, found(one, "of the first"), found(two, "of the second")])).evidence);
+  expect(read.map(({ result, findings }) => [result, ...findings.map(({ title }) => title)])).toEqual([["flag", "of the first"], ["pass", "of the second"]]);
+}, LIMIT);
 
 // ---- what was recorded of a cause
 

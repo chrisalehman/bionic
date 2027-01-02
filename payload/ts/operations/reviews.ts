@@ -142,7 +142,7 @@ async function versionsOf(file: string, entries: readonly Recorded[]): Promise<R
   const contents = await readBytes(file);
   const own = entries.map(({ digest }): readonly ReadingLines[] | null => {
     const page = readReviewPage(contents, digest);
-    return page.ok && page.value.found && page.value.value.length > 0 ? page.value.value : null;
+    return page.ok && page.value.found ? page.value.value : null;
   });
   return new Map(entries.map((entry, at) => {
     const later = own.slice(at).find((lines) => lines !== null) ?? null;
