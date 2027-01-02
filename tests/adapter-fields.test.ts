@@ -53,7 +53,7 @@ describe("FIELDS", () => {
       "agent-start-review-pages": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
       "turn-end": { session: SESSION, folder: "/work", transcript: "/home/p/.claude/projects/-work/5f6c.jsonl", heldBefore: false, lastMessage: { raw: "OSPREY-7" }, stillRunning: [] },
       "agent-turn-end": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor", heldBefore: false },
-      "prompt-submitted": { session: SESSION, folder: "/work", prompt: { raw: "approve plan" } },
+      "prompt-submitted": { session: SESSION, agent: null, folder: "/work", prompt: { raw: "approve plan" } },
       "command-page-expanded": { session: SESSION, folder: "/work", commandPage: { name: "bionic:setup", arguments: { raw: "here" } } },
       "permission-request": { ...core, permission: "asked", scratch: null, requested: { of: "bionic-tool", call: { tool: "report_status", arguments: { run: "wave-1" } } } },
       "session-start-again": { session: SESSION, folder: "/work", startedAgainAfter: "compaction" },

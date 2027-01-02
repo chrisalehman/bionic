@@ -98,6 +98,18 @@ const typed = (text: string, more: Partial<PromptInRun> = {}, prompt: Partial<Su
   orchestrator: HERE, endedTurn: 4, waiting: [OPTIONS], otherQuestions: 0, pages: ["/bionic:resume"], ...more,
 });
 
+describe(on.personSitsAtTheProcess.name, () => {
+  tried.add(on.personSitsAtTheProcess.name);
+  const sits = (startedAs: string | null, attended: string | null = null, isInsideAnother = false): boolean => on.personSitsAtTheProcess.decide({ startedAs, attended, isInsideAnother });
+  test("a person sits at a process that an entry they use started, whether or not it says so itself", () => {
+    expect([sits("cli"), sits("cli", "1"), sits("t3-code"), sits("claude-desktop", "1")]).toEqual([true, true, true, true]);
+  });
+  test("nobody does where a program started it, where it says so, and where nothing says how it was started", () => {
+    expect([sits("sdk-cli"), sits("sdk-ts", "1"), sits("sdk-py"), sits("cli", "0"), sits(null), sits(null, "1")]).toEqual(Array(6).fill(false));
+  });
+  test("nobody does where it was started from inside another session, whose names it then has", () => expect(sits("t3-code", "1", true)).toBe(false));
+});
+
 describe("prompt-is-read-as-a-reply", () => {
   tried.add("prompt-is-read-as-a-reply");
   const decide = on.promptIsReadAsAReply.decide;
@@ -715,6 +727,6 @@ describe("the rules of this part", () => {
   });
   test("each rule is named by a place, but those the shell has no place for", () => {
     const carried = new Set(all.map(({ carriedBy }) => carriedBy));
-    expect(mine.map(({ name }) => name).filter((name) => !carried.has(name))).toEqual(["reply-is-shown", "prompt-is-read-as-a-reply", "reply-to-a-question-not-shown", "decision-waits-for-a-typed-reply"]);
+    expect(mine.map(({ name }) => name).filter((name) => !carried.has(name))).toEqual(["reply-is-shown", "person-sits-at-the-process", "prompt-is-read-as-a-reply", "reply-to-a-question-not-shown", "decision-waits-for-a-typed-reply"]);
   });
 });

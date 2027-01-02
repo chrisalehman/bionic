@@ -35,6 +35,18 @@ export function wasShown({ lastMessage, sentence, replyLine }: ShownText): boole
 
 // ---- whether a prompt is a reply
 
+/** What Claude Code's process says of how it was started, each as it was written and null where it says nothing. */
+export interface StartOfProcess {
+  /** The entry it was started by, such as `cli`. */
+  readonly startedAs: string | null;
+  readonly attended: string | null;
+  /** It was started from a shell of another session, and may then have that session's answers to the other two. */
+  readonly isInsideAnother: boolean;
+}
+/** Each entry a program starts it by begins with `sdk`. Where anything speaks against a person, or nothing for one, there is none: a question is then asked at the prompt of a call. */
+export const isAttendedBy = ({ startedAs, attended, isInsideAnother }: StartOfProcess): boolean =>
+  startedAs !== null && !startedAs.startsWith("sdk") && attended !== "0" && !isInsideAnother;
+
 export interface SubmittedPrompt {
   readonly text: string;
   readonly session: SessionId;

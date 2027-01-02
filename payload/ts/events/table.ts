@@ -30,7 +30,7 @@ export const TABLE = {
   "agent-start-review-pages": { row: "H9", on: "agent-started", limitSeconds: 10, closed: false, fields: ["session", "agent", "agentType", "folder"] },
   "turn-end": { row: "H13", on: "turn-end", limitSeconds: 10, closed: false, fields: ["session", "folder", "transcript", "heldBefore", "lastMessage", "stillRunning"] },
   "agent-turn-end": { row: "H15", on: "agent-turn-end", limitSeconds: 10, closed: false, fields: ["session", "agent", "agentType", "folder", "heldBefore"] },
-  "prompt-submitted": { row: "H18", on: "prompt", limitSeconds: 10, closed: false, fields: ["session", "folder", "prompt"] },
+  "prompt-submitted": { row: "H18", on: "prompt", limitSeconds: 10, closed: false, fields: ["session", "agent", "folder", "prompt"] },
   "command-page-expanded": { row: "H19", on: "command-page", limitSeconds: 10, closed: true, fields: ["session", "folder", "commandPage"] },
   // Open on purpose: with the core down, the harness's own question to the principal still stands.
   "permission-request": { row: "H20", on: "permission-request", limitSeconds: 10, closed: false, fields: ["session", "agent", "folder", "permission", "scratch", "requested"] },
