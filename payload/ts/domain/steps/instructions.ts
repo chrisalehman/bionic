@@ -1,5 +1,6 @@
 // Which instructions of the run an agent has yet to be shown.
-import type { AgentId, TaskId } from "../../core/ids.ts";
+import type { AgentId, Id, TaskId, ToolCallId } from "../../core/ids.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
 import { bindsTask } from "../agents/instructions.ts";
 import type { Instruction } from "../run/types.ts";
 
@@ -9,3 +10,13 @@ import type { Instruction } from "../run/types.ts";
  */
 export const unreadInstructions = (instructions: readonly Instruction[], task: TaskId | null, agent: AgentId): readonly Instruction[] =>
   instructions.filter((one) => bindsTask(one, task) && !one.shownTo.has(agent));
+
+/**
+ * The instructions another call tells an agent, of those the record of the run says it was shown. Calls of one agent may end at one moment,
+ * and each has then recorded the same instruction: the call whose entry stands first tells it.
+ */
+export function toldByAnother(entries: readonly RunEntry[], { agent, call }: { readonly agent: AgentId; readonly call: ToolCallId }): ReadonlySet<Id<"instruction">> {
+  const first = new Map<Id<"instruction">, ToolCallId | null>();
+  for (const { entry, call: by } of entries) if (entry.kind === "instruction-shown" && entry.agent === agent && !first.has(entry.instruction)) first.set(entry.instruction, by);
+  return new Set([...first].filter(([, by]) => by !== call).map(([instruction]) => instruction));
+}
