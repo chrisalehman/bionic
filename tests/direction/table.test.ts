@@ -58,6 +58,7 @@ const SUITE = "tests/pond.test.ts";
  * would refuse, and then this page would see no question.
  */
 const ALLOWED: Readonly<Partial<Record<ToolName, (given: Arguments) => Arguments>>> = {
+  agent_rule: (given) => ({ ...given, agent: "implementor" }),
   approval_record: (given) => ({ ...given, name: given["undo"] === true ? "freeze" : "deploy-window" }),
   override_request: () => ({ key: shortNameOf(REFUSED) }),
   approval_raise: (given) => ({ ...given, allowance: "live-spend", to: 90 }),

@@ -1,13 +1,12 @@
 // The full test run and the timed tests of a run, for every tool that says what is to be typed next: where the working branch stands now, who
 // is at work on it, and the command, or what that waits for.
 import { consult } from "../core/consult.ts";
-import { agentsHeld } from "../domain/agents/entries.ts";
 import type { AgentEntry } from "../domain/agents/types.ts";
 import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay } from "../domain/landing/full-test-runs.ts";
 import type { Plan } from "../domain/plan/types.ts";
+import { agentsOfRun } from "./agents-named.ts";
 import { type Called, openedIn, type ToolAnswer } from "./caller.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "./run-read.ts";
-import { otherSessionsOf } from "./sessions.ts";
 
 export interface BranchNow extends BranchFollowed {
   /** The agents of the run, each once, whoever holds them. */
@@ -15,13 +14,10 @@ export interface BranchNow extends BranchFollowed {
 }
 /** The working branch as the session that is asked about follows it. */
 export async function branchNow(under: RunUnderWay, plan: Plan): Promise<BranchNow> {
-  const { run, session, store } = under;
-  let isWhole = true;
-  const others = await otherSessionsOf(session.session, store, () => { isWhole = false; });
-  const agents = agentsHeld([session, ...others]).flatMap(({ entry }) => (entry.run === run.run ? [entry] : []));
+  const { agents, notRead } = await agentsOfRun(under.run.run, under.session.session, under.store);
   const seen = await followedBranchOf(under, plan, agents);
   // An agent of a session that cannot be read may be at work.
-  const followed = isWhole ? seen.followed : { ...seen.followed, work: null };
+  const followed = notRead.size === 0 ? seen.followed : { ...seen.followed, work: null };
   return { ...seen, agents, followed, runs: { ...seen.runs, due: fullTestRunIsDue.decide(followed) } };
 }
 

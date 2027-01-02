@@ -3,7 +3,7 @@
 import { consult } from "../../core/consult.ts";
 import { endNumber } from "../../core/text/numbers.ts";
 import { secondsBetween } from "../../core/time.ts";
-import { needsAHome } from "../../domain/agents/instructions.ts";
+import { boundBy, needsAHome } from "../../domain/agents/instructions.ts";
 import { directionHasWords, type EndingInstruction, instructionStands } from "../../domain/run/rules.ts";
 import type { Instruction, InstructionTakenBack, RunState } from "../../domain/run/types.ts";
 import { addAndRead } from "../added.ts";
@@ -75,8 +75,7 @@ export async function list(which: Which, called: Called): Promise<ToolAnswer> {
   return did(...all.map(told));
 }
 function told(one: Instruction | InstructionTakenBack): Said {
-  const { instruction, words, task, agent, direction, settled } = one;
-  const to = task !== null ? { to: "task", of: task } as const : agent !== null ? { to: "agent", of: agent } as const : { to: "every-agent", of: "" } as const;
+  const { instruction, words, direction, settled } = one;
   const place = settled === null ? { home: "none", at: "" } as const : settled.home === null ? { home: "not-kept", at: "" } as const : placeOf(settled.home);
-  return { message: "instruction-of-run", facts: { instruction, words, byPrincipal: direction !== null, ...to, ...place, withdrawn: isTakenBack(one) } };
+  return { message: "instruction-of-run", facts: { instruction, words, byPrincipal: direction !== null, ...boundBy(one), ...place, withdrawn: isTakenBack(one) } };
 }

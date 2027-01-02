@@ -17,12 +17,13 @@ import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { climbs, folderOf, goingBy, isUnder, isWithin, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
-import { parseSpan } from "../payload/ts/core/text/span.ts";
+import { parseMinutes, parseSpan } from "../payload/ts/core/text/span.ts";
 import { typedIn } from "../payload/ts/core/text/typed-command.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { comparison } from "./compare/tool.ts";
 import { seeded } from "./support/seeded.ts";
+import { valueOf } from "./support/value-of.ts";
 
 // ---- the masking
 
@@ -454,6 +455,11 @@ describe("SPAN", () => {
   test("a span that is none says so and nothing else", () => {
     expect(parseSpan("soon")).toEqual({ ok: false, error: { why: "not-one-span" } });
     expect(seconds(`${"9".repeat(30)}h`)).toBeUndefined();
+  });
+
+  test("in minutes a span is whole ones, and one that has begun counts as one", () => {
+    expect(["1s", "60s", "61s", "90s", "2h 5m"].map((words) => valueOf(parseMinutes(words)))).toEqual([1, 1, 2, 2, 125]);
+    expect(parseMinutes("soon")).toEqual(parseSpan("soon"));
   });
 
   describe("the shell reads the same", () => {
