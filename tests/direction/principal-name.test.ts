@@ -184,17 +184,25 @@ describe("PRINCIPAL-NAME", () => {
     expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer: LONG } })]);
   }, LIMIT);
 
-  // No operation records a decision by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
-  test("an exact reply to a decision is not read yet: nothing is recorded, and both are told", async () => {
-    const answer = "D7: 1";
-    const one = asks(between(), { replies: [answer, "D7: 2"], asked: OF_A_DECISION });
-    const before = runEntriesOf(one).length;
-    const { says, notices } = saidIn(await submitted(one, answer));
-    expect(before).toBeGreaterThan(0);
-    expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
-    expect(says).toStartWith([message({ message: "reply-refused", facts: { answer } }), message({ message: "answer-not-read", facts: { answer } })].join("\n\n"));
-    expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer } })]);
-  }, LIMIT);
+  // No operation records these by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
+  describe("an exact reply is not read yet, so nothing is recorded, and both are told,", () => {
+    const NOT_READ: Readonly<Record<string, Waits & { readonly replies: readonly [string, ...string[]] }>> = {
+      "to a decision": { replies: ["D7: 1", "D7: 2"], asked: OF_A_DECISION },
+      "to the question of an early approval": { replies: ["approve early step1"] },
+    };
+    for (const [what, waits] of Object.entries(NOT_READ)) {
+      test(what, async () => {
+        const [answer] = waits.replies;
+        const one = asks(between(), waits);
+        const before = runEntriesOf(one).length;
+        const { says, notices } = saidIn(await submitted(one, answer));
+        expect(before).toBeGreaterThan(0);
+        expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
+        expect(says).toStartWith([message({ message: "reply-refused", facts: { answer } }), message({ message: "answer-not-read", facts: { answer } })].join("\n\n"));
+        expect(notices).toEqual([message({ message: "reply-not-recorded-notice", facts: { answer } })]);
+      }, LIMIT);
+    }
+  });
 
   test("after the document the question names has changed nothing is recorded, and both are told", async () => {
     const one = asks(between());
