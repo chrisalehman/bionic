@@ -3,7 +3,7 @@
 import { consult } from "../core/consult.ts";
 import type { Id, RunName, SessionId, ToolCallId } from "../core/ids.ts";
 import { maskCommand, type MaskedText } from "../core/mask.ts";
-import { succeeded } from "../core/result.ts";
+import { type Result, succeeded } from "../core/result.ts";
 import { digestOfValue } from "../core/text/digest.ts";
 import { type AddedContext, allRules, type Refusal } from "../domain/declared.ts";
 import { keyOf, overrideIsOffered, overrideStands, overrideWaitsForItsUseToBeKept } from "../domain/permissions/override.ts";
@@ -117,19 +117,22 @@ export async function saidBefore(tool: ToolToCome, call: CallToCome): Promise<Be
 }
 
 /** Whether what a tool says is why it did nothing. */
-export const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
+const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
+const refusalsIn = ({ did, says }: ToolAnswer): readonly Refusal[] => (did ? [] : says.filter(isRefusal));
+/** The refusals a call would meet, by what its tool judged of it. The event before the call asks for them, so that no yes is asked for what the tool then refuses. */
+export const refusalsMet = (judged: Result<unknown, ToolAnswer>): readonly Refusal[] => (judged.ok ? [] : refusalsIn(judged.error));
 /**
  * What a tool answers, with the override counted that stands for what it refused: the tool is then asked once more, with those refusals
  * opened. So a tool that is refused has changed nothing before it says so. What is refused after that has a key of its own.
  */
 export async function answeredPast(tool: Pick<CalledTool, "tool" | "shown">, call: CallToCome, answer: (opened: readonly Refusal[]) => Promise<ToolAnswer>): Promise<ToolAnswer> {
   const first = await answer([]);
-  const refused = first.did ? [] : first.says.filter(isRefusal);
+  const refused = refusalsIn(first);
   if (refused.length === 0) return first;
   const of = await callToPass(tool, call);
   const { key, opened, standing } = await passedBy(refused, await overrideFor(refused, REFUSING, of, call.store), of, call);
   if (opened.length === 0) return { did: false, says: [...first.says, ...standing.slice(refused.length), ...await offered(refused, key, of, call)] };
   const second = await answer(opened);
-  const left = second.did ? [] : second.says.filter(isRefusal);
+  const left = refusalsIn(second);
   return left.length === 0 ? second : { did: false, says: [...second.says, ...await offered(left, keyOf(left, REFUSING, of.action), of, call)] };
 }

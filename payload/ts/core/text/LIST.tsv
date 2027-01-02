@@ -17,6 +17,7 @@ pathsOf	paths.ts	A command may run in one of several folders, and a file it name
 isUnder	paths.ts	A grant that lets what is in a folder be deleted leaves the folder itself.
 isWithin	paths.ts	A place that may be written, or may not, is one file or a folder with all that is in it.
 nameIn	paths.ts	A file of a run is known by its name, whatever folder it lies in, and a sentence about it gives the name alone.
+goingBy	paths.ts	A log of a test run names a test file by its name alone where it lies beside the runner, and the same file is looked for by its path.
 folderOf	paths.ts	A file belongs to the project and to the worktree it lies in, and those are looked for from its folder upwards.
 unfolded	paths.ts	A path that goes up may name another file by its text than behind a link, and the file of a write and the folder a command runs in are known by the text too.
 LIST_MARK	marks.ts	An item of a list in a requirement is an entry of its own, whether or not a line stands empty before it.

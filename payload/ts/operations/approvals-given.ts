@@ -189,10 +189,12 @@ export async function takenUp(answered: Answered, waiting: Id<"reply"> | null, {
 interface Closing extends Omit<AnswerBy, "opened"> {
   /** What answered it. Null where a later question stands for it. */
   readonly direction: Direction | null;
+  /** Why, where they gave words for it. */
+  readonly reason?: string;
 }
 /** Closes an open question that was answered. One that could not be closed is told of: the answer is recorded all the same. */
-export async function closeQuestion(question: RunQuestion["question"], { run }: Pick<RunState, "run">, { direction, ...by }: Closing): Promise<readonly Said[]> {
-  const fault = notKept(await addToRun(run, by.session, { kind: "open-question-closed", question, how: "answered", reason: null, direction }, by, by.call));
+export async function closeQuestion(question: RunQuestion["question"], { run }: Pick<RunState, "run">, { direction, reason, ...by }: Closing): Promise<readonly Said[]> {
+  const fault = notKept(await addToRun(run, by.session, { kind: "open-question-closed", question, how: "answered", reason: reason ?? null, direction }, by, by.call));
   return fault === null ? [] : [{ message: "question-not-closed", facts: { question, fault } }];
 }
 /** Closes each open question the answer settles. */

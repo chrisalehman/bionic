@@ -112,3 +112,7 @@ export function testInForce({ criterion, approved, correction, confirmed }: Test
   if (approved && changed) return designed;
   return confirmed ? { from: "correction", test: correction.to } : { from: "nowhere", waits: correction.to };
 }
+
+/** The open questions that a waiver answers: those that ask for it, and those about the criterion it is of. */
+export const answeredByAWaiver = (of: string, questions: RunState["questions"]): RunState["questions"] =>
+  questions.filter(({ about }) => (about?.is === "waiver" && about.of === of) || (about?.is === "criterion" && about.criterion === of));

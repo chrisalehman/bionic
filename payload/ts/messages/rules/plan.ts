@@ -131,4 +131,15 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "growth-limit-is-stated": ({ limits }) => `bionic: the plan states how many lines it changes and not how far it may go over that. Add to its head: ${limits.map((limit) => `\`overrun-${limit}: <lines>\``).join(", ")}, with 0 for none.`,
   "tests-grow-with-a-reason": ({ tests, code }) => `bionic: the tests grow faster than the program: ${signed(tests)} lines against ${signed(code)}. Add \`tests-growth-reason: <why>\` to the head of the plan, or plan fewer.`,
   "fixes-are-forecast": ({ found }) => `bionic: the plan does not say how many fixes it expects${found === "" ? "" : `: its line says “${found}”`}. Add a whole number to its head, as \`fix-forecast: 3\`.`,
+
+  // ---- a task that a call names, and dropping one
+  "named-task-is-of-the-plan": ({ task, tasks }) => `bionic: the plan has no task ${task}, so nothing was done. ${tasks.length === 0 ? "It has no task at all." : `Its tasks are ${listed(tasks)}.`} Name one of the plan's. One that is still to be made is written into the plan first, and \`task add\` then registers it.`,
+  "drop-follows-the-approved-plan": ({ task, step }) =>
+    `bionic: ${task} was not dropped, because the run stands at step ${step} and its plan is not in force yet. Take the row of the task out of the plan by an edit.`,
+  "no-drop-of-landed-task": ({ task }) =>
+    `bionic: ${task} was not dropped, because its work has landed. Where work is owed again, write a new task into the plan and register it with \`task add\`.`,
+  "no-drop-of-task-at-work": ({ task, agents, waitsToLand }) => `bionic: ${task} was not dropped. ${[
+    ...(agents.length === 0 ? [] : [`${listed(agents)} ${agents.length === 1 ? "works" : "work"} on it: ask for the stop with \`agent request-stop\`, and once the agent has stopped record that with \`agent confirm-stopped\`.`]),
+    ...(waitsToLand ? ["It waits to land: take it out of the landing queue with `landing withdraw`."] : []),
+  ].join(" ")} Then make this call again.`,
 };

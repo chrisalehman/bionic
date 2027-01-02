@@ -20,15 +20,13 @@ import { unlessRead } from "../approvals-given.ts";
 import { askedBy } from "../asked.ts";
 import { type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { askEarly } from "../early-approvals.ts";
+import type { Judging } from "../evidence-files.ts";
 import { giveInAdvance } from "../numbered.ts";
-import { isRefusal } from "../overrides.ts";
+import { refusalsMet } from "../overrides.ts";
 import { runUnderWay } from "../run-read.ts";
 import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
 
-/** What a tool found before it does anything, or what it answers where it may not do it. The event before the call asks for the same. */
-type Judged<Found> = Result<Found, ToolAnswer>;
-const refusalsIn = (judged: Judged<unknown>): readonly Refusal[] => (judged.ok ? [] : judged.error.says.filter(isRefusal));
-const judgedBy = <Found>(refused: readonly Said[], found: Found): Judged<Found> => (refused.length > 0 ? failed(not(...refused)) : succeeded(found));
+const judgedBy = <Found>(refused: readonly Said[], found: Found): Result<Found, ToolAnswer> => (refused.length > 0 ? failed(not(...refused)) : succeeded(found));
 
 // ---- a ruling
 
@@ -36,11 +34,11 @@ const OF_A_RULING = [standingWordsAreOnOneLine] as const;
 interface Ruling {
   readonly text: string;
 }
-async function mayRule({ text }: Ruling, called: CallToCome): Promise<Judged<OpenRun>> {
+async function mayRule({ text }: Ruling, called: CallToCome): Judging<OpenRun> {
   const own = await openRunOf(called);
   return own.ok ? judgedBy(consult(OF_A_RULING, { words: maskCommand({ raw: text }) }, openedIn(OF_A_RULING, called), "never"), own.value) : own;
 }
-export const refusalsOfRuling = async (given: Ruling, called: CallToCome): Promise<readonly Refusal[]> => refusalsIn(await mayRule(given, called));
+export const refusalsOfRuling = async (given: Ruling, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayRule(given, called));
 export async function rule(given: Ruling, called: Called): Promise<ToolAnswer> {
   const own = await mayRule(given, called);
   if (!own.ok) return own.error;
@@ -57,7 +55,7 @@ interface Permission {
   readonly action: string;
   readonly on: string;
 }
-async function mayPermit({ text, action, on }: Permission, called: CallToCome): Promise<Judged<{ readonly open: OpenRun; readonly object: string }>> {
+async function mayPermit({ text, action, on }: Permission, called: CallToCome): Judging<{ readonly open: OpenRun; readonly object: string }> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
   const under = await runUnderWay(own.value.run, called.caller.session, called.store);
@@ -69,7 +67,7 @@ async function mayPermit({ text, action, on }: Permission, called: CallToCome): 
   const input = { words: maskCommand({ raw: text }), text, action, on: object, own: projectActions(commands, faults) };
   return judgedBy(consult(OF_A_PERMISSION, input, openedIn(OF_A_PERMISSION, called), "never"), { open: own.value, object });
 }
-export const refusalsOfPermit = async (given: Permission, called: CallToCome): Promise<readonly Refusal[]> => refusalsIn(await mayPermit(given, called));
+export const refusalsOfPermit = async (given: Permission, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayPermit(given, called));
 export async function permit(given: Permission, called: Called): Promise<ToolAnswer> {
   const may = await mayPermit(given, called);
   if (!may.ok) return may.error;
@@ -109,20 +107,20 @@ const OF_AN_END = [standingWordIsThereToWithdraw] as const;
 interface Ending {
   readonly number: number;
 }
-function mayEndIn({ number }: Ending, run: RunState, called: CallToCome): Judged<Standing> {
+function mayEndIn({ number }: Ending, run: RunState, called: CallToCome): Result<Standing, ToolAnswer> {
   const standing = standingOn(run);
   const refused = consult(OF_AN_END, { number, given: standing.flatMap((one) => one.number ?? []) }, openedIn(OF_AN_END, called), "never");
   const one = standing.find((each) => each.number === number);
   if (one === undefined && refused.length === 0) throw new Error("nothing with this number stands and no rule refused it");
   return one === undefined ? failed(not(...refused)) : succeeded(one);
 }
-async function mayWithdraw(given: Ending, called: CallToCome): Promise<Judged<{ readonly open: OpenRun; readonly one: Standing }>> {
+async function mayWithdraw(given: Ending, called: CallToCome): Judging<{ readonly open: OpenRun; readonly one: Standing }> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
   const one = mayEndIn(given, own.value.run, called);
   return one.ok ? succeeded({ open: own.value, one: one.value }) : one;
 }
-export const refusalsOfWithdrawal = async (given: Ending, called: CallToCome): Promise<readonly Refusal[]> => refusalsIn(await mayWithdraw(given, called));
+export const refusalsOfWithdrawal = async (given: Ending, called: CallToCome): Promise<readonly Refusal[]> => refusalsMet(await mayWithdraw(given, called));
 function endOf(one: Standing, direction: Way<"permission-prompt">): Entry {
   switch (one.is) {
     case "ruling": return { kind: "standing-ruling-withdrawn", ruling: one.entry.ruling, direction };

@@ -1,0 +1,52 @@
+# The recorded calls whose answer by the new program is not the shell's, where a difference of rules/differences.md alone says why. Each is
+# listed with the answer it gets, so that one that is answered otherwise is seen, and its line goes when the answers are the same.
+# A tab stands between the columns.
+#   test   the test file of the shell the call was recorded in.
+#   n      its number there.
+#   event  the event it is put to.
+#   what   the shell's decision with the differences that carry it, and after "beside" the rules its words around the heading are of, and the new program's with its rules.
+# test	n	event	what
+background-suite-guard	92	before a shell command	refused by difference 18 -> none
+background-suite-guard	93	before a shell command	refused by difference 18 -> none
+canonical-sdlc-evidence-gate	21	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
+canonical-sdlc-evidence-gate	22	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
+canonical-sdlc-evidence-gate	23	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
+canonical-sdlc-evidence-gate	24	before a shell command	refused by difference 12, beside call-has-an-open-run, override-is-offered -> none
+canonical-sdlc-evidence-gate	27	before a file write	refused by difference 12, beside call-has-an-open-run, override-is-offered -> refused by head-has-its-settings
+canonical-sdlc-governing-skill	20	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	21	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	22	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	23	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	24	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	25	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	26	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	27	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	28	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	29	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	30	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	31	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	32	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	33	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	34	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	35	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	36	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	37	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	38	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	39	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	40	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	41	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	57	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	58	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	153	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	154	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	155	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	156	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	157	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	158	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	168	before a file write	refused by difference 12, beside override-is-offered -> none
+canonical-sdlc-governing-skill	169	before a file write	refused by difference 12, beside override-is-offered -> none
+hooks-closed	1	before a shell command	refused by difference 12, difference 5 -> none
+hooks-closed	36	before a shell command	refused by difference 12, difference 5, beside missing-plugin-comes-back-with-bionic -> none
+hooks-closed	45	before a shell command	refused by difference 12 -> refused by no-push-to-protected-branch
+hooks-closed	65	before a shell command	refused by difference 12 -> refused by no-push-to-protected-branch
+hooks-closed	66	before a shell command	refused by difference 12 -> refused by no-push-to-protected-branch

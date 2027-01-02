@@ -72,7 +72,7 @@ function must(change: ChangeResult): void {
 // ---- a test run
 
 /** Of a run of the tests that is evidence of nothing, one of them says so, and why. */
-const TEST_RUN = [testRunRanToItsEnd, testRunIsOfCommittedCode] as const;
+export const TEST_RUN = [testRunRanToItsEnd, testRunIsOfCommittedCode] as const;
 
 /** A call for which the event before it recorded no test run is none. The first report of one counts, so a second leaves no entry. */
 async function ofTheTests(call: EndedShellCall, session: ActiveSession, working: Working): Promise<readonly AddedContext[]> {

@@ -2,6 +2,7 @@
 // tool then refuses, and what their question shows beside the arguments. A tool without a line here has nothing to say before.
 import type { BeforeAsking, CallToCome, ToolToCome } from "../operations/caller.ts";
 import { beforeRaise, beforeRecord } from "../operations/tools/approval.ts";
+import { refusalsOfCorrection, refusalsOfWaiver } from "../operations/tools/criterion.ts";
 import { beforeOverride } from "../operations/tools/override.ts";
 import { refusalsOfPermit, refusalsOfRuling, refusalsOfWithdrawal } from "../operations/tools/standing.ts";
 import { type GivenTo, isToolName, readCall, type ToolName } from "./table.ts";
@@ -14,6 +15,8 @@ export const BEFORE: { readonly [Name in ToolName]?: Before<GivenTo[Name]> } = {
   standing_rule: async (given, call) => ({ refusals: await refusalsOfRuling(given, call), shows: [] }),
   standing_permit: async (given, call) => ({ refusals: await refusalsOfPermit(given, call), shows: [] }),
   standing_withdraw: async (given, call) => ({ refusals: await refusalsOfWithdrawal(given, call), shows: [] }),
+  "criterion_set-test": async ({ criterion, test, why }, call) => ({ refusals: await refusalsOfCorrection(criterion, test, why, call), shows: [] }),
+  criterion_waive: async ({ criterion, why }, call) => ({ refusals: await refusalsOfWaiver(criterion, why, call), shows: [] }),
 };
 const NOTHING: BeforeAsking = { refusals: [], shows: [] };
 

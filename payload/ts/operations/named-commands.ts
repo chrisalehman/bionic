@@ -2,19 +2,23 @@
 // one is typed, whole and as it was named, in the folder its files are named from, and what it shows is kept under the worktree it ran in.
 import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
-import { nameIn } from "../core/text/paths.ts";
+import { goingBy, nameIn, pathIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
+import { latestFullTestRun } from "../domain/evidence/test-runs.ts";
 import { commandOfALandingCheck, OF_A_LANDING } from "../domain/landing/check.ts";
+import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
 import { isNamedForTheTimedTests, isOfTheTimedTests } from "../domain/landing/timed-tests.ts";
-import { RUNNER } from "../domain/shell-command/kinds.ts";
+import { RUNNER, THESE_ALONE } from "../domain/shell-command/kinds.ts";
 import type { RunState } from "../domain/run/types.ts";
 import type { ConfigurationValues } from "../formats/documents/configuration.ts";
+import { readAnyText } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
-import { resolved } from "../system/paths.ts";
+import { repositoryOver, resolved } from "../system/paths.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
-import { commandOf } from "./run-read.ts";
+import { commandOf, type RunUnderWay } from "./run-read.ts";
+import { planUnderWay } from "./step-facts.ts";
 import { folderOfOutputs } from "./timed-tests.ts";
 
 /** Where a test run is typed. */
@@ -53,22 +57,42 @@ interface Typed {
   readonly folder: string;
   readonly checkout: Checkout;
   readonly settings: Partial<ConfigurationValues>;
-  /** The open run the call is made in. It is asked for only where the command could be the check of a landing. */
-  readonly run: () => Promise<RunState | null>;
+  /** The open run the call is made in. It is asked for only where the command could be the check of a landing, or one for some test files alone. */
+  readonly run: () => Promise<RunUnderWay | null>;
 }
 /**
  * Where the tests run that a typed command was named for. Null for every other command, and for a named one that is typed elsewhere than at
  * the top of a checkout. Where git does not say, it is none: it runs, how it ended is kept nowhere, and no condition is met by it. git is asked only about a text that could be one, since this is asked before each shell call.
  */
 export async function namedTestRun({ command: { raw }, folder, checkout, settings, run }: Typed): Promise<PlaceOfARun | null> {
-  if (raw !== RUNNER && !isOfTheTimedTests(raw) && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start))) return null;
+  if (raw !== RUNNER && !isOfTheTimedTests(raw) && raw !== settings["regression-command"] && !COMPOSED.some((start) => raw.startsWith(start)) && !isOfTestFiles(raw)) return null;
   const at = known(resolved(folder));
   const worktree = worktreeOf(at, checkout);
   if (at !== (worktree ?? known(resolved(checkout.main)))) return null;
   const commit = await ask(COMMANDS.commitAt(at, { name: "HEAD" }));
   if (commit === null) return null;
-  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks(await run(), settings).includes(raw)) || isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
+  const isNamed = (raw.startsWith(OF_A_LANDING) && landingChecks((await run())?.run ?? null, settings).includes(raw)) || (isOfTestFiles(raw) && (await commandsForTestFiles(await run(), at, settings)).includes(raw)) ||
+    isNamedForTheTimedTests(raw, { outputs: folderOfOutputs(checkout.main).path, commit }) || raw === (await commandOf(at, commit, settings));
   return isNamed ? { folder: at, worktree: testRunsKeptUnder(worktree), commit } : null;
+}
+
+/** Whether a command could be one for some test files alone. */
+const isOfTestFiles = (raw: string): boolean => raw.startsWith("sh -c ") || raw.startsWith(`${RUNNER} ${THESE_ALONE} `) || /^bash \S+\.test\.sh(?= |$)/.test(raw);
+/** That of each task's own tests, and that of each test that failed in the latest full test run, which may have failed before the run began. */
+async function commandsForTestFiles(under: RunUnderWay | null, folder: string, settings: Typed["settings"]): Promise<readonly string[]> {
+  if (under === null) return [];
+  const { plan: { tasks } } = await planUnderWay(under);
+  const failed = latestFullTestRun(under.run)?.failed ?? [];
+  const runsTheseAlone = await hasRunnerAt(folder);
+  return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [goingBy(test, BESIDE_THE_RUNNER)])].flatMap((files) => commandForFiles(files, settings, runsTheseAlone) ?? []);
+}
+/** The command that runs the tests among these files and no others, as the project's settings have it. Null where there is none. */
+export const commandForFiles = (files: readonly string[], settings: Typed["settings"], runsTheseAlone: boolean): string | null =>
+  commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command;
+/** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
+export async function hasRunnerAt(folder: string): Promise<boolean> {
+  const at = known(resolved(folder));
+  return known(await readAnyText(pathIn(known(repositoryOver(at)) ?? at, RUNNER)))?.includes(THESE_ALONE) === true;
 }
 
 /** That of each landing that was prepared. Where the project has a release check it is a part of the command, and the one that names the command says which. */

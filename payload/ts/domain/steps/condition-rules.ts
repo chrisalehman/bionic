@@ -481,7 +481,8 @@ export interface ReleasedStep extends ApprovedStep {
   readonly isMerged: boolean;
   /** The commit the principal approved. Null where the approval names none. */
   readonly approvedAt: Id<"commit"> | null;
-  readonly head: Id<"commit">;
+  /** Null in a repository that has no commit yet. */
+  readonly head: Id<"commit"> | null;
   /** What was committed between the two. */
   readonly since: CommitsSince;
 }
@@ -489,7 +490,8 @@ export const versionIsApprovedForRelease = condition({
   name: "version-is-approved-for-release",
   decides: "The release is taken at the version the principal approved, or at a later one that differs from it in prose alone and in no document a release writes.",
   isAsked: ({ step, before, isMerged }) => step === STEP_OF_THE_RELEASE && before === "next-step" && isMerged,
-  decide: ({ approvals, approvedAt, head, since }: ReleasedStep): { readonly head: string; readonly approved: string; readonly why: "absent" | "no-commit" | "changed-since" | "elsewhere" | "not-read" } | null => {
+  decide: ({ approvals, approvedAt, head, since }: ReleasedStep): { readonly head: string; readonly approved: string; readonly why: "no-version" | "absent" | "no-commit" | "changed-since" | "elsewhere" | "not-read" } | null => {
+    if (head === null) return { head: "", approved: "", why: "no-version" };
     if (!isApproved(approvalIn(approvals, RELEASE))) return { head, approved: "", why: "absent" };
     if (approvedAt === null) return { head, approved: "", why: "no-commit" };
     if (typeof since === "string") return { head, approved: approvedAt, why: since };

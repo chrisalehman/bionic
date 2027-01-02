@@ -51,6 +51,7 @@ const WALK: { readonly [Why in Facts["shown-criteria-rest-on-a-walk"]["why"]]: (
 };
 
 const RELEASED: { readonly [Why in Facts["version-is-approved-for-release"]["why"]]: Worded<"version-is-approved-for-release"> } = {
+  "no-version": () => "The repository has no commit yet, so there is no version to release. Commit the work first, and then put its release to the principal",
   "absent": ({ head }) => `The principal did not approve the release of ${short(head)}. Put it to them, and take the step once they approve it`,
   "no-commit": ({ head }) => `The approval of the release names no commit, so it is not known to be of ${short(head)}. Put the release to the principal again`,
   "changed-since": ({ head, approved }) => `The principal approved ${short(approved)}, and the working branch is now at ${short(head)}, with a change to code or to a document of the release between them. Put the release to them again`,

@@ -2,8 +2,7 @@
 // whose line says it can carry their direction is called in every form it has, with every argument and with those it needs alone.
 import "../preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { maskPage } from "../../payload/ts/core/mask.ts";
 import { shortNameOf } from "../../payload/ts/domain/permissions/override.ts";
@@ -19,9 +18,10 @@ import { idOf } from "../formats/samples.ts";
 import { storeOf } from "../start/planted.ts";
 import { keepLines, keptAt, lineOf as lineOfSession } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
-import { makeRepository } from "../support/run-on-disk.ts";
+import { committed } from "../support/run-on-disk.ts";
+import { type Entry, keepInPayments, past, shows, withPlan } from "../support/run-with-criteria.ts";
 import type { Arguments } from "../support/sample-calls.ts";
-import { before, FORGED, inSession, left, madeIn, OF_PAYMENTS, PAYMENTS, type TwoRuns, twoRuns } from "../support/two-runs.ts";
+import { before, FORGED, inSession, left, madeIn, OF_PAYMENTS, type TwoRuns } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 import { lineOf } from "../tool-table/offered.ts";
 
@@ -52,6 +52,7 @@ interface Made {
 }
 /** The key of a refusal that the record of the session keeps. */
 const REFUSED = { rules: ["a-rule"], action: { kind: "tool", digest: idOf("digest", "a".repeat(64)) }, facts: idOf("digest", "b".repeat(64)) } as const;
+const SUITE = "tests/pond.test.ts";
 /**
  * What a tool that looks at its own call first is called with, so that it has nothing against it: a yes is asked for no call the tool
  * would refuse, and then this page would see no question.
@@ -63,6 +64,8 @@ const ALLOWED: Readonly<Partial<Record<ToolName, (given: Arguments) => Arguments
   standing_rule: (given) => ({ ...given, text: "a failed charge is tried once more" }),
   standing_permit: (given) => ({ ...given, text: "that tag may go", action: "push-tag", on: "git push origin v1" }),
   standing_withdraw: () => ({ number: 1 }),
+  "criterion_set-test": (given) => ({ ...given, criterion: "AC-1", test: `${SUITE} § LAKE` }),
+  criterion_waive: (given) => ({ ...given, criterion: "AC-1" }),
 };
 const callsOf = (name: ToolName): readonly Made[] =>
   lineOf(name).forms.flatMap((form) => (["needed", "every"] as const).map((which) => {
@@ -73,17 +76,16 @@ const isAsked = ({ name, way }: Made): boolean => TOOLS[name] !== undefined && !
 const named = ({ name, way }: Made): string => `${name}(${way})`;
 
 const EARLIER = { how: "permission-prompt", call: idOf("tool-call", "toolu_earlier") } as const;
-/** In the first of the two runs the principal permitted a merge, gave one approval and raised one limit, a task waits for another approval, and one call was refused. */
+/** In the first of the two runs the principal permitted a merge, gave one approval and raised one limit, a task waits for another approval, a criterion names one of two tests, and one call was refused. */
 function runsWithAnswers(): TwoRuns {
-  const two = twoRuns([
+  const answers: readonly Entry[] = [
     { kind: "standing-permission-given", permission: idOf("permission", "1"), action: "merge", object: "pull request 7", words: null, direction: EARLIER },
     { kind: "approval-given", of: "freeze", documents: [], commit: null, early: false, number: null, direction: EARLIER },
     { kind: "allowance-raised", allowance: "live-spend", to: 10, adds: null, direction: EARLIER },
-  ]);
-  const tasks = ["| id | step | kind | task | deps |", "| --- | --- | --- | --- | --- |", "| T1 | 4 | build | Open the bridge | approval:deploy-window |"];
-  writeFileSync(join(two.where.project, `${PAYMENTS}.plan.md`), `---\ntitle: ${PAYMENTS}\nworking-branch: main\n---\n## Tasks\n\n${tasks.join("\n")}\n`);
-  // An override holds at the commit the working branch stands at.
-  makeRepository(two.where.project);
+  ];
+  const two = withPlan({ tasks: ["| T1 | 4 | build | Open the bridge | approval:deploy-window | 30 | - | a.ts | - |"], criteria: [shows("AC-1", "live", `\`${SUITE} § POND\``)] });
+  keepInPayments(two.where, past(0), ...answers);
+  committed(two.where.project, { [SUITE]: 'test("POND", () => {});\ntest("LAKE", () => {});\n' });
   keepLines(two.where, [lineOfSession(at(1), { kind: "refused", rules: REFUSED.rules, key: REFUSED, action: maskPage("approval_request\nname: \"step1\""), said: [maskPage("The plan has no goal.")] }, OF_PAYMENTS)], OF_PAYMENTS);
   return two;
 }

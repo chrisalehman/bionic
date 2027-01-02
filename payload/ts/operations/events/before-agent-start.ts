@@ -517,7 +517,7 @@ interface ToInstruct extends Omit<Reached, "askedAt"> {
  */
 async function instructed({ session: { session }, run: { run }, entry, toolCall: call, words, isAtWork }: ToInstruct, working: Working): Promise<readonly DeclaredMessage[]> {
   const { task, joined: { agent } } = entry;
-  const given = await giveInstruction({ words: maskCommand(words), task, agent, direction: null, own: null }, run, { ...working, call, caller: { session, agent: null, run } });
+  const given = await giveInstruction({ words: maskCommand(words), task, agent, direction: null, own: null }, run, { ...working, call, caller: { session } });
   if (!given.ok) return [{ message: "message-not-recorded", facts: { agent: agentName(entry), fault: given.error } }];
   if (isAtWork) return [];
   // Where its record cannot be read again the agent is told the message twice, which loses nothing.

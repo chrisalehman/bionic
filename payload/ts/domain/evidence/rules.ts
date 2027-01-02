@@ -117,6 +117,15 @@ export const evidenceIsOfTheWorkingBranch = refuses({
     of !== "task" && commit !== null && between === "another-branch" ? { file, commit, head } : null,
 });
 
+export const evidenceOfATaskIsAFileItNames = refuses({
+  name: "evidence-of-a-task-is-a-file-it-names",
+  decides: "A task is shown by a file that its own row in the plan names, as its artifact or among its files: of any other nobody could say which task's tests have to have passed.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ file, tasks }: { readonly file: string; /** Those that name it. */ readonly tasks: readonly TaskId[] }): { readonly file: string } | null => (tasks.length === 0 ? { file } : null),
+});
+
 /** A walk is recorded at its own commit, so it is not asked here. With the principal's yes the evidence is recorded as made at the head. */
 export const evidenceIsOfTheCommitItIsGivenFor = refuses({
   name: "evidence-is-of-the-commit-it-is-given-for",
@@ -680,7 +689,7 @@ export const refutedCriterionHasItsCause = refuses({
 
 // ---- recording a review
 
-const evidenceReviewFollowsTheWalk = refuses({
+export const evidenceReviewFollowsTheWalk = refuses({
   name: "evidence-review-follows-the-walk",
   decides: "The evidence of a run is reviewed after its walks, so each walk the plan asks for is recorded first.",
   appliesTo: "tool",
@@ -704,7 +713,7 @@ export interface ReviewersOfARecord {
 /** The roles whose agents review. */
 const REVIEWERS: ReadonlySet<Role | null> = new Set<Role>(["auditor", "critic"]);
 
-const reviewIsOfTheAgentDealtIt = refuses({
+export const reviewIsOfTheAgentDealtIt = refuses({
   name: "review-is-of-the-agent-dealt-it",
   decides: "A review is recorded for a reviewer that was started and was dealt its question, and never for an agent that writes.",
   appliesTo: "tool",
@@ -739,7 +748,7 @@ function isLaterReading(file: string, first: string): boolean {
   return name !== undefined && Number(number) >= 2 && `${name}.md` === first;
 }
 
-const reviewRecordIsItsReviewersOwn = refuses({
+export const reviewRecordIsItsReviewersOwn = refuses({
   name: "review-record-is-its-reviewers-own",
   decides: "A review is recorded from the file its reviewer was told to write, or from a later reading beside it.",
   appliesTo: "tool",
@@ -749,7 +758,7 @@ const reviewRecordIsItsReviewersOwn = refuses({
     named.some((one) => one === file || isLaterReading(file, one)) ? null : { file, reviewer, named },
 });
 
-const reviewRecordIsOneReviewers = refuses({
+export const reviewRecordIsOneReviewers = refuses({
   name: "review-record-is-one-reviewers",
   decides: "No two reviewers write one record: a file that another agent at work was told to write is not recorded as this one's review.",
   appliesTo: "tool",
@@ -783,7 +792,7 @@ export interface ReviewedRange {
   readonly startsAtTheBase: boolean;
 }
 
-const reviewReadsTheWorkingBranch = refuses({
+export const reviewReadsTheWorkingBranch = refuses({
   name: "review-reads-the-working-branch",
   decides: "A review reads a range of commits of the working branch: both ends are commits, the branch holds the last and the last holds the first.",
   appliesTo: "tool",
@@ -799,7 +808,7 @@ const reviewReadsTheWorkingBranch = refuses({
   },
 });
 
-const reviewsStartFromAKnownCommit = refuses({
+export const reviewsStartFromAKnownCommit = refuses({
   name: "reviews-start-from-a-known-commit",
   decides: "The first review of a question, and every review of the whole, is held against the commit the plan says the run began from, which is a commit of this repository.",
   appliesTo: "tool",
@@ -809,7 +818,7 @@ const reviewsStartFromAKnownCommit = refuses({
     base.commit === null && (readTo === null || scope === "whole") ? { file, question, scope, written: base.written ?? "" } : null,
 });
 
-const reviewLeavesNothingUnread = refuses({
+export const reviewLeavesNothingUnread = refuses({
   name: "review-leaves-nothing-unread",
   decides: "A review starts where the last one of its question ended, where the principal last waived the question, or where the run began, or before that, so that nothing between is read by nobody.",
   appliesTo: "tool",
@@ -823,7 +832,7 @@ const reviewLeavesNothingUnread = refuses({
   },
 });
 
-const wholeReviewReadsFromTheStart = refuses({
+export const wholeReviewReadsFromTheStart = refuses({
   name: "whole-review-reads-from-the-start",
   decides: "A review that says it read the whole starts where the run began, or before that.",
   appliesTo: "tool",
@@ -845,7 +854,7 @@ export interface ReviewRecordedAgain {
 }
 
 /** What was decided names a cause by the file's digest and its number, so a page that changes under a decision would change what was decided. */
-const reviewGoesOnWhereItEnded = refuses({
+export const reviewGoesOnWhereItEnded = refuses({
   name: "review-goes-on-where-it-ended",
   decides: "A review that is recorded already is recorded again only for a later reading that starts where it ended, and no more for the same commit once one of its causes was decided.",
   appliesTo: "tool",
@@ -860,7 +869,7 @@ const reviewGoesOnWhereItEnded = refuses({
   },
 });
 
-const questionIsReadInFullTwice = refuses({
+export const questionIsReadInFullTwice = refuses({
   name: "question-is-read-in-full-twice",
   decides: "A question is read in full twice, and after that over its fixes alone. Each pass the principal grants admits one more full reading.",
   appliesTo: "tool",
@@ -919,7 +928,7 @@ type KeptForThePrincipal = {
 };
 
 /** A cause that is fixed harms nobody, so the orchestrator may always have one fixed that the principal has not taken up. */
-const causeIsTheOrchestratorsToDecide = refuses({
+export const causeIsTheOrchestratorsToDecide = refuses({
   name: "cause-is-the-orchestrators-to-decide",
   decides: "The principal alone decides a cause they were asked about or decided already, and alone leaves one unfixed that is of the gravest severity, that an agent could do by mistake, or that refutes a criterion.",
   appliesTo: "tool",
@@ -937,7 +946,7 @@ const causeIsTheOrchestratorsToDecide = refuses({
   },
 });
 
-const refutedCriterionIsThePrincipalsToGiveUp = refuses({
+export const refutedCriterionIsThePrincipalsToGiveUp = refuses({
   name: "refuted-criterion-is-the-principals-to-give-up",
   decides: "A criterion that a review refuted without a cause has nothing to fix, so all that can be decided of it is that it ships not met, and the principal decides that.",
   appliesTo: "tool",
@@ -954,7 +963,7 @@ export interface WordsOfAReview {
   readonly of: string;
   readonly words: string;
 }
-const reviewAnswerHasItsWords = refuses({
+export const reviewAnswerHasItsWords = refuses({
   name: "review-answer-has-its-words",
   decides: "A review is waived and a cause decided only with the reason, a known limit is told in a sentence, and a diagnosis says why the last fixes missed.",
   appliesTo: "tool",
@@ -973,7 +982,7 @@ export interface CauseLink {
   /** The landing that settled the cause by itself. Null where none did. */
   readonly settledBy: { readonly task: TaskId; readonly commit: Id<"commit"> } | null;
 }
-const linkedTaskIsOfThePlan = refuses({
+export const linkedTaskIsOfThePlan = refuses({
   name: "linked-task-is-of-the-plan",
   decides: "A cause is fixed only by a task of the plan.",
   appliesTo: "tool",
@@ -983,7 +992,7 @@ const linkedTaskIsOfThePlan = refuses({
     tasks.includes(task) ? null : { cause: causeName(reading, cause), task },
 });
 
-const landedFixIsTakenBackWithAReason = refuses({
+export const landedFixIsTakenBackWithAReason = refuses({
   name: "landed-fix-is-taken-back-with-a-reason",
   decides: "A cause that the landing of its task settled is opened again only by a decision with its reason, and by no link and no sentence.",
   appliesTo: "tool",
@@ -994,7 +1003,7 @@ const landedFixIsTakenBackWithAReason = refuses({
 });
 
 /** A release tells its readers of a cause it leaves as it is, so a cause that is to be fixed has no place to be told in. */
-const knownLimitIsOfACauseLeftUnfixed = refuses({
+export const knownLimitIsOfACauseLeftUnfixed = refuses({
   name: "known-limit-is-of-a-cause-left-unfixed",
   decides: "A sentence for the known limits is given only for a cause that may be released as it is, and for none that is fixed, has its task, or is to be fixed by the principal's direction.",
   appliesTo: "tool",
@@ -1018,7 +1027,7 @@ export interface FixCost {
   /** Whether another task already owes it, so that this fix adds nothing. */
   readonly owed: boolean;
 }
-const principalsDecisionOnACauseIsAsked = asks({
+export const principalsDecisionOnACauseIsAsked = asks({
   name: "principals-decision-on-a-cause-is-asked",
   decides: "What the principal decides of a cause is recorded only on their yes to that very decision, each time.",
   appliesTo: "tool",
@@ -1047,7 +1056,7 @@ export interface WaivedQuestion {
 const namesOf = (causes: readonly StandingCause[], ...states: readonly StandingCause["state"][]): readonly string[] =>
   causes.filter(({ state, waived }) => !waived && states.includes(state)).map(({ reading, cause }) => causeName(reading, cause));
 
-const failedReviewIsReleasedOverByADecision = refuses({
+export const failedReviewIsReleasedOverByADecision = refuses({
   name: "failed-review-is-released-over-by-a-decision",
   decides: "A question whose review found something that is to be fixed is not waived. The principal releases over it, by a decision that shows them what was found.",
   appliesTo: "tool",
@@ -1057,7 +1066,7 @@ const failedReviewIsReleasedOverByADecision = refuses({
     state.is === "failing" && state.waits === "fix" ? { question, file: state.by.file, causes: namesOf(causes, "to-fix") } : null,
 });
 
-const waiverSaysWhatItLetsGo = refuses({
+export const waiverSaysWhatItLetsGo = refuses({
   name: "waiver-says-what-it-lets-go",
   decides: "A question is waived only once each cause its reviews found is decided, for until then nobody can say what the waiver lets go.",
   appliesTo: "tool",
@@ -1067,7 +1076,7 @@ const waiverSaysWhatItLetsGo = refuses({
     state.is === "failing" && (state.waits === "decision" || state.waits === "ruling") ? { question, causes: namesOf(causes, "undecided", "asked") } : null,
 });
 
-const diagnosisAnswersARepeatedFailure = refuses({
+export const diagnosisAnswersARepeatedFailure = refuses({
   name: "diagnosis-answers-a-repeated-failure",
   decides: "A diagnosis is recorded where a question failed again after its fixes, and while the question has a pass left. Past the last one the principal is asked, and a question they waived owes none.",
   appliesTo: "tool",
@@ -1221,7 +1230,7 @@ const correctionConfirmedByAReview = chooses({
 
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
-  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
+  workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceOfATaskIsAFileItNames, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
   earlierFailureFollowsAFullTestRun, earlierFailureFailedInTheFullTestRun, commitTheRunBeganFromIsKnown,
   earlierFailureWasThereAtTheStart, earlierFailureFailedAtTheStart,
   criterionIsOfTheRequirements, criterionStandsRefutedUntilAnswered, reasonIsGiven, measurementShowsItsCriterion,

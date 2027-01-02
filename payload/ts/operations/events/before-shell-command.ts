@@ -7,7 +7,6 @@ import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { maskCommand } from "../../core/mask.ts";
 import { digestOf, digestOfValue } from "../../core/text/digest.ts";
-import { pathIn } from "../../core/text/paths.ts";
 import { heavyCommandGoesToAnAgent, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFileRunsThroughTheRunner } from "../../domain/admission/load-rules.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
@@ -26,7 +25,7 @@ import { noCommandIntoMemoryStore, noCommandIntoProtectedStore, noForcedPush, no
 import { permittedActionIsRecordedFirst } from "../../domain/permissions/standing.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { commitsIn, gitCommandsIn, makesACommit } from "../../domain/shell-command/git-commands.ts";
-import { kindsIn, RUNNER, THESE_ALONE } from "../../domain/shell-command/kinds.ts";
+import { kindsIn } from "../../domain/shell-command/kinds.ts";
 import type { CommandsRun, FilesTouched } from "../../domain/shell-command/types.ts";
 import { noCommitUnderUnreadInstructions } from "../../domain/steps/question-rules.ts";
 import { addEntry, type ChangeResult, notKept } from "../../formats/change.ts";
@@ -34,19 +33,17 @@ import { runRecord } from "../../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
 import { testRuns } from "../../formats/records/test-runs.ts";
 import { readEnvironment } from "../../system/environment.ts";
-import { readAnyText } from "../../system/files.ts";
-import { repositoryOver, resolved } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import type { Project, Store } from "../../system/store.ts";
 import { type ActionsFound, actionsIn, changing, permissionFor, readTyped, runIfKnown, runOfTheCall } from "../actions-asked.ts";
 import type { Working } from "../apply.ts";
 import { type InputOf, memoryWritten, ownerOf, type Place, placeOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
-import { type Checkout, checkoutOf, known, projectHere } from "../checkout.ts";
+import { type Checkout, checkoutOf, projectHere } from "../checkout.ts";
 import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../commits-judged.ts";
 import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt } from "../kept.ts";
-import { namedTestRun, type PlaceOfARun, stateOfAWorktree } from "../named-commands.ts";
+import { hasRunnerAt, namedTestRun, type PlaceOfARun, stateOfAWorktree } from "../named-commands.ts";
 import { keptAsRefused, overrideFor, passedBy, type RefusedAction } from "../overrides.ts";
 import { configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
@@ -156,7 +153,7 @@ async function gathered(typed: Typed, session: ActiveSession, working: Working):
   const actions = await actionsIn(typed, changed, run);
   const open = commits.length === 0 ? null : await run();
   const configuration = mustBeRead(await configurationOf(checkout.main));
-  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run: async () => (await run())?.run ?? null });
+  const testRun = await namedTestRun({ command, folder, checkout, settings: configuration.values, run });
   const heavy = await heavyIn(typed, { settings: configuration.values, namedByATool: testRun !== null }, store);
   return {
     ...typed, ...actions, who, run, configuration, testRun, heavy, room: once(() => heldForRoom({ ...typed, typed: heavy.typed }, working)), memory: memoryWritten(changed.flatMap(({ access, at }) => (access === "write" ? [at] : [])), project.claudeHome),
@@ -194,11 +191,6 @@ async function heavyIn({ session, agent, project, folder, commands, background, 
   // What the session was told is read only where it can change what is told.
   return heavyCommandIsMoreForAnAgent.decide(one)?.once === true
     ? { ...one, toldBefore: entriesOfKind(await recordAt(sessionRecord, { session }, store, failsOnUnread), "told").flatMap(({ what, about }) => (what === heavyCommandIsMoreForAnAgent.name ? [about] : [])) } : one;
-}
-/** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */
-async function hasRunnerAt(folder: string): Promise<boolean> {
-  const at = known(resolved(folder));
-  return known(await readAnyText(pathIn(known(repositoryOver(at)) ?? at, RUNNER)))?.includes(THESE_ALONE) === true;
 }
 
 const TELLING = [heavyCommandIsMoreForAnAgent] as const;

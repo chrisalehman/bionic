@@ -6,6 +6,7 @@ import {
   headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState, planIsWrittenInTheMainCheckout, recordNamesItsDecision,
   requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "./document-rules.ts";
+import { dropRules } from "./drop-rules.ts";
 import { SCALE_PROFILES, USUAL_FULL_TEST_RUNS } from "./scales.ts";
 import {
   correctionFollowsTheMerge, criterionNamesATaskOfThePlan, criterionSaysHowItIsTested, filePatternHasNoBracket, filesArePaths, fixesAreForecast,
@@ -40,4 +41,6 @@ export const rules = [
   taskWaitsFor, planHasCriteria, criterionSaysHowItIsTested, walkIsPlanned, waitOnASharedFileSaysWhy, filesArePaths, taskSaysWhatItReuses,
   taskNamesItsRecords, reviewLeavesItsFirstRecord, reviewIsOneRoles, questionsEndTheTask, growthLimitIsStated,
   testsGrowWithAReason, fixesAreForecast,
+
+  ...dropRules,
 ] as const;
