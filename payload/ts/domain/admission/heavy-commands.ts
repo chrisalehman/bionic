@@ -65,11 +65,15 @@ function waitsAfter(sent: RunCommand, { commands }: CommandsRun): boolean {
       && command.end !== "pipe" && before?.end !== "and" && before?.end !== "or";
   });
 }
-/** Whether any of these commands goes on in the background, so that the call ends before it and its end is never told. */
-export function isInTheBackground({ run: text, background }: TypedCommand): boolean {
-  return background || text.commands.some((run) =>
+/** What sends a command to the background: its own text, by `&` or by a program that leaves another behind, or the setting of the tool it is typed in. */
+export type SentBy = "its-text" | "the-tool";
+/** What sends any of these commands there, so that the call ends before it and its end is never told. Null where nothing does. */
+export function sentToTheBackgroundBy({ run: text, background }: TypedCommand): SentBy | null {
+  const byItsText = text.commands.some((run) =>
     run.command.prefixes.some((prefix) => LEAVE_BEHIND.has(prefixName(prefix))) || compoundsAround(run.command).some(({ end }) => end === "background") || (run.command.end === "background" && !waitsAfter(run, text)));
+  return byItsText ? "its-text" : background ? "the-tool" : null;
 }
+export const isInTheBackground = (typed: TypedCommand): boolean => sentToTheBackgroundBy(typed) !== null;
 
 /** What was typed of the programs that fetch much and are no command of the project: told of by these names. */
 export function fetchesIn({ run }: TypedCommand): readonly string[] {
