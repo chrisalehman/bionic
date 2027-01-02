@@ -2,7 +2,7 @@
 // moment. It starts nothing and changes nothing. What no record says yet is handed on as not known, and nobody is told of it.
 import type { AgentId, RunName, SessionId, TaskId, WorktreeId } from "../core/ids.ts";
 import { digestOf } from "../core/text/digest.ts";
-import { climbs, isRooted, isUnder, pathIn } from "../core/text/paths.ts";
+import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
 import { secondsOf, type Timestamp } from "../core/time.ts";
 import type { QuestionNow, RunAtAStart } from "../domain/admission/start-order.ts";
@@ -49,6 +49,7 @@ import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
 import type { Means } from "./apply.ts";
 import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "./kept.ts";
+import { pointedFrom } from "./plan-written.ts";
 import { runOf, runsOf } from "./runs.ts";
 import { otherSessionsOf, sessionOf } from "./sessions.ts";
 
@@ -83,7 +84,7 @@ export interface AgentJudged {
 /** Whether an agent did what its brief asks, by what stands on the disk. Whether it answered a message is not known, and no delivery says that one waits. */
 export async function deliveryNow({ entry, brief, project, now, turnHasJustEnded }: AgentAsked): Promise<AgentJudged> {
   const { artifact, progress, doneMarker, minutesBetweenReports } = brief;
-  const at = (path: string): string => pathOfWork(project, path);
+  const at = (path: string): string => pointedFrom(path, { main: project });
   const found = artifact === null || "none" in artifact || climbs(artifact.path) ? null : whatStandsAt(at(artifact.path));
   const marker = doneMarker === null ? null : standing(at(doneMarker));
   const written = progress === null ? null : changeOf(at(progress));
@@ -107,11 +108,6 @@ async function livenessOf(words: string): Promise<Liveness> {
   const found = await runsWith(words, deadlineIn(ANSWER_MS));
   return !found.ok ? "unknown" : found.value ? "alive" : "dead";
 }
-
-/** The folder of a run's documents in a project. */
-const DOCUMENTS = ".bionic/docs";
-/** Where a path of a brief or a plan leads: one of the record stands among the project's documents, and any other in the project. */
-const pathOfWork = (project: string, path: string): string => pathIn(isUnder("record", path) ? pathIn(project, DOCUMENTS) : project, path);
 
 /** What cannot be looked at is as what is not there: nobody can read it. */
 export function whatStandsAt(path: string): AtPath {
@@ -369,7 +365,7 @@ async function approvalsThatHold({ run, begun, configuration }: Asked, { header 
     const file = path === null ? null : await readBytes(path);
     return file?.ok === true && file.value !== null ? [digestOf(file.value)] : [];
   };
-  const document = (path: string | null): string | null => (path === null ? null : pathIn(pathIn(begun.project, DOCUMENTS), path));
+  const document = (pointer: string | null): string | null => (pointer === null ? null : pointedFrom(pointer, { main: begun.project }));
   const now = new Map([
     [APPROVED_AT[0], [digestOf(configuration.bytes)]], [APPROVED_AT[1], await digestAt(document(header.requirements))], [APPROVED_AT[2], await digestAt(document(header.design))], [APPROVED_AT[3], await digestAt(begun.plan)],
   ] as const);
@@ -410,7 +406,7 @@ async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entrie
   const state = run.tasks.get(task);
   const ready = entries.findLast(({ entry }) => entry.kind === "task-ready" && entry.task === task)?.entry;
   return {
-    task, isOwn: kind === "integrate", saidReady: ready?.kind === "task-ready" ? ready.commit : null, isLeft: kind === "integrate" && artifact !== null && whatStandsAt(pathOfWork(begun.project, artifact)).is === "written",
+    task, isOwn: kind === "integrate", saidReady: ready?.kind === "task-ready" ? ready.commit : null, isLeft: kind === "integrate" && artifact !== null && whatStandsAt(pointedFrom(artifact, { main: begun.project })).is === "written",
     worktree: state === undefined || !("started" in state) || state.started.worktree === null || head === null ? null : await seenWorktree(state.started.worktree, head, store),
     // What the landing of a task is refused for is not read here, so a finished one is told of without it.
     waits: [],
