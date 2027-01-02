@@ -11,13 +11,20 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 import { instead, planted, SHIPPED } from "../start/planted.ts";
 import { listed } from "./convert.ts";
 import { command, FORCED, MERGE, recordingOf } from "./made.ts";
-import { SECOND } from "./pinned.ts";
-import { type Before, compared, countsOf, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, unlisted } from "./run.ts";
+import { ASKED_IN, SECOND } from "./pinned.ts";
+import { type Before, compared, countsOf, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, summed, unlisted } from "./run.ts";
 
 const rule = (name: string): Before["carriers"][number] => ({ by: "rule", rule: name });
 const shell = (decision: Before["decision"], ...carriers: Before["carriers"]): Before => ({ decision, carriers });
 const program = (decision: Now["decision"], ...rules: readonly string[]): Now => ({ decision, rules, fault: null });
 const shownOf = (outcomes: readonly Outcome[]): readonly string[] => outcomes.map((one) => `${one.is}${one.is === "failing" ? `: ${one.what}` : one.is === "not-carried" ? `: ${one.why}` : ""}`);
+
+/** What a planted plugin does where it is to be counted, and how often it did. */
+function noting(): { readonly note: string; readonly count: () => number } {
+  const at = join(realpathSync(mkdtempSync(join(tmpdir(), "noted-"))), "times");
+  writeFileSync(at, "");
+  return { note: `import.meta.require("node:fs").appendFileSync(${JSON.stringify(at)}, "x")`, count: () => readFileSync(at, "utf8").length };
+}
 
 describe("EVENTS", () => {
   test("two answers are the same where they decide the same, and a refusal and a question by one rule", () => {
@@ -76,17 +83,69 @@ describe("EVENTS", () => {
     // The first session is active and on the protected branch, the second is not active, and the third is active on another branch.
     const outcomes = await replay({ recordings: recordingOf([[pushed, "nothing"], [without, "nothing"], [onAnother, "nothing"]]) });
     expect(shownOf(outcomes)).toEqual(["failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch", "same", "same"]);
+
+    // A core that puts the session on another branch, and takes a folder away, has done so for its own call alone.
+    const files = 'import.meta.require("node:fs")';
+    const changes = `(${files}.writeFileSync(process.env["CLAUDE_PROJECT_DIR"] + "/.git/HEAD", "ref: refs/heads/topic\\n"), ${files}.rmdirSync(process.env["CLAUDE_PROJECT_DIR"] + "/.git/refs"), "refused" as const)`;
+    const changing = planted({ "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: ${changes}, reasons: refusals`) });
+    const twice = await replay({ recordings: recordingOf([[pushed, "nothing"], [pushed, "nothing"]]), plugin: changing });
+    expect(shownOf(twice)).toEqual(Array.from({ length: 2 }, () => "failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch"));
   }, 120_000);
 
-  test("a core that is asked about a recorded call has the recorded second as its time, and no other core has", () => {
-    const timeIn = (env: Readonly<Record<string, string>>): number => {
-      const { stdout, stderr } = spawnSync(process.execPath, ["--preload", join(ROOT, "tests/replay/pinned.ts"), "-e", "console.log(Date.now())"], { env: { CLAUDE_PLUGIN_ROOT: SHIPPED, ...env } });
+  test("a core that is asked about recorded calls has the second of each as its time, and no other core has", () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "second-")));
+    writeFileSync(join(folder, SECOND), "1800000000");
+    const next = `require("node:fs").writeFileSync(${JSON.stringify(join(folder, SECOND))}, "1800000007")`;
+    const timesIn = (env: Readonly<Record<string, string>>): readonly number[] => {
+      const { stdout, stderr } = spawnSync(process.execPath, ["--preload", join(ROOT, "tests/replay/pinned.ts"), "-e", `const first = Date.now(); ${next}; console.log(String(first), String(Date.now()))`], { env: { CLAUDE_PLUGIN_ROOT: SHIPPED, ...env } });
       if (stderr.length > 0) throw new Error(stderr.toString());
-      return Number(stdout.toString());
+      return stdout.toString().split(" ").map(Number);
     };
-    expect(timeIn({ [SECOND]: "1800000000" })).toBe(1_800_000_000_000);
-    expect(Math.abs(timeIn({}) - Date.now())).toBeLessThan(60_000);
+    expect(timesIn({ [ASKED_IN]: folder })).toEqual([1_800_000_000_000, 1_800_000_007_000]);
+    expect(timesIn({}).filter((time) => Math.abs(time - Date.now()) < 60_000)).toHaveLength(2);
   }, 120_000);
+
+  test("calls of one folder, one session and one environment are put to one core, and a core that gave no answer is put no other call", async () => {
+    const forced = command("git push --force origin main");
+    const elsewhere = { ...forced, env: { ...forced.env, ANOTHER: "1" } };
+    const begins = "export async function openProgram(): Promise<Program> {\n";
+    const starts = noting();
+    const counted = planted({ "ts/claude-code/program.ts": instead(begins, `${begins}  ${starts.note};\n`) });
+    const made = recordingOf([[forced, FORCED], [elsewhere, FORCED], [forced, FORCED], [command("ls"), "nothing"]]);
+    expect(shownOf(await replay({ recordings: made, plugin: counted }))).toEqual(["same", "same", "same", "same"]);
+    expect(starts.count()).toBe(2);
+
+    const again = noting();
+    const standing = planted({
+      "ts/claude-code/program.ts": instead(begins, `${begins}  ${again.note};\n`), "hooks/hooks.json": instead('"timeout": 60', '"timeout": 1'),
+      "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', 'decision: (Bun.sleepSync(2000), "refused" as const), reasons: refusals'),
+    });
+    await replay({ recordings: recordingOf([[forced, FORCED], [command("ls"), "nothing"]]), plugin: standing });
+    expect(again.count()).toBe(4);
+  }, 120_000);
+
+  test("a call that was answered is never put again, however wrong the answer is and where its handler failed", async () => {
+    const made = recordingOf([[command("git push --force origin main"), FORCED]]);
+    const handler = "...(await beforeCommand(input, course))";
+    const wrongly = (answers: string): readonly (readonly [string, string])[] => [
+      [`...(${answers}, { refusals: [], questions: [] })`, "refused by no-forced-push -> none"],
+      [`...(${answers}, await Promise.reject<object>(new Error("broken")))`, "refused by no-forced-push -> refused by no rule: Error: broken"],
+    ];
+    for (const at of [0, 1]) {
+      const answers = noting();
+      const [answer = "", comes = ""] = wrongly(answers.note)[at] ?? [];
+      const [found] = await replay({ recordings: made, plugin: planted({ "ts/events/before-shell-command.ts": instead(handler, answer) }) });
+      expect(found?.is === "failing" ? [found.what, found.late] : found).toEqual([comes, 0]);
+      expect(answers.count()).toBe(1);
+    }
+  }, 120_000);
+
+  test("the line that sums up a replay has each class, how often a time ran out, and the calls not replayed", () => {
+    const one = (n: number, late: number): Outcome => ({ test: "a", n, event: "before a shell command", is: "same", before: shell("none"), now: program("none"), ms: 1, late });
+    const waiting = new Map([["an event", 7]]);
+    expect(summed([one(1, 0), one(2, 2), one(3, 1)], waiting)).toBe("replayed: same 3; time ran out 3 times, in 2 calls; not yet replayed: an event 7");
+    expect(summed([one(1, 0)], waiting)).toBe("replayed: same 1; time ran out 0 times, in 0 calls; not yet replayed: an event 7");
+  });
 
   test("a refusal that is turned into a question fails the call it was recorded for", async () => {
     const made = recordingOf([[command("git push --force origin main"), FORCED]]);
@@ -145,7 +204,7 @@ describe("EVENTS", () => {
   test.skipIf(!isRecorded)(`every recorded call of the two events is in one of four classes, and the calls of the other three are counted${NOT_RUN}`, async () => {
     const outcomes = await recorded();
     const counts = countsOf(outcomes);
-    console.log(`replayed: ${[...counts].map(([is, count]) => `${is} ${String(count)}`).join(", ")}; not yet replayed: ${[...notReplayed()].map(([event, count]) => `${event} ${String(count)}`).join(", ")}`);
+    console.log(summed(outcomes, notReplayed()));
     expect([...counts.keys()].sort()).toEqual(["difference", "failing", "not-carried", "same"]);
     expect(counts.get("same") ?? 0).toBeGreaterThan(500);
 

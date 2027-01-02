@@ -1,24 +1,27 @@
-// Loaded into the core before anything of it, where a recorded call is put to it. The program takes its time from nowhere but the
-// system, and says the words of a rule and not its name. So here the recorded second stands still in the system's place, and each rule
-// that refused or asked is named on the standard error. Nothing of the program is changed, and what ships loads no such file.
+// Loaded into the core before anything of it, where recorded calls are put to it. The program takes its time from nowhere but the system,
+// and says the words of a rule and not its name. So here the second of the call that is asked about stands still in the system's place,
+// and each rule that refused or asked is noted by its name. Nothing of the program is changed, and what ships loads no such file.
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Handlers } from "../../payload/ts/events/handler.ts";
 
-/** What begins a line that names rules. */
-export const NAMES = "rules of this answer: ";
-/** What begins the lines on a handler that failed, which Claude Code is told nothing of. */
-export const FAULT = "the handler failed: ";
-/** The name of the recorded second in the core's environment. */
-export const SECOND = "BIONIC_REPLAY_SECOND";
+/** The name, in the core's environment, of the folder in which the replay and the core tell each other of a call. */
+export const ASKED_IN = "BIONIC_REPLAY_ASKED_IN";
+/** The file there that holds the recorded second. It is read each time, for one core is asked about many calls. */
+export const SECOND = "second";
+/** The file there that gets a line from each handler, before its answer goes out. */
+export const NOTED = "noted";
+export type Noted = { readonly refused: readonly string[]; readonly asked: readonly string[] } | { readonly failed: string };
 
-const second = process.env[SECOND];
-if (second !== undefined) {
-  const still = Number(second) * 1000;
-  Date.now = () => still;
+const folder = process.env[ASKED_IN];
+if (folder !== undefined) {
+  Date.now = () => Number(readFileSync(join(folder, SECOND), "utf8")) * 1000;
   const { HANDLERS } = (await import(`${process.env["CLAUDE_PLUGIN_ROOT"] ?? ""}/ts/events/handlers.ts`)) as { readonly HANDLERS: Handlers };
+  const note = (one: Noted): void => { appendFileSync(join(folder, NOTED), `${JSON.stringify(one)}\n`); };
   const say = (answer: unknown): void => {
     if (typeof answer !== "object" || answer === null) return;
     const { refusals = [], questions = [] } = answer as { readonly refusals?: readonly { readonly rule: string }[]; readonly questions?: readonly { readonly rule: string }[] };
-    process.stderr.write(`${NAMES}${JSON.stringify({ refused: refusals.map(({ rule }) => rule), asked: questions.map(({ rule }) => rule) })}\n`);
+    note({ refused: refusals.map(({ rule }) => rule), asked: questions.map(({ rule }) => rule) });
   };
   const handlers = HANDLERS as unknown as Record<string, (input: unknown, course: { readonly refused: (answer: unknown) => void }) => Promise<unknown>>;
   for (const [name, handler] of Object.entries(handlers)) {
@@ -28,7 +31,8 @@ if (second !== undefined) {
         say(answer);
         return answer;
       } catch (error) {
-        process.stderr.write(`${FAULT}${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        // Claude Code is told that the handler failed, and not of what.
+        note({ failed: String(error) });
         throw error;
       }
     };

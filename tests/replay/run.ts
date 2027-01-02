@@ -1,8 +1,9 @@
 // The replay: each recorded call of 2.x is put to the new program through the stub of Claude Code, in a world put back as it was before
-// the call, at the recorded second, and its decision and its rule are held to the shell's. A core is started for each call, so that
-// none works on a state a core wrote. A recording that cannot be read ends the replay, and no call is passed over.
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+// the call, at the recorded second, and its decision and its rule are held to the shell's. A core keeps nothing of a call but what it
+// writes, and the world is put back before each, so the calls that would start the same core are put to one. A recording that cannot be
+// read ends the replay, and no call is passed over.
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Lists, readLists } from "../../tools/ts/place-lists.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { recordingsOf, rowsOf } from "../../tools/ts/record.ts";
@@ -10,13 +11,11 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 import { findPlaces, lineOf, type Place } from "../../tools/ts/shell-places.ts";
 import { contentsOf, lines } from "../record/recordings.ts";
 import { SHIPPED } from "../start/planted.ts";
-import { type Heard, claudeCode } from "../stub/claude-code.ts";
+import type { Heard } from "../stub/claude-code.ts";
 import { readAnswer } from "../stub/answer.ts";
-import { isEventKind, EVENTS } from "../stub/events.ts";
 import { isList, isObject, isText, parsed } from "../stub/json.ts";
-import { type Converted, converter, literal, type RecordedCall } from "./convert.ts";
-import { FAULT, NAMES, SECOND } from "./pinned.ts";
-import { putBack } from "./put-back.ts";
+import { literal, type RecordedCall } from "./convert.ts";
+import type { Did, Done, Work } from "./lane.ts";
 
 export const RECORDINGS = recordingsOf(ROOT, FINAL_BUILD);
 /** Whether this machine has the recordings, which hold private data and so are in no repository. */
@@ -155,53 +154,12 @@ function recordedIn(line: string, place: string): Recorded {
 }
 
 /** What Claude Code made of the shell's answer: a script that ended with 2 refused, and one that ended well said what it printed. */
-function answered(call: Recorded, event: string, text: (id: string | undefined) => string, carriers: (said: string) => readonly Carrier[]): Before {
-  if (!isEventKind(event)) throw new Error(`no event of Claude Code's: ${event}`);
+function answered(call: Recorded, text: (id: string | undefined) => string, carriers: (said: string) => readonly Carrier[]): Before {
   if (call.changed !== undefined) throw new Error(`a changed copy of the script answered ${call.test} ${String(call.n)}`);
   if (call.code === 2) return { decision: "refused", carriers: carriers(text(call.err.kind === "out" ? call.out.id : call.err.id)) };
   if (call.code !== 0) throw new Error(`the script did not end in ${call.test} ${String(call.n)}`);
-  const said = readAnswer(event, text(call.out.id));
+  const said = readAnswer("PreToolUse", text(call.out.id));
   return said === null || said.reason === null ? { decision: said?.decision ?? "none", carriers: [] } : { decision: said.decision, carriers: carriers(said.reason) };
-}
-
-// ---- the new program's answer
-
-const namesIn = (printed: string): readonly { readonly refused: readonly string[]; readonly asked: readonly string[] }[] =>
-  printed.split("\n").flatMap((line) => (line.startsWith(NAMES) ? [JSON.parse(line.slice(NAMES.length)) as { readonly refused: readonly string[]; readonly asked: readonly string[] }] : []));
-
-/** Puts one event to the plugin through the stub, in the world it was recorded in. */
-async function ask(plugin: string, call: RecordedCall, { sent, project, claudeHome }: Converted, given: (text: string) => string): Promise<{ readonly now: Now; readonly ms: number; readonly isLate: boolean }> {
-  const { session_id: session, hook_event_name: event, ...more } = JSON.parse(given(JSON.stringify(sent))) as Record<string, unknown>;
-  const kind = String(event);
-  if (!isEventKind(kind)) throw new Error(`no event of Claude Code's: ${kind}`);
-  const recorded = Object.fromEntries(Object.entries(call.env).map(([name, value]) => [name, given(value)]));
-  const own = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]));
-  const { matched } = EVENTS[kind];
-  await using code = claudeCode({
-    plugin, project: given(project), session: String(session),
-    env: {
-      ...own, ...recorded, CLAUDE_PROJECT_DIR: given(project), CLAUDE_CONFIG_DIR: given(claudeHome), PATH: `${dirname(process.execPath)}:${recorded["PATH"] ?? ""}`,
-      BUN_OPTIONS: `--preload=${join(ROOT, "tests/replay/pinned.ts")}`, [SECOND]: String(call.clock),
-    },
-  });
-  // The core is up before the event, so that the time is the answer's alone.
-  await code.tools();
-  const from = performance.now();
-  const heard = await code.happened(kind, matched === null ? null : String(more[matched]), more);
-  const ms = Math.round(performance.now() - from);
-  if (heard.entries.length === 0) throw new Error(`the plugin lists nothing for ${kind}`);
-  await code.close();
-  // What a core says when its time has run out is heard by nobody.
-  if (heard.entries.some(({ came }) => came === "late")) return { now: { decision: heard.decision, rules: [], fault: "its time ran out" }, ms, isLate: true };
-  const printed = code.printed();
-  const named = namesIn(printed);
-  const rules = [...new Set(named.flatMap(({ refused, asked }) => (heard.decision === "refused" ? refused : heard.decision === "asked" ? asked : [])))];
-  const failed = printed.split("\n").find((line) => line.startsWith(FAULT))?.slice(FAULT.length);
-  const said = heard.reasons.join(" ");
-  const cannotRun = /^bionic cannot run, because [^(]*\(([\w-]+)/.exec(said)?.[1];
-  // No path of a recording goes into what is kept of an answer.
-  const fault = heard.decision === "none" || rules.length > 0 ? null : (failed ?? (cannotRun === undefined ? said : `the core cannot run (${cannotRun})`)).replaceAll(/\/\S+/g, "…");
-  return { now: { decision: heard.decision, rules, fault }, ms, isLate: false };
 }
 
 // ---- the whole
@@ -212,70 +170,79 @@ export interface Replay {
   /** The calls that are put to it. The rest is read all the same. */
   readonly only?: (call: Call) => boolean;
 }
-/** How many cores are asked at a time. */
+/** How many lanes there are, each with one core at a time. */
 const AT_ONCE = 8;
-/** How often a call is put whose time runs out. */
-const TRIES = 3;
 /** The calls of one test file are put to the core one after the other in one folder, this many at most. */
 const IN_ONE_FOLDER = 25;
+
+/** Starts a lane, and gives what hands it work. */
+function laneOf(): { readonly run: (work: Work) => Promise<readonly Did[]>; readonly end: () => void } {
+  const lane = new Worker(new URL("./lane.ts", import.meta.url).href);
+  return {
+    end: () => { lane.terminate(); },
+    run: async (work) => {
+      const done = await new Promise<Done>((resolve, reject) => {
+        lane.onmessage = ({ data }: MessageEvent<Done>) => { resolve(data); };
+        lane.onerror = ({ message }) => { reject(new Error(`a lane of the replay ended: ${message}`)); };
+        lane.postMessage(work);
+      });
+      if ("failed" in done) throw new Error(done.failed);
+      return done.did;
+    },
+  };
+}
 
 /** Replays the calls of a recording, and gives what came of each in the order of the files. */
 export async function replay({ recordings = RECORDINGS, plugin = SHIPPED, only = () => true }: Replay = {}): Promise<readonly Outcome[]> {
   const contents = contentsOf(recordings);
   const text = (id: string | undefined): string => (id === undefined ? "" : Buffer.from(contents.read(id)).toString());
-  const carriers = ofTheShell();
-  const fixed = lines(join(recordings, "made-in"))[0] ?? "";
-  const run = process.env["BIONIC_FENCE_RUN"] ?? "";
   const files = readdirSync(join(recordings, "calls")).sort();
   if (files.length === 0) throw new Error("the recording holds no call");
 
-  const outcomes: Outcome[] = [];
-  const work: (readonly (readonly [number, Call, Recorded, Converted])[])[] = [];
+  interface Put { readonly at: number; readonly call: Call; readonly recorded: Recorded; readonly line: string }
+  const work: (readonly Put[])[] = [];
+  let count = 0;
   for (const file of files) {
-    const convert = converter(contents.read);
-    const kept: (readonly [number, Call, Recorded, Converted])[] = [];
-    for (const [at, line] of lines(join(recordings, "calls", file)).entries()) {
+    const puts = lines(join(recordings, "calls", file)).flatMap((line, at): readonly Put[] => {
       const recorded = recordedIn(line, `${file}:${String(at + 1)}`);
       const event = REPLAYED.get(recorded.door);
-      if (event === undefined) continue;
-      const call: Call = { test: recorded.test, n: recorded.n, event };
-      const found = convert(recorded);
-      if (!found.carried) { outcomes.push({ ...call, is: "not-carried", why: found.why[0] ?? "" }); continue; }
-      // What the script heard after a file was written is no decision.
-      if (found.sent["hook_event_name"] !== "PreToolUse" || !only(call)) continue;
-      kept.push([outcomes.length, call, recorded, found]);
-      outcomes.push({ ...call, is: "not-carried", why: "" });
-    }
-    for (let from = 0; from < kept.length; from += IN_ONE_FOLDER) work.push(kept.slice(from, from + IN_ONE_FOLDER));
+      const call: Call = { test: recorded.test, n: recorded.n, event: event ?? "" };
+      return event === undefined || !only(call) ? [] : [{ at: count++, call, recorded, line }];
+    });
+    for (let from = 0; from < puts.length; from += IN_ONE_FOLDER) work.push(puts.slice(from, from + IN_ONE_FOLDER));
   }
+
+  const outcomes: (Outcome | undefined)[] = Array.from({ length: count });
   // The long ones first, so that none is left over at the end.
   const waiting = work.toSorted((a, b) => b.length - a.length).values();
-  async function lane(): Promise<void> {
-    for (const calls of waiting) {
-      const [first] = calls;
-      if (first === undefined) continue;
-      const world = /\/(r\d+)(?:\/|$)/.exec(first[2].cwd.slice(fixed.length))?.[1];
-      if (world === undefined) throw new Error(`${first[1].test} worked in no world of the recording`);
-      const back = putBack(contents.read, fixed, world, mkdtempSync(join(run, "replay-")));
-      try {
-        for (const [at, call, recorded, converted] of calls) {
-          const before = answered(recorded, String(converted.sent["hook_event_name"]), text, carriers);
-          // A time that ran out says nothing of a rule, and may be the machine's that stood still.
-          for (let late = 0, tries = 1; ; tries++) {
-            await back.put(recorded, converted);
-            const { now, ms, isLate } = await ask(plugin, recorded, converted, back.given);
-            if (isLate) late++;
-            outcomes[at] = { ...call, ...compared(before, now), before, now, ms, late };
-            if (!isLate || tries === TRIES) break;
-          }
+  let isOver = false;
+  async function keepBusy(): Promise<void> {
+    const lane = laneOf();
+    try {
+      for (const puts of waiting) {
+        const did = await lane.run({ recordings, plugin, calls: puts.map(({ line }) => line) });
+        for (const [nth, { at, call, recorded }] of puts.entries()) {
+          const one = did[nth];
+          if (one === undefined) throw new Error(`nothing came of ${call.test} ${String(call.n)}`);
+          if (one.is === "no-decision") continue;
+          if (one.is === "not-carried") { outcomes[at] = { ...call, ...one }; continue; }
+          const { now, ms, late } = one;
+          const before = answered(recorded, text, ofTheShell());
+          outcomes[at] = { ...call, ...compared(before, now), before, now, ms, late };
         }
-      } finally {
-        back.remove();
+        if (isOver) return;
       }
+    } catch (error) {
+      isOver = true;
+      throw error;
+    } finally {
+      lane.end();
     }
   }
-  await Promise.all(Array.from({ length: AT_ONCE }, lane));
-  return outcomes;
+  // All of them have ended before the first failure is told, so that none works on behind it.
+  const ends = await Promise.allSettled(Array.from({ length: Math.min(AT_ONCE, work.length) }, keepBusy));
+  for (const end of ends) if (end.status === "rejected") throw end.reason;
+  return outcomes.flatMap((one) => one ?? []);
 }
 
 /** How many calls there are of each deciding event that is not replayed yet. */
@@ -298,6 +265,13 @@ export function countsOf(outcomes: readonly Outcome[]): ReadonlyMap<Outcome["is"
   const counts = new Map<Outcome["is"], number>();
   for (const { is } of outcomes) counts.set(is, (counts.get(is) ?? 0) + 1);
   return counts;
+}
+
+/** The line that sums up a replay. It tells how often a time ran out, for a call that is put again would hide a program that got slow. */
+export function summed(outcomes: readonly Outcome[], waiting: ReadonlyMap<string, number>): string {
+  const all = (counts: ReadonlyMap<string, number>): string => [...counts].map(([name, count]) => `${name} ${String(count)}`).join(", ");
+  const late = outcomes.flatMap((one) => ("late" in one && one.late > 0 ? [one.late] : []));
+  return `replayed: ${all(countsOf(outcomes))}; time ran out ${String(late.reduce((sum, times) => sum + times, 0))} times, in ${String(late.length)} calls; not yet replayed: ${all(waiting)}`;
 }
 
 /** The calls that fail, as they are listed: the test file, the number in it, the event that owes the call, and what differs. */
