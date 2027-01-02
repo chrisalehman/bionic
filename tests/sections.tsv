@@ -59,6 +59,7 @@ tests/secrets.test.ts	MASKED	AC-23.5	tests/secrets/masked.test.ts
 tests/shape.test.ts	BARE-IMPORT	AC-23.1	tests/shape/bare-import.test.ts
 tests/shape.test.ts	BREACHES	AC-21.4	tests/shape/breaches.test.ts
 tests/shape.test.ts	COPY	AC-7.1	tests/shape/copy.test.ts
+tests/shape.test.ts	FLOW	AC-7.2,AC-7.6,AC-22.1	tests/shape/flow.test.ts
 tests/shape.test.ts	FORMATS	AC-7.3	tests/shape/formats.test.ts
 tests/shape.test.ts	GLOSSARY	AC-4.1	tests/shape/glossary.test.ts
 tests/shape.test.ts	HARNESS-NAMES	AC-22.1	tests/shape/harness-names.test.ts

@@ -25,7 +25,7 @@ export function intended(one: World, { call, worktree = "main-checkout", clean =
   mkdirSync(dirname(record), { recursive: true, mode: 0o700 });
   appendFileSync(record, `\n${write(testRuns, {
     at: at(3), core: CORE, session: idOf("session", SESSION), call: idOf("tool-call", call), override: null,
-    entry: { kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(`regression-command: ${TESTS}\n`), state: { commit: headOf(one.project), clean } },
+    entry: { kind: "test-run-intended", command: maskCommand({ raw: TESTS }), typed: digestOf(TESTS), configuration: digestOf(`regression-command: ${TESTS}\n`), state: { commit: headOf(one.project), clean } },
   })}`);
 }
 /** The slot a heavy command asked for with its call. */

@@ -51,7 +51,7 @@ import { holds, resolved } from "../../system/paths.ts";
 import type { Store } from "../../system/store.ts";
 import { admissionEntries, costsMeasured, endSlots, machineNow, requestForAgent, settledEntries, type WorkAsking } from "../admission.ts";
 import { apply, type Working } from "../apply.ts";
-import { type InputOf, namedPath, ownerOf } from "../asked.ts";
+import { type InputOf, lastOfWorktree, namedPath, ownerOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
 import { askOrThrow } from "../git-answers.ts";
@@ -428,7 +428,7 @@ async function lostToAnother(found: Admitting, { store }: Working): Promise<read
 
 /** The worktree of a task is its agent's, and one that is started again for the task may have another name. Until it has the worktree, it may not write there. */
 async function worktreeHandedOver({ session: { session }, toolCall, start: { name, agentType }, worktree }: Admitting, working: Working): Promise<ChangeResult> {
-  const last = worktree === null || name === null || isReadOnly(agentType) ? undefined : (await recordAt(worktreeOwner, { worktree }, working.store, failsOnUnread)).at(-1);
+  const last = worktree === null || name === null || isReadOnly(agentType) ? undefined : await lastOfWorktree(worktree, working.store);
   if (worktree === null || last === undefined || last.agentName === name) return { gave: "done" };
   return byThisCore(working, (by) => addEntry(worktreeOwner, { worktree }, { ...last, ...by, session, call: toolCall, override: null, agentName: name }));
 }

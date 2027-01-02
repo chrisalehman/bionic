@@ -119,5 +119,8 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
 /** Whether bionic's rules hold in the session. In any other it decides nothing. */
 export const isActive = (session: SessionState): session is ActiveSession => session.activated !== null;
 
+export const MAIN_SKILL = "canonical-sdlc";
+/** What a person types to call it: by its plugin's name and its own, or by its own alone. */
+export const MAIN_SKILL_TYPED: readonly string[] = [`/bionic:${MAIN_SKILL}`, `/${MAIN_SKILL}`];
 /** Whether a page is bionic's main skill, whose use makes a session active. Its name alone says so, whichever way it was called: what is read for the main skill is never read for another page. */
-export const isMainSkill = (page: string): boolean => /^\/?(?:bionic:)?canonical-sdlc$/.test(page);
+export const isMainSkill = (page: string): boolean => MAIN_SKILL_TYPED.includes(page.startsWith("/") ? page : `/${page}`);

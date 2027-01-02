@@ -5,6 +5,9 @@ import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { LIST_MARK, unmarked } from "../../core/text/marks.ts";
 import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
 
+/** The end of the name of every plan, by which a file is known for one. */
+export const PLAN_ENDING = ".plan.md";
+
 const SECTION = 2;
 const PART = 3;
 

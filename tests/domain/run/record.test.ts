@@ -89,7 +89,7 @@ const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: nu
 const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
 const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1, how: "queue" });
 const lands: Entry = { kind: "landed", task: T4, commit: C2, how: "queue" };
-const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
+const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail", direction: null };
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
 const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
@@ -98,7 +98,7 @@ const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pen
 const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
 const opensAgain: Entry = { kind: "run-opened-again" };
 const unasked = (commit: typeof C1): Entry => ({ kind: "commit-not-admitted", commit });
-const byHand = (named: string): Entry => ({ kind: "manual-action", action: `commit ${named}`, reason: "it was read" });
+const byHand = (named: string): Entry => ({ kind: "manual-action", action: `commit ${named}`, reason: "it was read", direction: null });
 
 // ---- the cases
 
@@ -272,7 +272,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
   ],
   "manual-action": [
-    { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool" }], gives: (one) => ({ halt: one }) },
+    { does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool", direction: null }], gives: (one) => ({ halt: one }) },
     { does: "a commit no rule was asked about stands no longer once one names it whole", entries: [unasked(C1), unasked(C2), byHand(C1.slice(0, 12)), byHand(C2)], gives: () => ({ unadmittedCommits: [C1] }) },
   ],
   "commit-not-admitted": [
@@ -410,6 +410,11 @@ describe("the places of the shell", () => {
     "run-of-a-reading": "AC-2.4",
     "session-directs-one-open-run": "AC-2.4",
     "moving-a-run-asks": "AC-22.3",
+    "yes-covers-the-move": "AC-22.3",
+    "run-of-a-typed-command": "AC-22.3",
+    "name-of-a-run": "AC-2.1",
+    "run-name-is-free": "AC-2.4",
+    "several-steps-are-only-tried": "AC-2.1",
   };
   test("each rule carries a place or comes from a criterion", () => {
     const carrying = new Set(lines.map(carriedBy));
