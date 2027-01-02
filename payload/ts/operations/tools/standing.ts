@@ -13,17 +13,16 @@ import type { Plan } from "../../domain/plan/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { tasksWaitingFor, textOfTask } from "../../domain/steps/approvals.ts";
 import type { Way } from "../../domain/steps/direction.ts";
-import { runBegun } from "../../formats/claims/run-begun.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { localTime } from "../../system/clock.ts";
 import { readAnyText } from "../../system/files.ts";
 import { addAndRead } from "../added.ts";
 import { askedBy } from "../asked.ts";
-import { type Called, did, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
+import { type Called, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
 import { known } from "../checkout.ts";
 import { askEarly } from "../early-approvals.ts";
-import { failsOnUnread, valueAt } from "../kept.ts";
 import { giveInAdvance } from "../numbered.ts";
+import { runUnderWay } from "../run-read.ts";
 import { type OpenRun, openRunOf, runAskedAbout } from "../runs.ts";
 
 /** A call as it stands before the principal was asked about it. */
@@ -33,11 +32,6 @@ type Judged<Found> = Result<Found, ToolAnswer>;
 const isRefusal = (one: Said): one is Refusal => "rule" in one && one.says === "refuse";
 const refusalsIn = (judged: Judged<unknown>): readonly Refusal[] => (judged.ok ? [] : judged.error.says.filter(isRefusal));
 const judgedBy = <Found>(refused: readonly Said[], found: Found): Judged<Found> => (refused.length > 0 ? failed(not(...refused)) : succeeded(found));
-
-function yesIn({ direction }: Called): Way<"permission-prompt"> {
-  if (direction === null) throw new Error("something is to be recorded as given in advance and the principal was not asked");
-  return direction;
-}
 
 // ---- a ruling
 
@@ -53,7 +47,7 @@ export const refusalsOfRuling = async (given: Ruling, called: CallToCome): Promi
 export async function rule(given: Ruling, called: Called): Promise<ToolAnswer> {
   const own = await mayRule(given, called);
   if (!own.ok) return own.error;
-  const direction = yesIn(called);
+  const direction = directed(called);
   const number = await giveInAdvance("ruling", (ruling) => ({ kind: "standing-ruling-given", ruling, words: given.text, direction }), own.value.run.run, called);
   return number.ok ? did({ message: "ruling-stands", facts: { number: number.value } }) : not({ message: "given-in-advance-not-recorded", facts: { what: "ruling", fault: number.error } });
 }
@@ -69,8 +63,7 @@ interface Permission {
 async function mayPermit({ text, action, on }: Permission, called: CallToCome): Promise<Judged<{ readonly open: OpenRun; readonly object: string }>> {
   const own = await openRunOf(called);
   if (!own.ok) return own;
-  const begun = await valueAt(runBegun, { run: own.value.run.run }, called.store, failsOnUnread);
-  if (begun === null) throw new Error(`the run ${own.value.run.run} was taken away while it was read`);
+  const { begun } = await runUnderWay(own.value.run, called.caller.session, called.store);
   const { commands, faults } = askedBy(known(await readAnyText(pathIn(begun.project, ".bionic/config.yaml"))) ?? "");
   // A secret is covered before any rule sees the text, so the refusal that says it holds one does not show it.
   const object = maskCommand({ raw: on });
@@ -82,7 +75,7 @@ export async function permit(given: Permission, called: Called): Promise<ToolAns
   const may = await mayPermit(given, called);
   if (!may.ok) return may.error;
   const { open, object } = may.value;
-  const [direction, { action, text: words }] = [yesIn(called), given];
+  const [direction, { action, text: words }] = [directed(called), given];
   const number = await giveInAdvance("permission", (permission) => ({ kind: "standing-permission-given", permission, action, object, words, direction }), open.run.run, called);
   return number.ok ? did({ message: "permission-stands", facts: { number: number.value, action, on: object } }) : not({ message: "given-in-advance-not-recorded", facts: { what: "permission", fault: number.error } });
 }
@@ -98,8 +91,8 @@ export async function approveEarly(names: readonly string[], called: Called): Pr
 
 type Entry = RunEntry["entry"];
 type At = Pick<RunState["permissions"][number], "at">;
-/** One thing that stands by what the principal gave in advance, by the number it is known by. */
-type Standing = At & { readonly number: number } & (
+/** One thing that stands by what the principal gave in advance, by the number it is known by. Null where the record kept none. */
+type Standing = At & { readonly number: number | null } & (
   | { readonly is: "ruling"; readonly entry: RunState["standingRulings"][number] }
   | { readonly is: "permission"; readonly entry: RunState["permissions"][number] }
   | { readonly is: "early-approval"; readonly entry: RunState["approvals"][number] }
@@ -109,8 +102,8 @@ function standingOn({ standingRulings, permissions, approvals }: RunState): read
   return [
     ...standingRulings.map((entry) => ({ is: "ruling", number: endNumber(entry.ruling), at: entry.at, entry } as const)),
     ...permissions.map((entry) => ({ is: "permission", number: endNumber(entry.permission), at: entry.at, entry } as const)),
-    ...approvals.flatMap((entry) => (entry.early && entry.number !== null ? [{ is: "early-approval", number: endNumber(entry.number), at: entry.at, entry } as const] : [])),
-  ].toSorted((a, b) => a.number - b.number);
+    ...approvals.flatMap((entry) => (entry.early ? [{ is: "early-approval", number: entry.number === null ? null : endNumber(entry.number), at: entry.at, entry } as const] : [])),
+  ].toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0));
 }
 
 const OF_AN_END = [standingWordIsThereToWithdraw] as const;
@@ -119,7 +112,7 @@ interface Ending {
 }
 function mayEndIn({ number }: Ending, run: RunState, called: CallToCome): Judged<Standing> {
   const standing = standingOn(run);
-  const refused = consult(OF_AN_END, { number, given: standing.map((one) => one.number) }, openedIn(OF_AN_END, called), "never");
+  const refused = consult(OF_AN_END, { number, given: standing.flatMap((one) => one.number ?? []) }, openedIn(OF_AN_END, called), "never");
   const one = standing.find((each) => each.number === number);
   if (one === undefined && refused.length === 0) throw new Error("nothing with this number stands and no rule refused it");
   return one === undefined ? failed(not(...refused)) : succeeded(one);
@@ -142,11 +135,11 @@ export async function withdraw(given: Ending, called: Called): Promise<ToolAnswe
   const may = await mayWithdraw(given, called);
   if (!may.ok) return may.error;
   const { open, one } = may.value;
-  const added = await addAndRead(open.run, endOf(one, yesIn(called)), called);
+  const added = await addAndRead(open.run, endOf(one, directed(called)), called);
   if (!added.ok) return not({ message: "given-in-advance-not-recorded", facts: { what: "withdrawal", fault: added.error } });
   // Another call may have withdrawn it since the run was read, and then the rule refuses this one by the run as it stands now.
   const again = added.value.counts ? null : mayEndIn(given, added.value.run, called);
-  return again?.ok === false ? again.error : did({ message: "given-in-advance-was-withdrawn", facts: { number: one.number, what: one.is } });
+  return again?.ok === false ? again.error : did({ message: "given-in-advance-was-withdrawn", facts: { number: given.number, what: one.is } });
 }
 
 export async function list(called: Called): Promise<ToolAnswer> {
@@ -159,7 +152,7 @@ export async function list(called: Called): Promise<ToolAnswer> {
 }
 function told({ number, at, ...one }: Standing, plan: Plan | null): Said {
   const { day, time } = localTime(at);
-  const when = { number, given: `${day} ${time}` };
+  const when = { number: number ?? 0, given: `${day} ${time}` };
   switch (one.is) {
     case "ruling": return { message: "ruling-of-run", facts: { ...when, words: one.entry.words } };
     case "permission": return { message: "permission-of-run", facts: { ...when, action: one.entry.action, on: one.entry.object, words: one.entry.words ?? "" } };
