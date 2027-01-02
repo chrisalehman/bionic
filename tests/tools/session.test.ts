@@ -5,7 +5,7 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { SessionId } from "../../payload/ts/core/ids.ts";
+import type { ProcessIdentity, SessionId } from "../../payload/ts/core/ids.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { factsOf } from "../../payload/ts/domain/monitor/news-and-actions.ts";
 import { clearFolder } from "../../payload/ts/formats/change.ts";
@@ -16,6 +16,8 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
 import { apply } from "../../payload/ts/operations/apply.ts";
+import type { Called } from "../../payload/ts/operations/caller.ts";
+import { cleanUp } from "../../payload/ts/operations/tools/session.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { ownIdentity } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
@@ -23,6 +25,7 @@ import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, storeOf, type World } from "../start/planted.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { git } from "../support/host.ts";
+import { keepProcesses, processesAt, processesOf, shutProcesses } from "../support/live-session.ts";
 import { directedBy } from "../support/recorded-run.ts";
 import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
@@ -259,6 +262,17 @@ describe("session activate", () => {
     }
     expect(await twice(one, SESSION, "session_activate")).toEqual([done(active(one)), done(active(one))]);
     expect(activations(one)).toEqual([["session_activate", true]]);
+    // Each call records the process the session runs in, by its two cores here: a session that is continued has a new one.
+    const starts = processesOf(one, SESSION) ?? [];
+    expect([starts.length, new Set(starts.map(({ core }) => core.pid)).size, new Set(starts.map(({ harness }) => harness.pid))]).toEqual([3, 3, new Set([process.pid])]);
+  }, LIMIT);
+  test("where the process the session runs in cannot be recorded it is active all the same, and each call says so", async () => {
+    const one = repositoryWorld();
+    const opened = shutProcesses(one, SESSION);
+    const said = message("session-process-not-kept", { session: SESSION, fault: `EACCES, at ${processesAt(one, SESSION)}` });
+    await using claude = inWorld(one);
+    for (const words of [activated(one), active(one)]) expect(await answer(claude, "session_activate")).toEqual(done(words, said));
+    opened();
   }, LIMIT);
   test("the open runs of the project are told with it, as where a page activates the session", async () => {
     const { where } = twoRuns();
@@ -303,7 +317,7 @@ describe("session activate", () => {
 // ---- what dead sessions left
 
 describe("session cleanup", () => {
-  const [LIVING, DEAD, GIVER, DAMAGED, UNKNOWN] = ["a-living", "b-dead", "c-giver", "d-damaged", "e-unknown"] as const;
+  const [LIVING, DEAD, GIVER, DAMAGED, UNKNOWN, CONTINUED, LATER] = ["a-living", "b-dead", "c-giver", "d-damaged", "e-unknown", "f-continued", "g-later"] as const;
   type Cleaned = FactsByMessage["sessions-cleaned-up"];
   const cleaned = (facts: Partial<Cleaned>): string => message("sessions-cleaned-up", { isDryRun: false, removed: [], living: [SESSION], unknown: [], bound: [], ...facts });
   const TURN: Told = { kind: "turn-started", turn: 1 };
@@ -312,12 +326,13 @@ describe("session cleanup", () => {
     [`${folder}/bionic-3/sessions/${of}`, `${project}/.bionic/state/sessions/${of}`, `${claudeHome}/bionic-3/sessions/${of}`];
   const stands = (one: World, of: string): readonly boolean[] => placesOf(one, of).map((place) => existsSync(place));
   /** The sessions a cleanup meets, each with something in all three places: this one, a dead one, and those asked for. */
-  async function worldOf(...more: readonly (typeof LIVING | typeof GIVER | typeof DAMAGED)[]): Promise<World> {
+  async function worldOf(...more: readonly (typeof LIVING | typeof GIVER | typeof DAMAGED | typeof CONTINUED | typeof LATER)[]): Promise<World> {
     const one = repositoryWorld();
     const own = valueOf(await ownIdentity(deadlineIn(5000)));
     for (const of of [SESSION, DEAD, ...more]) {
       keepLines(one, [lineOf(at(1), TURN, of)], of);
       for (const place of placesOf(one, of).slice(1)) put(`${place}/left.json`, "{}");
+      keepProcesses(one, of);
     }
     // The process of this test lives, so a session whose last entry is of it does too.
     const byLiving = (entry: Told): string => write(sessionRecord, { at: at(2), core: own, session: idOf("session", LIVING), call: null, override: null, entry });
@@ -335,15 +350,69 @@ describe("session cleanup", () => {
     const stays = [SESSION, LIVING, GIVER, UNKNOWN].map((of) => [of, true, true, true]);
     expect([SESSION, LIVING, GIVER, UNKNOWN, DEAD].map((of) => [of, ...stands(one, of)])).toEqual([...stays, [DEAD, false, false, false]]);
   }, LIMIT);
+  test("one that was continued in another process stays, though that process has recorded nothing of it but its start", async () => {
+    const one = await worldOf(CONTINUED);
+    keepProcesses(one, CONTINUED, { core: valueOf(await ownIdentity(deadlineIn(5000))) });
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, CONTINUED] })));
+    expect(stands(one, CONTINUED)).toEqual([true, true, true]);
+  }, LIMIT);
+  test("a session that the plugin made active and that is continued stays, by what each of the two starts recorded", async () => {
+    const one = await worldOf();
+    for (const _ of ["first", "continued"]) {
+      await using other = inSession(one, CONTINUED);
+      expect((await answer(other, "session_activate"))[1]).toBe(false);
+    }
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], living: [SESSION, CONTINUED] })));
+  }, LIMIT);
+  test("one of which no start was recorded is not taken for dead by its last entry, for it may have been continued since", async () => {
+    const one = await worldOf(LATER);
+    unlinkSync(processesAt(one, LATER));
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], unknown: [LATER] })));
+    expect(stands(one, LATER)).toEqual([true, true, true]);
+  }, LIMIT);
+  test.each<readonly [string, Partial<Cleaned>, (one: World, living: ProcessIdentity) => void]>([
+    ["that came to life", { living: [SESSION, LATER] }, (one, core) => keepProcesses(one, LATER, { core })],
+    ["whose record was damaged", { unknown: [LATER] }, (one) => keepLines(one, ["{}"], LATER)],
+  ])("each is asked after again just before it goes: one %s while another was removed stays", async (_, left, meanwhile) => {
+    const one = await worldOf(LATER);
+    const [store, living] = [await storeOf(one), valueOf(await ownIdentity(deadlineIn(5000)))];
+    const over = new AbortController().signal;
+    let isChanged = false;
+    const called: Called = {
+      clock, store, folder: one.project, call: idOf("tool-call", "call-1"), caller: { session: idOf("session", SESSION), agent: null, run: null }, asked: null, direction: null, opened: [],
+      // The signal is asked for as the first change is made, when every session has been looked at.
+      get over() {
+        if (!isChanged) meanwhile(one, living);
+        isChanged = true;
+        return over;
+      },
+    };
+    const { did, says } = await cleanUp(false, called);
+    expect([did, says]).toEqual([true, [{ message: "sessions-cleaned-up", facts: { isDryRun: false, removed: [DEAD], living: [SESSION], unknown: [], bound: [], ...left } }]]);
+    expect([stands(one, DEAD), stands(one, LATER)]).toEqual([[false, false, false], [true, true, true]]);
+  }, LIMIT);
   test("a link in the place of what a dead session left is not followed: where it leads all stays, and that is said", async () => {
     const one = await worldOf();
-    const [, , home = ""] = placesOf(one, DEAD);
+    const [, state = ""] = placesOf(one, DEAD);
+    const elsewhere = join(one.project, "elsewhere");
+    renameSync(state, elsewhere);
+    symlinkSync(elsewhere, state);
+    await using claude = inWorld(one);
+    expect(await answer(claude, "session_cleanup")).toEqual(not(cleaned({}), message("session-not-removed", { session: DEAD, fault: `link, at ${state}` })));
+    expect([existsSync(join(elsewhere, "left.json")), ...stands(one, DEAD)]).toEqual([true, true, true, true]);
+  }, LIMIT);
+  test("a link in the place of the processes of a session says nothing of it, so it is not known whether it lives and all of it stays", async () => {
+    const one = await worldOf(LATER);
+    const [, , home = ""] = placesOf(one, LATER);
     const elsewhere = join(one.project, "elsewhere");
     renameSync(home, elsewhere);
     symlinkSync(elsewhere, home);
     await using claude = inWorld(one);
-    expect(await answer(claude, "session_cleanup")).toEqual(not(cleaned({}), message("session-not-removed", { session: DEAD, fault: `link, at ${home}` })));
-    expect([existsSync(join(elsewhere, "left.json")), ...stands(one, DEAD)]).toEqual([true, true, false, true]);
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed: [DEAD], unknown: [LATER] })));
+    expect([existsSync(join(elsewhere, "left.json")), ...stands(one, LATER)]).toEqual([true, true, true, true]);
   }, LIMIT);
   test("no name that leads out of a session's own folder is cleared, and nothing it leads to goes", async () => {
     const one = await worldOf();
@@ -389,10 +458,9 @@ describe("session cleanup", () => {
     way(keptAt(one, sessionRecord.place, { session: DAMAGED }));
     expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed })));
   }, LIMIT);
-  test("what cannot be removed is said, and the session is found again by the next cleanup", async () => {
+  test.each([0, 1])("what cannot be removed is said, and the session is found again by the next cleanup: place %i", async (place) => {
     const one = await worldOf();
-    const [, state] = placesOf(one, DEAD);
-    const above = dirname(state ?? "");
+    const above = dirname(placesOf(one, DEAD)[place] ?? "");
     chmodSync(above, 0o500);
     await using claude = inWorld(one);
     const [words, failed] = await answer(claude, "session_cleanup");

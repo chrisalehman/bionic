@@ -23,6 +23,8 @@ export type Facts = {
   readonly "session-was-activated": { readonly session: string; readonly project: string };
   readonly "session-is-active": { readonly session: string; readonly project: string };
   readonly "session-not-activated": { readonly session: string; readonly fault: string };
+  /** Said wherever a session starts. */
+  readonly "session-process-not-kept": { readonly session: string; readonly fault: string };
 
   /** Every session that left something, by its id. `bound`: it is dead, and one that stays took an agent from it or gave it one. */
   readonly "sessions-cleaned-up": { readonly isDryRun: boolean; readonly removed: readonly string[]; readonly living: readonly string[]; readonly unknown: readonly string[]; readonly bound: readonly string[] };
@@ -64,6 +66,8 @@ export const wordings: Wordings<Facts> = {
   "session-was-activated": ({ session, project }) => `bionic: its rules apply from here on in this session (${session}), for the project ${project}.`,
   "session-is-active": ({ session, project }) => `bionic: its rules apply in this session already (${session}), for the project ${project}. Nothing was changed.`,
   "session-not-activated": ({ session, fault }) => `bionic: its rules do not apply in this session (${session}), because that could not be recorded: ${fault}.`,
+  "session-process-not-kept": ({ session, fault }) =>
+    `bionic: in which process this session (${session}) runs could not be recorded: ${fault}. Until it is, a cleanup in another session may take this one for ended and remove what it recorded. Tell the principal.`,
 
   "sessions-cleaned-up": cleanedUp,
   "takers-not-known": ({ session, record, fault }) =>

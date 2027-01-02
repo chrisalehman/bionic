@@ -6,6 +6,7 @@ import type { Liveness, SessionState } from "../domain/agents/types.ts";
 import { agentJoin } from "../formats/claims/agent-join.ts";
 import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
+import { liveSession } from "../formats/home-store/live-session.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
 import { isRunning, readProcesses } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
@@ -30,19 +31,21 @@ export async function otherSessionsOf(session: SessionId, store: Store, unread: 
 /** The longest the system is waited for when it is asked which processes run, or how much of its memory is in use. */
 export const SYSTEM_MS = 3000;
 /**
- * Whether these sessions live, each by the core that wrote the last entry of its record. One without an entry is not among them. It is
- * not known of one that is not seen to run, where the processes or the whole of its record could not be read.
+ * Whether these sessions live: each does while a process runs that one of its starts recorded, or the core that wrote its last entry. One
+ * that is continued has a new process, which may have recorded nothing but that start. A session of which neither is there is not among
+ * them. It is not known of one that is not seen to run, where the processes or the whole of what it recorded could not be read.
  */
 export async function livenessOfSessions(sessions: readonly SessionId[], store: Store, deadline = deadlineIn(SYSTEM_MS)): Promise<ReadonlyMap<SessionId, Liveness>> {
   const last = await Promise.all(sessions.map(async (session) => {
     let isWhole = true;
-    const entries = await recordAt(sessionRecord, { session }, store, () => { isWhole = false; });
-    return { session, core: entries.at(-1)?.core ?? null, isWhole };
+    const unread = (): void => { isWhole = false; };
+    const [entries, starts] = await Promise.all([recordAt(sessionRecord, { session }, store, unread), recordAt(liveSession, { session }, store, unread)]);
+    return { session, ran: [...entries.slice(-1).map(({ core }) => core), ...starts.flatMap(({ core, harness }) => [core, harness])], isWhole };
   }));
-  const running = await readProcesses(last.flatMap(({ core }) => (core === null ? [] : [core.pid])), deadline);
-  const livenessOf = ({ core, isWhole }: (typeof last)[number]): Liveness =>
-    running.ok && core !== null && isRunning(core, running.value) ? "alive" : running.ok && isWhole ? "dead" : "unknown";
-  return new Map(last.filter(({ core, isWhole }) => core !== null || !isWhole).map((one) => [one.session, livenessOf(one)]));
+  const running = await readProcesses([...new Set(last.flatMap(({ ran }) => ran.map(({ pid }) => pid)))], deadline);
+  const livenessOf = ({ ran, isWhole }: (typeof last)[number]): Liveness =>
+    running.ok && ran.some((one) => isRunning(one, running.value)) ? "alive" : running.ok && isWhole ? "dead" : "unknown";
+  return new Map(last.filter(({ ran, isWhole }) => ran.length > 0 || !isWhole).map((one) => [one.session, livenessOf(one)]));
 }
 /** Those of these sessions that are taken to live: also each of which it is not known, for what a living session holds is not anybody's to take. */
 export const livingAmong = async (sessions: readonly SessionId[], store: Store): Promise<ReadonlySet<SessionId>> =>

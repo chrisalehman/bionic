@@ -15,8 +15,9 @@ import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { type Answer as Compared, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import { session, SHIPPED, type World, world } from "./start/planted.ts";
+import { keepProcesses, processesAt, processesOf, shutProcesses } from "./support/live-session.ts";
 import { directedBy, keepRun as keepRunAs, type KeptRun } from "./support/recorded-run.ts";
-import { keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
+import { CORE, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { keepPage } from "./support/two-runs.ts";
 import { valueOf } from "./support/value-of.ts";
 
@@ -86,6 +87,36 @@ describe("the line on decisions", () => {
     const where = world();
     keepRun(where, "wave-1");
     expect(await heardIn(where)).toEqual([openRuns(false, ["wave-1"]), DECISIONS]);
+  });
+});
+
+describe("the process the session runs in", () => {
+  for (const way of WAYS) {
+    test(`it is recorded at the start again of an active session, beside those of its earlier starts, and of no other session: after a ${way}`, async () => {
+      const where = world();
+      await heardIn(where, way);
+      expect(processesOf(where, ME)).toBeNull();
+      keepSession(where, ME, ACTIVE);
+      keepProcesses(where, ME);
+      await heardIn(where, way);
+      const [earlier, now, ...more] = processesOf(where, ME) ?? [];
+      expect([earlier?.core, now?.harness.pid, now?.project, more]).toEqual([CORE, process.pid, where.project, []]);
+      expect([CORE.pid, process.pid]).not.toContain(now?.core.pid);
+    });
+  }
+  test("where it cannot be recorded that is said, and the rest is told all the same", async () => {
+    const where = world();
+    keepSession(where, ME, ACTIVE);
+    const opened = shutProcesses(where, ME);
+    expect(await heardIn(where)).toEqual([DECISIONS, wordingOfMessage({ message: "session-process-not-kept", facts: { session: ME, fault: `EACCES, at ${processesAt(where, ME)}` } })]);
+    opened();
+  });
+  test("a session whose record is damaged and that is active all the same has it recorded too", async () => {
+    const where = world();
+    keepSession(where, ME, ACTIVE);
+    keepLines(where, ["{}"], ME);
+    await heardIn(where);
+    expect(processesOf(where, ME)).toHaveLength(1);
   });
 });
 

@@ -5,6 +5,7 @@ import type { RunName, SessionId } from "../../core/ids.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { activationIsForThisProject, deadSessionsCleanedUp, noActivationWithoutFolder, noCleanupWithNothingDead } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
+import type { Liveness } from "../../domain/agents/types.ts";
 import { actionStandsToBeAcknowledged, factsOf, type NewsAndActions, newsAndActions, type Seen } from "../../domain/monitor/news-and-actions.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
@@ -146,40 +147,67 @@ export async function activateByHand(root: string | null, called: Called): Promi
   const activation = await activate({ session, page: BY_HAND, toolCall: called.call }, called, (state) => !isActive(state));
   const fault = notKept(activation.kept);
   if (fault !== null) return not({ message: "session-not-activated", facts: { session, fault } });
-  if (!activation.isNew) return did({ message: "session-is-active", facts: { session, project: main } });
+  if (!activation.isNew) return did({ message: "session-is-active", facts: { session, project: main } }, ...activation.messages);
   const { context = [], messages = [] } = await opening(session, activation, called);
   return did({ message: "session-was-activated", facts: { session, project: main } }, ...context, ...messages);
 }
 
 // ---- what dead sessions left
 
-/** What a session keeps, each in a folder of its own. The record stands last: a removal that stops half-way leaves it, so that the next one finds the session again. */
-const KEPT = [turnRequest, liveSession, sessionRecord] as const;
+/**
+ * What a session keeps, each in a folder of its own, in the order it goes. A session is found by its record and is known to be dead by its
+ * processes, so a removal that stops before the record is gone leaves both, and the next one ends it.
+ */
+const KEPT = [turnRequest, sessionRecord, liveSession] as const;
+interface Found {
+  readonly session: SessionId;
+  readonly core: Liveness;
+  readonly tookFrom: readonly SessionId[];
+  /** Why it is not known whom it took agents from. Null where it is. */
+  readonly fault: string | null;
+}
+/**
+ * What is found of these sessions, among all there are. One of which no start was recorded is not known to be dead: a process it was
+ * continued in would not have been recorded either, and what is removed does not come back.
+ */
+async function foundOf(sessions: readonly SessionId[], all: readonly SessionId[], store: Store): Promise<readonly Found[]> {
+  const liveness = await livenessOfSessions(sessions, store);
+  return Promise.all(sessions.map(async (session) => {
+    const [starts, taken] = await Promise.all([recordAt(liveSession, { session }, store, () => {}), takenOverBy(session, all, store)]);
+    const core = liveness.get(session) ?? "unknown";
+    return { session, core: core === "dead" && starts.length === 0 ? "unknown" : core, ...taken };
+  }));
+}
 
 const CLEANUP = [noCleanupWithNothingDead] as const;
 /**
- * Removes what sessions left whose process is dead, and says of every other one why it stays. What stands of a session in the folder
- * that all projects share is removed with it, and is no reason to look at a session: it may be another project's.
+ * Removes what sessions left whose process is dead, and says of every other one why it stays. Each is looked at again just before it
+ * goes, for it may have been continued while others were removed. What stands of a session in the folder that all projects share is
+ * removed with it, and is no reason to look at a session: it may be another project's.
  */
 export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAnswer> {
   const { store, caller: { session } } = called;
   const ids = await idsKept(sessionRecord.place, store);
-  const liveness = await livenessOfSessions(ids, store);
-  const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, ...await takenOverBy(one, ids, store) })));
+  let found = await foundOf(ids, ids, store);
   const notKnown = found.flatMap(({ session: one, fault }): Says => (fault === null ? [] : [{ message: "takers-not-known", facts: { session: one, record: pathIn(store.protected.path, pathOf(store.protected, sessionRecord.place, { session: one }).names.join("/")), fault } }]));
   const refusals = consult(CLEANUP, { session, found }, openedIn(CLEANUP, called), "never");
   if (refusals.length > 0) return not(...refusals, ...notKnown);
 
-  const removable = deadSessionsCleanedUp.decide({ session, found });
+  const isToGo = (one: SessionId): boolean => deadSessionsCleanedUp.decide({ session, found }).includes(one);
   const faults: Says[number][] = [];
   const removed: SessionId[] = [];
-  for (const one of removable) {
+  for (const one of ids.filter(isToGo)) {
+    if (!isDryRun) {
+      const [now] = await foundOf([one], ids, store);
+      found = found.map((before) => (before.session === one && now !== undefined ? now : before));
+      if (!isToGo(one)) continue;
+    }
     const fault = isDryRun ? null : await removalOf(one, called);
     if (fault === null) removed.push(one);
     else faults.push({ message: "session-not-removed", facts: { session: one, fault } });
   }
-  const stays = (why: (one: (typeof found)[number]) => boolean): readonly string[] => found.filter((one) => !removable.includes(one.session) && why(one)).map((one) => one.session);
-  const living = (one: (typeof found)[number]): boolean => one.session === session || one.core === "alive";
+  const stays = (why: (one: Found) => boolean): readonly string[] => found.filter((one) => !removed.includes(one.session) && !isToGo(one.session) && why(one)).map((one) => one.session);
+  const living = (one: Found): boolean => one.session === session || one.core === "alive";
   return {
     did: faults.length === 0,
     says: [{
@@ -190,7 +218,7 @@ export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAn
 }
 
 /** The sessions whose agents this one took over. Where its record is damaged any of them may be meant, so all are. */
-async function takenOverBy(session: SessionId, all: readonly SessionId[], store: Store): Promise<{ readonly tookFrom: readonly SessionId[]; readonly fault: string | null }> {
+async function takenOverBy(session: SessionId, all: readonly SessionId[], store: Store): Promise<Pick<Found, "tookFrom" | "fault">> {
   const entries = await tried(recordAt(sessionRecord, { session }, store, failsOnUnread));
   return entries.ok ? { tookFrom: entriesOfKind(entries.value, "agent-adopted").map(({ from }) => from), fault: null } : { tookFrom: all, fault: entries.error };
 }
