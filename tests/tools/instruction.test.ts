@@ -219,3 +219,26 @@ describe("instruction list", () => {
     expect(await answer(claude, "instruction_list", { run: PAYMENTS })).toEqual(not(ruled("run-can-be-read", { run: PAYMENTS, record: "not-read", plan: "read" })));
   });
 });
+
+// ---- the words
+
+test("the answers say it in these words", () => {
+  const line = { instruction: "I1", words: "no tabs", byPrincipal: false, to: "every-agent", of: "", home: "none", at: "", withdrawn: false } as const;
+  const said = (more: Partial<FactsByMessage["instruction-of-run"]>): string => message("instruction-of-run", { ...line, ...more });
+  expect(said({})).toBe("I1, given by the orchestrator to every agent: no tabs\nIt has no home yet.");
+  expect(said({ byPrincipal: true, to: "task", of: "T4", home: "task", at: "T5" })).toBe("I1, given by the principal to every agent of T4: no tabs\nIt lives on in the task T5.");
+  expect(said({ to: "agent", of: "a7", home: "requirement", at: "REQ-2" })).toBe("I1, given by the orchestrator to the agent a7: no tabs\nIt lives on in the requirement REQ-2.");
+  expect(said({ home: "carried", at: "next.md" })).toEndWith("\nIt lives on in the file next.md.");
+  expect(said({ home: "file" })).toEndWith("\nIt lives on in the project's own file of instructions.");
+  expect(said({ home: "not-kept" })).toEndWith("\nIt is settled. Where it lives on was not kept.");
+  expect(said({ home: "file", withdrawn: true })).toEndWith("\nIt was withdrawn and binds nobody.");
+  expect(message("instruction-was-given", { instruction: "I1", byPrincipal: true })).toStartWith("bionic: I1 is recorded as the principal's instruction. ");
+  expect(message("instruction-was-given", { instruction: "I1", byPrincipal: false })).toStartWith("bionic: I1 is recorded as the orchestrator's instruction. ");
+  expect(message("instruction-was-withdrawn", { instruction: "I1" })).toStartWith("bionic: I1 is withdrawn, and no agent is told it from here on. ");
+  expect(message("instruction-was-settled", { instruction: "I1", home: "file", at: "" })).toBe("bionic: I1 is settled and lives on in the project's own file of instructions. It binds every agent of this run as before.");
+  expect(message("instruction-not-recorded", { what: "given", instruction: "", fault: "EACCES" })).toStartWith("bionic: it could not be made sure that the instruction was given: EACCES.");
+  expect(message("instruction-not-recorded", { what: "settled", instruction: "I1", fault: "EACCES" })).toStartWith("bionic: it could not be made sure that I1 was settled: EACCES.");
+  expect((["standing", "unsettled", "all"] as const).map((which) => message("no-instructions", { run: "a", which }))).toEqual([
+    "bionic: on the run a no instruction stands.", "bionic: on the run a no instruction waits for a home.", "bionic: on the run a no instruction was given.",
+  ]);
+});
