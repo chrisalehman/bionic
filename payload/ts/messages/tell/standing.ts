@@ -30,14 +30,22 @@ const NAMES: { readonly [Of in Facts["given-in-advance-not-recorded"]["what"]]: 
 const numbered = (number: number, what: string): string => (number === 0 ? `${what}, with no number to withdraw it by until it is asked for again` : `${number}. ${what}`);
 const waits = (tasks: readonly string[]): string => `${together(tasks)} ${tasks.length === 1 ? "waits" : "wait"}`;
 
-/** The line by which a list names the question for a yes in advance. */
-export const earlyApprovalInAList = (names: readonly string[]): string => `A yes in advance to ${together(names)}`;
-/** The question itself, by each task and the approval it waits for. */
-export const earlyApprovalQuestion = (waiting: readonly { readonly of: string; readonly id: string; readonly does: string }[]): string => {
-  const each = waiting.map(({ of, id, does }) => `- **${of}**, which ${id} waits for: ${does}`);
-  return ["May these go on when they are reached, with no further question to you?", ...each, "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it."].join("\n");
-};
-export const earlyApprovalReplyLine = (reply: string): string => `Reply **${reply}**, or say what to change.`;
+/** A task that waits for an approval the principal is asked for in advance. */
+interface WaitingTask {
+  readonly of: string;
+  readonly id: string;
+  readonly does: string;
+}
+/** The question for a yes in advance: the words a list names it by, the question itself by each task, and the line that says what to reply. */
+export const earlyApprovalInWords = ({ waiting, reply }: { readonly waiting: readonly WaitingTask[]; readonly reply: string }) => ({
+  words: `A yes in advance to ${together([...new Set(waiting.map(({ of }) => of))])}`,
+  sentence: [
+    "May these go on when they are reached, with no further question to you?",
+    ...waiting.map(({ of, id, does }) => `- **${of}**, which ${id} waits for: ${does}`),
+    "Your yes stands until you take it back or the run ends. You are asked again about a task that is added or changed after it.",
+  ].join("\n"),
+  replyLine: `Reply **${reply}**, or say what to change.`,
+});
 
 export const wordings: Wordings<Facts> = {
   "ruling-stands": ({ number }) => `bionic: the principal's ruling is recorded as number ${number}. It stands until it is withdrawn or the run is closed.`,
