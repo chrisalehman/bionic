@@ -6,9 +6,10 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall } from "../payload/ts/core/calls.ts";
 import { consult, type NamesIn, type SaidIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
+import { sum } from "../payload/ts/core/numbers.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, stableFacts, tells } from "../payload/ts/core/rule.ts";
-import { civil, CYCLE, dayOf, later, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
+import { civil, CYCLE, dayOf, later, parseTimestamp, secondsBetween, secondsOf, type Timestamp, timestampAt, wholeMinutes } from "../payload/ts/core/time.ts";
 import { valueOf } from "./support/value-of.ts";
 
 describe("RESULT", () => {
@@ -325,6 +326,8 @@ describe("IDS", () => {
   });
 });
 
+test("numbers are added up, and none of them come to nought", () => expect([[2, 3, -1], [7], []].map(sum)).toEqual([4, 7, 0]));
+
 describe("TIMESTAMPS", () => {
   const written: readonly (readonly [string, number])[] = [
     ["1970-01-01T00:00:00Z", 0],
@@ -413,6 +416,13 @@ describe("TIMESTAMPS", () => {
     expect([1, 0, -59].map((seconds) => String(later(moment, seconds)))).toEqual(["2027-01-01T00:00:00Z", "2026-12-31T23:59:59Z", "2026-12-31T23:59:00Z"]);
     expect([later(last, 1), later(moment, Infinity), later(moment, NaN)]).toEqual([last, moment, moment]);
   });
+
+  test("the time from one moment to another is below nought where the other is the earlier one", () => {
+    const [before, after] = [valueOf(parseTimestamp("2026-12-31T23:59:50Z")), valueOf(parseTimestamp("2027-01-01T00:01:00Z"))];
+    expect([secondsBetween(before, after), secondsBetween(after, before), secondsBetween(after, after)]).toEqual([70, -70, 0]);
+  });
+
+  test("a time is told in the nearest whole minute, and in the later one of two as near", () => expect([0, 29, 30, 89, 90, 3600].map(wholeMinutes)).toEqual([0, 0, 1, 1, 2, 60]));
 
   test("timestamps sort by time as text, and plain text is none", () => {
     const sorted = [...written].sort((a, b) => a[1] - b[1]).map(([text]) => text);

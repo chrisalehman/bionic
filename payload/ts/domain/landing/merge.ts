@@ -112,14 +112,15 @@ interface PreparedLanding {
 }
 /**
  * Every reader of a run asks it before anything else about the landings, and the landing tool after its own move. Between the move and the
- * entry the program may end, and then the next reader adds it. A second entry for a task that landed counts for nothing.
+ * entry the program may end, and then the next reader adds it, with the way it was prepared to go. A second entry for a task that landed
+ * counts for nothing.
  */
 export const landingGetsItsEntry = chooses({
   name: "landing-gets-its-entry",
   decides: "A task that waits to land has landed once the working branch holds the commit that was prepared for it and that its landing check passed on. Whoever reads that first adds the entry.",
   appliesTo: "tool",
   decide: ({ waiting: { task, prepared }, since, passed }: PreparedLanding): Extract<RunEntry["entry"], { readonly kind: "landed" }> | null =>
-    (passed && prepared !== null && since?.includes(prepared.commit) === true ? { kind: "landed", task, commit: prepared.commit } : null),
+    (passed && prepared !== null && since?.includes(prepared.commit) === true ? { kind: "landed", task, commit: prepared.commit, how: prepared.how } : null),
 });
 
 // ---- the numbers of the release

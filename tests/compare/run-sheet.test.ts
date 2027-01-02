@@ -65,7 +65,7 @@ const stateOf = ({ id, is, began, ended }: MadeTask): TaskState => {
   switch (is) {
     case "pending": return { is };
     case "working": return { is, started };
-    case "landed": return { is, landed: { at: at(ended), task: id, commit: COMMIT } };
+    case "landed": return { is, landed: { at: at(ended), task: id, commit: COMMIT, how: "queue" } };
     case "dropped": return { is, dropped: { at: at(ended), task: id, reason: "not needed", direction: null } };
   }
 };
@@ -92,7 +92,7 @@ const runs = some<MadeRun>(3, 600, (pick, below) => {
   const run = { tasks: new Map(linked.map((task) => [task.id, stateOf(task)])) };
   const entries = linked.flatMap(({ id, is, began, ended }): readonly RunEntry[] => [
     ...(began === null ? [] : [{ ...HEAD, at: at(began), entry: { kind: "task-started", task: id, worktree: null } } as const]),
-    ...(is === "landed" ? [{ ...HEAD, at: at(ended), entry: { kind: "landed", task: id, commit: COMMIT } } as const] : []),
+    ...(is === "landed" ? [{ ...HEAD, at: at(ended), entry: { kind: "landed", task: id, commit: COMMIT, how: "queue" } } as const] : []),
     ...(is === "dropped" ? [{ ...HEAD, at: at(ended), entry: { kind: "task-dropped", task: id, reason: "not needed", direction: null } } as const] : []),
   ]);
   const next = startOrderOf({

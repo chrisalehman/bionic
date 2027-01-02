@@ -2,6 +2,7 @@
 // what was read where the plan says it is measured.
 import type { Id, TaskId } from "../../core/ids.ts";
 import { nameIn } from "../../core/text/paths.ts";
+import { wholeMinutes } from "../../core/time.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { figureIn, meets, type Target, targetIn } from "../evidence/figures.ts";
 import type { CriterionState } from "../evidence/types.ts";
@@ -12,7 +13,6 @@ import { isCode } from "../plan/files.ts";
 import { STEP_OF_THE_REVIEWS } from "../plan/steps.ts";
 import type { Goal, Plan, Scale, Step } from "../plan/types.ts";
 import type { CriteriaCount, GoalReading, LandingReport, Measured, ThemeReading, ThemeReadings } from "./types.ts";
-import { wholeMinutes } from "./work.ts";
 
 // ---- the sections of the requirements
 
