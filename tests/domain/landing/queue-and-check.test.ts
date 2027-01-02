@@ -10,7 +10,7 @@ import type { NamedTest } from "../../../payload/ts/domain/evidence/criterion.ts
 import type { CutLine } from "../../../payload/ts/domain/evidence/rules.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import {
-  branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
+  branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf, documentsOfAChange, landingOverAnObjectionGetsItsEntry,
   commitWasAskedAbout, noCommitOverAnUnadmittedOne, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, objectionIsToldOnceItLanded, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
 import { checkRules, releaseCheckIsTakenFromTheWorkingBranch,commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
@@ -315,6 +315,34 @@ rule(objectionIsToldOnceItLanded, wordings["objection-is-told-once-it-landed"],
     ["an opinion that agrees", { task: T1, opinion: { result: "agrees", reason: "" } }],
     ["a question nobody answered", { task: T1, opinion: { result: "no-answer", reason: "no answer came within 90 seconds." } }],
   ]);
+describe(landingOverAnObjectionGetsItsEntry.name, () => {
+  tried.add(landingOverAnObjectionGetsItsEntry.name);
+  const O1 = idOf("opinion", "o1");
+  const given = (result: string, { commit = A, opinion = O1, question = "change" } = {}): readonly Said[] => [
+    { kind: "opinion-asked", opinion, question, documents: documentsOfAChange(commit) }, { kind: "opinion-given", opinion, result, reason: "It has two owners.", stands: null, file: null },
+  ];
+  /** What is added to a run in which both tasks were said ready with A. */
+  const addedTo = (...said: readonly Said[]): readonly Said[] => landingOverAnObjectionGetsItsEntry.decide({ run: runOf(PAYMENTS, started(T1), started(T2), ready(T1), ready(T2), ...said), ready: new Map([[T1, A], [T2, A]]) });
+  const entry = { kind: "landing-objected-to", task: T1, commit: MERGED, opinion: O1 } as const;
+
+  test("a task that landed over an objection gets one, which the run then holds and which is not added again", () => {
+    expect(addedTo(...given("objects"), landed(T1))).toEqual([entry]);
+    expect(runOf(PAYMENTS, started(T1), ready(T1), ...given("objects"), landed(T1), entry).landingObjections).toMatchObject([{ task: T1, commit: MERGED, opinion: O1 }]);
+    expect(addedTo(...given("objects"), landed(T1), entry)).toEqual([]);
+  });
+  test("an objection that stands while a later question found nobody still counts, and each task has its own", () => {
+    const later = given("no-answer", { opinion: idOf("opinion", "o2") });
+    expect(addedTo(...given("objects"), ...later, landed(T1), landed(T2))).toEqual([entry, { ...entry, task: T2 }]);
+  });
+  test.each([
+    ["one that has not landed", given("objects")],
+    ["one a fresh agent agreed with", [...given("agrees"), landed(T1)]],
+    ["one nobody gave an answer on", [...given("no-answer"), landed(T1)]],
+    ["one whose objection is to another commit", [...given("objects", { commit: C }), landed(T1)]],
+    ["one of whose commit a question of another kind was asked", [...given("objects", { question: "call" }), landed(T1)]],
+    ["one nobody was asked about", [landed(T1)]],
+  ] as const)("none for %s", (_which, said) => { expect(addedTo(...said)).toEqual([]); });
+});
 
 // ---- the tests a change takes out
 

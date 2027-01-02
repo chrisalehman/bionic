@@ -3,11 +3,16 @@
 import type { Id, TaskId, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { type Digest, digestOf } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { isSameTest, type NamedTest } from "../evidence/criterion.ts";
 import type { CutLine, WorkingBranch } from "../evidence/rules.ts";
 import { testInWords } from "../plan/criteria.ts";
+import type { RunState } from "../run/types.ts";
+import { standingOpinion } from "../steps/opinions.ts";
+import { opinionsOn } from "../steps/recorded-decisions.ts";
 
 type Commit = Id<"commit">;
 interface OfTask {
@@ -101,6 +106,8 @@ export const noCommitOverAnUnadmittedOne = refuses({
     (unadmitted.length === 0 ? null : { commits: unadmitted }),
 });
 
+/** What an opinion on a change is held by: the commit its task was said ready with, so that a merge that is made again asks nothing. */
+export const documentsOfAChange = (ready: Commit): readonly Digest[] => [digestOf(ready)];
 type Again = { readonly task: string; readonly stands: string; readonly reason: string };
 /** An objection that names no code is read by the orchestrator and stops nothing. */
 export const changeIsNotOfWhatStandsAlready = refuses({
@@ -116,6 +123,23 @@ export const objectionIsToldOnceItLanded = tells({
   appliesTo: "tool",
   decide: ({ task, opinion }: OfTask & { /** Null where none was asked for, as of a change that writes no code. */ readonly opinion: { readonly result: string; readonly reason: string } | null }): { readonly task: string; readonly reason: string } | null =>
     (opinion?.result === "objects" ? { task, reason: opinion.reason } : null),
+});
+interface Landings {
+  readonly run: Pick<RunState, "tasks" | "opinions" | "landingObjections">;
+  /** The commit each task was said ready with the last time. */
+  readonly ready: ReadonlyMap<TaskId, Commit>;
+}
+/** The program may end once a landing has its entry and before this one, so it is asked of every task that landed and not of one landing alone. */
+export const landingOverAnObjectionGetsItsEntry = chooses({
+  name: "landing-over-an-objection-gets-its-entry",
+  decides: "A task that landed while a second opinion objects to the commit it was said ready with gets an entry that says so after the one of its landing. Whoever works on a landing next adds it where it is not there yet.",
+  appliesTo: "tool",
+  decide: ({ run, ready }: Landings): readonly Extract<RunEntry["entry"], { readonly kind: "landing-objected-to" }>[] => [...run.tasks].flatMap(([task, state]) => {
+    const commit = ready.get(task);
+    if (state.is !== "landed" || commit === undefined || run.landingObjections.some((one) => one.task === task)) return [];
+    const opinion = standingOpinion(opinionsOn("change", run), documentsOfAChange(commit));
+    return opinion?.result === "objects" ? [{ kind: "landing-objected-to", task, commit: state.landed.commit, opinion: opinion.opinion }] : [];
+  }),
 });
 
 // ---- the tests it takes out
@@ -195,5 +219,5 @@ export const criterionKeepsItsTest = refuses({
 export const changeRules = [
   branchToLandOntoIsThere, workingBranchHasOneCheckout, noLandingOntoProtectedBranch, noLandingFromNoBranch, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOfUnadmittedCommit,
   commitWasAskedAbout, noCommitOverAnUnadmittedOne,
-  changeIsNotOfWhatStandsAlready, objectionIsToldOnceItLanded, cutTestHasItsLine, cutTestHoldsInTheChange, criterionKeepsItsTest,
+  changeIsNotOfWhatStandsAlready, objectionIsToldOnceItLanded, landingOverAnObjectionGetsItsEntry, cutTestHasItsLine, cutTestHoldsInTheChange, criterionKeepsItsTest,
 ] as const;

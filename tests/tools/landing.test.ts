@@ -767,6 +767,12 @@ describe("SUBMIT, WITH A SECOND OPINION", () => {
   const codeAt = ({ project }: World, commit: string) => ({ project, commit: idOf("commit", commit) });
   const LEAKS = "A simpler design would do.";
   const told = ruleSays(["objection-is-told-once-it-landed", { task: "T1", reason: LEAKS }]);
+  /** The entries from a landing on: its own, and of one that an objection stands against what says so. */
+  const landedIn = (one: World) => entriesOf(one, "landed", "landing-objected-to");
+  const overObjection = (one: World, how: "queue" | "by-hand" = "queue", commit = idOf("commit", headOf(one.project))): readonly Entry[] => {
+    const opinion = entriesOf(one, "opinion-given").map((entry) => (entry.kind === "opinion-given" ? entry.opinion : null))[0] ?? idOf("opinion", "none");
+    return [{ kind: "landed", task: T1, commit, how }, { kind: "landing-objected-to", task: T1, commit, opinion }];
+  };
 
   test("before a change lands a fresh model is asked about it, with what its commits say and its lines, in a folder that holds it, and both are in the record", async () => {
     const one = atWork();
@@ -784,15 +790,55 @@ describe("SUBMIT, WITH A SECOND OPINION", () => {
       { kind: "opinion-asked", opinion: idOf("opinion", id), question: "change", documents: [digestOf(ready)] }, { kind: "opinion-given", opinion: idOf("opinion", id), result: "agrees", reason: "", stands: null, file: null },
     ]);
     expect(kindsOf(one)).toEqual(["task-ready", "landing-prepared", ...OPINION, "landed"]);
+    expect(landedIn(one)).toHaveLength(1);
     expect(readdirSync(join(project, ".worktrees"))).toEqual(["T1-pond"]);
   }, LIMIT);
 
-  test("an objection that names no code that stands does not hold the change up, and is told once it landed", async () => {
+  test("an objection that names no code that stands does not hold the change up, is told once it landed, and is an action owed from then on", async () => {
     const one = atWork();
     await using claude = open(one, modelStandIn(objecting(LEAKS)));
     const { result } = await call(claude, SUBMIT, { task: "T1" });
     expect(result).toEqual(did(told, landedWith(headOf(one.project))));
-    expect([givenIn(one), kindsOf(one).at(-1)]).toEqual([[["objects", LEAKS, null]], "landed"]);
+    expect([givenIn(one), landedIn(one)]).toEqual([[["objects", LEAKS, null]], overObjection(one)]);
+    expect((await call(claude, "session_pending")).result.text).toContain(ruleSays(["objection-to-a-landing-is-answered", { task: "T1", commit: headOf(one.project), reason: LEAKS, dropped: "" }]));
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(landedIn(one)).toHaveLength(2);
+  }, LIMIT);
+
+  /** A landing with an objection that waits for its check, whose check passed and whose branch moved with no entry of it. */
+  const movedAlone = async (): Promise<{ readonly one: World; readonly claude: ClaudeCode; readonly commit: Commit }> => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    const claude = open(one, modelStandIn(objecting(LEAKS)));
+    await call(claude, SUBMIT, { task: "T1" });
+    await typed(claude, one, "passed");
+    const { commit } = preparedOf(one);
+    git(one.project, "merge", "-q", "--ff-only", commit);
+    await claude.endCore();
+    return { one, claude, commit };
+  };
+  test("where the core ended before the landing had its entry, the next call adds both, and tells the objection with the landing", async () => {
+    const { one, claude, commit } = await movedAlone();
+    await using _ = claude;
+    expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(told, landedWith(commit)));
+    expect(landedIn(one)).toEqual(overObjection(one));
+  }, LIMIT);
+  test("where it ended between the two entries, the next call on a landing adds the second, once, and for the commit that landed", async () => {
+    const { one, claude, commit } = await movedAlone();
+    await using _ = claude;
+    keep(one, { kind: "landed", task: T1, commit, how: "queue" });
+    committed(one.project, { "c.ts": "1\n" });
+    for (const _again of [1, 2]) {
+      await call(claude, SUBMIT, { task: "T1" });
+      expect(landedIn(one)).toEqual(overObjection(one, "queue", commit));
+    }
+  }, LIMIT);
+  test("work somebody merged with git over an objection leaves the same two entries", async () => {
+    const one = atWork({ configuration: WITH_CHECK, entries: [SHOWN] });
+    await using claude = open(one, modelStandIn(objecting(LEAKS)));
+    await call(claude, SUBMIT, { task: "T1" });
+    git(one.project, "merge", "-q", "--no-ff", "-m", "by hand", "wt/T1-pond");
+    await call(claude, SUBMIT, { task: "T1" });
+    expect(landedIn(one)).toEqual(overObjection(one, "by-hand"));
   }, LIMIT);
 
   test("one that names code that stands gives the task back, nobody is asked again about the same commit, and the principal may let it through", async () => {
@@ -810,7 +856,7 @@ describe("SUBMIT, WITH A SECOND OPINION", () => {
     const key = /override_request, key (\S+)\.$/.exec(result.text)?.[1] ?? "";
     expect((await call(claude, "override_request", { key })).result.failed).toBe(false);
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(told, landedWith(headOf(one.project))));
-    expect([model.asked().length, entriesOf(one, "landed").length]).toEqual([1, 1]);
+    expect([model.asked().length, landedIn(one)]).toEqual([1, overObjection(one)]);
   }, LIMIT);
 
   test("it is asked once for the commit that is said ready: not again once its check passed, nor on a head that moved meanwhile, and again once the task has another commit", async () => {
@@ -833,7 +879,7 @@ describe("SUBMIT, WITH A SECOND OPINION", () => {
     await using claude = open(one, { bin: "/nowhere" });
     const reason = "no program named claude is on the path.";
     expect((await call(claude, SUBMIT, { task: "T1" })).result).toEqual(did(ruleSays(["no-opinion-was-given", { of: "change", reason }]), landedWith(headOf(one.project))));
-    expect(givenIn(one)).toEqual([["no-answer", reason, null]]);
+    expect([givenIn(one), landedIn(one).length]).toEqual([[["no-answer", reason, null]], 1]);
   }, LIMIT);
 
   test("a change that writes documents alone is asked about by nobody, and one that writes one line of code beside them is", async () => {
@@ -850,6 +896,7 @@ describe("SUBMIT, WITH A SECOND OPINION", () => {
     await using claude = open(one, modelStandIn(objecting(LEAKS)));
     const { result } = await call(claude, "landing_manual", { path: ".worktrees/T1-pond", why: "its agent is gone" });
     expect(result).toEqual(did(told, landedWith(headOf(one.project), { how: "by-hand" })));
+    expect(landedIn(one)).toEqual(overObjection(one, "by-hand"));
   }, LIMIT);
 });
 

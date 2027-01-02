@@ -7,7 +7,6 @@ import type { AgentId, TaskId, WorktreeId } from "../../core/ids.ts";
 import { maskCommand, type MaskedText } from "../../core/mask.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { short } from "../../core/text/commit.ts";
-import { digestOf } from "../../core/text/digest.ts";
 import { pathIn } from "../../core/text/paths.ts";
 import { type Result, succeeded } from "../../core/result.ts";
 import { secondsBetween } from "../../core/time.ts";
@@ -19,7 +18,7 @@ import {
 } from "../../domain/evidence/rules.ts";
 import { testRunAt, typedAs } from "../../domain/evidence/test-runs.ts";
 import { actionByHand, landingByHandLeavesItsReason, landingByHandSaysItsTaskReady, landingByHandWaitsForNone, mergeByHandLandsItsTasks, testsNamedByHandPassedInTheWork } from "../../domain/landing/by-hand.ts";
-import { branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, objectionIsToldOnceItLanded, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
+import { branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, documentsOfAChange, landingOverAnObjectionGetsItsEntry, noLandingFromNoBranch, noLandingOfNothing, noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOntoProtectedBranch, objectionIsToldOnceItLanded, workingBranchHasOneCheckout } from "../../domain/landing/change.ts";
 import { isProse } from "../../domain/landing/changed-paths.ts";
 import { landingCheckPassed, type NeededCheck, noLandingCheckUnderAHalt, releaseCheckIsTakenFromTheWorkingBranch, stateOfALanding } from "../../domain/landing/check.ts";
 import { copyAtTheCodeHostIsTold, noLandingWhileTheCodeHostIsBehind } from "../../domain/landing/code-host.ts";
@@ -46,6 +45,7 @@ import { manualActionSaysWhy } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import type { GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
 import { noOpinionWasGiven } from "../../domain/steps/question-rules.ts";
+import { opinionsOn } from "../../domain/steps/recorded-decisions.ts";
 import { notKept } from "../../formats/change.ts";
 import { readConfiguration } from "../../formats/documents/configuration.ts";
 import { type RunEntry, runRecord } from "../../formats/records/run-record.ts";
@@ -89,10 +89,12 @@ async function added(run: RunState, entry: Extract<Entry, { readonly kind: Recor
 }
 
 type Landed = Extract<Entry, { readonly kind: "landed" }>;
+type OverObjection = Extract<Entry, { readonly kind: "landing-objected-to" }>;
 /** The run a call changes, as it stands once every task whose work the working branch holds has its entry, and the entries that were added for it. */
 interface Settled {
   readonly at: AtWork;
   readonly landed: readonly Landed[];
+  readonly objections: readonly OverObjection[];
 }
 /** A configuration nobody can read would count as one without a check, and everything would land by it. */
 async function atWorkNow(called: Called): Promise<{ readonly at: AtWork } | { readonly answer: ToolAnswer }> {
@@ -109,13 +111,24 @@ async function runOfTheCall(called: Called): Promise<Settled | { readonly answer
   const held = await heldWithNoEntry(at);
   if (!held.ok) return { answer: byGit(held.error) };
   const landed = held.value;
-  if (landed.length === 0) return { at, landed };
   for (const entry of landed) {
     const fault = await added(at.under.run, entry, called);
     if (fault !== null) return { answer: fault };
   }
-  const now = await atWorkNow(called);
-  return "answer" in now ? now : { ...now, landed };
+  const now = landed.length === 0 ? own : await atWorkNow(called);
+  if ("answer" in now) return now;
+  const { fault, objections } = await objectionsRecorded(now.at.under, called);
+  return fault === null ? { ...now, landed, objections } : { answer: fault };
+}
+/** Adds what says that a change landed over an objection, for each that has its landing and not this, and gives what was added. */
+async function objectionsRecorded({ run, store }: Pick<AtWork["under"], "run" | "store">, called: Called): Promise<{ readonly objections: readonly OverObjection[]; readonly fault: ToolAnswer | null }> {
+  const said = entriesOfKind(await recordAt(runRecord, { run: run.run }, store, failsOnUnread), "task-ready");
+  const objections = landingOverAnObjectionGetsItsEntry.decide({ run, ready: new Map(said.map(({ task, commit }) => [task, commit])) });
+  for (const entry of objections) {
+    const fault = await added(run, entry, called);
+    if (fault !== null) return { objections, fault };
+  }
+  return { objections, fault: null };
 }
 /** The entries the run lacks of the work its working branch holds: of each landing whose move has none, or else of what somebody brought there with git. */
 async function heldWithNoEntry(at: AtWork): Promise<Result<readonly Landed[], NotAnswered>> {
@@ -258,7 +271,7 @@ export async function submit({ given: { task: named }, ...called }: Called & { r
   const task = taskOf(plan, id);
   if (unnamed.length > 0 || task === null) return not(...unnamed);
   const now = landed.find((one) => one.task === task.id);
-  if (now !== undefined) return landedNow({ at, task, how: now.how, byHand: null }, now, called);
+  if (now !== undefined) return foundLanded({ at, task, how: now.how, byHand: null }, now, own, called);
 
   const state = stateOfTask(run, task.id);
   const worktree = "started" in state ? state.started.worktree : null;
@@ -529,10 +542,7 @@ interface Prepared {
 }
 const BUILT_ALREADY = [changeIsNotOfWhatStandsAlready] as const;
 const WRITTEN_ALREADY = "code stands already";
-/**
- * The second opinion on a change that is to land. It is held at the commit the task was said ready with, so that a merge that is made again
- * asks nothing. Null where the change writes no code.
- */
+/** The second opinion on a change that is to land. Null where the change writes no code. */
 async function opinionOnTheChange({ at: { under }, task: { id: task } }: ReadyToLand, { place: { folder }, own: { ready }, move: { from, to } }: Prepared, called: Called): Promise<{ readonly opinion: GivenOpinionOnAText | null } | { readonly answer: ToolAnswer }> {
   const { run, begun: { project }, configuration: { values } } = under;
   const [files, said, lines] = await Promise.all([
@@ -544,7 +554,7 @@ async function opinionOnTheChange({ at: { under }, task: { id: task } }: ReadyTo
   const prose = proseOf(project, values);
   if (files.value.every((path) => isProse(path, prose))) return { opinion: null };
   const given = await opinionStandingOn({
-    of: "change", documents: [digestOf(ready.commit)], whole: false, isKept: () => false,
+    of: "change", documents: documentsOfAChange(ready.commit), whole: false, isKept: () => false,
     question: () => Promise.resolve({ of: "change", change: { raw: `${said.value.raw}${lines.value.raw}` }, code: { project, commit: to } }),
   }, run, called, called.ask);
   if (!given.ok) return { answer: notRecorded("opinion-given", task, given.error) };
@@ -595,7 +605,10 @@ async function checkAndMove(landing: ReadyToLand, { place, own, move }: Prepared
   if (entry === null) throw new Error(`the working branch holds the landing of ${task} and no entry is made of it`);
   const gone = await addAndRead(run, entry, called);
   if (!gone.ok) return notRecorded("landed", task, gone.error);
-  return after(leftByTheOpinion(task, asked.opinion), await landedNow({ ...landing, at: { ...landing.at, under: { ...under, run: gone.value.run } } }, entry, called));
+  const at = { ...landing.at, under: { ...under, run: gone.value.run } };
+  // The branch has moved, so what could not be recorded of the objection is told with the landing. The next call on one adds it.
+  const { fault } = await objectionsRecorded(at.under, called);
+  return after([...fault?.says ?? [], ...leftByTheOpinion(task, asked.opinion)], await landedNow({ ...landing, at }, entry, called));
 }
 
 const RUN = [...TEST_RUN, passingTestRunNeedsAShownFailure] as const;
@@ -631,6 +644,12 @@ async function landedNow(landing: Landing & Pick<FromWorktree, "byHand">, landed
   const reason = landing.byHand === null ? null : landingByHandLeavesItsReason.decide({ landed, why: landing.byHand.why, direction: called.direction });
   const fault = reason === null ? null : await added(landing.at.under.run, reason, called);
   return after(fault?.says ?? [], await ended(landing, landed.commit, called));
+}
+/** Closes one the call found landed and gave its entry, with the objection it landed over. */
+async function foundLanded(landing: Parameters<typeof landedNow>[0], landed: Landed, { objections }: Settled, called: Called): Promise<ToolAnswer> {
+  const { at: { under: { run } }, task: { id: task } } = landing;
+  const over = objections.find((one) => one.task === task)?.opinion;
+  return after(leftByTheOpinion(task, opinionsOn("change", run).find(({ opinion }) => opinion === over) ?? null), await landedNow(landing, landed, called));
 }
 /** What is told of a task that landed: where the working branch stands now, who is next, the push that is owed, and the full test run that is due or what it waits for. */
 async function ended({ at, task: { id: task }, how }: Landing, commit: Commit, called: Called): Promise<ToolAnswer> {
@@ -723,7 +742,7 @@ export async function manual({ given: { path, why, tests = [], greenAt, log }, .
 
   const byHand = { why: greenAt === undefined ? why : `${why} (${[...tests, greenAt, log ?? ""].join(", ")})` };
   const now = landed.find((one) => one.task === task.id);
-  if (now !== undefined) return landedNow({ at, task, how: now.how, byHand }, now, called);
+  if (now !== undefined) return foundLanded({ at, task, how: now.how, byHand }, now, own, called);
   const state = stateOfTask(run, task.id);
   const isHeld = greenAt === undefined ? succeeded(null) : await isHeldByBranch(project, work.branch, greenAt);
   if (!isHeld.ok) return byGit(isHeld.error);
