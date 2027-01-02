@@ -55,7 +55,8 @@ function newAgent({ prompt, subagent_type: type, name, model, run_in_background:
 /** A message is text, or an object of Claude Code's own protocol between agents, which is handed on as its JSON. */
 function messageToAgent({ to, message }: Members): AsRead<AgentStartCall> {
   if (message === undefined) return DAMAGED;
-  return succeeded({ kind: "agent-start", how: "message", recipient: textOrNull(to), message: { raw: typeof message === "string" ? message : JSON.stringify(message) } });
+  const isText = typeof message === "string";
+  return succeeded({ kind: "agent-start", how: "message", recipient: textOrNull(to), message: { raw: isText ? message : JSON.stringify(message) }, isText });
 }
 
 /** The tools of each of the five kinds of call, each with the reading of its arguments. Any other tool makes none of the five. */
