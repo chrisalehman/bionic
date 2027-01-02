@@ -12,9 +12,9 @@ import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
 import { digestAt, keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { configurationAt, headOf, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
+import { configurationAt, headOf, inRun, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
 import { ago, ATTENDED, inWorld, keep, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
-import { message, ruled } from "../support/tool-answers.ts";
+import { answer, message, type Of, ruled } from "../support/tool-answers.ts";
 
 const LIMIT = 60_000;
 type OfRun = ReturnType<typeof runEntriesOf>[number];
@@ -60,8 +60,8 @@ function asks(one: World, { reply = "r1", turn = 3, replies = [LONG], shown = tr
 /** Every approval, decision or instruction of the run that a typed reply gave. The question it answers is closed beside it. */
 const recordedBy = (one: World): readonly OfRun[] => runEntriesOf(one).filter((entry) => entry.kind !== "open-question-closed" && "direction" in entry && entry.direction?.how === "waiting-reply");
 const isUsed = (one: World, reply = "r1"): boolean => existsSync(keptAt(one, replyUse.place, { run: RUN, reply }));
-const approvedWith = (one: World, said: string): OfRun =>
-  ({ kind: "approval-given", of: "step1", documents: [digestAt(requirementsAt(one))], commit: headOf(one), early: false, number: null, direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said } });
+const approvedWith = (one: World, said: string, reply = idOf("reply", "r1")): OfRun =>
+  ({ kind: "approval-given", of: "step1", documents: [digestAt(requirementsAt(one))], commit: headOf(one), early: false, number: null, direction: { how: "waiting-reply", reply, said } });
 /** The one line to the principal, and what the orchestrator is told so that it does not record the same again. */
 const TO_PRINCIPAL = message("reply-recorded-notice", { answer: LONG });
 const toOrchestrator = (one: World): string => [message("reply-recorded", { answer: LONG }), message("approval-was-given", { of: "step1", commit: headOf(one), amends: false })].join("\n\n");
@@ -197,25 +197,60 @@ describe("PRINCIPAL-NAME", () => {
     expect(notices).toEqual([message("reply-not-recorded-notice", { answer: LONG })]);
   }, LIMIT);
 
-  // No operation records these by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
-  describe("an exact reply is not read yet, so nothing is recorded, and both are told,", () => {
-    const NOT_READ: Readonly<Record<string, Waits & { readonly replies: readonly [string, ...string[]] }>> = {
-      "to a decision": { replies: ["D7: 1", "D7: 2"], asked: OF_A_DECISION },
-      "to the question of an early approval": { replies: ["approve early step1"] },
-    };
-    for (const [what, waits] of Object.entries(NOT_READ)) {
-      test(what, async () => {
-        const [answer] = waits.replies;
-        const one = asks(between(), waits);
-        const before = runEntriesOf(one).length;
-        const { says, notices } = saidIn(await submitted(one, answer));
-        expect(before).toBeGreaterThan(0);
-        expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
-        expect(says).toStartWith([message("reply-refused", { answer }), message("answer-not-read", { answer })].join("\n\n"));
-        expect(notices).toEqual([message("reply-not-recorded-notice", { answer })]);
-      }, LIMIT);
+  describe("a question that a tool of bionic's put", () => {
+    /** Has the tool put its question in a turn, which then ends, and gives the reply it waits for. The entry that it stood whole on the screen is made here. */
+    async function puts(one: World, claude: ClaudeCode, tool: "approval_request" | "standing_approve-early", given: Readonly<Record<string, unknown>>, shown = true): Promise<Of<"reply-awaited">> {
+      await prompted(claude);
+      expect((await answer(claude, tool, given))[1]).toBe(false);
+      const [put, ...more] = inRun(one, "reply-awaited");
+      if (put === undefined || more.length > 0) throw new Error("the tool put no question, or more than one");
+      if (shown) keepInRun(one, ago(0), [{ kind: "reply-shown", reply: put.reply }]);
+      keep(one, 0, { kind: "turn-ended", turn: put.turn });
+      return put;
     }
+    test("is answered by the reply its last line asks for, in either form", async () => {
+      for (const said of [LONG, SHORT]) {
+        const one = between();
+        await inWorld(one, async (claude) => {
+          const put = await puts(one, claude, "approval_request", { name: "step1" });
+          expect(put.replyLine).toContain(`**${LONG}**`);
+          const { says, notices } = saidIn(await prompted(claude, said));
+          expect(recordedBy(one)).toEqual([approvedWith(one, said, put.reply)]);
+          expect([says.startsWith(toOrchestrator(one)), notices, inRun(one, "open-question-closed").length]).toEqual([true, [TO_PRINCIPAL], 1]);
+        });
+      }
+    }, LIMIT);
+    test("is not answered by it where that question was not shown", async () => {
+      const one = between();
+      await inWorld(one, async (claude) => {
+        await puts(one, claude, "approval_request", { name: "step1" }, false);
+        expect(saidIn(await prompted(claude, LONG)).says).toStartWith(notShown(LONG));
+      });
+      expect(recordedBy(one)).toEqual([]);
+    }, LIMIT);
+    test("is answered by a yes in advance too", async () => {
+      const one = between();
+      await inWorld(one, async (claude) => {
+        const { reply, replies: [said = ""] } = await puts(one, claude, "standing_approve-early", { names: ["deploy-window"] });
+        const { says, notices } = saidIn(await prompted(claude, said));
+        expect(recordedBy(one)).toMatchObject([{ kind: "approval-given", of: "deploy-window", early: true, direction: { how: "waiting-reply", reply, said } }]);
+        expect(says).toStartWith([message("reply-recorded", { answer: said }), message("early-approval-was-given", { number: 1, of: "deploy-window", tasks: ["T2"] })].join("\n\n"));
+        expect(notices).toEqual([message("reply-recorded-notice", { answer: said })]);
+      });
+    }, LIMIT);
   });
+
+  // No operation records a ruling by a typed reply, so both are told that nothing was, and the call of the tool asks at the prompt.
+  test("an exact reply to a decision is not read yet, so nothing is recorded, and both are told", async () => {
+    const said = "D7: 1";
+    const one = asks(between(), { replies: [said, "D7: 2"], asked: OF_A_DECISION });
+    const before = runEntriesOf(one).length;
+    const { says, notices } = saidIn(await submitted(one, said));
+    expect(before).toBeGreaterThan(0);
+    expect([runEntriesOf(one).slice(before), isUsed(one)]).toEqual([[], false]);
+    expect(says).toStartWith([message("reply-refused", { answer: said }), message("answer-not-read", { answer: said })].join("\n\n"));
+    expect(notices).toEqual([message("reply-not-recorded-notice", { answer: said })]);
+  }, LIMIT);
 
   const UNKNOWN: readonly (readonly [what: string, fault: string, takeAway: (one: World) => void])[] = [
     ["the plan is gone", `the plan of the run ${RUN} was taken away while it was read`, (one) => unlinkSync(planAt(one))],

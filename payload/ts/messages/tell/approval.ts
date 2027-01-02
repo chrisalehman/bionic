@@ -64,7 +64,8 @@ interface Asked {
 }
 /** The line by which a list names the question for an approval. */
 export const approvalInAList = ({ of, amends }: Asked): string => `The principal's approval of ${amends ? `a change to ${called(of)}` : called(of)}`;
-export const approvalReplyLine = ({ of }: Pick<Asked, "of">): string => `Reply **approve ${of}**, or say what to change.`;
+/** The last line of a question whose reply is a yes. */
+export const replyLineOf = (reply: string): string => `Reply **${reply}**, or say what to change.`;
 
 const lines = (...all: readonly (string | false)[]): string => all.filter((one) => one !== false && one !== "").join("\n");
 const under = (head: string, items: List): string => (items.length === 0 ? "" : [`${head}:`, ...items.map((one) => `- ${one}`)].join("\n"));

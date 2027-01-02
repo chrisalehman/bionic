@@ -97,11 +97,13 @@ function formOf(reply: string): Form {
   if (decision !== undefined && answer !== undefined) return { long, short: answer, of: decision };
   return /^approve ./s.test(long) ? { long, short: "approve", of: long } : { long, short: long, of: null };
 }
+/** The reply that approves something, in its long form. It is printed, waited for and looked up by this one text. */
+export const replyThatApproves = (of: string): string => `approve ${of}`;
 /** What an open question is about, as the form of a reply to it names that. Null where no form does. */
 function namedBy(about: RunQuestion["about"]): string | null {
   switch (about?.is) {
     case "decision": return about.decision.toLowerCase();
-    case "approval": return `approve ${about.approval}`.toLowerCase();
+    case "approval": return replyThatApproves(about.approval).toLowerCase();
     default: return null;
   }
 }

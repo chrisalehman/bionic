@@ -8,10 +8,11 @@ import {
 } from "../../domain/steps/approval-rules.ts";
 import { approvalIn, APPROVED_AT, stepThatEndsWith } from "../../domain/steps/approvals.ts";
 import type { AskForOpinion, GivenOpinionOnAText } from "../../domain/steps/opinions.ts";
+import { replyThatApproves } from "../../domain/steps/principal-directions.ts";
 import { notKept } from "../../formats/change.ts";
 import { localMoment } from "../../system/clock.ts";
 import { textIn } from "../../system/files.ts";
-import { approvalInAList, approvalReplyLine, inWords } from "../../messages/tell/approval.ts";
+import { approvalInAList, inWords, replyLineOf } from "../../messages/tell/approval.ts";
 import { addAndRead } from "../added.ts";
 import { approvedText, copyKept, type DocumentName, type DocumentToPut, documentToPut, isDocumentName, keepDocument, readWithADesign } from "../approved-documents.ts";
 import { type BeforeAsking, type Called, type CallToCome, did, directed, not, openedIn, type Said, type ToolAnswer } from "../caller.ts";
@@ -75,9 +76,10 @@ async function put(doc: DocumentToPut, { amends, told }: { readonly amends: bool
   const { of, approval, digest, files, under: { run } } = doc;
   const [question] = consult(ASKED, { approval, documents: files }, [], "never");
   if (digest === null || question === undefined) throw new Error("what stands approved was put to the principal again");
+  const reply = replyThatApproves(of);
   const asked = await putToPrincipal({
     question: questionOfApproval(of), about: { is: "approval", approval: of, changes: amends ? CHANGES[of] : null }, words: approvalInAList({ of, amends }), digest,
-    replies: [`approve ${of}`], sentence: inWords(question), replyLine: approvalReplyLine({ of }),
+    replies: [reply], sentence: inWords(question), replyLine: replyLineOf(reply),
   }, run.run, called);
   if (!asked.ok) return not({ message: "approval-not-put", facts: { of, fault: asked.error } });
   // A later document is made of the earlier ones, so its question stands for theirs.

@@ -40,7 +40,7 @@ export const ATTENDED = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATT
 /** And how one in print mode does, at which nobody sits. */
 export const PRINT = { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" };
 export async function inWorld(one: World, then: (claude: ClaudeCode) => Promise<void>, env: Readonly<Record<string, string>> = ATTENDED): Promise<void> {
-  await using claude = session(SHIPPED, { env }, one);
+  await using claude = session(SHIPPED, { session: SESSION, env }, one);
   await then(claude);
 }
 
