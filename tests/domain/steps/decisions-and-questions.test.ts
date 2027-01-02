@@ -504,7 +504,7 @@ describe("what-an-open-question-waits-on", () => {
   tried.add("what-an-open-question-waits-on");
   const decide = (about: QuestionAbout) => { const { question, ...rest } = open.whatAnOpenQuestionWaitsOn.decide({ question: QUESTION, on: about }); expect(question).toBe(QUESTION); return rest; };
   const principal = { waitsOn: "principal" } as const;
-  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], commit: null, early: false, direction: yes });
+  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], commit: null, early: false, number: null, direction: yes });
   const approval = (more: Partial<Extract<QuestionAbout, { readonly about: "approval" }>>) => decide({ about: "approval", given: null, tasks: [], ...more });
 
   test("what is handed on waits for the approval of the release, and a delivery for the close", () => {
@@ -520,6 +520,8 @@ describe("what-an-open-question-waits-on", () => {
   test("an approval given after the question settles it, one from before does not, and neither does a task still waiting", () => {
     expect(approval({ given: approved(11) })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ given: approved(10) })).toEqual(principal);
+    // One given in advance is a yes to what comes after it.
+    expect(approval({ given: { ...approved(9), early: true } })).toEqual({ waitsOn: "nothing", settledBy: "approval-given" });
     expect(approval({ tasks: ["landed", "pending"] })).toEqual(principal);
     expect(approval({})).toEqual(principal);
   });
@@ -558,6 +560,12 @@ rule(open.onlyAnOpenQuestionIsClosed, wordings["only-an-open-question-is-closed"
 rule(open.earlyApprovalLeavesOutWhatIsAskedEachTime, wordings["early-approval-leaves-out-what-is-asked-each-time"],
   ["merge", "push", "rewrite", "tag", "release", "judge", "check-from", "plan", "amend", "step0", "step3", "D7"].map((name) => [`a yes to ${name}`, { of: name }, { of: name }, [`“${name}”`, "each time"]] as const),
   passing(["an approval of the plan's own", { of: "deploy" }], ["one that only begins like a decision", { of: "D7a" }], ["one that only begins like a push", { of: "push-notes" }]));
+rule(open.earlyApprovalIsOfWhatATaskWaitsFor, wordings["early-approval-is-of-what-a-task-waits-for"],
+  [
+    ["a name no task has", { of: "deploy", waitedFor: ["deploy-db", "plan"] }, { of: "deploy", waitedFor: ["deploy-db", "plan"] }, ["“deploy”", "deploy-db, plan"]], ["a pattern", { of: "deploy-*", waitedFor: ["deploy-db"] }, { of: "deploy-*", waitedFor: ["deploy-db"] }, ["“deploy-*”"]],
+    ["any where no task waits", { of: "deploy", waitedFor: [] }, { of: "deploy", waitedFor: [] }, ["No task waits for an approval"]],
+  ],
+  passing(["one a task waits for", { of: "deploy-db", waitedFor: ["plan", "deploy-db"] }]));
 
 // ---- an instruction to an agent
 
@@ -660,7 +668,7 @@ describe("amendment-of-a-plan", () => {
   });
 });
 
-const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], commit: null, early: false, direction: yes } };
+const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], commit: null, early: false, number: null, direction: yes } };
 const outOfDate: Approval = { ...standing, is: "out-of-date", changed: [DOC, LATER] };
 const absent: Approval = { is: "absent", of: "plan" };
 rule(amending.onlyAnApprovedPlanIsAmended, wordings["only-an-approved-plan-is-amended"], [["a plan nobody approved", { approval: absent }, { of: "plan" }, ["not approved", "whole plan"]]], passing(["an approved plan that changed", { approval: outOfDate }], ["an approved plan as it was", { approval: standing }]));
@@ -710,7 +718,7 @@ describe("the rules of this part", () => {
     "decision-has-a-number", "granted-plan-change-was-shown", "release-over-has-bad-results-to-show", "cause-is-called-before-a-release-over-it", "decision-was-put", "answer-is-one-of-the-decisions",
     "rejected-decision-takes-no-answer", "decision-is-ruled-once", "release-over-is-of-the-results-shown", "grant-is-shown-at-the-prompt", "every-open-decision-is-answered",
     "objection-is-answered-before-a-call", "only-an-objection-is-kept-over", "decision-is-ruled-and-not-closed", "only-an-open-question-is-closed", "early-approval-leaves-out-what-is-asked-each-time",
-    "no-commit-under-unread-instructions", "only-an-approved-plan-is-amended", "amendment-changes-the-plan", "amendment-moves-no-limit",
+    "early-approval-is-of-what-a-task-waits-for", "no-commit-under-unread-instructions", "only-an-approved-plan-is-amended", "amendment-changes-the-plan", "amendment-moves-no-limit",
   ];
   test("the principal may go over every refusal but those that guard what their words mean", () => {
     expect(mine.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
@@ -733,7 +741,8 @@ describe("the rules of this part", () => {
     for (const wrong of WRONG_CARRIERS) expect(faultsIn([{ ...first, carriedBy: wrong }], allRules)).toEqual([`hooks/poker/sitrep.sh ${first.line}: ${wrong === "" ? "nothing carries it" : wrong}`]);
   });
   test("each rule is named by a place, but those the shell has no place for", () => {
-    const carried = new Set(all.map(({ carriedBy }) => carriedBy));
+    // The shell asks for an early approval where it records a permission, so its places are in that list.
+    const carried = new Set([...all, ...placesOf("permissions")].map(({ carriedBy }) => carriedBy));
     expect(mine.map(({ name }) => name).filter((name) => !carried.has(name))).toEqual(["reply-is-shown", "person-sits-at-the-process", "prompt-is-read-as-a-reply", "reply-to-a-question-not-shown", "decision-waits-for-a-typed-reply"]);
   });
 });

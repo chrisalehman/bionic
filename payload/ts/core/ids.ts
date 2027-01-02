@@ -45,6 +45,13 @@ export function parseId<const Kind extends string>(kind: Kind, text: string): Re
   return failed({ of: kind, why: text === "" ? "empty" : text.length > LONGEST ? "too-long" : CHARACTERS.test(text) ? "form" : "character" });
 }
 
+/** An id of a form the program itself gives, which has to be one. */
+export function named<const Kind extends string>(kind: Kind, text: string): Id<Kind> {
+  const id = parseId(kind, text);
+  if (!id.ok) throw new Error(`${text} is no name for one ${kind}`);
+  return id.value;
+}
+
 declare const fixed: unique symbol;
 /** A name of bionic's own for a file or a folder, such as `record.jsonl`. */
 export type FixedName = string & { readonly [fixed]: true };

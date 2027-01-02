@@ -30,7 +30,7 @@ tried.add("no-tool-without-caller");
 // ---- a command, as the rules are given it
 
 const HEAD = "1234567890abcdef1234567890abcdef12345678";
-const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], [{ line: 3, key: "screen-commands", how: "not-a-value", part: "wipe.sh" }]);
+const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], [{ line: 3, key: "screen-commands", how: "not-a-value", part: "wipe.sh", words: "wipe.sh" }]);
 const FEATURE: PushPlace = { branch: "feature", branches: new Set(["feature", "other", "main", "work"]), tags: new Set(["v1"]), settings: [] };
 
 const readOf = (raw: string, folder = "/w") => {
@@ -231,7 +231,7 @@ rule(noMisstatedAskedCommand, wordings["no-misstated-asked-command"],
 const SETTINGS = { isAgent: false, prompt: "on", before: { asks: true, commands: [] }, after: { asks: true, commands: [] }, faults: [] } as const;
 const ROW = { command: "deploy.sh", class: "public", question: "Put it live?" } as const;
 rule(noMisstatedAskedCommandWritten, wordings["no-misstated-asked-command-written"],
-  [["a written row that is stated wrong", { ...SETTINGS, faults: [{ line: 3, key: "screen-commands", how: "not-a-value", part: "wipe.sh" }] }, { command: "wipe.sh" }, ["wipe.sh"]], ["a list that is written on lines of its own", { ...SETTINGS, faults: [{ line: 3, key: "screen-commands", how: "no-value" }] }, { command: "" }, ["one line"]]],
+  [["a written row that is stated wrong", { ...SETTINGS, faults: [{ line: 3, key: "screen-commands", how: "not-a-value", part: "wipe.sh", words: "wipe.sh" }] }, { command: "wipe.sh" }, ["wipe.sh"]], ["a list that is written on lines of its own", { ...SETTINGS, faults: [{ line: 3, key: "screen-commands", how: "no-value" }] }, { command: "" }, ["one line"]]],
   [["a file with every row whole", SETTINGS], ["a fault of another setting", { ...SETTINGS, faults: [{ line: 3, key: "pr-draft", how: "no-value" }] }]]);
 rule(settingsChangeAsked, wordings["settings-change-asked"],
   [
@@ -332,7 +332,7 @@ test("the refusals the principal may pass are those of 2.16.0", () => {
   expect(rules.flatMap((one) => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual([
     "no-tool-without-caller", "tool-is-for-its-caller", "no-yes-at-the-prompt-in-auto-mode", "no-misstated-asked-command-written", "settings-change-is-no-agents",
     "permission-request-can-be-judged", "reserved-action-is-not-granted", "no-grant-for-bionics-own-files", "no-grant-for-what-is-not-known", "no-grant-for-a-place-not-found", "no-grant-for-shared-folders", "each-file-lies-in-the-grant",
-    "permitted-action-is-recorded-first", "permitted-action-is-listed", "permitted-thing-is-one", "standing-word-is-there-to-withdraw",
+    "permitted-action-is-recorded-first", "permitted-action-is-listed", "permitted-thing-is-one", "standing-words-are-on-one-line", "standing-word-is-there-to-withdraw",
     "override-waits-for-its-use-to-be-kept", "no-override-of-what-cannot-be-shown",
   ]);
 });

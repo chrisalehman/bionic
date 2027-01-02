@@ -197,7 +197,8 @@ export const wordings: Wordings<Facts> = {
     `bionic: the command did not run, because it goes on by permission ${permission}, and that could not be recorded (${fault}). Mend that, or tell the user of it, and run it again.`,
   "permitted-action-is-listed": ({ action, listed }) => `bionic: nothing was recorded, because “${action}” is no action that asks the user, so there is nothing to permit. These ask: ${listed.join(", ")}.`,
   "permitted-thing-is-one": ({ on, because }) => `bionic: nothing was recorded, because ${NOT_ONE[because]}: ${on}. Name one thing in the words in which the user is shown it when they are asked, with the commit of a merge.`,
-  "standing-word-is-there-to-withdraw": ({ number, given }) => `bionic: nothing was withdrawn, because no ruling and no permission has the number ${number}. ${given.length === 0 ? "On this run none stands." : `These stand: ${given.join(", ")}.`}`,
+  "standing-words-are-on-one-line": ({ words }) => `bionic: nothing was recorded, because the user's words are not on one line: ${words}\nGive them again with no line break and no tab in them.`,
+  "standing-word-is-there-to-withdraw": ({ number, given }) => `bionic: nothing was withdrawn, because no ruling, no permission and no early approval has the number ${number}. ${given.length === 0 ? "On this run none stands." : `These stand: ${given.join(", ")}.`}`,
 
   "override-waits-for-its-use-to-be-kept": ({ because, fault }) =>
     `bionic: it stays refused, because ${because === "used" ? "the user's yes to it was used already" : `it could not be kept that the user's yes is used (${fault}). Mend that, or tell the user of it, and try again`}.`,
@@ -205,6 +206,6 @@ export const wordings: Wordings<Facts> = {
   "override-is-asked": ({ action, actionCut, refusals, refusalsCut }) =>
     `bionic: Let this through once? It was refused${refusals.length === 1 ? "" : ` for ${refusals.length} reasons, and one yes passes them all`}:\n${cutHere(action, actionCut)}\n\nWhy:\n${paragraphs(refusals.map((refusal, at) => cutHere(refusal, Number(refusalsCut[at]))))}`,
   "no-override-of-what-cannot-be-shown": ({ name, because }) =>
-    `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `the working branch has no commit, and a yes to ${name} holds at one. Bind the run in its own repository first`}.`,
+    `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `git names no commit at which the working branch stands, and a yes to ${name} holds at one. See that the branch of the plan is there and that git answers in this repository, then ask again`}.`,
   "opened-refusal-still-asks": ({ opened }) => `bionic: Run this? The user let it past ${opened.join(", ")}, and nobody can say all that it does. It runs once if you approve, and not at all if you decline.`,
 };

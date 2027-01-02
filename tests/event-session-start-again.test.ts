@@ -3,7 +3,7 @@
 // read. Each case is put to the plugin as it ships, through the stub, and the kinds of it to the released shell, whose answer stands beside.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 import type { Step } from "../payload/ts/domain/plan/types.ts";
@@ -15,6 +15,7 @@ import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { type Answer as Compared, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import { session, SHIPPED, type World, world } from "./start/planted.ts";
+import { leftByShell } from "./support/earlier-run.ts";
 import { directedBy, keepRun as keepRunAs, type KeptRun } from "./support/recorded-run.ts";
 import { keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { keepPage } from "./support/two-runs.ts";
@@ -119,6 +120,47 @@ describe("the runs", () => {
     keepSession(where, ME, ACTIVE);
     for (const name of ["b", "a"]) keepRun(where, name, { by: ME, pages: [`${name}.md`] });
     expect(await heardIn(where)).toEqual([wordingOfRule({ rule: "session-is-told-its-run", facts: { directs: "several", runs: ["a", "b"] } }), DECISIONS]);
+  });
+});
+
+describe("the runs bionic 2.x left open", () => {
+  const left = (where: World, plan: string, state: "open" | "delivered" = "open"): string => {
+    const folder = join(where.project, ".bionic/docs/record", plan);
+    mkdirSync(folder, { recursive: true });
+    return leftByShell(where.project, join(folder, "run.log"), state);
+  };
+  const earlier = (...plans: readonly string[]): string => wordingOfRule({ rule: "earlier-runs-are-told", facts: { plans } });
+  for (const way of WAYS) {
+    test(`those that none here has taken the place of are told after the project's own, and one that ended is not: after a ${way}`, async () => {
+      const where = world();
+      for (const plan of ["v2 fix", "wave-1", "older"]) left(where, plan);
+      left(where, "ended", "delivered");
+      expect(await heardIn(where, way)).toEqual([earlier("older", "v2 fix", "wave-1"), DECISIONS]);
+      keepRun(where, "wave-1");
+      keepRun(where, "v2-fix", { more: [{ kind: "run-closed", how: "finished", reason: null }] });
+      expect(await heardIn(where, way)).toEqual([openRuns(false, ["wave-1"]), earlier("older"), DECISIONS]);
+    });
+  }
+  test("a session that directs an open run hears of none of them", async () => {
+    const where = world();
+    left(where, "older");
+    keepRun(where, "mine", { by: ME, step: 4 });
+    expect(await heardIn(where)).toEqual([own("mine", 4), DECISIONS]);
+  });
+  test("a run here that cannot be read has taken the place of its own all the same", async () => {
+    const where = world();
+    left(where, "wave-1");
+    keepRun(where, "wave-1");
+    writeFileSync(keptAt(where, runRecord.place, { run: "wave-1" }), "{}\n");
+    expect(await heardIn(where)).toEqual([DECISIONS, wordingOfMessage({ message: "runs-not-read", facts: { runs: ["runs/wave-1/record.jsonl is damaged at line 1"] } })]);
+  });
+  test("where they cannot be read that is told, and the rest with it", async () => {
+    const where = world();
+    const keys = left(where, "older").replace(/\.log$/, ".keys");
+    keepRun(where, "wave-1");
+    chmodSync(keys, 0);
+    expect(await heardIn(where)).toEqual([openRuns(false, ["wave-1"]), DECISIONS, notRead(`it cannot be told what stands at ${keys}: EACCES`)]);
+    chmodSync(keys, 0o600);
   });
 });
 

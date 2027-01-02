@@ -2,7 +2,6 @@
 // what bionic 2.x left. Each case of the environment hands in one of its own, and the last one has the program's own.
 import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +9,8 @@ import { OLDEST_BUN } from "../payload/ts/core/version.ts";
 import { checkBun } from "../payload/ts/system/bun.ts";
 import { EARLIER_PLACES, earlierLogIn, earlierRunsIn, MARKS } from "../payload/ts/system/earlier-version.ts";
 import { childEnvironment, type Environment, type EnvironmentName, readEnvironment } from "../payload/ts/system/environment.ts";
-import { fileAt, FINAL_BUILD, writeTree } from "../tools/ts/recorded.ts";
+import { fileAt, FINAL_BUILD } from "../tools/ts/recorded.ts";
+import { leftByShell } from "./support/earlier-run.ts";
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "system-")));
 
@@ -130,16 +130,6 @@ describe("BUN", () => {
 });
 
 describe("EARLIER-VERSION", () => {
-  const shell = join(TMP, "shell");
-  /** Runs lines of the shell of the final build with its library loaded, in a folder. */
-  function byShell(folder: string, lines: string, ...words: readonly string[]): string {
-    if (!readdirSync(TMP).includes("shell")) writeTree(FINAL_BUILD, shell);
-    const ran = spawnSync("/bin/bash", ["-c", `. "${shell}/payload/scripts/lib/log.sh" && bionic_need keys.sh keys_at || exit 9\n${lines}`, "bash", ...words], {
-      cwd: folder, encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: TMP, TMPDIR: TMP },
-    });
-    expect({ rc: ran.status, err: ran.stderr }).toEqual({ rc: 0, err: "" });
-    return ran.stdout;
-  }
   /** A project with a git directory and the record folders of the plans named. */
   function project(...plans: readonly string[]): { readonly root: string; readonly git: string; readonly record: (plan: string) => string } {
     const root = mkdtempSync(join(TMP, "project-"));
@@ -148,21 +138,18 @@ describe("EARLIER-VERSION", () => {
     for (const plan of plans) mkdirSync(record(plan), { recursive: true });
     return { root, git: join(root, ".git"), record };
   }
-  /** The shell's own act: the log of a plan put in its folder, and the file of its step and state beside it. */
-  const logOf = (root: string, log: string, state: "open" | "delivered" | "abandoned" | "none"): string =>
-    byShell(root, `_log_copy_place "$1" && mkdir -p "$_LC_HOME" && : > "$_LC_COPY" && keys_at "$1" || exit 8\n[ "$2" = none ] || keys_write 4 "$2" || exit 7\nprintf %s "$_LC_COPY"`, log, state);
 
   test("a run the shell left open is found under its plan's name, and one it ended is not", async () => {
     const { root, git, record } = project("wave-open", "wave-delivered", "wave-abandoned", "wave-between");
-    for (const state of ["open", "delivered", "abandoned"] as const) logOf(root, join(record(`wave-${state}`), "run.log"), state);
-    logOf(root, join(record("wave-between"), "run.log"), "none"); // as it stands while the shell writes the file of the state again
+    for (const state of ["open", "delivered", "abandoned"] as const) leftByShell(root, join(record(`wave-${state}`), "run.log"), state);
+    leftByShell(root, join(record("wave-between"), "run.log"), "none"); // as it stands while the shell writes the file of the state again
     expect(await earlierRunsIn(git)).toEqual({ ok: true, value: ["wave-between", "wave-open"] });
   });
 
   test("the plan's name comes back whole, whatever the shell escaped in it", async () => {
     const plans = ["v2.16.0-fix", "50%", "a%2Fb", "two words"];
     const { root, git, record } = project(...plans);
-    for (const plan of plans) logOf(root, join(record(plan), "run.log"), "open");
+    for (const plan of plans) leftByShell(root, join(record(plan), "run.log"), "open");
     expect(await earlierRunsIn(git)).toEqual({ ok: true, value: plans.toSorted() });
   });
 

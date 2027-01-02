@@ -1,11 +1,17 @@
 // A decision, a ruling and a second opinion as the run's record keeps them, in the form in which the rules on them take them.
+import type { Plan } from "../plan/types.ts";
 import type { Putting, RunState } from "../run/types.ts";
+import type { RunAtAStart } from "../admission/start-order.ts";
 import type { PutAs } from "./decision-rules.ts";
-import type { Answer, DecisionToPut, Grant, Ruling } from "./decisions.ts";
+import { type Answer, type DecisionToPut, type GrantOf, type Ruling, whatARulingDoes } from "./decisions.ts";
 import type { GivenOpinionOnAText, OpinionQuestion } from "./opinions.ts";
 
-/** The grant alone, without what the record keeps of what the principal was shown of it. */
-function grantOf(grant: NonNullable<Putting["whole"]>["grants"][number]): Grant {
+type Whole = NonNullable<Putting["whole"]>;
+type Shown<One> = One extends object ? Omit<One, "answer"> : never;
+/** What one answer grants, with what the record keeps of what the principal was shown of it. */
+export type KeptGrant<A extends Answer> = Shown<Whole["grants"][number]> & { readonly answer: A };
+/** The grant alone. */
+function grantOf<A extends Answer>(grant: KeptGrant<A>): GrantOf<A> {
   const { answer } = grant;
   switch (grant.what) {
     case "approval": return { what: "approval", answer, approval: grant.approval, words: grant.words };
@@ -14,17 +20,16 @@ function grantOf(grant: NonNullable<Putting["whole"]>["grants"][number]): Grant 
     case "cause": return { what: "cause", answer, cause: grant.cause, resolution: grant.resolution };
   }
 }
-export const grantsIn = ({ whole }: Pick<Putting, "whole">): readonly Grant[] => (whole?.grants ?? []).map(grantOf);
 
 /** The decision in all its words, put so many times with this one counted. Null where the record keeps its title and its options alone. */
 export function decisionIn(put: Pick<Putting, "question" | "whole">, round: number): DecisionToPut | null {
   const { question, whole } = put;
   if (whole === null) return null;
   const { undoing, undoingWhy, principle, facts, why, changed } = whole;
-  const words = { title: question, round, undoing, undoingWhy, principle, facts, why, changed, grants: grantsIn(put) };
+  const words = { title: question, round, undoing, undoingWhy, principle, facts, why, changed };
   return whole.form === "options"
-    ? { ...words, form: "options", measures: whole.measures, options: whole.options, recommends: whole.recommends }
-    : { ...words, form: "yes-or-no", yes: whole.yes, no: whole.no, recommends: whole.recommends };
+    ? { ...words, form: "options", measures: whole.measures, options: whole.options, recommends: whole.recommends, grants: whole.grants.map((one) => grantOf<number>(one)) }
+    : { ...words, form: "yes-or-no", yes: whole.yes, no: whole.no, recommends: whole.recommends, grants: whole.grants.map((one) => grantOf<"yes" | "no">(one)) };
 }
 export const putAs = ({ options }: Pick<Putting, "options">): PutAs => (options.length > 0 ? { form: "options", options: options.length } : { form: "yes-or-no" });
 
@@ -54,6 +59,16 @@ export function isRejected(put: Pick<Putting, "ruled">): boolean {
   const ruling = rulingIn(put);
   return ruling !== null && "rejects" in ruling;
 }
+
+/**
+ * The decisions that keep tasks of the plan from starting, each with those it was put to hold. It holds them while it is open, and also
+ * once the principal said no to it or sent it back: the work that rested on a yes has none.
+ */
+export const decisionsThatHold = ({ decisions }: Pick<RunState, "decisions">, { tasks }: { readonly tasks: Pick<Plan["tasks"], "keys"> }): RunAtAStart["decisions"] => [...decisions.values()].flatMap((put) => {
+  const ruling = rulingIn(put);
+  const holds = [...tasks.keys()].filter((task) => put.whole?.holds.includes(task) === true);
+  return holds.length > 0 && (ruling === null || whatARulingDoes(put.decision, ruling, []).declines) ? [{ decision: put.decision, holds }] : [];
+});
 
 const RESULTS = ["agrees", "objects", "no-answer"] as const satisfies readonly GivenOpinionOnAText["result"][];
 /**

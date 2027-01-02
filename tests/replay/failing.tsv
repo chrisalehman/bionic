@@ -7,15 +7,11 @@
 #   what   the shell's decision with the rules that carry its sentences, and the new program's with its own.
 # test	n	event	what
 background-suite-guard	40	before a shell command	none -> refused by no-full-test-run-by-an-agent
-brief-file	67	before a shell command	none -> asked by directing-call-asks
-canonical-sdlc-evidence-gate-2	1	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	2	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	3	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
-canonical-sdlc-evidence-gate-2	4	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-evidence -> none
+brief-file	67	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
 canonical-sdlc-evidence-gate-2	9	before a shell command	none -> refused by step-has-its-reviews
 canonical-sdlc-evidence-gate-2	12	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	15	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	17	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	15	before a shell command	none -> refused by criterion-has-the-word-it-owes, step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	17	before a shell command	none -> refused by step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate-2	30	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> none
 canonical-sdlc-evidence-gate-2	34	before a shell command	refused -> none
 canonical-sdlc-evidence-gate-2	35	before a shell command	refused -> none
@@ -24,17 +20,9 @@ canonical-sdlc-evidence-gate-2	40	before a shell command	refused by one-writing-
 canonical-sdlc-evidence-gate-2	41	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate-2	42	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate-2	43	before a shell command	none -> refused by requirements-are-there
-canonical-sdlc-evidence-gate-2	48	before a file write	refused by head-has-its-settings, override-is-offered -> none
-canonical-sdlc-evidence-gate-2	49	before a file write	refused by head-has-its-settings, override-is-offered -> none
-canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
-canonical-sdlc-evidence-gate	25	before a shell command	refused -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	26	before a shell command	refused -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	28	before a shell command	none -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	29	before a file write	none -> refused by head-has-its-settings
-canonical-sdlc-evidence-gate	30	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	31	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered -> refused by no rule: Error: git did not say at which commit the project stands
+canonical-sdlc-evidence-gate-2	67	before a shell command	none -> refused by step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	70	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-full-test-run, step-has-its-reviews
+canonical-sdlc-evidence-gate-2	71	before a shell command	refused by criterion-has-the-word-it-owes, override-is-offered -> refused by step-has-its-full-test-run, step-has-its-reviews
 canonical-sdlc-evidence-gate	40	before a shell command	none -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	41	before a shell command	none -> refused by requirements-are-there
 canonical-sdlc-evidence-gate	42	before a shell command	refused by override-is-offered, run-can-be-read -> refused by requirements-are-there
@@ -52,10 +40,6 @@ canonical-sdlc-evidence-gate	57	before a shell command	refused by commit-is-judg
 canonical-sdlc-evidence-gate	58	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered, plan-has-criteria -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	59	before a shell command	refused by commit-is-judged-by-a-sound-plan, override-is-offered, plan-has-criteria -> refused by step-has-its-full-test-run
 canonical-sdlc-evidence-gate	60	before a shell command	none -> refused by step-has-its-full-test-run
-canonical-sdlc-evidence-gate	61	before a shell command	refused by override-is-offered, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	62	before a shell command	refused by override-is-offered, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	63	before a shell command	refused by override-is-offered, release-goes-where-its-epic-does, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	64	before a shell command	refused by override-is-offered, release-goes-where-its-epic-does, step-has-its-reviews -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	69	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	70	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	71	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
@@ -69,39 +53,20 @@ canonical-sdlc-evidence-gate	78	before a shell command	refused by commit-lands-w
 canonical-sdlc-evidence-gate	79	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	80	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
 canonical-sdlc-evidence-gate	81	before a shell command	refused by commit-lands-where-it-can-be-told, override-is-offered -> none
-canonical-sdlc-evidence-gate	84	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	85	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered -> none
-canonical-sdlc-evidence-gate	86	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	87	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	88	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	89	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	90	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	91	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	92	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	93	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	94	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	95	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	96	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	97	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	98	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	99	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	100	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	101	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	102	before a shell command	refused by override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
-canonical-sdlc-evidence-gate	103	before a shell command	refused by no-commit-by-read-only-agent, override-is-offered, run-can-be-read, step-has-its-full-test-run -> refused by no rule: Error: git did not say at which commit the project stands
 canonical-sdlc-evidence-gate	104	before a shell command	none -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-evidence-gate	110	before a shell command	none -> refused by work-has-a-branch-and-a-base
 canonical-sdlc-governing-skill	105	before a file write	none -> refused by setting-choice-is-recorded
 canonical-sdlc-governing-skill	127	before a file write	refused by override-is-offered -> refused by task-has-an-id-of-its-own
 canonical-sdlc-governing-skill	128	before a file write	refused by override-is-offered -> refused by task-has-an-id-of-its-own
-canonical-sdlc-governing-skill	177	before a shell command	none -> asked by directing-call-asks
-canonical-sdlc-governing-skill	180	before a shell command	none -> asked by directing-call-asks
-canonical-sdlc-governing-skill	183	before a shell command	none -> asked by directing-call-asks
-canonical-sdlc-governing-skill	186	before a shell command	none -> asked by directing-call-asks
-close-replay-single	4	before a shell command	none -> asked by directing-call-asks
-close-replay-single	8	before a shell command	none -> asked by directing-call-asks
-close-replay-single	12	before a shell command	none -> asked by directing-call-asks
-close-replay-single	16	before a shell command	none -> asked by directing-call-asks
+canonical-sdlc-governing-skill	177	before a shell command	none -> refused by approval-answers-a-request
+canonical-sdlc-governing-skill	180	before a shell command	none -> refused by approval-answers-a-request
+canonical-sdlc-governing-skill	183	before a shell command	none -> refused by approval-answers-a-request
+canonical-sdlc-governing-skill	186	before a shell command	none -> refused by approval-answers-a-request
+close-replay-single	4	before a shell command	none -> refused by approval-answers-a-request
+close-replay-single	8	before a shell command	none -> refused by approval-answers-a-request
+close-replay-single	12	before a shell command	none -> refused by approval-answers-a-request
+close-replay-single	16	before a shell command	none -> refused by approval-answers-a-request
 doctor-walls	19	before a shell command	refused by no-push-to-protected-branch -> refused by no rule: the core cannot run (directly-in-home)
 doctor-walls	20	before a shell command	asked by actions-asked -> refused by no rule: the core cannot run (directly-in-home)
 doctor-walls	21	before a shell command	refused by agent-leaves-it-to-the-orchestrator -> refused by no rule: the core cannot run (directly-in-home)
@@ -146,26 +111,21 @@ doctor-walls	59	before a shell command	refused by no-push-to-protected-branch ->
 doctor-walls	60	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
 doctor-walls	61	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
 doctor-walls	62	before a shell command	refused by push-runs-on-its-own-branch -> refused by no rule: the core cannot run (directly-in-home)
-door-landing-3	27	before a shell command	none -> asked by directing-call-asks
-farm-out-reminder	2	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	63	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	64	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 farm-out-reminder	71	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	74	before a shell command	refused by heavy-command-goes-to-an-agent -> none
-farm-out-reminder	78	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	110	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	136	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 farm-out-reminder	137	before a shell command	refused by heavy-command-goes-to-an-agent -> none
 fold	8	before a shell command	asked by actions-asked -> refused by tool-is-for-its-caller
 fold	14	before a shell command	none -> refused by merge-names-its-commit
-fold	39	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	49	before a shell command	none -> asked by directing-call-asks
-fold	51	before a shell command	none -> asked by directing-call-asks
-fold	53	before a shell command	none -> asked by directing-call-asks
-fold	54	before a shell command	none -> asked by directing-call-asks
+fold	39	before a shell command	asked by actions-asked -> refused by limit-has-a-value-to-raise
+fold	49	before a shell command	none -> refused by approval-answers-a-request
+fold	54	before a shell command	none -> refused by limit-has-a-value-to-raise
 fold	89	before a shell command	none -> refused by command-is-read-whole-to-be-asked
 fold	145	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
-fold	148	before a file write	refused by no-misstated-asked-command -> none
+fold	148	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
 fold	151	before a file write	refused by no-misstated-asked-command -> refused by no-misstated-asked-command-written
 fold	168	before a shell command	refused by command-is-read-whole-to-be-asked, override-is-offered -> asked by actions-asked
 fold	186	before a file write	none -> asked by settings-change-asked
@@ -175,101 +135,74 @@ fold	199	before a shell command	none -> asked by actions-asked
 fold	209	before a shell command	none -> asked by actions-asked
 fold	224	before a shell command	none -> asked by actions-asked
 fold	225	before a shell command	none -> asked by actions-asked
-fold	231	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	246	before a shell command	none -> asked by directing-call-asks
-fold	248	before a shell command	none -> asked by directing-call-asks
-fold	250	before a shell command	none -> asked by directing-call-asks
-fold	252	before a shell command	none -> asked by directing-call-asks
-fold	264	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	267	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	280	before a shell command	none -> asked by directing-call-asks
-fold	297	before a shell command	none -> asked by directing-call-asks
-fold	302	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	306	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	373	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
-fold	375	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
-fold	379	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
+fold	231	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
+fold	246	before a shell command	none -> refused by permitted-action-is-listed
+fold	248	before a shell command	none -> refused by permitted-action-is-listed
+fold	250	before a shell command	none -> refused by permitted-action-is-listed, permitted-thing-is-one
+fold	252	before a shell command	none -> refused by permitted-action-is-listed, permitted-thing-is-one
+fold	264	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
+fold	267	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
+fold	297	before a shell command	none -> refused by approval-is-waited-for
+fold	302	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
+fold	306	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
 fold	384	before a shell command	none -> refused by heavy-command-goes-to-an-agent
-fold	437	before a shell command	refused by heavy-command-goes-to-an-agent, override-is-offered -> none
+fold	385	before a shell command	none -> refused by heavy-command-goes-to-an-agent
 fold	462	before a shell command	asked by actions-asked -> asked by directing-call-asks
 fold	474	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	481	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	487	before a shell command	none -> asked by directing-call-asks
-fold	495	before a shell command	none -> asked by directing-call-asks
-fold	500	before a shell command	none -> asked by directing-call-asks
-fold	505	before a shell command	none -> asked by directing-call-asks
-fold	510	before a shell command	none -> asked by directing-call-asks
-fold	513	before a shell command	asked by actions-asked -> asked by directing-call-asks
-fold	598	before a shell command	none -> asked by directing-call-asks
-fold	600	before a shell command	none -> asked by directing-call-asks
+fold	481	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
+fold	500	before a shell command	none -> refused by permitted-action-is-listed
+fold	505	before a shell command	none -> refused by permitted-action-is-listed
+fold	513	before a shell command	asked by actions-asked -> refused by permitted-action-is-listed
 fold	669	before a shell command	none -> refused by tool-is-for-its-caller
 fold	671	before a shell command	none -> refused by tool-is-for-its-caller
-inbox	29	before a shell command	refused by instruction-is-told-to-its-agent, no-commit-under-unread-instructions, override-is-offered -> none
-inbox	38	before a shell command	refused by instruction-is-told-to-its-agent, no-commit-under-unread-instructions, override-is-offered -> none
-landing-line-2	53	before a shell command	none -> asked by directing-call-asks
 landing-line-2	56	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-landing-line-2	62	before a shell command	none -> asked by directing-call-asks
-landing-line-2	64	before a shell command	none -> asked by directing-call-asks
-landing-line-2	67	before a shell command	none -> asked by directing-call-asks
-landing-line-2	69	before a shell command	none -> asked by directing-call-asks
-lift	39	before a shell command	asked by decision-has-two-options, failed-review-is-released-over-by-a-decision, override-is-asked, release-follows-no-failed-review, release-holds-nothing-unread, words-of-a-decision-fit-its-frame -> asked by directing-call-asks
-lift	100	before a shell command	asked by no-landing-past-the-reviewed-head, override-is-asked -> asked by directing-call-asks
-notify	18	before a shell command	none -> asked by directing-call-asks
+lift	39	before a shell command	asked by decision-has-two-options, failed-review-is-released-over-by-a-decision, override-is-asked, release-follows-no-failed-review, release-holds-nothing-unread, words-of-a-decision-fit-its-frame -> refused by no-override-of-what-cannot-be-shown
+lift	100	before a shell command	asked by no-landing-past-the-reviewed-head, override-is-asked -> refused by no-override-of-what-cannot-be-shown
+notify	18	before a shell command	none -> refused by approval-answers-a-request
 notify	44	before a shell command	none -> refused by step-has-its-reviews
-notify	49	before a shell command	none -> asked by directing-call-asks
-notify	51	before a shell command	none -> asked by directing-call-asks
 notify	77	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-notify	80	before a shell command	none -> asked by directing-call-asks
-notify	130	before a shell command	none -> asked by directing-call-asks
-notify	134	before a shell command	none -> asked by directing-call-asks
-opinion	1	before a shell command	none -> asked by directing-call-asks
-opinion	3	before a shell command	asked by actions-asked -> asked by directing-call-asks
-opinion	7	before a shell command	asked by actions-asked -> asked by directing-call-asks
-plan-amend	2	before a shell command	none -> asked by directing-call-asks
-plan-amend	6	before a shell command	none -> asked by directing-call-asks
-plan-amend	8	before a shell command	none -> asked by directing-call-asks
-plan-amend	10	before a shell command	none -> asked by directing-call-asks
-plan-amend	23	before a shell command	none -> asked by directing-call-asks
-plan-amend	26	before a shell command	none -> asked by directing-call-asks
-plan-amend	32	before a shell command	none -> asked by directing-call-asks
-plan-amend	35	before a shell command	none -> asked by directing-call-asks
-plan-amend	43	before a shell command	none -> asked by directing-call-asks
-plan-amend	45	before a shell command	none -> asked by directing-call-asks
-plan-amend	49	before a shell command	none -> asked by directing-call-asks
-plan-amend	52	before a shell command	none -> asked by directing-call-asks
-plan-amend	55	before a shell command	none -> asked by directing-call-asks
-plan-amend	58	before a shell command	none -> asked by directing-call-asks
-plan-amend	61	before a shell command	none -> asked by directing-call-asks
-plan-amend	63	before a shell command	none -> asked by directing-call-asks
-plan-amend	66	before a shell command	none -> asked by directing-call-asks
-plan-amend	70	before a shell command	none -> asked by directing-call-asks
-plan-amend	73	before a shell command	none -> asked by directing-call-asks
-plan-amend	84	before a shell command	none -> asked by directing-call-asks
-plan-amend	89	before a shell command	none -> asked by directing-call-asks
-plan-amend	112	before a shell command	none -> asked by directing-call-asks
-proof-at-head	20	before a shell command	none -> asked by directing-call-asks
-proof-at-head	22	before a shell command	none -> asked by directing-call-asks
-rehearsal-failed-review	4	before a shell command	none -> asked by directing-call-asks
-rehearsal-failed-review	8	before a shell command	none -> asked by directing-call-asks
-rehearsal-failed-review	12	before a shell command	none -> asked by directing-call-asks
-rehearsal-failed-review	16	before a shell command	none -> asked by directing-call-asks
-release-approval-2	59	before a shell command	none -> asked by directing-call-asks
+notify	130	before a shell command	none -> refused by approval-answers-a-request
+notify	134	before a shell command	none -> refused by approval-answers-a-request
+opinion	3	before a shell command	asked by actions-asked -> refused by raise-goes-above-the-limit
+opinion	7	before a shell command	asked by actions-asked -> refused by raise-goes-above-the-limit
+plan-amend	2	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	6	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	8	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	23	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	26	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	32	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	35	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	43	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	45	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	49	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	52	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	55	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	58	before a shell command	none -> refused by approval-answers-a-request
+plan-amend	61	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	63	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	66	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	70	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	73	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	84	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	89	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+plan-amend	112	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+rehearsal-failed-review	4	before a shell command	none -> refused by approval-answers-a-request
+rehearsal-failed-review	8	before a shell command	none -> refused by approval-answers-a-request
+rehearsal-failed-review	12	before a shell command	none -> refused by approval-answers-a-request
+rehearsal-failed-review	16	before a shell command	none -> refused by approval-answers-a-request
 release-approval-3	19	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-release-approval-3	79	before a shell command	none -> asked by directing-call-asks
-release-approval-3	81	before a shell command	none -> asked by directing-call-asks
-release-approval-3	86	before a shell command	none -> asked by directing-call-asks
-release-approval-3	91	before a shell command	none -> asked by directing-call-asks
+release-approval-3	79	before a shell command	none -> refused by limit-has-a-value-to-raise
+release-approval-3	81	before a shell command	none -> refused by raise-goes-above-the-limit
 release-approval-3	178	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 release-approval-3	188	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 release-approval-3	194	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 release-approval-3	199	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-release-check	16	before a shell command	none -> asked by directing-call-asks
+release-check	16	before a shell command	none -> refused by approval-is-waited-for
 run-mend	2	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	3	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	4	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	5	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
 run-mend	6	before a shell command	refused by run-can-be-read -> refused by commit-is-judged-by-a-sound-plan, step-has-its-full-test-run
-run-mend	7	before a shell command	none -> refused by commit-is-judged-by-a-sound-plan, step-has-its-evidence, step-has-its-full-test-run, step-has-its-reviews
 run-mend	36	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	37	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	38	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
@@ -280,7 +213,6 @@ run-mend	42	before a shell command	refused by no-write-into-protected-store, ove
 run-mend	43	before a shell command	refused by no-write-into-protected-store, override-is-offered -> refused by no-command-into-protected-store
 run-mend	44	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	45	before a shell command	refused by no-write-into-protected-store, override-is-offered -> none
-run-mend	50	before a shell command	none -> asked by directing-call-asks
 run-mend	51	before a file write	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	52	before a file write	refused by no-write-into-protected-store, override-is-offered -> none
 run-mend	53	before a file write	refused by no-write-into-protected-store, override-is-offered -> none
@@ -301,124 +233,60 @@ run-mend	74	before a file write	refused by no-write-into-protected-store, overri
 run-mend	88	before a shell command	none -> refused by commit-is-judged-by-a-sound-plan
 run-mend	98	before a shell command	refused by override-is-offered, run-can-be-read -> refused by step-follows-an-approval
 run-mend	99	before a shell command	refused by override-is-offered, run-can-be-read -> refused by step-follows-an-approval
-run-mend	100	before a shell command	none -> asked by directing-call-asks
+run-mend	100	before a shell command	none -> refused by approval-answers-a-request
 run-mend	102	before a shell command	none -> refused by step-follows-an-approval
-run-mend	103	before a shell command	none -> asked by directing-call-asks
+run-mend	103	before a shell command	none -> refused by approval-answers-a-request
 run-mend	114	before a shell command	none -> refused by step-has-its-full-test-run
-run	4	before a shell command	none -> asked by directing-call-asks
-run	10	before a shell command	none -> asked by directing-call-asks
-session-poker-2	22	before a shell command	none -> asked by directing-call-asks
-session-poker-2	24	before a shell command	none -> asked by directing-call-asks
-session-poker-2	26	before a shell command	none -> asked by directing-call-asks
-session-poker-2	28	before a shell command	none -> asked by directing-call-asks
-session-poker-2	30	before a shell command	none -> asked by directing-call-asks
-session-poker-2	102	before a shell command	none -> asked by directing-call-asks
-session-poker-2	104	before a shell command	none -> asked by directing-call-asks
 session-poker-3	1	before a shell command	none -> refused by requirements-are-there
 session-poker-3	5	before a shell command	none -> refused by requirements-are-there
-session-poker-3	32	before a shell command	none -> asked by directing-call-asks
-session-poker-3	34	before a shell command	none -> asked by directing-call-asks
-session-poker-3	36	before a shell command	none -> asked by directing-call-asks
+session-poker-3	34	before a shell command	none -> refused by criterion-is-of-the-requirements
+session-poker-3	36	before a shell command	none -> refused by criterion-is-of-the-requirements
 session-poker-3	46	before a shell command	none -> refused by requirements-are-there
 session-poker-3	65	before a shell command	none -> refused by requirements-are-there
-session-poker-3	82	before a shell command	none -> asked by directing-call-asks
-session-poker-3	87	before a shell command	none -> asked by directing-call-asks
-session-poker-3	89	before a shell command	none -> asked by directing-call-asks
-session-poker-3	91	before a shell command	none -> asked by directing-call-asks
-session-poker-3	94	before a shell command	none -> asked by directing-call-asks
 session-poker-3	120	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-session-poker-3	137	before a shell command	none -> asked by directing-call-asks
-session-poker-5	134	before a shell command	none -> asked by directing-call-asks
-session-poker-5	137	before a shell command	none -> asked by directing-call-asks
-session-poker-5	142	before a shell command	none -> asked by directing-call-asks
-session-poker-5	153	before a shell command	none -> asked by directing-call-asks
-session-poker-5	166	before a shell command	none -> asked by directing-call-asks
-session-poker-5	176	before a shell command	none -> asked by directing-call-asks
-session-poker-5	211	before a shell command	none -> asked by directing-call-asks
-session-poker-5	213	before a shell command	none -> asked by directing-call-asks
-session-poker-5	215	before a shell command	none -> asked by directing-call-asks
-session-poker-5	221	before a shell command	none -> asked by directing-call-asks
-session-poker-5	227	before a shell command	none -> asked by directing-call-asks
-session-poker-5	230	before a shell command	none -> asked by directing-call-asks
-session-poker-5	234	before a shell command	none -> asked by directing-call-asks
-session-poker-5	239	before a shell command	none -> asked by directing-call-asks
-session-poker-5	248	before a shell command	none -> asked by directing-call-asks
-session-poker-5	252	before a shell command	none -> asked by directing-call-asks
-session-poker-5	267	before a shell command	none -> asked by directing-call-asks
-session-poker-5	271	before a shell command	none -> asked by directing-call-asks
-session-poker-5	275	before a shell command	none -> asked by directing-call-asks
-session-poker-5	277	before a shell command	none -> asked by directing-call-asks
-session-poker-5	279	before a shell command	none -> asked by directing-call-asks
-session-poker-5	285	before a shell command	none -> asked by directing-call-asks
-session-poker-5	287	before a shell command	none -> asked by directing-call-asks
-session-poker-5	290	before a shell command	none -> asked by directing-call-asks
-session-poker-5	295	before a shell command	none -> asked by directing-call-asks
-session-poker-5	312	before a shell command	none -> asked by directing-call-asks
-session-poker-5	314	before a shell command	none -> asked by directing-call-asks
+session-poker-3	137	before a shell command	none -> refused by approval-is-waited-for
 session-poker-5	320	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	325	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	330	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-session-poker-5	335	before a shell command	none -> asked by directing-call-asks
-session-poker-5	339	before a shell command	none -> asked by directing-call-asks
-session-poker-5	352	before a shell command	none -> asked by directing-call-asks
-session-poker-5	355	before a shell command	none -> asked by directing-call-asks
-session-poker-5	357	before a shell command	none -> asked by directing-call-asks
-session-poker-5	359	before a shell command	none -> asked by directing-call-asks
-session-poker-5	361	before a shell command	none -> asked by directing-call-asks
-session-poker-5	363	before a shell command	none -> asked by directing-call-asks
-session-poker-5	371	before a shell command	none -> asked by directing-call-asks
-session-poker-5	374	before a shell command	none -> asked by directing-call-asks
-session-poker-5	376	before a shell command	none -> asked by directing-call-asks
-session-poker-5	380	before a shell command	none -> asked by directing-call-asks
-session-poker-5	382	before a shell command	none -> asked by directing-call-asks
-session-poker-5	386	before a shell command	none -> asked by directing-call-asks
-session-poker-5	390	before a shell command	none -> asked by directing-call-asks
-session-poker-5	394	before a shell command	none -> asked by directing-call-asks
-session-poker-5	396	before a shell command	none -> asked by directing-call-asks
-session-poker-5	445	before a shell command	none -> asked by directing-call-asks
-session-poker-5	515	before a shell command	none -> asked by directing-call-asks
-session-poker-5	517	before a shell command	none -> asked by directing-call-asks
-session-poker-5	519	before a shell command	none -> asked by directing-call-asks
-session-poker-5	521	before a shell command	none -> asked by directing-call-asks
-session-poker-5	523	before a shell command	none -> asked by directing-call-asks
-session-poker-5	526	before a shell command	none -> asked by directing-call-asks
-session-poker-5	543	before a shell command	none -> asked by directing-call-asks
-session-poker-5	545	before a shell command	none -> asked by directing-call-asks
-session-poker-5	548	before a shell command	none -> asked by directing-call-asks
-session-poker-5	551	before a shell command	none -> asked by directing-call-asks
-session-poker-5	554	before a shell command	none -> asked by directing-call-asks
-session-poker-5	556	before a shell command	none -> asked by directing-call-asks
-session-poker-5	560	before a shell command	none -> asked by directing-call-asks
-session-poker-5	563	before a shell command	none -> asked by directing-call-asks
-session-poker-5	566	before a shell command	none -> asked by directing-call-asks
-session-poker-5	569	before a shell command	none -> asked by directing-call-asks
-session-poker-5	572	before a shell command	none -> asked by directing-call-asks
-session-poker-5	575	before a shell command	none -> asked by directing-call-asks
-session-poker-5	578	before a shell command	none -> asked by directing-call-asks
-session-poker-5	581	before a shell command	none -> asked by directing-call-asks
-session-poker-5	584	before a shell command	none -> asked by directing-call-asks
-session-poker-5	587	before a shell command	none -> asked by directing-call-asks
-session-poker-5	590	before a shell command	none -> asked by directing-call-asks
-session-poker-5	593	before a shell command	none -> asked by directing-call-asks
-session-poker-5	596	before a shell command	none -> asked by directing-call-asks
-session-poker-5	599	before a shell command	none -> asked by directing-call-asks
-session-poker-5	602	before a shell command	none -> asked by directing-call-asks
-session-poker-5	605	before a shell command	none -> asked by directing-call-asks
-session-poker-5	608	before a shell command	none -> asked by directing-call-asks
-session-poker-5	611	before a shell command	none -> asked by directing-call-asks
-session-poker-5	614	before a shell command	none -> asked by directing-call-asks
-session-poker-5	617	before a shell command	none -> asked by directing-call-asks
-session-poker-5	623	before a shell command	none -> asked by directing-call-asks
-session-poker-5	627	before a shell command	none -> asked by directing-call-asks
-session-poker-5	644	before a shell command	none -> asked by directing-call-asks
-session-poker-5	691	before a shell command	none -> asked by directing-call-asks
-session-poker-5	842	before a shell command	none -> asked by directing-call-asks
-session-poker-5	918	before a shell command	none -> asked by directing-call-asks
-session-poker-5	953	before a shell command	none -> asked by directing-call-asks
-session-poker-5	956	before a shell command	none -> asked by directing-call-asks
+session-poker-5	445	before a shell command	none -> refused by approval-is-waited-for
+session-poker-5	515	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	517	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	519	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	521	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	526	before a shell command	none -> refused by approval-answers-a-request, changed-plan-is-approved-as-an-amendment
+session-poker-5	543	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	545	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	548	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	551	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	554	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	556	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	560	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	563	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	566	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	569	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	572	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	575	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	578	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	581	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	584	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	587	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	590	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	593	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	596	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	599	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	602	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	605	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	608	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	611	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	614	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	617	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	623	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	627	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	644	before a shell command	none -> refused by approval-answers-a-request
+session-poker-5	953	before a shell command	none -> refused by criterion-stands-refuted-until-answered
+session-poker-5	956	before a shell command	none -> refused by criterion-stands-refuted-until-answered
 session-poker-5	960	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	962	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-session-poker-5	964	before a shell command	none -> asked by directing-call-asks
 session-poker-5	967	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	970	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	975	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
@@ -427,57 +295,25 @@ session-poker-5	994	before a shell command	asked by actions-asked, principals-de
 session-poker-5	997	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	1000	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
 session-poker-5	1008	before a shell command	asked by actions-asked, principals-decision-on-a-cause-is-asked -> asked by directing-call-asks
-session-poker-5	1009	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1016	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1019	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1022	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1025	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1028	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1031	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1034	before a shell command	none -> asked by directing-call-asks
-session-poker-5	1037	before a shell command	none -> asked by directing-call-asks
+session-poker-5	1009	before a shell command	none -> refused by permitted-action-is-listed
+session-poker-5	1022	before a shell command	none -> refused by criterion-is-of-the-requirements
+session-poker-5	1025	before a shell command	none -> refused by criterion-is-of-the-requirements
+session-poker-5	1028	before a shell command	none -> refused by approval-is-waited-for
+session-poker-5	1031	before a shell command	none -> refused by approval-is-waited-for
 session-poker-5	1041	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1042	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1043	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
-session-poker-5	1044	before a shell command	none -> asked by directing-call-asks
 session-poker-5	1045	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1051	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1055	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1060	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
 session-poker-5	1064	before a shell command	asked by actions-asked, head-passes-its-full-test-run, release-follows-no-failed-review -> asked by directing-call-asks
-session-poker-5	1068	before a shell command	none -> asked by directing-call-asks
+session-poker-5	1068	before a shell command	none -> refused by permitted-action-is-listed
 session-poker-6	1	before a shell command	none -> refused by requirements-are-there
-session-poker-6	49	before a shell command	none -> asked by directing-call-asks
-session-poker-6	91	before a shell command	none -> asked by directing-call-asks
-session-poker-6	98	before a shell command	none -> asked by directing-call-asks
-session-poker-6	193	before a shell command	none -> asked by directing-call-asks
-session-poker-6	211	before a shell command	none -> asked by directing-call-asks
-session-poker-6	218	before a shell command	none -> asked by directing-call-asks
-session-poker-6	256	before a shell command	none -> asked by directing-call-asks
-session-poker-6	264	before a shell command	none -> asked by directing-call-asks
-session-poker-6	267	before a shell command	none -> asked by directing-call-asks
-session-poker-6	269	before a shell command	none -> asked by directing-call-asks
-session-poker-6	278	before a shell command	none -> asked by directing-call-asks
-session-poker-6	284	before a shell command	none -> asked by directing-call-asks
-session-poker-6	286	before a shell command	none -> asked by directing-call-asks
-session-poker-6	288	before a shell command	none -> asked by directing-call-asks
-session-poker-6	290	before a shell command	none -> asked by directing-call-asks
-session-poker-6	296	before a shell command	none -> asked by directing-call-asks
-session-poker-6	299	before a shell command	none -> asked by directing-call-asks
-session-poker-6	303	before a shell command	none -> asked by directing-call-asks
-session-poker-7	12	before a shell command	none -> asked by directing-call-asks
-session-poker-7	15	before a shell command	none -> asked by directing-call-asks
-session-poker-7	18	before a shell command	none -> asked by directing-call-asks
-session-poker-7	23	before a shell command	none -> asked by directing-call-asks
-session-poker-7	25	before a shell command	none -> asked by directing-call-asks
-session-poker-7	29	before a shell command	none -> asked by directing-call-asks
-session-poker-7	32	before a shell command	none -> asked by directing-call-asks
-session-poker-7	36	before a shell command	none -> asked by directing-call-asks
-session-poker-7	44	before a shell command	none -> asked by directing-call-asks
-session-poker-7	46	before a shell command	none -> asked by directing-call-asks
-session-poker-7	48	before a shell command	none -> asked by directing-call-asks
-session-poker-7	67	before a shell command	none -> asked by directing-call-asks
-session-poker-7	70	before a shell command	none -> asked by directing-call-asks
+session-poker-7	12	before a shell command	none -> refused by approval-is-waited-for
+session-poker-7	15	before a shell command	none -> refused by approval-is-waited-for
+session-poker-7	18	before a shell command	none -> refused by approval-is-waited-for
+session-poker-7	29	before a shell command	none -> refused by approval-is-waited-for
+session-poker-7	44	before a shell command	none -> refused by approval-is-waited-for
 stash-wall	59	before a shell command	none -> refused by no-command-without-recorded-start
 stash-wall	63	before a shell command	none -> refused by no-command-without-recorded-start
-units	43	before a shell command	none -> asked by directing-call-asks

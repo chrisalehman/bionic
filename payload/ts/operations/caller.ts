@@ -56,8 +56,8 @@ export interface BeforeAsking {
 }
 /** A call of a tool as its event has it. */
 export interface ToolToCome extends CalledTool {
-  /** Null where its tool has nothing to say before it is called. */
-  readonly beforeQuestion: ((call: CallToCome) => Promise<BeforeAsking>) | null;
+  /** What the tool says of a call before the principal is asked about it. */
+  readonly beforeQuestion: (of: Pick<CalledTool, "tool" | "arguments">, call: CallToCome) => Promise<BeforeAsking>;
 }
 type RefusalsOf<Rules extends readonly { readonly name: string }[]> = Extract<Refusal, { readonly rule: Rules[number]["name"] }>;
 /** Those of them that the rules of one list gave, as `consult` takes them. */

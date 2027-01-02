@@ -7,7 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixedName, type OwningFolder } from "../../payload/ts/core/ids.ts";
-import { makeFolder, readBytes, readText, removeOwned, replaceFile } from "../../payload/ts/system/files.ts";
+import { makeDocumentFolder, makeFolder, readBytes, readText, removeOwned, replaceFile } from "../../payload/ts/system/files.ts";
 import { homeStore, SANDBOX_RUN, sandboxMark, sandboxStart, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
 import { holds, holdsGit, repositoryOver, resolved } from "../../payload/ts/system/paths.ts";
 import { modeOf } from "../support/mode-of.ts";
@@ -145,6 +145,37 @@ describe("REAL", () => {
     expect(await makeFolder(at)).toMatchObject({ ok: false, error: { why: "unread", code: "EACCES" } });
     chmodSync(owner.path, 0o700);
     expect(await makeFolder(at)).toEqual({ ok: true, value: join(owner.path, "new") });
+  });
+
+  // ---- a folder of documents
+
+  test("a folder of documents is made in the project with those above it, each its owner's alone, and one that is there keeps its mode", async () => {
+    const project = fresh();
+    const at = join(project, ".bionic/docs/record/handoffs");
+    expect(await makeDocumentFolder(at, project)).toEqual({ ok: true, value: at });
+    expect([".bionic", ".bionic/docs", ".bionic/docs/record", ".bionic/docs/record/handoffs"].map((name) => modeOf(join(project, name)))).toEqual(["700", "700", "700", "700"]);
+    chmodSync(at, 0o755);
+    expect(await makeDocumentFolder(at, project)).toEqual({ ok: true, value: at });
+    expect(modeOf(at)).toBe("755");
+  });
+  test("it is made where the path leads: behind a link into the project, and never behind one that leads out of it", async () => {
+    const [project, elsewhere] = [fresh(), fresh()];
+    for (const name of ["notes", ".bionic"]) mkdirSync(join(project, name));
+    symlinkSync("../notes", join(project, ".bionic/docs"));
+    symlinkSync(elsewhere, join(project, "away"));
+    expect(await makeDocumentFolder(join(project, ".bionic/docs/record"), project)).toEqual({ ok: true, value: join(project, "notes/record") });
+    for (const path of ["away/record", "../beside/record", "away/../record"]) expect(await makeDocumentFolder(`${project}/${path}`, project)).toMatchObject({ ok: false, error: { code: "not-in-the-project" } });
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
+  test("none is made in a protected place, in git's own folder, or where a file stands", async () => {
+    const project = fresh();
+    for (const name of [".git/objects", ".git/refs", "bare.git/objects", "bare.git/refs"]) mkdirSync(join(project, name), { recursive: true });
+    for (const name of [".git/HEAD", "bare.git/HEAD"]) writeFileSync(join(project, name), "ref: refs/heads/main\n");
+    symlinkSync(".git", join(project, "docs"));
+    for (const path of [".git/bionic-3/record", "bare.git/bionic-3/record", "docs/bionic-3", ".git/notes", "sub/.git/bionic-3"]) expect({ path, made: await makeDocumentFolder(join(project, path), project) }).toMatchObject({ path, made: { ok: false, error: { code: "protected-place" } } });
+    expect([".git/bionic-3", "bare.git/bionic-3", ".git/notes", "sub"].filter((name) => existsSync(join(project, name)))).toEqual([]);
+    writeFileSync(join(project, "file"), "");
+    expect(await makeDocumentFolder(join(project, "file"), project)).toEqual({ ok: false, error: { path: join(project, "file"), code: "EEXIST" } });
   });
 
   // ---- the removal

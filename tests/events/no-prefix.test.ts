@@ -9,7 +9,7 @@ import { runEntriesOf } from "../support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 const PUSH = "git push origin trunk";
-const permission: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push-to-integration-branch", object: PUSH, direction: PROMPT };
+const permission: Entry = { kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push-to-integration-branch", object: PUSH, words: null, direction: PROMPT };
 const answer = async (command: string, run: readonly Entry[] = []): Promise<Pick<Heard, "decision" | "reasons" | "input"> & { readonly used: number }> => {
   const { one, heard: { decision, reasons, input } } = await saidOf(command, { run });
   return { decision, reasons, input, used: runEntriesOf(one).filter(({ kind }) => kind === "action-permitted").length };

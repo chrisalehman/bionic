@@ -11,8 +11,8 @@ import { idOf } from "../formats/samples.ts";
 import type { World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { keptAt } from "../support/recorded-session.ts";
-import { keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { configurationAt, digestAt, headOf, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
+import { digestAt, keepInRun, planAt, RUN, runEntriesOf } from "../support/run-on-disk.ts";
+import { configurationAt, headOf, requirementsAt, runToApprove } from "../support/run-to-approve.ts";
 import { ago, ATTENDED, inWorld, keep, MINUTE, PRINT, prompted, requestAt, saidIn } from "../support/submitted-prompt.ts";
 import { message, ruled } from "../support/tool-answers.ts";
 
@@ -61,7 +61,7 @@ function asks(one: World, { reply = "r1", turn = 3, replies = [LONG], shown = tr
 const recordedBy = (one: World): readonly OfRun[] => runEntriesOf(one).filter((entry) => entry.kind !== "open-question-closed" && "direction" in entry && entry.direction?.how === "waiting-reply");
 const isUsed = (one: World, reply = "r1"): boolean => existsSync(keptAt(one, replyUse.place, { run: RUN, reply }));
 const approvedWith = (one: World, said: string): OfRun =>
-  ({ kind: "approval-given", of: "step1", documents: [digestAt(requirementsAt(one))], commit: headOf(one), early: false, direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said } });
+  ({ kind: "approval-given", of: "step1", documents: [digestAt(requirementsAt(one))], commit: headOf(one), early: false, number: null, direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said } });
 /** The one line to the principal, and what the orchestrator is told so that it does not record the same again. */
 const TO_PRINCIPAL = message("reply-recorded-notice", { answer: LONG });
 const toOrchestrator = (one: World): string => [message("reply-recorded", { answer: LONG }), message("approval-was-given", { of: "step1", commit: headOf(one), amends: false })].join("\n\n");

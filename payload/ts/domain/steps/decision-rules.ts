@@ -3,12 +3,13 @@ import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
 import { numberAfter } from "../../core/numbers.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { isNone } from "../../core/text/lists.ts";
 import type { CauseState } from "../evidence/reviews.ts";
 import { PLAN, RELEASE } from "../plan/steps.ts";
 import type { PutDecision } from "../run/types.ts";
 import { APPROVED_AT } from "./approvals.ts";
 import {
-  type Answer, type DecisionToPut, type Grant, type HowSaid, isDecisionNumber, isNone, isSameQuestion, mayBeTyped, type Moves, needsThePrompt, type NoFit, noFitIn, onceName, type Ruling, type RulingDoes,
+  type Answer, type DecisionToPut, type Grant, type HowSaid, isDecisionNumber, isSameQuestion, mayBeTyped, type Moves, needsThePrompt, type NoFit, noFitIn, onceName, type Ruling, type RulingDoes,
   type WaitingForAnAnswer, whatAnAnswerMoves, whatARulingDoes,
 } from "./decisions.ts";
 import { isAttendedBy, type PromptInRun, readPrompt, type ShownText, type StartOfProcess, wasShown } from "./principal-directions.ts";
@@ -53,7 +54,7 @@ export const decisionWaitsForATypedReply = chooses({
   name: "decision-waits-for-a-typed-reply",
   decides: "A decision waits for a typed reply unless an answer to it releases over bad results, decides a cause or raises what the run may spend: the principal says yes to those only where the prompt of the call shows them.",
   appliesTo: "tool",
-  decide: (put: Pick<DecisionToPut, "grants">): boolean => mayBeTyped(put),
+  decide: (put: { readonly grants: readonly Grant[] }): boolean => mayBeTyped(put),
 });
 
 // ---- its number

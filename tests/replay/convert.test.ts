@@ -93,6 +93,8 @@ const roster = (...rows: readonly string[]): Files => ({ [`${STATE}/roster-${SES
 const AGENT = `status=identified|name=T1|agent_id=a1|launched_at=${AT}|subagent_type=bionic:implementor|files=a.ts,b/|tool_use_id=toolu_a|plan=${PLAN}`;
 const PAGE = ".bionic/docs/record/review.md";
 const questionOf = (key: string, round: number): string => digestOf(`${key}\n${String(round)}`);
+/** The entry of what a step line says was done. */
+const shown = (step: number, name: string, value: string): unknown => ({ kind: "evidence-recorded", step, name, value, failed: [], commit: null, file: null });
 const byPrompt = { how: "permission-prompt", call: "toolu_9" };
 
 describe("CONVERT", () => {
@@ -127,16 +129,25 @@ describe("CONVERT", () => {
   test("each line of a log is the entry that says the same, or the entries", () => {
     const cases: readonly (readonly [string, readonly unknown[], Files?])[] = [
       ["ev=step|n=4", [{ kind: "step-taken", step: 4 }]],
-      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: "https" }]],
+      ["ev=step|n=9|delivered=https", [{ kind: "step-taken", step: 9 }, shown(9, "delivered", "https"), { kind: "run-closed", how: "finished", reason: "https" }]],
+      // A last step is the run's end unless it says that nothing was delivered.
+      ["ev=step|n=9", [{ kind: "step-taken", step: 9 }, { kind: "run-closed", how: "finished", reason: null }]],
+      ["ev=step|n=9|delivered=no|archived=pending", [{ kind: "step-taken", step: 9 }, shown(9, "archived", "pending")]],
+      ["ev=step|n=8|cleanup=done|tmp-wiped=no orphans|tasks-completed=2 of 2", [{ kind: "step-taken", step: 8 }, shown(8, "cleanup", "done"), shown(8, "temporary-files-removed", "no orphans"), shown(8, "tasks-done", "2 of 2")]],
+      ["ev=step|n=9|delivered=v1|deployed=host|verified=seen|monitored=an hour", [
+        { kind: "step-taken", step: 9 }, shown(9, "delivered", "v1"), shown(9, "deployed", "host"), shown(9, "verified", "seen"), shown(9, "monitored", "an hour"), { kind: "run-closed", how: "finished", reason: "v1" },
+      ]],
+      // What is another step's to say, or what nothing stands behind, says nothing.
+      ["ev=step|n=8|cleanup=|delivered=v1", [{ kind: "step-taken", step: 8 }]],
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
       [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
-      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, direction: byPrompt }]],
+      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, number: null, direction: byPrompt }]],
       ["ev=cancel|of=approval|key=step3|use=toolu_9", [{ kind: "approval-withdrawn", of: "plan", early: false, direction: byPrompt }]],
       ["ev=approval|key=D7|said=the first|use=toolu_9", [{ kind: "decision-ruled", decision: "D7", ruling: "the first", settled: null, direction: byPrompt }]],
-      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", direction: byPrompt }]],
+      ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|said=merge it|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", words: "merge it", direction: byPrompt }]],
       ["ev=approval|key=standing.2|scope=ruling|said=go on|use=toolu_9", [{ kind: "standing-ruling-given", ruling: "standing-2", words: "go on", direction: byPrompt }]],
-      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, direction: byPrompt }]],
+      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, number: "standing-3", direction: byPrompt }]],
       ["ev=approval|key=size-room|n=1,200|use=toolu_9", [{ kind: "allowance-raised", allowance: "landing-size", to: 1200, adds: null, direction: byPrompt }]],
       ["ev=raise|allowance=overrun-code|to=300|adds=40|use=toolu_9", [{ kind: "allowance-raised", allowance: "code", to: 300, adds: 40, direction: byPrompt }]],
       ["ev=raise|allowance=passes|to=3|use=toolu_9", [{ kind: "allowance-raised", allowance: "review-passes", to: 3, adds: null, direction: byPrompt }]],
@@ -218,7 +229,7 @@ describe("CONVERT", () => {
     const sum = checksum(Buffer.from(text));
     const files = { ...log(`ev=approval|key=step3|doc=${sum}|use=toolu_9`), [`${SEAL}/${NAME}.plan.md.approved.${sum.replace(" ", "-")}`]: text };
     const found = carried({ files });
-    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], commit: null, early: false, direction: byPrompt }]);
+    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], commit: null, early: false, number: null, direction: byPrompt }]);
     expect(stored(found.changes).get(`document-copy ${digestOf(Buffer.from(text))}`)).toEqual([text]);
   });
 
@@ -256,6 +267,17 @@ describe("CONVERT", () => {
     expect(stored(found.changes).get("agent-join toolu_a")).toEqual([{ at: AT, core: { pid: 0, startedAt: AT }, session: SESSION, agent: "a1" }]);
     expect(says(found, RUN)).toEqual([{ kind: "task-started", task: "T7", worktree: "t7" }]);
     expect(stored(found.changes).get("worktree-owner t7")).toMatchObject([{ run: NAME, task: "T7", agentName: "T1", path: `${PROJECT}/.worktrees/t7`, branch: "wt/t7", base: COMMIT }]);
+  });
+
+  test("an agent has the task its start was written down for, and that task's worktree where no line says whose the worktree is", () => {
+    const startedFor = (...lines: readonly string[]): readonly unknown[] => says(carried({ files: { ...log(...lines), ...roster(AGENT) } }), OWN).slice(0, 1);
+    const started = (task: string | null, worktree: string | null): unknown => ({ kind: "agent-started", agentCall: "toolu_a", name: "T1", role: "bionic:implementor", run: NAME, task, worktree, brief: null });
+    const tree = `ev=tree|row=T7|path=.worktrees/t7|branch=wt/t7|base=${COMMIT}`;
+    expect(startedFor("ev=dispatch|row=T7|name=T1")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7|name=T1", tree)).toEqual([started("T7", "t7")]);
+    expect(startedFor(tree, "ev=dispatch|row=T7|name=T1")).toEqual([started("T7", "t7")]);
+    expect(startedFor("ev=dispatch|row=T6|name=T1", "ev=dispatch|row=T7|name=T1", "ev=dispatch|row=T8|name=T2")).toEqual([started("T7", null)]);
+    expect(startedFor("ev=dispatch|row=T7", tree)).toEqual([started(null, null)]);
   });
 
   test("an agent's entry is closed by a later line alone, opened again by a later start, and taken over from the session that started it", () => {

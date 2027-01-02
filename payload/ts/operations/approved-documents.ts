@@ -13,13 +13,15 @@ import {
   taskNamesItsRecords, taskSaysWhatItReuses, testsGrowWithAReason, waitOnASharedFileSaysWhy, walkIsPlanned,
 } from "../domain/plan/task-rules.ts";
 import type { Refusal } from "../domain/declared.ts";
-import { APPROVED_AT } from "../domain/steps/approvals.ts";
+import { APPROVED_AT, approvalIn } from "../domain/steps/approvals.ts";
+import { type GivenOpinionOnAText, standingOpinion } from "../domain/steps/opinions.ts";
+import { opinionsOn } from "../domain/steps/recorded-decisions.ts";
 import type { Approval } from "../domain/steps/types.ts";
 import { keepCopy, notKept } from "../formats/change.ts";
 import { documentCopy } from "../formats/claims/document-copy.ts";
 import type { WrittenDocument } from "../formats/documents/written-document.ts";
 import { pathOf, read } from "../formats/format.ts";
-import { bytesOf, readAnyText } from "../system/files.ts";
+import { bytesOf, readAnyText, textIn } from "../system/files.ts";
 import { COMMANDS } from "../system/git.ts";
 import { readKept, type Store } from "../system/store.ts";
 import { apply, type Working } from "./apply.ts";
@@ -56,12 +58,12 @@ export interface DocumentToPut {
 
 export async function documentToPut(of: DocumentName, under: RunUnderWay): Promise<DocumentToPut> {
   const { begun } = under;
-  const { document: plan, plan: { header } } = await planUnderWay(under);
+  const { document: plan, plan: written } = await planUnderWay(under);
   const pointsTo = (pointer: string): string => pointedFrom(pointer, { main: begun.project });
-  const [all, approvals, design] = await Promise.all([documentsToApprove(under, header), approvalsOf(under, header), designOf(plan, begun.plan, pointsTo)]);
+  const [all, approvals, design] = await Promise.all([documentsToApprove(under, written.header), approvalsOf(under, written), designOf(plan, begun.plan, pointsTo)]);
   const ofThePlan = all.get(APPROVED_AT[3]) ?? null;
   const own = all.get(of) ?? null;
-  const pointer = of === APPROVED_AT[1] ? header.requirements : of === APPROVED_AT[2] ? header.design : null;
+  const pointer = of === APPROVED_AT[1] ? written.header.requirements : of === APPROVED_AT[2] ? written.header.design : null;
   // A plan of one task holds its requirements and its design itself where it names no page for them.
   const isInThePlan = pointer === null && (of === APPROVED_AT[1] || of === APPROVED_AT[2]);
   const stands = isInThePlan ? ofThePlan : own;
@@ -69,10 +71,9 @@ export async function documentToPut(of: DocumentName, under: RunUnderWay): Promi
   const asked = of === APPROVED_AT[0] ? [own, ofThePlan] : [stands];
   const texts = asked.flatMap((one) => (one === null ? [] : [digestOf(one.bytes)]));
   const [first] = texts;
-  const approval = approvals.find((one) => one.of === of) ?? { is: "absent", of };
   return {
-    of, approval, files: asked.map((one) => one?.file ?? (pointer === null ? begun.plan : pointsTo(pointer))), stands,
-    document: of === APPROVED_AT[0] ? plan : documentOf(stands === null ? "" : new TextDecoder().decode(stands.bytes)),
+    of, approval: approvalIn(approvals, of), files: asked.map((one) => one?.file ?? (pointer === null ? begun.plan : pointsTo(pointer))), stands,
+    document: of === APPROVED_AT[0] ? plan : documentOf(stands === null ? "" : textIn(stands.bytes)),
     bound: own === null ? [] : [digestOf(own.bytes)],
     digest: texts.length < asked.length || first === undefined ? null : texts.length === 1 ? first : digestOfValue(texts), plan, design, under,
   };
@@ -145,9 +146,13 @@ export async function readWithADesign({ stands, document, plan, under: { begun }
     const text = pointer === null ? null : known(await readAnyText(pointedFrom(pointer, { main: begun.project })));
     return text === null ? [] : [{ is, digest: digestOf(bytesOf(text)), text }];
   };
-  const own: readonly ReadText[] = stands === null ? [] : [{ is: "design", digest: digestOf(stands.bytes), text: new TextDecoder().decode(stands.bytes) }];
+  const own: readonly ReadText[] = stands === null ? [] : [{ is: "design", digest: digestOf(stands.bytes), text: textIn(stands.bytes) }];
   return [...own, ...await at("design-pointed-to", document.head.values.design ?? null), ...await at("requirements", plan.head.values.requirements ?? null)];
 }
+
+/** The second opinion that was given on these very texts. Null where none was. */
+export const opinionOnADesign = async (doc: Parameters<typeof readWithADesign>[0] & Pick<DocumentToPut, "under">): Promise<GivenOpinionOnAText | null> =>
+  standingOpinion(opinionsOn("design", doc.under.run), (await readWithADesign(doc)).map(({ digest }) => digest));
 
 // ---- the copies
 
@@ -158,10 +163,12 @@ export async function copyKept(digest: Digest, store: Store): Promise<Result<Uin
   const copy = read(documentCopy, await readKept(pathOf(store.protected, documentCopy.place, { digest })), digest);
   return copy.ok ? succeeded(copy.value.found ? copy.value.value : null) : failed(why(copy.error));
 }
+/** What the text the principal approved is kept under. Null where they approved none. */
+export const approvedDigest = ({ approval }: Pick<DocumentToPut, "approval">): Digest | null => (approval.is === "absent" ? null : approval.given.documents[0] ?? null);
 /** The text the principal approved. Null where they approved none, or where no copy of it was kept. */
-export async function approvedText({ approval, under: { store } }: Pick<DocumentToPut, "approval" | "under">): Promise<string | null> {
-  const [digest] = approval.is === "absent" ? [] : approval.given.documents;
-  const copy = digest === undefined ? succeeded(null) : await copyKept(digest, store);
+export async function approvedText(doc: Pick<DocumentToPut, "approval" | "under">): Promise<string | null> {
+  const digest = approvedDigest(doc);
+  const copy = digest === null ? succeeded(null) : await copyKept(digest, doc.under.store);
   if (!copy.ok) throw new Error(`the copy of the approved document cannot be read, so what changed is not known: ${copy.error}`);
-  return copy.value === null ? null : new TextDecoder().decode(copy.value);
+  return copy.value === null ? null : textIn(copy.value);
 }

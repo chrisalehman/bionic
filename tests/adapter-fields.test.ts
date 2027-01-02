@@ -8,6 +8,7 @@ import { HANDLERS } from "../payload/ts/events/handlers.ts";
 import { type EventResult, joined, NOTHING } from "../payload/ts/events/joining.ts";
 import { EVENT_NAMES, type EventInput, type EventName, TABLE } from "../payload/ts/events/table.ts";
 import { type Wording, wording } from "../payload/ts/messages/wording.ts";
+import { saysBefore } from "../payload/ts/tool-calls/before.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { storeOf, world } from "./start/planted.ts";
 import { handedOver, SAMPLES, type Sent } from "./support/listed-event.ts";
@@ -45,7 +46,7 @@ describe("FIELDS", () => {
       },
       "before-task-stop": { ...core, toolCall: TOOL_CALL, transcript: "/home/p/.claude/projects/-work/5f6c.jsonl", taskStop: { kind: "task-stop", target: "b7x2k9" } },
       "before-skill": { ...core, toolCall: TOOL_CALL, skillStart: { kind: "skill-start", skill: "bionic:canonical-sdlc", arguments: { raw: "the plan" } } },
-      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [] } },
+      "before-bionic-tool": { ...core, agentType: null, toolCall: TOOL_CALL, permission: "asked", bionicTool: { tool: "setup_doctor", arguments: { updates: true }, does: "Reports whether everything bionic needs is there and works.", shown: ["updates: true"], mayCall: "anyone", onlyReads: true, directs: false, typed: [], beforeQuestion: saysBefore } },
       "after-tool-call": { ...core, toolCall: TOOL_CALL, ended: { of: "shell-command", call: { kind: "shell-command", command: { raw: "echo post-ok" }, background: false, timeLimitMs: null }, report: "completed" } },
       "after-failed-shell-command": { ...core, toolCall: TOOL_CALL, shellCommand: { kind: "shell-command", command: { raw: "ls no-such-file.txt" }, background: false, timeLimitMs: null }, failure: { interrupted: false, exitCode: 1 } },
       "agent-start": { ...core, agent: "a1b2c3d4e5f6", agentType: "bionic:implementor" },
@@ -76,7 +77,7 @@ describe("FIELDS", () => {
     expect(recipient({ to: "a1b2c3d4e5f6", message: "{\"type\":\"shutdown_request\"}" })).toEqual(["a1b2c3d4e5f6", "{\"type\":\"shutdown_request\"}", true]);
   });
 
-  test("a shell call's time limit is a number of milliseconds or none, and the tool that watches names it its own way", () => {
+  test("a shell call's time limit is a whole number of milliseconds or none, and the tool that watches names it its own way", () => {
     const shell = (input: Sent, tool = "Bash"): unknown => {
       const { background, timeLimitMs } = field("before-shell-command", "shellCommand", call(tool, { command: "ls", ...input }));
       return [background, timeLimitMs];
@@ -85,6 +86,8 @@ describe("FIELDS", () => {
     expect(shell({})).toEqual([false, null]);
     expect(shell({ timeout: "600000", run_in_background: true })).toEqual([true, null]);
     expect(shell({ timeout_ms: 30000 }, "Monitor")).toEqual([true, 30000]);
+    expect(shell({ timeout: 0 })).toEqual([false, 0]);
+    for (const limit of [700000.5, -1, 1e21]) expect([limit, shell({ timeout: limit }), shell({ timeout_ms: limit }, "Monitor")]).toEqual([limit, [false, null], [true, null]]);
   });
 
   test("a report is of a completed call only in the form Claude Code is known to send, with nothing left running and not cut off", () => {

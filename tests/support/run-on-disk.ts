@@ -63,12 +63,13 @@ export function beginRun(one: World, at: Timestamp, plan: string): void {
   put(keptAt(one, runBegun.place, { run: RUN }), write(runBegun, { at, core: CORE, session: idOf("session", SESSION), bionic: "3.0.0", plan: planAt(one), project, recordFolder: join(project, ".bionic/docs/record"), beginsAgain: false }));
   keepInRun(one, at, [{ kind: "orchestrator-named", session: idOf("session", SESSION), direction: { how: "typed-command", said: "begin" } }]);
 }
+export const digestAt = (path: string) => digestOf(new Uint8Array(readFileSync(path)));
 /** The principal's yes to the plan as it stands, with the question it was given to: a yes to one that nobody was shown counts for nothing. */
 export function approvalOfPlan(one: World): readonly Told[] {
-  const [reply, digest] = [idOf("reply", "r1"), digestOf(new Uint8Array(readFileSync(planAt(one))))];
+  const [reply, digest] = [idOf("reply", "r1"), digestAt(planAt(one))];
   return [
     { kind: "reply-awaited", reply, turn: 1, digest, replies: ["approve"], sentence: "May the plan be built?", replyLine: "approve" }, { kind: "reply-shown", reply },
-    { kind: "approval-given", of: "plan", documents: [digest], commit: null, early: false, direction: { how: "waiting-reply", reply, said: "approve" } },
+    { kind: "approval-given", of: "plan", documents: [digest], commit: null, early: false, number: null, direction: { how: "waiting-reply", reply, said: "approve" } },
   ];
 }
 /** Each entry of the run's record. */

@@ -3,7 +3,7 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { Putting, RunState } from "../../../payload/ts/domain/run/types.ts";
-import { decisionIn, grantsIn, isRejected, opinionsOn, putAs, rulingIn } from "../../../payload/ts/domain/steps/recorded-decisions.ts";
+import { decisionIn, decisionsThatHold, isRejected, opinionsOn, putAs, rulingIn } from "../../../payload/ts/domain/steps/recorded-decisions.ts";
 import { idOf } from "../../formats/samples.ts";
 import { at } from "../../support/rule-cases.ts";
 
@@ -28,7 +28,6 @@ describe("a decision that was put", () => {
       { what: "approval", answer: 1, approval: "deploy", words: "the pond" }, { what: "allowance", answer: 2, allowance: "landing-size", to: 800 }, { what: "plan", answer: 2 }, { what: "release-over", answer: 2 },
       { what: "cause", answer: 1, cause: "reviews/one.md#2", resolution: "defer" },
     ] as const;
-    expect(grantsIn(put())).toEqual(grants);
     expect(decisionIn(put(), 3)).toEqual({ ...words, title: "How is the pond dug?", round: 3, form: "options", measures: WHOLE.measures, options: WHOLE.options, recommends: 2, grants });
     expect(putAs(put())).toEqual({ form: "options", options: 2 });
   });
@@ -37,10 +36,26 @@ describe("a decision that was put", () => {
     expect(decisionIn(one, 1)).toMatchObject({ form: "yes-or-no", yes: "it is dug", no: "it stays a meadow", recommends: "yes", grants: [] });
     expect(putAs(one)).toEqual({ form: "yes-or-no" });
   });
-  test("where the record keeps no more than the title and the options, there are no words to put again and nothing is granted", () => {
+  test("where the record keeps no more than the title and the options, there are no words to put again", () => {
     expect(decisionIn(put({ whole: null }), 1)).toBeNull();
-    expect(grantsIn(put({ whole: null }))).toEqual([]);
     expect(putAs(put({ whole: null }))).toEqual({ form: "options", options: 2 });
+  });
+});
+
+describe("the tasks a decision holds", () => {
+  const plan = { tasks: new Set([idOf("task", "T1"), idOf("task", "T2")]) };
+  const held = (one: Putting) => decisionsThatHold({ decisions: new Map([[D7, { ...one, isAsked: true, earlier: [] }]]) }, plan);
+  const T1 = [{ decision: D7, holds: [idOf("task", "T1")] }];
+  test("they are held until the principal's yes, and a ruling of the orchestrator's own lets them go", () => {
+    expect(held(put())).toEqual(T1);
+    expect(held(ruled("no", { how: "yes-or-no", answer: "no" }))).toEqual(T1);
+    expect(held(ruled("It is no pond.", { how: "rejected", words: "It is no pond." }))).toEqual(T1);
+    expect(held(ruled("2", { how: "option", option: 2 }))).toEqual([]);
+    expect(held(ruled("Dig once.", { how: "own", rule: "Dig once.", cause: "rock", belongs: "the garden", adds: 5, kept: null }, null))).toEqual([]);
+  });
+  test("what is no task of the plan is held by none, and neither is anything by a decision that names no task", () => {
+    expect(held(put({ whole: { ...WHOLE, holds: ["T9"] } }))).toEqual([]);
+    expect(held(put({ whole: null }))).toEqual([]);
   });
 });
 

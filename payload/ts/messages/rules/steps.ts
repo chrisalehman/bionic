@@ -18,8 +18,10 @@ const faultsOf = (count: number): string => (count === 1 ? "one fault" : `${coun
 const said = (...sentences: readonly string[]): string => sentences.filter((one) => one !== "").join(" ");
 const ifAny = (names: readonly string[], sentence: (names: string) => string): string => (names.length === 0 ? "" : sentence(listed(names)));
 
+/** What a limit stands at, or is raised to. What may be spent is money. */
+export const amount = ({ allowance, of }: { readonly allowance: string; readonly of: number }): string => `${allowance === "live-spend" ? "$" : ""}${of}`;
 /** What a person calls what an approval is of. Any other has the name the plan gives it. */
-const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
+export const CALLED: Readonly<Record<string, string>> = { step0: "the configuration", step1: "the requirements", step2: "the design", plan: "the plan", release: "the release" };
 const called = (of: string): string => CALLED[of] ?? of;
 const ASKED: Readonly<Record<string, string>> = { ...CALLED, step0: "this configuration", step1: "these requirements", step2: "this design", plan: "this plan", release: "this release" };
 const approvalsHeld = (standing: readonly string[]): string => (standing.length === 0 ? "The run holds none." : `It holds these: ${listed(standing)}.`);
@@ -150,7 +152,7 @@ export const wordings: Wordings<Facts> = {
   "setting-choice-stands-to-be-taken-back": ({ setting, standing }) =>
     `${NOTHING} The principal made no choice of the setting “${setting}”, so there is none to take back. ${standing.length === 0 ? "They chose no setting of this run." : `They chose these: ${listed(standing)}.`}`,
   "limit-has-a-value-to-raise": ({ allowance }) => `${NOTHING} The approved plan states no limit “${allowance}”, so there is nothing to raise. Put the limit into the plan and the change to the principal.`,
-  "raise-goes-above-the-limit": ({ allowance, now, to }) => `${NOTHING} The limit “${allowance}” stands at ${now}, and ${to} is not above it. Ask the principal for a number above ${now}.`,
+  "raise-goes-above-the-limit": ({ allowance, now, to }) => `${NOTHING} The limit “${allowance}” stands at ${amount({ allowance, of: now })}, and ${amount({ allowance, of: to })} is not above it. Ask the principal for more than ${amount({ allowance, of: now })}.`,
   "release-is-put-once-only-the-principal-holds-it": ({ why, of }) => `The release was not put to the principal. ${HELD[why](listed(of))}.`,
 
   "task-of-a-commit-is-not-ahead": ({ task, itsStep, step }) =>
@@ -255,6 +257,8 @@ export const wordings: Wordings<Facts> = {
   "no-opinion-was-given": ({ of, reason }) => `No second opinion on ${ON[of]} was given: ${reason} It goes on without one, and the report of the run says so.`,
   "decision-is-ruled-and-not-closed": ({ decision }) => `Nothing was closed. This question asks for ${decision}, and closing it would rule nothing. Record the ruling on ${decision}.`,
   "only-an-open-question-is-closed": ({ given, open }) => `Nothing was closed. No question “${given}” is open. ${open.length === 0 ? "None is." : `These are: ${listed(open)}.`}`,
+  "early-approval-is-of-what-a-task-waits-for": ({ of, waitedFor }) =>
+    `Nothing was asked. No task of the plan waits for an approval named “${of}”, so a yes to it in advance would cover nothing. ${waitedFor.length === 0 ? "No task waits for an approval." : `Tasks wait for these: ${waitedFor.join(", ")}.`}`,
   "early-approval-leaves-out-what-is-asked-each-time": ({ of }) => `Nothing was asked. The principal is asked about “${of}” each time, when it is there to be seen, so no yes to it is taken in advance. Leave it out.`,
   "instruction-is-told-to-its-agent": ({ instructions }) => `The orchestrator instructs you, and this binds you:\n${instructions.join("\n")}`,
   "no-commit-under-unread-instructions": ({ instructions }) => `No commit was made. You had not read these instructions, which bind you:\n${instructions.join("\n")}\nFollow them, then commit again.`,

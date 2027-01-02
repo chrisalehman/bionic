@@ -144,7 +144,7 @@ export const TABLE = {
 
   run_bind: directs("main-thread", ["orchestrator-named"], "Begins a run, or takes up an open one, in this session.", {
     plan: needed(wordedText, "The plan, by its path."),
-    beginAgain: maybe(mark, "Begin again with a run that was closed."),
+    beginAgain: maybe(mark, "Begin it here although bionic 2.x left a run of this plan open."),
   }),
   run_resume: directs("main-thread", ["orchestrator-named"], "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
   run_advance: writes("orchestrator", "Takes the run to a step, where everything the step needs is there.", {
@@ -257,8 +257,8 @@ export const TABLE = {
     action: needed(wordedText, "The action, by its name in the list of actions that ask the principal."),
     on: needed(wordedText, "The one thing it may be done to."),
   }),
-  "standing_approve-early": writes("orchestrator", "Asks the principal to approve something before its step is reached.", { names: needed(listOf(wordedText), "What is to be approved, such as plan.") }),
-  standing_withdraw: directs("orchestrator", ["standing-ruling-withdrawn", "standing-permission-withdrawn"], "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
+  "standing_approve-early": writes("orchestrator", "Asks the principal to approve something before its step is reached.", { names: needed(listOf(wordedText), "What is to be approved, by the name a task of the plan waits for it by, such as deploy-db.") }),
+  standing_withdraw: directs("orchestrator", ["standing-ruling-withdrawn", "standing-permission-withdrawn", "approval-withdrawn"], "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
 
   task_start: writes("orchestrator", "Starts a task: its brief, its worktree, and the call that starts its agent.", {
     task: ofTask,

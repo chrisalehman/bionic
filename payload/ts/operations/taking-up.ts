@@ -11,15 +11,18 @@ import { resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { Asked } from "./caller.ts";
 import { checkoutOf, known, projectHere } from "./checkout.ts";
+import { heldByAnEarlierRun } from "./earlier-version.ts";
 import { handedPage } from "./handoffs.ts";
 import { documentsOf } from "./plan-written.ts";
 import { runOfPlan } from "./runs.ts";
 
-/** What a call names to take a run up by, each null where it names none. */
+/** What a call names to take a run up by. The plan and the page are null where it names none. */
 export interface NamedToTakeUp {
   /** The folder the call is made in, from which a path is taken. */
   readonly folder: string;
   readonly plan: string | null;
+  /** Whether a run begins for the plan although bionic 2.x left one of it open. */
+  readonly beginAgain: boolean;
   readonly handoff: string | null;
 }
 export interface TakenUp {
@@ -56,8 +59,10 @@ export async function takenUpBy(named: NamedToTakeUp, store: Store): Promise<Tak
     return { run: handed.run, refusals: consult([handoffLeadsToARun] as const, handed.page, [], "never"), told: consult([handoffResumesNothing] as const, handed.page, [], "never") };
   }
   if (plan === null) return NOTHING_TAKEN_UP;
-  const found = await runOfPlan(planNamed(named, plan), store);
-  return found.is === "not-read" ? notTakenUp(found.reading) : { run: found.is === "read" ? found.run : null, refusals: [], told: [] };
+  const own = planNamed(named, plan);
+  const found = await runOfPlan(own, store);
+  if (found.is === "not-read") return notTakenUp(found.reading);
+  return found.is === "read" ? { ...NOTHING_TAKEN_UP, run: found.run } : { ...NOTHING_TAKEN_UP, refusals: await heldByAnEarlierRun({ plan: own, beginAgain: named.beginAgain }, store) };
 }
 /** The principal is not asked about a run that cannot be read: the question could not say which session it is taken from. */
 const notTakenUp = (reading: ReadingOfRun): TakenUp => ({ run: null, refusals: consult([runCanBeRead] as const, reading, [], "never"), told: [] });

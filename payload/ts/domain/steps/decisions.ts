@@ -1,12 +1,21 @@
 // A decision as it is put to the principal and what its answer does: its words, its options, what an answer grants, and which of it stands
 // once it was ruled. The same words make the frame the principal reads, so what would break that frame is a fault of the decision.
-import type { DecisionId, TaskId } from "../../core/ids.ts";
+import { type DecisionId, parseId, type TaskId } from "../../core/ids.ts";
+import { isNone } from "../../core/text/lists.ts";
 import type { AllowanceName } from "../plan/types.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 
 /** How a decision is numbered: by the letter and a number from one on. */
 const NUMBER = /^D[1-9][0-9]*$/;
 export const isDecisionNumber = (name: string): boolean => NUMBER.test(name);
+
+/** Where a design gives a number to a decision of its own: at the end of it, before what it serves, or in front of it, in heavy type. */
+const GIVEN_AWAY = /(?:\(|\*\*)(D[1-9][0-9]*)(?=[; ])/g;
+/** The numbers of decisions that a design has given away. */
+export const numbersInADesign = (design: string): readonly DecisionId[] => [...design.matchAll(GIVEN_AWAY)].flatMap(([, number = ""]) => {
+  const id = parseId("decision", number);
+  return id.ok ? [id.value] : [];
+});
 
 /** What the principal answers: the number of an option, or yes or no. */
 export type Answer = number | "yes" | "no";
@@ -20,7 +29,9 @@ export type Granted =
   /** The release, over the bad results that the decision shows. */
   | { readonly what: "release-over" }
   | { readonly what: "cause"; readonly cause: string; readonly resolution: "fix" | "defer" };
-export type Grant = Granted & { readonly answer: Answer };
+/** What one answer grants. A decision between options is answered by a number, and one that asks yes or no by one of the two. */
+export type GrantOf<A extends Answer> = Granted & { readonly answer: A };
+export type Grant = GrantOf<Answer>;
 
 export interface PutOption {
   readonly text: string;
@@ -42,14 +53,10 @@ interface PutWords {
   readonly changed: string | null;
 }
 /** A decision, whole, as the call that puts it says it. */
-export type DecisionToPut = PutWords & { readonly grants: readonly Grant[] } & (
-  | { readonly form: "options"; readonly measures: readonly string[]; readonly options: readonly PutOption[]; readonly recommends: number }
-  | { readonly form: "yes-or-no"; readonly yes: string; readonly no: string; readonly recommends: "yes" | "no" }
+export type DecisionToPut = PutWords & (
+  | { readonly form: "options"; readonly measures: readonly string[]; readonly options: readonly PutOption[]; readonly recommends: number; readonly grants: readonly GrantOf<number>[] }
+  | { readonly form: "yes-or-no"; readonly yes: string; readonly no: string; readonly recommends: "yes" | "no"; readonly grants: readonly GrantOf<"yes" | "no">[] }
 );
-
-/** What stands in a list of names where there are none to name. */
-export const NONE = "none";
-export const isNone = (names: readonly string[]): boolean => names.length === 1 && names[0] === NONE;
 
 // ---- the words
 
@@ -115,7 +122,7 @@ export const isSameQuestion = (...titles: readonly [string, string]): boolean =>
 const SHOWN_AT_THE_PROMPT: ReadonlySet<Granted["what"]> = new Set<Granted["what"]>(["release-over", "cause"]);
 export const needsThePrompt = (grant: Granted): boolean => SHOWN_AT_THE_PROMPT.has(grant.what) || (grant.what === "allowance" && grant.allowance === "live-spend");
 /** A decision waits for a typed reply only where every answer to it may be given by one. */
-export const mayBeTyped = ({ grants }: Pick<DecisionToPut, "grants">): boolean => !grants.some(needsThePrompt);
+export const mayBeTyped = ({ grants }: { readonly grants: readonly Grant[] }): boolean => !grants.some(needsThePrompt);
 
 export const grantedBy = (grants: readonly Grant[], answer: Answer): readonly Grant[] => grants.filter((one) => one.answer === answer);
 

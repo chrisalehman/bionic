@@ -1,8 +1,9 @@
 // The clock: the one place the program asks what time it is, and how much time has passed.
 import "./preload.ts";
 import { afterEach, describe, expect, expectTypeOf, jest, setSystemTime, test } from "bun:test";
-import type { Timestamp } from "../payload/ts/core/time.ts";
-import { type Clock, clock } from "../payload/ts/system/clock.ts";
+import { parseTimestamp, type Timestamp } from "../payload/ts/core/time.ts";
+import { type Clock, clock, localTime } from "../payload/ts/system/clock.ts";
+import { valueOf } from "./support/value-of.ts";
 
 const AT = Date.UTC(2026, 11, 31, 23, 59, 58, 900);
 const HOUR = 3_600_000;
@@ -22,6 +23,33 @@ describe("NOW", () => {
     expect<string>(clock.now()).toBe("9999-12-31T23:59:59Z");
     setSystemTime(Date.UTC(10_000, 0, 1));
     expect(() => clock.now()).toThrow("the machine's clock");
+  });
+});
+
+describe("LOCAL", () => {
+  const zone = process.env["TZ"];
+  afterEach(() => {
+    if (zone === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = zone;
+  });
+  const at = (moment: string, where: string): readonly string[] => {
+    process.env["TZ"] = where;
+    const { day, weekday, time } = localTime(valueOf(parseTimestamp(moment)));
+    return [day, weekday, time];
+  };
+
+  test("a moment has the day and the time of the machine's own zone, whichever that is", () => {
+    expect(at("2027-01-02T03:31:59Z", "Etc/UTC")).toEqual(["2027-01-02", "Saturday", "3:31 AM"]);
+    expect(at("2027-01-02T03:31:59Z", "America/Los_Angeles")).toEqual(["2027-01-01", "Friday", "7:31 PM"]);
+    expect(at("2027-01-02T03:31:59Z", "Asia/Kathmandu")).toEqual(["2027-01-02", "Saturday", "9:16 AM"]);
+  });
+  test("noon and midnight are twelve, and summer time is counted", () => {
+    expect(at("2026-07-05T12:00:00Z", "Etc/UTC")).toEqual(["2026-07-05", "Sunday", "12:00 PM"]);
+    expect(at("2026-07-05T00:05:00Z", "Etc/UTC")).toEqual(["2026-07-05", "Sunday", "12:05 AM"]);
+    expect(at("2026-07-05T03:59:59Z", "America/New_York")).toEqual(["2026-07-04", "Saturday", "11:59 PM"]);
+  });
+  test("a year of fewer than four figures is filled up", () => {
+    expect(at("0099-03-01T10:00:00Z", "Etc/UTC")).toEqual(["0099-03-01", "Sunday", "10:00 AM"]);
   });
 });
 

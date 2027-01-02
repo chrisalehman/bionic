@@ -396,6 +396,8 @@ interface Run {
   readonly saySession: (entry: SessionSays) => void;
   /** Says whose worktree the line is about. */
   readonly owns: (task: Id<"task">) => void;
+  /** Says for which task the agent of a name was last started. */
+  readonly startsFor: (agentName: string, task: Id<"task">) => void;
   /** What the run has come to where a later line is carried by it alone: its step, its standing permissions by number, its worktrees by task. */
   readonly so: { step: number; readonly standing: Map<string, RunSays["kind"]>; readonly trees: Map<string, WorktreeId> };
 }
@@ -465,7 +467,7 @@ function approval(line: Line, run: Run): void {
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
-  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, direction });
+  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, number: null, direction });
 }
 function standing(line: Line, run: Run, number: string, direction: AtPrompt): void {
   const permission = idOf(parseId("permission", `standing-${number}`), NO_ID);
@@ -476,9 +478,9 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   const early = /^approval:([^,*]+)$/.exec(scope)?.[1];
   const kind = act !== null ? "standing-permission-given" : scope === "ruling" ? "standing-ruling-given" : "approval-given";
   run.so.standing.set(number, kind);
-  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", direction });
+  if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", words: line.get("said"), direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
-  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, direction });
+  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, number: idOf(parseId("early-approval", `standing-${number}`), NO_ID), direction });
 }
 function endStanding(run: Run, number: string, direction: AtPrompt): void {
   const given = run.so.standing.get(number);
@@ -552,6 +554,12 @@ function cancel(line: Line, run: Run): void {
   run.say({ kind: "approval-withdrawn", of: key === "step3" ? "plan" : key, early: false, direction: saidBy(line, run) });
 }
 
+/** The fields of each step's own, by what each shows of it. Another step's are nothing there, and so is an empty one. */
+const SHOWN_AT: Readonly<Record<number, Readonly<Record<string, string>>>> = {
+  8: { cleanup: "cleanup", "tmp-wiped": "temporary-files-removed", "tasks-completed": "tasks-done" },
+  9: { delivered: "delivered", archived: "archived", deployed: "deployed", verified: "verified", monitored: "monitored" },
+};
+
 /** What a line of each kind is in the new record. A kind that stands neither here nor in the list is unknown. */
 const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   step: (line, run) => {
@@ -559,8 +567,13 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
     if (!/^\d$/.test(n)) return lost("line step with no number");
     run.so.step = Number(n);
     run.say({ kind: "step-taken", step: run.so.step });
-    const delivered = line.get("delivered") ?? line.get("state");
-    if (delivered !== null) run.say({ kind: "run-closed", how: "finished", reason: delivered });
+    const delivered = line.get("delivered");
+    for (const [field, name] of Object.entries(SHOWN_AT[run.so.step] ?? {})) {
+      const value = line.get(field);
+      if (value !== null && !(name === "delivered" && value === "no")) run.say({ kind: "evidence-recorded", step: run.so.step, name, value, failed: [], commit: null, file: null });
+    }
+    // 2.x takes its last step for the delivery unless the line says that there was none, and a run that is not delivered is open.
+    if (run.so.step === 9 && delivered !== "no") run.say({ kind: "run-closed", how: "finished", reason: delivered });
   },
   abandon: (line, run) => run.say({ kind: "run-closed", how: "abandoned", reason: line.get("why") }),
   bind: (line, run) => run.say({ kind: "orchestrator-named", session: idOf(parseId("session", line.need("session")), NO_ID), direction: { how: "typed-command", said: words(run, line.get("by")) } }),
@@ -615,6 +628,8 @@ const SAYS: Readonly<Record<string, (line: Line, run: Run) => void>> = {
   },
   dispatch: (line, run) => {
     const task = taskOf(line);
+    const agentName = line.get("name");
+    if (agentName !== null) run.startsFor(agentName, task);
     run.say({ kind: "task-started", task, worktree: run.so.trees.get(task) ?? null });
   },
   drop: (line, run) => run.say({ kind: "task-dropped", task: taskOf(line), reason: words(run, line.get("why")), direction: line.get("by") === null || byOrchestrator(line) ? null : saidBy(line, run) }),
@@ -903,7 +918,7 @@ function projectState(given: Omit<Project, "changes" | "sayIn">): readonly Chang
     for (const line of lines) later.push(() => { take(session, lineOf(line)); });
   });
   const agents = (): readonly ListedAgent[] => listedAgents;
-  const trees = new Map<string, { readonly worktree: WorktreeId; readonly task: Id<"task"> | null }>();
+  const trees: OfRuns["trees"] = new Map();
   kept(project, join(place.project, EARLIER_PLACES.project[0]), "tmp/", [
     [/^engaged-([\w-]+)\.state$/, ofSession((session, entry, lines) => {
       const text = lines.join("\n");
@@ -991,7 +1006,7 @@ interface OfRuns {
   readonly agents: readonly ListedAgent[];
   readonly approved: ReadonlyMap<string, Digest>;
   /** The worktree and the task an agent's name stands for. */
-  readonly trees: Map<string, { readonly worktree: WorktreeId; readonly task: Id<"task"> | null }>;
+  readonly trees: Map<string, { readonly worktree: WorktreeId | null; readonly task: Id<"task"> | null }>;
   /** The session each run was last directed from. */
   readonly directs: Map<string, SessionId>;
 }
@@ -1004,6 +1019,7 @@ function carryRun(name: string, { plan, record, log, at }: KeptRun, { project, a
   changes.push(claimName(runBegun, { run }, { ...claimed(first.ok ? first.value : secondOf(at), caller), bionic: "2.x", plan, project: place.project, recordFolder: record, beginsAgain: false }));
   const so: Run["so"] = { step: 0, standing: new Map(), trees: new Map() };
   const starts: { readonly task: string; readonly change: Change }[] = [];
+  const taskOfAgent = new Map<string, Id<"task">>();
   for (const line of lines) {
     each(() => {
       const kind = line.get("ev") ?? "";
@@ -1044,12 +1060,15 @@ function carryRun(name: string, { plan, record, log, at }: KeptRun, { project, a
           const worktree = idOf(parseId("worktree", basename(whole)), NO_ID);
           const agentName = line.get("by");
           so.trees.set(task, worktree);
-          if (agentName !== null) trees.set(agentName, { worktree, task });
+          if (agentName !== null) taskOfAgent.set(agentName, task);
           changes.push(addEntry(worktreeOwner, { worktree }, { ...head, run, task, agentName, path: whole, ...madeFrom(line, note) }));
         },
+        startsFor: (agentName, task) => { taskOfAgent.set(agentName, task); },
       });
     });
   }
+  // A task's worktree may be written down after the start of its agent.
+  for (const [agentName, task] of taskOfAgent) trees.set(agentName, { worktree: so.trees.get(task) ?? null, task });
 }
 
 function carryAgent(agent: ListedAgent, trees: OfRuns["trees"], { changes, sayIn, note }: Project): void {

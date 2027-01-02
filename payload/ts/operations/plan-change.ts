@@ -4,16 +4,15 @@ import { consult } from "../core/consult.ts";
 import type { FactsShape } from "../core/rule.ts";
 import { digestOf } from "../core/text/digest.ts";
 import type { AddedContext, Refusal } from "../domain/declared.ts";
-import { matching } from "../domain/plan/files.ts";
-import { readPlan } from "../domain/plan/reader.ts";
-import { soundOf } from "../domain/plan/reader.ts";
+import { fittingOneOf } from "../domain/plan/files.ts";
+import { readPlan, soundOf } from "../domain/plan/reader.ts";
 import { type FaultsOfAChange, faultsOfAChange, type LimitsOfAChange, limitsStated, type ShownFault } from "../domain/steps/amendment.ts";
 import { amendmentChangesThePlan, amendmentMovesNoLimit, amendmentOfAPlan, faultWasApprovedAlready, onlyAnApprovedPlanIsAmended } from "../domain/steps/amendment-rules.ts";
 import { documentIsSoundBeforeItIsApproved } from "../domain/steps/approval-rules.ts";
 import type { PlanAmendment } from "../domain/steps/types.ts";
 import { wordingToKeep } from "../messages/tell/before-shell-command.ts";
 import { bytesOf } from "../system/files.ts";
-import { approvedText, type DocumentToPut, faultsOf, faultsOfPlanText } from "./approved-documents.ts";
+import { approvedDigest, approvedText, type DocumentToPut, faultsOf, faultsOfPlanText } from "./approved-documents.ts";
 import { documentOf } from "./plan-written.ts";
 
 export interface PlanChange {
@@ -33,16 +32,15 @@ const TOLD = [faultWasApprovedAlready] as const;
 /** `opened` are the refusals of the one that lets a document through with its faults. */
 export async function changeOfPlan(doc: DocumentToPut, opened: Parameters<typeof consult<Parameters<typeof documentIsSoundBeforeItIsApproved.consult>[0], typeof ON_ITS_FAULTS>>[2]): Promise<PlanChange> {
   const { approval, document, design, plan, under } = doc;
-  const [digest] = approval.is === "absent" ? [] : approval.given.documents;
+  const digest = approvedDigest(doc);
   const notAChange = consult(ON_THE_CHANGE, { approval }, [], "never");
   const approved = await approvedText(doc);
   if (notAChange.length > 0) return { approved, amendment: null, refusals: notAChange, says: [] };
 
   const before = approved === null ? null : documentOf(approved);
   const reading = readPlan(document);
-  const patterns = (under.configuration.values["test-files"] ?? []).map(matching);
-  const amendment = before === null || digest === undefined ? null : amendmentOfAPlan.decide({
-    approved: { digest, reading: readPlan(before) }, found: { digest: digestOf(doc.stands?.bytes ?? bytesOf("")), reading }, isTest: (path) => patterns.some((one) => one.test(path)),
+  const amendment = before === null || digest === null ? null : amendmentOfAPlan.decide({
+    approved: { digest, reading: readPlan(before) }, found: { digest: digestOf(doc.stands?.bytes ?? bytesOf("")), reading }, isTest: fittingOneOf(under.configuration.values["test-files"] ?? []),
   });
   const found = await faultsOf(doc);
   const faults: FaultsOfAChange = { found: found.flatMap(shownFaults), approved: before === null ? [] : (await faultsOfPlanText(before, design, under)).flatMap(shownFaults), amendment: amendment ?? { added: [], changed: [] } };

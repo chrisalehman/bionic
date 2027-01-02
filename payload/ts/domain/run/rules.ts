@@ -1,5 +1,6 @@
 // The rules on what has happened in a run, which run a session works on, and what stands on the run by the principal's direction.
 import { isSameProcess, parseId, type ProcessIdentity, type RunName, type SessionId } from "../../core/ids.ts";
+import type { Result } from "../../core/result.ts";
 import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
@@ -8,7 +9,7 @@ import { folderOf, nameIn } from "../../core/text/paths.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { PLAN_ENDING } from "../plan/documents.ts";
 import type { Step } from "../plan/types.ts";
-import { openRunsOf, openRunsTold, ownRunTold, runOfCall, runOfReading } from "./session.ts";
+import { openRunsOf, openRunsTold, type OwnRun, ownRunTold, runOfCall, runOfReading } from "./session.ts";
 import type { DirectedRun, EntryOf, GivenApproval, Halt, Instruction, RunOfCall } from "./types.ts";
 
 // ---- what an open run rests on
@@ -155,17 +156,22 @@ export function isPlanOfARun([kind, ...below]: readonly string[]): boolean {
 }
 /** The one plan of an epic's folder that is named for what it is and not for its work. */
 const OF_AN_EPIC = "epic";
+/** The name of the run whose record folder has this name. Null where that gives none. */
+function runWithFolder(folder: string): RunName | null {
+  const run = parseId("run", folder.replace(/[^A-Za-z0-9_-]/g, "-"));
+  return run.ok ? run.value : null;
+}
+function namesFor(plan: string): { readonly run: RunName | null; readonly folder: string } {
+  const file = nameIn(plan).slice(0, -PLAN_ENDING.length);
+  const own = folderOf(plan);
+  const folder = file === OF_AN_EPIC && nameIn(folderOf(own)) === "plans" ? nameIn(own) : file;
+  return { run: runWithFolder(folder), folder };
+}
 export const nameOfARun = chooses({
   name: "name-of-a-run",
   decides: "A run has the name of its plan's file, and an epic's that of its folder. Its record folder has that name as it is; in the run's own name a hyphen stands for each character no name of a run has.",
   appliesTo: "tool",
-  decide: (plan: string): { readonly run: RunName | null; readonly folder: string } => {
-    const file = nameIn(plan).slice(0, -PLAN_ENDING.length);
-    const own = folderOf(plan);
-    const folder = file === OF_AN_EPIC && nameIn(folderOf(own)) === "plans" ? nameIn(own) : file;
-    const run = parseId("run", folder.replace(/[^A-Za-z0-9_-]/g, "-"));
-    return { run: run.ok ? run.value : null, folder };
-  },
+  decide: namesFor,
 });
 
 /** What follows a page's name in the command that calls it. */
@@ -212,6 +218,40 @@ export const namedRunIsOfTheProject = refuses({
   measuredAfresh: [],
   decide: ({ named, isOfProject, open }: NamedRun): { readonly named: string; readonly open: readonly string[] } | null =>
     isOfProject ? null : { named, open: open.toSorted(byBytes) },
+});
+
+interface LeftOpen {
+  /** The runs bionic 2.x left open, each by the name of its record folder. */
+  readonly earlier: readonly string[];
+  /** Every run that was begun here, one that is closed and one that cannot be read among them. */
+  readonly here: readonly RunName[];
+}
+/** A run that was begun here has taken the place of the one 2.x left under its name, and nobody is told of that one any more. */
+const withNoneHere = ({ earlier, here }: LeftOpen): readonly string[] => earlier.filter((folder) => { const run = runWithFolder(folder); return run === null || !here.includes(run); });
+
+/** A plan that a run is to begin for, and what bionic 2.x left in the project. */
+export interface BesideAnEarlierRun extends Pick<LeftOpen, "here"> {
+  readonly plan: string;
+  /** Whether it is a plan in the project's folder of documents. Another file of its name is not the plan 2.x knows. */
+  readonly isOfProject: boolean;
+  /** Or what could not be read, so that nobody can say whether one is open. */
+  readonly earlier: Result<LeftOpen["earlier"], { readonly path: string; readonly code: string }>;
+  /** Whether the principal has it begun here all the same. */
+  readonly beginAgain: boolean;
+}
+type HeldByAnEarlierRun = { readonly plan: string; readonly why: "open" } | { readonly plan: string; readonly why: "not-read"; readonly path: string; readonly cause: string };
+export const noRunBesideAnOpenEarlierOne = refuses({
+  name: "no-run-beside-an-open-earlier-one",
+  decides: "Where bionic 2.x left the run of a plan open, or it cannot be told whether it did, a run begins here for that plan only on the principal's direction that it begins again.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ plan, isOfProject, here, earlier, beginAgain }: BesideAnEarlierRun): HeldByAnEarlierRun | null => {
+    const { folder } = namesFor(plan);
+    if (beginAgain || !isOfProject || withNoneHere({ earlier: [folder], here }).length === 0) return null;
+    if (!earlier.ok) return { plan, why: "not-read", path: earlier.error.path, cause: earlier.error.code };
+    return earlier.value.includes(folder) ? { plan, why: "open" } : null;
+  },
 });
 
 /**
@@ -265,6 +305,16 @@ export const openRunsAreTold = tells({
   decide: openRunsTold,
 });
 
+export const earlierRunsAreTold = tells({
+  name: "earlier-runs-are-told",
+  decides: "A session that directs no open run is told of the runs bionic 2.x left open in the project, but for those that were begun again here.",
+  appliesTo: "session-started",
+  decide: ({ session, runs, ...left }: Pick<OwnRun, "session" | "runs"> & LeftOpen): { readonly plans: readonly string[] } | null => {
+    const plans = withNoneHere(left);
+    return plans.length === 0 || openRunsOf(session, runs).length > 0 ? null : { plans };
+  },
+});
+
 // ---- what stands on a run by the principal's direction
 
 export const directionHasWords = refuses({
@@ -316,8 +366,9 @@ export const whoTakesItBack = chooses({
 export const rules = [
   runCanBeRead, manualActionSaysWhy, approvedTextIsKept,
   runOfACall, runOfAReading, callHasAnOpenRun,
-  sessionDirectsOneOpenRun, movingARunAsks, yesCoversTheMove, namedRunIsOfTheProject, runOfATypedCommand, nameOfARun, runNameIsFree, abandonedRunIsNotResumed,
+  sessionDirectsOneOpenRun, movingARunAsks, yesCoversTheMove, namedRunIsOfTheProject, runOfATypedCommand, nameOfARun, runNameIsFree, noRunBesideAnOpenEarlierOne,
+  abandonedRunIsNotResumed,
   severalStepsAreOnlyTried,
-  sessionHearsItsOpening, sessionIsToldItsRun, openRunsAreTold,
+  sessionHearsItsOpening, sessionIsToldItsRun, openRunsAreTold, earlierRunsAreTold,
   directionHasWords, haltStandsToBeEnded, instructionStands, whoTakesItBack,
 ] as const;

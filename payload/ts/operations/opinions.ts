@@ -1,7 +1,7 @@
 // A second opinion on a text of a run: whoever is to go on with the text has a fresh agent asked about it here, and goes by what the run's
 // record then holds. Who asks the agent is handed in, so nothing here starts one.
 import { consult } from "../core/consult.ts";
-import { type Id, parseId } from "../core/ids.ts";
+import { named } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { AddedContext, Refusal } from "../domain/declared.ts";
 import type { RunState } from "../domain/run/types.ts";
@@ -32,13 +32,6 @@ export interface OpinionOnAText {
 
 const GONE_ON_WITH = [objectionIsAnsweredBeforeACall, noOpinionWasGiven] as const;
 
-/** An opinion has the id of the call it was asked at. A call asks for one. */
-function opinionAt(call: Called["call"]): Id<"opinion"> {
-  const id = parseId("opinion", call);
-  if (!id.ok) throw new Error("the id of a call is no id of an opinion");
-  return id.value;
-}
-
 /** Gives the fault where the run's record could not be added to. */
 export async function secondOpinionOn(
   { of, documents, whole, keep, isKept, question }: TextToAskAbout,
@@ -60,7 +53,8 @@ export async function secondOpinionOn(
 
   const wanted = opinionToAskFor.decide({ given, documents, whole, isKept });
   if (wanted.ask === "nothing") return goingOnWith(wanted.stands);
-  const opinion = opinionAt(called.call);
+  // An opinion has the id of the call it was asked at. A call asks for one.
+  const opinion = named("opinion", called.call);
   // The asking is kept before anyone is asked: an answer to a question the record does not hold would count for nothing.
   const unasked = await add({ kind: "opinion-asked", opinion, question: of, documents });
   if (unasked !== null) return failed(unasked);

@@ -20,7 +20,7 @@ import {
   keyNamed, keyOf, noOverrideOfWhatCannotBeShown, openedRefusalStillAsks, overrideIsAsked, overrideIsOffered, overrideRules, overrideStands, overrideWaitsForItsUseToBeKept, shortNameOf,
 } from "../../../payload/ts/domain/permissions/override.ts";
 import {
-  permittedActionIsListed, permittedActionIsRecordedFirst, permittedThingIsOne, standingPermissionCovers, standingRules, standingWordIsThereToWithdraw,
+  permittedActionIsListed, permittedActionIsRecordedFirst, permittedThingIsOne, standingPermissionCovers, standingRules, standingWordIsThereToWithdraw, standingWordsAreOnOneLine,
 } from "../../../payload/ts/domain/permissions/standing.ts";
 import type { Caller, Override, StandingPermission } from "../../../payload/ts/domain/permissions/types.ts";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
@@ -201,7 +201,7 @@ const SESSION: Asker = { is: "session" };
 
 const answered: Parameters<typeof permissionRequestIsAnsweredBy.decide>[0] = { isActive: true, isOn: true, permission: "never-asked", requested: "call", actions: [], unread: null, changesSettings: false, standing: null, isAgent: false };
 const PROMPT = { how: "permission-prompt", call: valueOf(parseId("tool-call", "toolu_1")) } as const;
-const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", direction: PROMPT };
+const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", words: null, direction: PROMPT };
 test("who answers a permission request", () => {
   tried.add(permissionRequestIsAnsweredBy.name);
   const by = (change: Partial<typeof answered>): string => permissionRequestIsAnsweredBy.decide({ ...answered, ...change });
@@ -333,7 +333,7 @@ test("the permission that covers a command", () => {
   expect(covered(secret, [permission("1", actionsIn(secret)[0]?.name ?? "", actionsIn(secret)[0]?.command ?? "")])).toBeNull();
 });
 rule(permittedActionIsListed, wordings["permitted-action-is-listed"],
-  [["what never asks", { action: "push", own: LISTED }, { action: "push", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings", "deploy.sh --live"] }, ["“push”", "push-tag, publish"]], ["a command of the project's that is stated wrong", { action: "wipe.sh", own: projectActions([], [{ line: 1, key: "screen-commands", how: "not-a-value", part: "wipe.sh" }]) }, { action: "wipe.sh", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings"] }, ["“wipe.sh”"]]],
+  [["what never asks", { action: "push", own: LISTED }, { action: "push", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings", "deploy.sh --live"] }, ["“push”", "push-tag, publish"]], ["a command of the project's that is stated wrong", { action: "wipe.sh", own: projectActions([], [{ line: 1, key: "screen-commands", how: "not-a-value", part: "wipe.sh", words: "wipe.sh" }]) }, { action: "wipe.sh", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings"] }, ["“wipe.sh”"]]],
   [["one of the table", { action: "publish", own: [] }], ["one of the project's", { action: "deploy.sh --live", own: LISTED }]]);
 /** A command as it is kept, with the secret in it covered. */
 const KEPT = maskCommand({ raw: `gh api -f token=${"k".repeat(36)}` });
@@ -344,6 +344,9 @@ rule(permittedThingIsOne, wordings["permitted-thing-is-one"],
     ["two lines", thing("a\nb"), { on: "a\nb", because: "lines" }, ["one line"]], ["a secret", thing(KEPT), { on: KEPT, because: "covered" }, ["secret"]], ["one more than is shown at once", thing("a".repeat(300 - "push-tag  ".length), ""), { on: "a".repeat(300 - "push-tag  ".length), because: "too-long" }, ["shown whole"]], ["words that are that long", thing("a", "b".repeat(300)), { on: "a", because: "too-long" }, ["shown whole"]],
   ],
   [["one thing", thing("git push origin v1")], ["a merge at its commit", thing("gh pr merge 5 at 1234567890ab")], ["the longest that is shown whole", thing("a".repeat(299 - "push-tag  ".length), "")]]);
+rule(standingWordsAreOnOneLine, wordings["standing-words-are-on-one-line"],
+  [["two lines", { words: "a\nb" }, { words: "a\nb" }, ["not on one line"]], ["a line that is ended as another system ends one", { words: "a\r\nb" }, { words: "a\r\nb" }, ["not on one line"]], ["a line that goes back to its beginning", { words: "a\rb" }, { words: "a\rb" }, ["not on one line"]], ["a tab", { words: "a\tb" }, { words: "a\tb" }, ["no tab"]]],
+  [["one line", { words: "try it once more, and then not again" }]]);
 rule(standingWordIsThereToWithdraw, wordings["standing-word-is-there-to-withdraw"],
   [["a number that is not there", { number: 4, given: [1, 3] }, { number: 4, given: ["1", "3"] }, ["4", "1, 3"]], ["any where none stands", { number: 1, given: [] }, { number: 1, given: [] }, ["none"]]],
   [["one that stands", { number: 3, given: [1, 3] }]]);

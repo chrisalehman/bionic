@@ -79,7 +79,7 @@ const prepared = (task: Task, commit: Commit): Entry => ({ kind: "landing-prepar
 const landed = (task: Task, commit: Commit, how: "queue" | "by-hand" = "queue"): Entry => ({ kind: "landed", task, commit, how });
 const returned = (task: Task, reason: string): Entry => ({ kind: "landing-returned", task, reason, direction: null });
 const dropped = (task: Task): Entry => ({ kind: "task-dropped", task, reason: "not wanted", direction: null });
-const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
+const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, number: null, direction: PROMPT });
 const withdrawn = (of: string, early = false): Entry => ({ kind: "approval-withdrawn", of, early, direction: PROMPT });
 const asked = (name: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", name), words: "which one?", about: null });
 const closed = (name: string, how: "answered" | "cause-gone" = "answered"): Entry => ({ kind: "open-question-closed", question: idOf("open-question", name), how, reason: null, direction: null });
