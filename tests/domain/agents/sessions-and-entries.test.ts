@@ -322,7 +322,7 @@ const brief = { raw: "do it" };
 const start = (more: Partial<Extract<AgentStartCall, { readonly how: "new" }>> = {}): AgentStartCall => ({
   kind: "agent-start", how: "new", agentType: "bionic:implementor", name: "writer", model: null, brief, background: true, ...more,
 });
-const message: AgentStartCall = { kind: "agent-start", how: "message", recipient: "writer", message: brief };
+const message: AgentStartCall = { kind: "agent-start", how: "message", recipient: "writer", message: brief, isText: true };
 const failed: ChangeResult = { gave: "failed", why: "no space left" };
 const done: ChangeResult = { gave: "done" };
 const A1 = agent("a1");

@@ -1,14 +1,15 @@
 // The guardrail on a message to an agent from end to end: which agent a message reaches, when it takes a slot and when none, where it is
-// refused, what it does with the agent's entry, and what becomes of several at one moment. Each case is put to the plugin as it ships,
-// through the stub.
+// refused, what it does with the agent's entry, which message is recorded as the agent's instruction, and what becomes of several at one
+// moment. Each case is put to the plugin as it ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, statSync, unlinkSync } from "node:fs";
 import { cpus } from "node:os";
 import { dirname } from "node:path";
 import type { AgentState } from "../payload/ts/domain/agents/types.ts";
-import { runRecord } from "../payload/ts/formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
 import { sessionOf } from "../payload/ts/operations/sessions.ts";
 import { readProcesses } from "../payload/ts/system/processes.ts";
@@ -21,6 +22,7 @@ import { kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-com
 import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
 import { committed, planAt, RUN } from "./support/run-on-disk.ts";
+import { entriesIn } from "./support/tool-answers.ts";
 import { valueOf } from "./support/value-of.ts";
 
 const LIMIT = 60_000;
@@ -64,7 +66,12 @@ function ready({ agents = [DIGGER], each = 0.01, entries = [], ...setting }: Giv
 }
 /** Every agent of these has ended: its slot was given back, and its entry stands as it is. */
 function haveEnded(one: World, ...ids: readonly string[]): void {
-  keepInAdmission(one, ids.flatMap((id) => [...slotOf(id, "start"), { kind: "slot-given-back", request: idOf("slot-request", `slot-${id}`) } as const]).map((entry) => lineIn(at(3), entry)));
+  keepInAdmission(one, ids.flatMap((id) => slotOf(id, "message")).map((entry) => lineIn(at(3), entry)));
+  givesBack(one, ...ids);
+}
+/** The turn of each ends, and its slot is given back. */
+function givesBack(one: World, ...ids: readonly string[]): void {
+  keepInAdmission(one, ids.map((id) => lineIn(at(3), { kind: "slot-given-back", request: idOf("slot-request", `slot-${id}`) })));
 }
 /** The agent holds a slot, which a message took for it. The process that holds it lives: it is this one. */
 async function holdsASlot(one: World, id: string): Promise<void> {
@@ -264,6 +271,109 @@ describe("THE ENTRY", () => {
     expect([decision, reasons.length]).toEqual(["refused", 1]);
     expect(reasons[0]).toContain("bionic: no agent was set to work, because its entry on the agent list could not be kept: EACCES");
     expect([taken(one), slotsIn(one).standing]).toEqual([[["toolu_1", "a1"]], []]);
+  }, LIMIT);
+});
+
+describe("THE INSTRUCTION", () => {
+  type Given = Extract<RunEntry["entry"], { readonly kind: "instruction-given" }>;
+  const DIG = "Merge the working branch before you ask for your landing.";
+  const given = (number: number, words = DIG, { id, task }: Pick<Agent, "id" | "task"> = DIGGER): Given => ({
+    kind: "instruction-given", instruction: idOf("instruction", `I${number}`), words, task: task === undefined ? null : idOf("task", task), agent: idOf("agent", id ?? ""), direction: null, own: null,
+  });
+  const shown = (number: number, agent = "a1"): RunEntry["entry"] => ({ kind: "instruction-shown", instruction: idOf("instruction", `I${number}`), agent: idOf("agent", agent) });
+  const recorded = (one: World): readonly RunEntry["entry"][] => entriesIn(one, RUN, "instruction-given", "instruction-shown");
+
+  test("a message to an agent at work is recorded as its instruction, which it alone is told with its next tool call", async () => {
+    const one = ready({ agents: [DIGGER, AT_WORK] });
+    await using claude = open(one);
+    expect(came(await sent(claude, "digger", { message: DIG }))).toEqual(PASSED);
+    expect(recorded(one)).toEqual([given(1)]);
+    const ended = (by: string, call: string): Promise<Heard> => claude.happened("PostToolUse", "Bash", { tool_use_id: call, tool_input: { command: "ls" }, tool_response: {}, duration_ms: 5, agent_id: by, agent_type: WRITER });
+    expect((await ended("a2", "toolu_2")).context).toEqual([]);
+    expect((await ended("a1", "toolu_3")).context).toEqual([wordingOfRule({ rule: "instruction-is-told-to-its-agent", facts: { instructions: [`I1: ${DIG}`] } })]);
+    expect((await ended("a1", "toolu_4")).context).toEqual([]);
+    expect(recorded(one)).toEqual([given(1), shown(1)]);
+  }, LIMIT);
+  test("one to an agent whose turn has ended is its next turn, so it is recorded as shown at once, and one it was sent before that stays unread", async () => {
+    const one = ready();
+    await holdsASlot(one, "a1");
+    await using claude = open(one);
+    await sent(claude, "digger", { message: "Dig deeper." });
+    givesBack(one, "a1");
+    expect(came(await sent(claude, "digger", { call: "toolu_2", message: DIG }))).toEqual(PASSED);
+    expect(recorded(one)).toEqual([given(1, "Dig deeper."), given(2), shown(2)]);
+    expect(slotsIn(one).standing).toEqual(["toolu_2"]);
+  }, LIMIT);
+  test("by its id, with Claude Code's reference, and with no task or of a type no role names, an agent that may write is instructed", async () => {
+    const other: Agent = { name: "other", id: "a5", role: "general-purpose" };
+    const one = ready({ agents: [DIGGER, other] });
+    await using claude = open(one);
+    for (const [at, to] of ["a1", "digger [3fa9c1]", "other"].entries()) await sent(claude, to, { call: `toolu_${at}`, message: DIG });
+    expect(recorded(one)).toEqual([given(1), given(2), given(3, DIG, other)]);
+  }, LIMIT);
+  test("its words are recorded whole, in their lines, with each known secret covered", async () => {
+    const one = ready();
+    await using claude = open(one);
+    await sent(claude, "digger", { message: "Two things:\n- dig | deeper\n- export API_KEY=Zx81SpectrumPlus" });
+    expect(recorded(one)).toEqual([given(1, "Two things:\n- dig | deeper\n- export API_KEY=[masked]")]);
+  }, LIMIT);
+  test("nothing is recorded of one to an agent that only reads, to one whose entry is closed or whose task has landed, to nobody, from an agent, of no words, and of Claude Code's own protocol", async () => {
+    const head = { commit: idOf("commit", "0123456789abcdef0123456789abcdef01234567") };
+    const one = ready({
+      agents: [DIGGER, { name: "reader", id: "a5", role: "Explore" }, { name: "gone", id: "a6", closed: true }, { name: "landed", id: "a7", task: "T2" }],
+      run: [{ kind: "task-started", task: idOf("task", "T2"), worktree: null }, { kind: "landed", task: idOf("task", "T2"), ...head, how: "by-hand" }],
+    });
+    await using claude = open(one);
+    const others: readonly (readonly [string, Sent])[] = [
+      ["reader", {}], ["gone", {}], ["landed", {}], ["nobody", {}], ["digger", { by: "a7" }], ["digger", { message: " \n" }], ["digger", { message: { type: "shutdown_request", reason: "done" } }],
+    ];
+    for (const [at, [to, how]] of others.entries()) expect(came(await sent(claude, to, { message: DIG, ...how, call: `toolu_${at}` }))).toEqual(PASSED);
+    expect(recorded(one)).toEqual([]);
+    // A text that is written like an object of that protocol is words all the same.
+    await sent(claude, "digger", { call: "toolu_9", message: '{"type":"shutdown_request"}' });
+    expect(recorded(one)).toEqual([given(1, '{"type":"shutdown_request"}')]);
+  }, LIMIT);
+  test("before the plan is approved a message is no instruction, and an approval once given counts, whatever became of the plan since", async () => {
+    const before = ready({ unapproved: true });
+    await using claude = open(before);
+    expect(came(await sent(claude, "digger", { message: DIG }))).toEqual(PASSED);
+    expect(recorded(before)).toEqual([]);
+    const after = ready({ then: (one) => { unlinkSync(planAt(one)); } });
+    await holdsASlot(after, "a1");
+    await using other = open(after);
+    expect(came(await sent(other, "digger", { message: DIG }))).toEqual(PASSED);
+    expect(recorded(after)).toEqual([given(1)]);
+  }, LIMIT);
+  test("one that is refused for want of room is recorded only once it is let in", async () => {
+    const one = ready({ agents: [DIGGER, AT_WORK], each: 500 });
+    haveEnded(one, "a1");
+    await using claude = open(one);
+    expect((await sent(claude, "digger", { message: DIG })).decision).toBe("refused");
+    expect(recorded(one)).toEqual([]);
+    haveEnded(one, "a2");
+    expect(came(await sent(claude, "digger", { call: "toolu_2", message: DIG }))).toEqual(PASSED);
+    expect(recorded(one)).toEqual([given(1), shown(1)]);
+  }, LIMIT);
+  test("where it cannot be recorded the message goes on all the same, and the orchestrator is told so", async () => {
+    const one = ready();
+    haveEnded(one, "a1");
+    await using claude = open(one);
+    chmodSync(keptAt(one, runRecord.place, { run: RUN }), 0o400);
+    const { decision, reasons, context } = await sent(claude, "digger", { message: DIG });
+    expect([decision, reasons, context.length]).toEqual(["none", [], 1]);
+    expect(context[0]).toStartWith(wordingOfMessage({ message: "message-not-recorded", facts: { agent: "digger", fault: "EACCES" } }).split("EACCES")[0] ?? "-");
+    expect(context[0]).toContain("EACCES");
+    expect([recorded(one), slotsIn(one).standing]).toEqual([[], ["toolu_1"]]);
+  }, LIMIT);
+  test("several at one moment are each recorded, under a number of its own", async () => {
+    const one = ready();
+    await using claude = open(one);
+    const all = [1, 2, 3, 4, 5, 6];
+    await Promise.all(all.map((at) => sent(claude, "digger", { call: `toolu_${at}`, message: `Dig hole ${at}.` })));
+    // A number that two gave at once is the earlier one's, and the later one gives its own again under another.
+    const standing = [...new Map(entriesIn(one, RUN, "instruction-given").toReversed().map((entry) => [entry.instruction, entry.words])).entries()];
+    expect(standing.map(([, words]) => words).toSorted()).toEqual(all.map((at) => `Dig hole ${at}.`));
+    expect(standing.map(([number]) => String(number)).toSorted()).toEqual(all.map((at) => `I${at}`));
   }, LIMIT);
 });
 

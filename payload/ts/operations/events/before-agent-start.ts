@@ -2,7 +2,7 @@
 // rules in their order, and where none refuses asks for the machine's room and makes the agent's entry. Every rule is asked, so that one
 // answer says all that is to be mended. A message sets an agent to work that is on the list already, so of it only the room is asked.
 // What the answer rests on and cannot be read refuses the start, and the message.
-import type { AgentStartCall } from "../../core/calls.ts";
+import type { AgentStartCall, RawText } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import { type AgentId, type Id, parseId, type SessionId, type TaskId, type ToolCallId, type WorktreeId } from "../../core/ids.ts";
 import { maskCommand } from "../../core/mask.ts";
@@ -11,7 +11,7 @@ import { folderOf, isUnder, isWithin, nameIn, pathIn } from "../../core/text/pat
 import type { Timestamp } from "../../core/time.ts";
 import { coresForAWritingAgent, noWritingAgentWithoutRoom, roomOfTheMachine } from "../../domain/admission/load-rules.ts";
 import { messageTakesASlot } from "../../domain/admission/slot-rules.ts";
-import { timesOfCommands } from "../../domain/admission/slots.ts";
+import { timesOfCommands, writersAtWork } from "../../domain/admission/slots.ts";
 import { noMoreWritingAgentsThanAllowed, noStartUnderAHalt, writingAgentsAllowed } from "../../domain/admission/start-rules.ts";
 import type { SlotRequest } from "../../domain/admission/types.ts";
 import { placesTaken, takesAPlace } from "../../domain/admission/who-starts.ts";
@@ -21,7 +21,8 @@ import {
   noStartWithArtifactOutside, noStartWithBriefOfAnother, noStartWithChangedBrief, noStartWithFilesNotUnderstood, noStartWithoutArtifact, noStartWithoutDuration, noStartWithoutItsBrief,
   noStartWithoutSearchForReuse, taskOfStart,
 } from "../../domain/agents/briefs.ts";
-import { agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, isOpen } from "../../domain/agents/entries.ts";
+import { agentName, agentOfMessage, agentsHeld, beforeTheStart, entryOfAgent, isOpen } from "../../domain/agents/entries.ts";
+import { isAnInstruction } from "../../domain/agents/instructions.ts";
 import { isReadOnly } from "../../domain/agents/roles.ts";
 import { agentListNotRead, noAgentStartedFromWorktree, noAgentWorkWithoutEntry, noForegroundStartOfRoleAgent, noNameInUse, noWritingAgentStartedByAgent, oneWritingAgentForTask } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
@@ -35,13 +36,14 @@ import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { runOfCall } from "../../domain/run/session.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { approvalIn, PLAN } from "../../domain/steps/approvals.ts";
+import { approvalIn, latestApproval, PLAN } from "../../domain/steps/approvals.ts";
 import { taskHasTheApprovalsItWaitsFor, writingAgentStartsOnAnApprovedPlan } from "../../domain/steps/condition-rules.ts";
 import { addEntry, type ChangeResult, notKept, writeDocument } from "../../formats/change.ts";
 import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
 import { worktreeOwner } from "../../formats/records/worktree-owner.ts";
+import type { DeclaredMessage } from "../../messages/message.ts";
 import { type Environment, readEnvironment } from "../../system/environment.ts";
 import { readAnyText, readBytes } from "../../system/files.ts";
 import { COMMANDS } from "../../system/git.ts";
@@ -53,11 +55,13 @@ import { type InputOf, namedPath, ownerOf } from "../asked.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { askOrThrow } from "../git-answers.ts";
+import { markShown } from "../instructions.ts";
 import { failsOnUnread, recordAt, tried } from "../kept.ts";
+import { giveInstruction } from "../numbered.ts";
 import { pointedFrom } from "../plan-written.ts";
 import { lastProbeOf, probedNow } from "../readiness.ts";
 import { approvalsOf, type BranchFollowed, followedBranchOf, type RunUnderWay, runUnderWay } from "../run-read.ts";
-import { openRunOfCall, runsOf } from "../runs.ts";
+import { openRunOfCall, runOf, runsOf } from "../runs.ts";
 import { writersSetIn } from "../seen.ts";
 import { addToSession, otherSessionsOf, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -435,9 +439,10 @@ export interface ReportedMessage extends Omit<ReportedAgentStart, "folder" | "st
 }
 /**
  * A message that reaches a joined agent of the run sets it to work, though it had ended. So where the agent holds no slot, the message is
- * let in as its start was, and where its entry is closed, the message opens it. Any other message takes nothing and is not refused.
+ * let in as its start was, and where its entry is closed, the message opens it. What the orchestrator writes to an agent at its task is
+ * recorded as that agent's instruction too. Any other message takes nothing and is not refused.
  */
-export async function beforeMessage({ session: id, agent, toolCall, start: { recipient } }: ReportedMessage, working: Working): Promise<Answer> {
+export async function beforeMessage({ session: id, agent, toolCall, start: { recipient, message, isText } }: ReportedMessage, working: Working): Promise<Answer & { readonly messages: readonly DeclaredMessage[] }> {
   const askedAt = working.clock.now();
   const session = await sessionOf(id, working.store);
   if (!isActive(session) || recipient === null) return NOTHING_SAID;
@@ -446,13 +451,19 @@ export async function beforeMessage({ session: id, agent, toolCall, start: { rec
   const entry = run === null ? null : agentOfMessage(recipient, run.run, agents);
   if (run === null || entry === null) return NOTHING_SAID;
 
-  const { refusals, context, slot } = await slotForMessage({ session, run, entry, toolCall, askedAt }, working);
-  if (refusals.length > 0) return { refusals, context };
+  const { refusals, context, slot, isAtWork } = await slotForMessage({ session, run, entry, toolCall, askedAt }, working);
+  if (refusals.length > 0) return { ...NOTHING_SAID, refusals, context };
   const unkept = isOpen(entry) ? [] : consult(KEPT, { kept: await addToSession(id, { kind: "agent-entry-opened-again", agentCall: entry.agentCall }, working, toolCall) }, [], "never");
   if (unkept.length > 0 && slot !== null) await endSlots([{ kind: "slot-given-back", request: slot }], working);
-  return { refusals: unkept, context };
+  if (unkept.length > 0) return { ...NOTHING_SAID, refusals: unkept, context };
+
+  const binds = isAnInstruction({
+    from: agent, isText, words: message.raw, role: entry.role, isOpen: isOpen(entry), isApproved: latestApproval(run.approvals, PLAN) !== null,
+    hasLanded: entry.task !== null && stateOfTask(run, entry.task).is === "landed",
+  });
+  return { refusals: [], context, messages: binds ? await instructed({ session, run, entry, toolCall, words: message, isAtWork }, working) : [] };
 }
-const NOTHING_SAID: Answer = { refusals: [], context: [] };
+const NOTHING_SAID = { refusals: [], context: [], messages: [] } as const;
 
 interface Reached {
   readonly session: ActiveSession;
@@ -462,11 +473,17 @@ interface Reached {
   readonly toolCall: ToolCallId;
   readonly askedAt: Timestamp;
 }
-/** Asks for a slot for the agent a message reaches, as its start would. The slot is null where it asked for none, and where it was not let in. */
-async function slotForMessage({ session, run: open, entry, toolCall, askedAt }: Reached, working: Working): Promise<Answer & { readonly slot: SlotRequest["request"] | null }> {
+interface SlotOfMessage extends Answer {
+  /** Null where it asked for none, and where it was not let in. */
+  readonly slot: SlotRequest["request"] | null;
+  /** Whether the agent was at work before the message, and not at the end of its turn. */
+  readonly isAtWork: boolean;
+}
+/** Asks for a slot for the agent a message reaches, as its start would. */
+async function slotForMessage({ session, run: open, entry, toolCall, askedAt }: Reached, working: Working): Promise<SlotOfMessage> {
   const { store } = working;
-  const none = { ...NOTHING_SAID, slot: null };
   const entries = await settledEntries(working.clock.now(), store);
+  const none = { ...NOTHING_SAID, slot: null, isAtWork: writersAtWork(open.run, [entry], entries).length > 0 };
   const agent = messageTakesASlot.decide({ entries, recipient: entry });
   // For an agent without a task its role decides, and no plan is read.
   if (agent === null || (entry.task === null && !isInAPlace(entry.role, null))) return none;
@@ -483,7 +500,28 @@ async function slotForMessage({ session, run: open, entry, toolCall, askedAt }: 
   const { asked, capacity } = await machineRoomFor({ run, task, agents: agents.filter(({ agentCall }) => agentCall !== entry.agentCall), entries }, { followed, askedAt }, working);
   const context = consult(TELLING, { unread: [...unread] }, [], "never");
   const full = consult(ROOM, asked, [], "never");
-  if (full.length > 0) return { refusals: full, context, slot: null };
+  if (full.length > 0) return { ...none, refusals: full, context };
   const { request, refusals } = await requestForAgent({ work: { kind: "agent-message", session: session.session, call: toolCall, agent }, cores: asked.needs, room: capacity, lone: asked.atWork.length === 0 }, working);
-  return { refusals, context, slot: refusals.length > 0 ? null : request };
+  return { ...none, refusals, context, slot: refusals.length > 0 ? null : request };
+}
+
+interface ToInstruct extends Omit<Reached, "askedAt"> {
+  readonly words: RawText;
+  readonly isAtWork: boolean;
+}
+/**
+ * Records the message as an instruction for its agent alone. An agent at work reads a message only once its turn ends, so it is told this one
+ * with its next tool call. One whose turn has ended wakes up to the message itself and is not told it again. The message goes on where it
+ * cannot be recorded, for the agent is to read it all the same.
+ */
+async function instructed({ session: { session }, run: { run }, entry, toolCall: call, words, isAtWork }: ToInstruct, working: Working): Promise<readonly DeclaredMessage[]> {
+  const { task, joined: { agent } } = entry;
+  const given = await giveInstruction({ words: maskCommand(words), task, agent, direction: null, own: null }, run, { ...working, call, caller: { session, agent: null, run } });
+  if (!given.ok) return [{ message: "message-not-recorded", facts: { agent: agentName(entry), fault: given.error } }];
+  if (isAtWork) return [];
+  // Where its record cannot be read again the agent is told the message twice, which loses nothing.
+  const after = await tried(runOf(run, working.store));
+  const instructions = after.ok && after.value !== null ? after.value.instructions.filter(({ instruction }) => instruction === given.value) : [];
+  await markShown({ instructions, task, agent }, { run, session, call }, working);
+  return [];
 }
