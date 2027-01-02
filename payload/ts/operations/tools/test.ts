@@ -11,7 +11,7 @@ import { runCanBeRead } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { readAnyText } from "../../system/files.ts";
-import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
+import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type BranchFollowed, changeOf, followedBranchOf, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOf, runAskedAbout, runOf } from "../runs.ts";
 import { otherSessionsOf } from "../sessions.ts";
@@ -47,8 +47,8 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
   const asked = await runAskedAbout(called);
   if (!asked.ok) return asked.error;
   const { run, plan } = asked.value;
-  if (run.closed !== null) return { did: true, says: [{ message: "regression-of-closed-run", facts: { run: run.run } }] };
-  if (plan === null) return { did: false, says: consult(UNREAD, { run: run.run, record: "read", plan: "absent" }, openedIn(UNREAD, called), "never") };
+  if (run.closed !== null) return did({ message: "regression-of-closed-run", facts: { run: run.run } });
+  if (plan === null) return not(...consult(UNREAD, { run: run.run, record: "read", plan: "absent" }, openedIn(UNREAD, called), "never"));
 
   const now = await branchNow(run, called);
   const { followed, runs: { due, timed }, nothing } = now;
@@ -56,22 +56,19 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
   const at = state.is === "never-run" ? null : state.is === "released-over" ? state.commit : state.run.commit;
   const places = placesBeforeTheNextFullTestRun({ branch: followed, open: [] });
   const stand = standOfTheTimedTests(timed, followed.setting);
-  return {
-    did: true,
-    says: [
-      {
-        message: "regression-status",
-        facts: {
-          branch: now.branch ?? "", head: followed.head ?? "", state: state.is, at: at ?? "", failed: at === null ? [] : failedTestsAt(at, run), changed: state.is === "changed-since" ? state.changed : "",
-          due: due.due === true ? "due" : due.due === false ? due.why : "not-known", count: places?.count ?? 0, landed: places?.landed ?? 0,
-        },
+  return did(
+    {
+      message: "regression-status",
+      facts: {
+        branch: now.branch ?? "", head: followed.head ?? "", state: state.is, at: at ?? "", failed: at === null ? [] : failedTestsAt(at, run), changed: state.is === "changed-since" ? state.changed : "",
+        due: due.due === true ? "due" : due.due === false ? due.why : "not-known", count: places?.count ?? 0, landed: places?.landed ?? 0,
       },
-      ...(nothing.full === null || followed.underWay ? [] : [{ message: "test-run-shows-nothing", facts: { of: "full", why: nothing.full } } as const]),
-      ...(stand.is === "none" || stand.is === "never" ? [] : [{ message: "timed-tests-stand", facts: stand } as const]),
-      ...(nothing.timed === null || timed.is === "under-way" ? [] : [{ message: "test-run-shows-nothing", facts: { of: "timed", why: nothing.timed } } as const]),
-      ...nextCommand(now, called).says,
-    ],
-  };
+    },
+    ...(nothing.full === null || followed.underWay ? [] : [{ message: "test-run-shows-nothing", facts: { of: "full", why: nothing.full } } as const]),
+    ...(stand.is === "none" || stand.is === "never" ? [] : [{ message: "timed-tests-stand", facts: stand } as const]),
+    ...(nothing.timed === null || timed.is === "under-way" ? [] : [{ message: "test-run-shows-nothing", facts: { of: "timed", why: nothing.timed } } as const]),
+    ...nextCommand(now, called).says,
+  );
 }
 const UNREAD = [runCanBeRead] as const;
 
@@ -91,7 +88,7 @@ export async function measureAgain(called: Called): Promise<ToolAnswer> {
   const { run } = open.value;
   const now = await branchNow(run, called);
   const nothingToMeasure = consult(MEASURED, { timed: now.runs.timed, setting: now.followed.setting }, openedIn(MEASURED, called), "never");
-  if (nothingToMeasure.length > 0) return { did: false, says: [...nothingToMeasure, ...nextCommand(now, called).says] };
+  if (nothingToMeasure.length > 0) return not(...nothingToMeasure, ...nextCommand(now, called).says);
   const { runs: { timed }, timedRun } = now;
   if (timed.is !== "not-read" || timedRun === null) {
     const { waits, says } = nextCommand(now, called);
@@ -114,23 +111,20 @@ async function resultRead(run: RunState, { timed: { commit, command, again }, ti
   const none = consult(READ, { commit, command, file, output, begunAt, endedAt, ran }, openedIn(READ, called), "never");
   const printed = { ...ran, printed: output === null || output === "not-read" ? "" : output.printed };
   const read = resultOfTheTimedTests.decide(printed);
-  if (none.length > 0 || read === null) return { did: false, says: none };
+  if (none.length > 0 || read === null) return not(...none);
 
   const { result, limits } = read;
   const fault = notKept(await addToRun(run.run, session, { kind: "evidence-recorded", step: run.step, name: "timed-test-run", value: result, failed: limits, commit, file }, called, call));
-  if (fault !== null) return { did: false, says: [{ message: "timed-tests-not-recorded", facts: { commit, fault } }] };
+  if (fault !== null) return not({ message: "timed-tests-not-recorded", facts: { commit, fault } });
   const after = await runOf(run.run, store);
   if (after === null) throw new Error(`the run ${run.run} was taken away while it was read`);
   const next = await branchNow(after, called);
   const { says } = nextCommand(next, called);
   const isOver = next.runs.timed.is === "passed" || says.length > 0;
-  return {
-    did: true,
-    says: [
-      { message: "timed-tests-read", facts: { commit, result, limits, file } },
-      ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
-      ...says,
-      ...(isOver ? [] : [{ message: "timed-tests-stand", facts: standOfTheTimedTests(next.runs.timed, next.followed.setting) } as const]),
-    ],
-  };
+  return did(
+    { message: "timed-tests-read", facts: { commit, result, limits, file } },
+    ...(again === null ? [] : limitsMeasured(printed, again).flatMap((one) => consult(CLEARED, one, openedIn(CLEARED, called), "never"))),
+    ...says,
+    ...(isOver ? [] : [{ message: "timed-tests-stand", facts: standOfTheTimedTests(next.runs.timed, next.followed.setting) } as const]),
+  );
 }
