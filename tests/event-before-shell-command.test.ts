@@ -3,7 +3,7 @@
 // ships, through the stub.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { digestOf } from "../payload/ts/core/text/digest.ts";
@@ -19,7 +19,7 @@ import { type Agent, type Command, type Entry, headOf, heardOf, kept, open, PROM
 import { git } from "./support/host.ts";
 import { keptAt, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
-import { keepInRun, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
+import { keepInRun, planAt, put, RUN, runEntriesOf } from "./support/run-on-disk.ts";
 
 const LIMIT = 60_000;
 
@@ -64,7 +64,9 @@ const CASES: Readonly<Record<string, Case>> = {
   "the store is read": { command: "cat .git/bionic-3/a" },
 
   // who it is
+  "an agent's start was reported without its id": { command: "echo one > a.txt", entries: [{ kind: "agent-started-without-id" }], refused: [["no-command-with-agents-not-told-apart", { since: at(2) }]] },
   "an agent of a read-only role commits": { command: "git commit -m x", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
+  "an agent of a read-only role merges": { command: "git merge trunk", by: { type: "bionic:critic" }, refused: [["no-commit-by-read-only-agent", { role: "bionic:critic" }]] },
   "an agent of a read-only role commits in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x`, by: { type: "bionic:critic" }, then: anotherRepository },
   "an agent of a read-only role looks": { command: "git log -1", by: { type: "bionic:critic" } },
   "a writer whose start is not recorded commits": { command: "git commit -m x", by: { type: WRITER }, refused: [["no-command-without-recorded-start", { agent: "a1" }]] },
@@ -90,6 +92,7 @@ const CASES: Readonly<Record<string, Case>> = {
 
   // a push
   "a push of the branch it stands on": { command: "git push origin work" },
+  "a push of a branch of the project, in a repository that an option names": { command: ({ claudeHome }) => `git --git-dir=${claudeHome}/.git push origin work`, asked: asks("change-code-host", "git push origin work") },
   "a push to main": { command: "git push origin work:main", refused: [["no-push-to-protected-branch", { branch: "main" }]] },
   "a forced push": { command: "git push --force origin work", refused: [["no-forced-push", { remote: "origin" }]] },
   "a push whose words are known only as it runs": { command: "git push origin $B", refused: [["push-is-written-out", {}]] },
@@ -108,6 +111,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a commit whose folder nobody can tell": { command: "cd \"$D\" && git commit -m x", refused: [["commit-lands-where-it-can-be-told", { why: "move-not-followed" }]] },
   "a commit typed in the project, whose option names another repository": { command: ({ claudeHome }) => `git --git-dir=${claudeHome}/.git commit -m x`, unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "a commit in another repository, which an option names as well": { command: ({ claudeHome }) => `git -C ${claudeHome} --git-dir=.git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
+  "a commit in the home folder, which the command names by its variable": { command: "git -C $HOME commit -m x", unapproved: true, env: { HOME: "/usr" } },
   "a commit in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x`, unapproved: true, then: anotherRepository },
   "two commits, the second in another repository": { command: ({ claudeHome }) => `git commit -m x && git -C ${claudeHome} commit -m x`, unapproved: true, then: anotherRepository, refused: [["work-begins-on-an-approved-plan", { step: 4 }]] },
   "two commits, the first in another repository": { command: ({ claudeHome }) => `git -C ${claudeHome} commit -m x && git commit -m x`, then: anotherRepository, refused: [["commit-lands-where-it-can-be-told", { why: "outside-not-placed" }]] },
@@ -120,12 +124,14 @@ const CASES: Readonly<Record<string, Case>> = {
   "tests on the main thread, with a limit that is short": { command: "npm test", typed: { timeout: 120_000 } },
   "tests on the main thread, with a limit longer than the project calls short": { command: "npm test", typed: { timeout: 60_000 }, configuration: "farm-out-short-ms: 30000\n", refused: [forAnAgent({ shortMs: 30_000 })] },
   "tests on the main thread of a project that wants nothing said": { command: "npm test", configuration: "farm-out-mode: off\n" },
+  "the project's own tests, on the main thread": { command: "weigh the ducks", configuration: "test-command: weigh the\n", refused: [forAnAgent()] },
   "a check the project names, on the main thread": { command: "weigh all", configuration: "heavy-commands: weigh all\n", refused: [forAnAgent({ kinds: ["check"], role: "implementor" })] },
   "tests that are watched": { command: "npm test", typed: { tool: "Monitor" }, refused: [forAnAgent(), ["heavy-command-runs-in-the-foreground", { kinds: ["test-run"] }]] },
   "tests of an agent": { command: "npm test", by: ownsW1, worktrees: OF_T1 },
   "tests of an agent in the background": { command: "npm test &", by: ownsW1, worktrees: OF_T1, refused: [["heavy-command-runs-in-the-foreground", { kinds: ["test-run"] }]] },
   "every test, by an agent": { command: "tests/run.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["no-full-test-run-by-an-agent", { instead: "tests/run.sh --only <file> <file>" }]] },
   "a file of tests, by an agent": { command: "cd .worktrees/w1/../.. && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
+  "a file of tests, by an agent, typed in the folder it stands in": { command: "cd tests && bash a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES, refused: [["test-file-runs-through-the-runner", { instead: "tests/run.sh --only a.test.sh" }]] },
   "a file of tests, by an agent, where the runner takes none": { command: "bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: withRunner("make all\n") },
   "a file of tests, by an agent, in a worktree with no runner": { command: "cd .worktrees/w1 && bash tests/a.test.sh", by: ownsW1, worktrees: OF_T1, then: TAKES_FILES },
   "a commit and then tests": { command: "git commit -m x; npm test", unapproved: true, refused: [["work-begins-on-an-approved-plan", { step: 4 }], forAnAgent()] },
@@ -311,6 +317,14 @@ describe("RECORDED", () => {
     await using claude = open(one);
     appendFileSync(keptAt(one, runRecord.place, { run: RUN }), "\n{\"cut");
     expect(await heardOf(claude, one, "git commit -m x")).toMatchObject({ decision: "refused", entries: [{ came: "failure" }] });
+    expect((await heardOf(claude, one, "ls")).decision).toBe("none");
+  }, LIMIT);
+  test("a push does not run where the plan that says which branch the release goes to is not there", async () => {
+    const one = worldOf({});
+    await using claude = open(one);
+    expect((await heardOf(claude, one, "git push origin work")).decision).toBe("none");
+    renameSync(planAt(one), `${planAt(one)}.away`);
+    expect(await heardOf(claude, one, "git push origin work")).toMatchObject({ decision: "refused", entries: [{ came: "failure" }] });
     expect((await heardOf(claude, one, "ls")).decision).toBe("none");
   }, LIMIT);
   test("the one command that must fail leaves an entry under its call, typed whole and no other way", async () => {

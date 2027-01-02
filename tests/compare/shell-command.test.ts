@@ -14,7 +14,7 @@ const MAIN = [
   "git push origin trunk", "gh pr merge 5 --merge --match-head-commit 1234567890abcdef1234567890abcdef12345678", "gh pr create --fill", "npm publish", "gh release create v1", "git push origin v1", "echo x >> .bionic/config.yaml", "rm -rf .bionic", "$RUN gh pr merge 7", "bash -c 'gh pr merge 5 --match-head-commit 1234567890abcdef1234567890abcdef12345678'",
   "python3 -W error -Imtwine upload d", "pipx run twine==6.0.1 upload d", "uvx twine==6 upload d", "npx -c 'npm publish'", "twine --config-file x check d", "cat .bionic/$f",
   // a push
-  "git push", "git push origin work", "git push origin work:main", "git push --force origin work", "git push origin +work", "git push origin $B", "git -C .worktrees/w1 push origin wt/w1", "git -C @O push", "git -C gone push origin work", "git push --force origin main",
+  "git push", "git push origin work", "git push origin work:main", "git push --force origin work", "git push origin +work", "git push origin $B", "git -C .worktrees/w1 push origin wt/w1", "git -C @O push", "git -C gone push origin work", "git --git-dir=@O/.git push origin work", "git --git-dir=.git push origin work", "git push --force origin main",
   // a database
   "psql -c 'SELECT 1'", "psql -c 'DROP TABLE ducks'", "sqlite3 a 'DELETE FROM ducks'", "echo 'DROP TABLE ducks' > a.sql",
   // a commit
@@ -41,6 +41,7 @@ const INPUTS: readonly Typed[] = [
 /** Each cause: the commands it is in, the parts of the two answers it may change, and on how many commands it does. */
 const CAUSES: readonly { readonly why: string; readonly of: RegExp; readonly changes: readonly string[]; readonly on: number }[] = [
   { why: "a push from a folder that is not there is refused, as git would refuse it, and nobody is asked", of: /^git -C gone push/, changes: ["asks", "push-runs-on-its-own-branch"], on: 1 },
+  { why: "a push in a repository that an option names is asked about, since which branches that one has is not looked up", of: /^git --git-dir=\.git push/, changes: ["asks"], on: 1 },
   { why: "of a push that is forced, and to a protected branch, both are told", of: /push --force origin main/, changes: ["no-forced-push"], on: 2 },
   { why: "a test run in the background is refused on the main thread as well, for it is evidence of nothing", of: /^npm test &/, changes: ["heavy-command-runs-in-the-foreground"], on: 1 },
   { why: "the folder that git is told to go to is read, so a commit in another repository is none of this project's", of: /^git -C @O commit/, changes: ["no-commit-by-read-only-agent"], on: 1 },
