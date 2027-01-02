@@ -90,10 +90,10 @@ export interface ReadConfiguration {
   readonly interval: number;
   readonly stated: readonly StatedInterval[];
 }
-export const configurationAt = (main: string): string => pathIn(main, ".bionic/config.yaml");
+export const CONFIGURATION = ".bionic/config.yaml";
 /** One that is not there states nothing, and each setting then has its usual value. A letter that cannot be read hides nothing of the rest. */
 export async function configurationOf(project: string): Promise<ReadConfiguration> {
-  const path = configurationAt(project);
+  const path = pathIn(project, CONFIGURATION);
   const file = await readBytes(path);
   const found = readConfiguration<never>({ ok: true, value: file.ok && file.value !== null ? bytesOf(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.value)) : null });
   const configuration: Partial<Configuration> = found.ok && found.value.found ? found.value.value : {};

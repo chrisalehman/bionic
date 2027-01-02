@@ -57,7 +57,7 @@ describe("LOADED-TEXT", () => {
     put(join(at, AGENT), "123456789\n12345\n");
     expect(await grown(at, "git commit -am x")).toEqual(by(6, AGENT));
     git(at, "config", "filter.one.clean", "cat");
-    await expect(grown(at, "git commit -am x")).rejects.toThrow("git did not say how long the text is");
+    await expect(grown(at, "git commit -am x")).rejects.toThrow("git could not be asked");
   }, LIMIT);
 
   test("what one file grows by, another may pay for, and only the ones that grew are named", async () => {

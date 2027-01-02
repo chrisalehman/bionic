@@ -9,7 +9,7 @@ import { type Configuration, readConfiguration } from "../formats/documents/conf
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import type { Environment } from "../system/environment.ts";
 import { bytesOf } from "../system/files.ts";
-import { COMMANDS, type GitCommand } from "../system/git.ts";
+import { COMMANDS } from "../system/git.ts";
 import { namedFrom, resolved, standing } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import { type Checkout, known, worktreeOf } from "./checkout.ts";
@@ -67,9 +67,8 @@ export function memoryWritten(places: readonly Place[], claudeHome: string): rea
 /** What git says of the folder a push runs in. Null where the text of the command names no one folder, or none is there. */
 export async function placeOfAPush(folder: string | null): Promise<PushPlace | null> {
   if (folder === null || known(standing(ledTo(folder)))?.isDirectory() !== true) return null;
+  const [branch, names, settings] = await Promise.all([askOrThrow(COMMANDS.branchAt(folder)), askOrThrow(COMMANDS.branchesAndTags(folder)), askOrThrow(COMMANDS.pushSettings(folder))]);
   // In a folder that is in no repository git refuses the push too.
-  const answered = <Gives>(command: GitCommand<Gives>): Promise<Gives | null> => askOrThrow(command, "where a push goes");
-  const [branch, names, settings] = await Promise.all([answered(COMMANDS.branchAt(folder)), answered(COMMANDS.branchesAndTags(folder)), answered(COMMANDS.pushSettings(folder))]);
   if (names === null) return NOWHERE;
   const under = (start: string): ReadonlySet<string> => new Set(names.flatMap((name) => (name.startsWith(start) ? [name.slice(start.length)] : [])));
   return { branch, branches: under("refs/heads/"), tags: under("refs/tags/"), settings: settings ?? [] };

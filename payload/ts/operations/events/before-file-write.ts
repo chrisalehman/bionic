@@ -30,7 +30,7 @@ import type { Working } from "../apply.ts";
 import { askedBy, type InputOf, memoryWritten, namedPath, ownerOf, type Place, placeOf } from "../asked.ts";
 import { checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { documentAt, documentOf, documentsOf, type DocumentWritten, listsOnPlan, onItsHead, onItsSettings, planWritten, type PlanWritten, pointedFrom, RUN_FOLDERS } from "../plan-written.ts";
-import { configurationAt } from "../run-read.ts";
+import { CONFIGURATION } from "../run-read.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 
 export interface ReportedWrite {
@@ -154,7 +154,7 @@ async function whoWrites({ agent, agentType }: ReportedWrite, { worktree }: Plac
 // ---- what the principal is asked about
 
 async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
-  const file = known(resolved(configurationAt(main)));
+  const file = known(resolved(pathIn(main, CONFIGURATION)));
   if (!spots.some((spot) => holds(file, spot))) return null;
   const text = known(await readAnyText(file)) ?? "";
   const then = changed(change, text);

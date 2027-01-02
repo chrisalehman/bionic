@@ -15,11 +15,11 @@ export async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | nu
 }
 
 /** What git answered whoever may not go on without it. Null where it refused, which is an answer too. Where it could not be asked nothing is known, so it throws. */
-export async function askOrThrow<Gives>(command: GitCommand<Gives>, about: string): Promise<Gives | null> {
+export async function askOrThrow<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
   const answer = await askInTime(command);
   if (answer.ok) return answer.value;
   if (answer.error.why === "refused") return null;
-  throw new Error(`git did not say ${about}: ${answer.error.why}`);
+  throw new Error(`git could not be asked "${command.words("...").join(" ")}": ${answer.error.why}`);
 }
 
 interface Integration {

@@ -26,12 +26,12 @@ const isBionics = (manifest: string): boolean => /"name"\s*:\s*"([^"]*)"/.exec(m
  */
 export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }: { readonly ofTask: boolean }): Promise<FactsOfAStep["grown"]> {
   const folder = git.where.meant;
-  const top = folder === null ? null : await said(COMMANDS.top(folder));
-  const head = top === null ? null : await said(COMMANDS.commitAt(top, { name: "HEAD" }));
-  const manifest = top === null || head === null ? null : await said(COMMANDS.fileAt(top, { commit: head, path: MANIFEST }));
+  const top = folder === null ? null : await askOrThrow(COMMANDS.top(folder));
+  const head = top === null ? null : await askOrThrow(COMMANDS.commitAt(top, { name: "HEAD" }));
+  const manifest = top === null || head === null ? null : await askOrThrow(COMMANDS.fileAt(top, { commit: head, path: MANIFEST }));
   if (top === null || head === null || manifest === null || !isBionics(manifest.raw)) return NOTHING;
 
-  const merged = ofTask ? await said(COMMANDS.commitAt(top, { name: "MERGE_HEAD" })) : null;
+  const merged = ofTask ? await askOrThrow(COMMANDS.commitAt(top, { name: "MERGE_HEAD" })) : null;
   const before = sizesOf(await answered(COMMANDS.sizesAt(top, { commit: merged ?? head })));
   const index = sizesOf(await answered(COMMANDS.sizesInIndex(top)));
   const unstaged = stages.length === 0 ? [] : (await answered(COMMANDS.status(top))).map(({ path }) => path);
@@ -44,10 +44,9 @@ export async function loadedTextGrownBy({ git, stages }: TypedCommit, { ofTask }
 }
 const NOTHING: FactsOfAStep["grown"] = { bytes: 0, files: [] };
 
-/** Without the answer nobody knows whether the text grows. git refuses where there is no repository, no commit or no such file. */
-const said = <Gives>(command: GitCommand<Gives>): Promise<Gives | null> => askOrThrow(command, "how long the text is that every session is given");
+/** In a repository that holds bionic's source git refuses none of these, so without the answer nobody knows whether the text grows. */
 async function answered<Gives>(command: GitCommand<Gives>): Promise<Gives> {
-  const answer = await said(command);
+  const answer = await askOrThrow(command);
   if (answer === null) throw new Error("git refused to say how long the text is that every session is given");
   return answer;
 }

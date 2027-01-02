@@ -54,7 +54,7 @@ import { checkoutAt, COMMIT_RULES, commitsJudged, type JudgedCommits } from "../
 import { ask } from "../git-answers.ts";
 import { failsOnUnread, recordAt, tried, valueAt, valuesOf } from "../kept.ts";
 import { namedTestRun, type PlaceOfARun } from "../named-commands.ts";
-import { configurationAt, configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
+import { CONFIGURATION, configurationOf, mustBeRead, type ReadConfiguration, type RunUnderWay, runUnderWay } from "../run-read.ts";
 import { addToRun, openRunOfCall } from "../runs.ts";
 import { addToSession, sessionOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
@@ -197,7 +197,7 @@ async function whoRuns({ agent, agentType, commands, checkout }: Typed, changed:
 // ---- what of it is not free
 
 async function actionsIn({ agent, command, commands, files, checkout }: Typed, changed: readonly Changed[], run: Found["run"]): Promise<Pick<Found, "actions" | "pushes">> {
-  const settings = configurationAt(checkout.main);
+  const settings = pathIn(checkout.main, CONFIGURATION);
   const { asks, commands: listed, faults } = askedBy(known(await readAnyText(settings)) ?? "");
   const named = actionsNamed({ text: command, run: commands, files }, projectActions(listed, faults));
   const pushes = await Promise.all(named.pushes.map(async (push) => ({ ...push, place: await placeOfAPush(push.git.where.meant) })));
