@@ -14,13 +14,12 @@ import { type EndOfShellCall, hasEnded, shownFailure } from "../domain/evidence/
 import type { TestRun } from "../domain/evidence/types.ts";
 import { addEntry, type ChangeResult, notKept } from "../formats/change.ts";
 import { type TestRunEntry, testRuns } from "../formats/records/test-runs.ts";
-import { readEnvironment } from "../system/environment.ts";
 import { COMMANDS } from "../system/git.ts";
 import { resolved } from "../system/paths.ts";
 import { admissionEntries, endSlots } from "./admission.ts";
 import type { Working } from "./apply.ts";
 import { byThisCore } from "./caller.ts";
-import { checkoutHere, known, worktreeOf } from "./checkout.ts";
+import { checkoutOf, known, projectHere, worktreeOf } from "./checkout.ts";
 import { ask } from "./git-answers.ts";
 import { tried } from "./kept.ts";
 import { type StateOfAWorktree, stateOfAWorktree, testRunsKeptUnder } from "./named-commands.ts";
@@ -96,7 +95,7 @@ function reportOf(end: EndOfShellCall): Extract<TestRunEntry["entry"], { readonl
 
 /** The worktree of a run as it stands after it. Where the shell stands in another one by then, it was not read. */
 async function stateNow(folder: string, ofTheRun: WorktreeId): Promise<StateOfAWorktree> {
-  const checkout = checkoutHere(readEnvironment());
+  const checkout = checkoutOf(projectHere());
   const worktree = worktreeOf(known(resolved(folder)), checkout);
   if (testRunsKeptUnder(worktree) !== ofTheRun) return null;
   const top = worktree ?? checkout.main;

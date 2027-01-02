@@ -15,7 +15,7 @@ import { readEnvironment } from "../system/environment.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
 import { readTyped } from "./actions-asked.ts";
 import type { Working } from "./apply.ts";
-import { type Checkout, checkoutHere } from "./checkout.ts";
+import { type Checkout, checkoutOf, projectHere } from "./checkout.ts";
 import { checkoutAt } from "./commits-judged.ts";
 import { askOrThrow } from "./git-answers.ts";
 import { failsOnUnread, recordAt } from "./kept.ts";
@@ -45,7 +45,7 @@ export async function keepUnadmittedCommits({ session, agent, toolCall, folder, 
   if (commitWasAskedAbout.decide({ entries: await recordAt(sessionRecord, { session: session.session }, store, failsOnUnread), call: toolCall })) return;
   const run = await openRunOfCall(session, agent === null ? null : entryOfAgent(agent, session.agents.entries.values()), store);
   if (run === null) return;
-  for (const top of topsOf(commits, folder, checkoutHere(environment))) {
+  for (const top of topsOf(commits, folder, checkoutOf(projectHere(environment)))) {
     const commit = await askOrThrow(COMMANDS.commitAt(top, { name: "HEAD" }));
     const fault = commit === null ? null : notKept(await addToRun(run.run, session.session, { kind: "commit-not-admitted", commit }, working, toolCall));
     if (fault !== null) throw new Error(`the commit no rule was asked about was not recorded: ${fault}`);
