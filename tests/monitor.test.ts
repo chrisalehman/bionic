@@ -649,44 +649,43 @@ describe("TEST RUNS", () => {
     keepLines(one, [lineOf(at(9), started("c2", "T2"))]);
     expect((await readAt(one, 120)).work?.testRuns.work).toEqual({ atWork: ["c2"], ended: [] });
   });
-  test("a review that passed is to be read again once code has landed after it, and not for prose", async () => {
-    const reviewed = "| T9 | 6 | review | Read it · questions: evidence | T1 | 30 | - | - | - |";
-    const { one, merged } = withALanding([TASKS[0] ?? "", reviewed]);
+  const reviewOf = (question: string, commit: string, result: "pass" | "fail"): Told =>
+    ({ kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: "/none/review.md", digest: digestOf(new Uint8Array()), result });
+  const waiverOf = (question: string, commit: string): Told =>
+    ({ kind: "waiver-given", of: question, commit: idOf("commit", commit), reason: "a trial", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "waive" } });
+  const LAST = "| T8 | 6 | test | Look once more | T1 | 30 | - | - | - |";
+  const READ = "| T9 | 6 | review | Read it · questions: evidence | T1 | 30 | - | - | - |";
+  /** What each task that did not start waits for, in a run whose first task has landed and was tested. */
+  const waitsIn = async (one: World) =>
+    Object.fromEntries((await readAt(one, 120)).work?.order.map(({ task, waits }) => [String(task), waits.map((wait) => (wait.for === "dependency" ? wait.dependency.on : wait.for))]) ?? []);
+  test("a question of the reviews that failed holds the last test until the principal waives it", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", LAST, READ]);
     keepTestRun(one, merged, 100, "passed");
-    const waits = async () => (await readAt(one, 120)).work?.order.map(({ task, waits: all }) => [String(task), all.map((wait) => (wait.for === "dependency" ? wait.dependency.on : wait.for))]);
+    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, waiverOf("adversarial", merged), waiverOf("structure", merged), reviewOf("evidence", merged, "fail")]);
+    expect(await waitsIn(one)).toEqual({ T8: ["reviews"], T9: ["code"] });
+    keepInRun(one, at(102), [waiverOf("evidence", merged)]);
+    expect(await waitsIn(one)).toEqual({ T8: [], T9: ["code"] });
+  });
+  test("a question that was waived is to be read once code has landed after that, and not for prose", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", READ]);
+    keepTestRun(one, merged, 100, "passed");
     keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }]);
-    expect(await waits()).toEqual([["T9", []]]);
-    keepInRun(one, at(102), [{ kind: "review-recorded", question: "evidence", commit: idOf("commit", merged), reviewer: null, file: "/none/review.md", digest: digestOf(new Uint8Array()), result: "pass" }]);
-    expect(await waits()).toEqual([["T9", ["code"]]]);
+    expect(await waitsIn(one)).toEqual({ T9: [] });
+    keepInRun(one, at(102), [waiverOf("evidence", merged)]);
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
     committed(one.project, { "README.md": "1" });
-    expect(await waits()).toEqual([["T9", ["code"]]]);
+    expect(await waitsIn(one)).toEqual({ T9: ["code"] });
     keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
-    expect(await waits()).toEqual([["T9", []]]);
+    expect(await waitsIn(one)).toEqual({ T9: [] });
   });
-  /** A review of the whole branch up to a commit, with its page on the disk. */
-  function readAs(one: World, question: string, commit: string, result: "pass" | "fail", name = question): Told {
-    const page = join(one.project, `.bionic/docs/record/${name}.md`);
-    put(page, `reviewed: ${git(one.project, "rev-parse", `${commit}~1`)}..${commit}\nquestion: ${question}\nresult: ${result}\nscope: whole\ncauses: 0\n`);
-    return { kind: "review-recorded", question, commit: idOf("commit", commit), reviewer: null, file: page, digest: digestOf(new Uint8Array(readFileSync(page))), result };
-  }
-  /** A run at its reviews, all three read and the one of the evidence failed, and what its last test still waits for. */
-  async function afterAFailedReview() {
-    const { one, merged } = withALanding([TASKS[0] ?? "", "| T8 | 6 | test | Look once more | T1 | 30 | - | - | - |", "| T9 | 6 | review | Read it | T1 | 30 | - | - | - |"]);
+  test("while a page was not read nobody knows what its review came to: it holds code that waits for it, and prose goes on", async () => {
+    const { one, merged } = withALanding([TASKS[0] ?? "", READ, "| T3 | 7 | doc | Tell of it | T9 | 30 | - | pond.ts | - |", "| T4 | 7 | doc | List it | T9 | 30 | - | CHANGELOG.md | - |"]);
     keepTestRun(one, merged, 100, "passed");
-    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }, readAs(one, "adversarial", merged, "pass"), readAs(one, "structure", merged, "pass"), readAs(one, "evidence", merged, "fail")]);
-    const waits = async () => (await readAt(one, 120)).work?.order.find(({ task }) => task === "T8")?.waits;
-    expect(await waits()).toMatchObject([{ for: "dependency", dependency: { on: "reviews" } }]);
-    return { one, merged, waits };
-  }
-  test("a question of the reviews that the principal waived holds no task any more", async () => {
-    const { one, merged, waits } = await afterAFailedReview();
-    keepInRun(one, at(102), [{ kind: "waiver-given", of: "evidence", commit: idOf("commit", merged), reason: "a trial", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "waive" } }]);
-    expect(await waits()).toEqual([]);
-  });
-  test("a later reading that passes answers one that failed", async () => {
-    const { one, merged, waits } = await afterAFailedReview();
-    keepInRun(one, at(102), [readAs(one, "evidence", merged, "pass", "evidence-again")]);
-    expect(await waits()).toEqual([]);
+    for (const result of ["fail", "pass"] as const) {
+      keepInRun(one, at(101), [{ kind: "step-taken", step: 7 }, reviewOf("evidence", merged, result)]);
+      expect(await waitsIn(one)).toMatchObject({ T9: ["code"], T3: ["task"], T4: [] });
+    }
+    expect(newsAndActions(await readAt(one, 120)).actions.map(({ message, about }) => `${message.message} ${about}`)).toEqual(["ready-task-is-started T4"]);
   });
   test.each(["docs", ".bionic/docs", null])("a document of the plan is found where its pointer leads, in %p, and its approval stands until it changes", async (folder) => {
     const [requirements, design] = ["a.requirements.md", "a.spec.md"].map((name) => `${folder === null ? "" : `${folder}/`}specs/${name}`);

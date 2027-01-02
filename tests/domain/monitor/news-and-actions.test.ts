@@ -16,7 +16,7 @@ import { rules } from "../../../payload/ts/domain/monitor/rules.ts";
 import type { WeighedAction } from "../../../payload/ts/domain/monitor/turn-and-notice.ts";
 import {
   addedTaskIsRegistered, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold, type GoalOfRun, goneAgentIsRecorded, intervalCanBeTaken,
-  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
+  landedTaskIsTold, lateAgentIsAtWork, lateAgentIsLookedAt, lateAnswerIsTold, mendedSince, mergedRunIsClosed, missedGoalIsPut, readyTaskIsStarted, type RefusedAction, refusedActionIsPut, restingRunGoesOn,
   returnedTaskIsMended, reviewIsTheOrchestrators, type SeenAgent, type SeenWorktree, startedTaskHasItsAgent, timeBetweenPasses, whatStandsRules,
 } from "../../../payload/ts/domain/monitor/what-stands.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
@@ -312,6 +312,24 @@ const PLAN: Plan = (() => {
   if (!read.valid) throw new Error(`no plan: ${Bun.inspect(read.faults)}`);
   return read.plan;
 })();
+describe("the failed tests that a task mends", () => {
+  const ofRun: RunState["evidence"][number] = { at: ago(500), step: 4, name: "full-test-run", value: "2 failed", failed: ["lib/a.ts", "dig.test.ts"], commit: A, file: null };
+  const failedThen: HeadState = { is: "failed", run: { commit: A, at: ago(500), passed: false } };
+  const mended = (state: TaskState | null, does = "dig", head: HeadState = failedThen) =>
+    mendedSince(head, { evidence: [ofRun], tasks: new Map(state === null ? [] : [[T1, state]]) }, [...PLAN.tasks.values()].map((one) => ({ ...one, does })));
+  test("are those a task names in its words or its files", () => {
+    expect(mended(null)).toEqual(["lib/a.ts"]);
+    expect(mended(null, "mend dig.test.ts")).toEqual(["lib/a.ts", "dig.test.ts"]);
+  });
+  test("a task that was dropped or had landed before the run mends none, and one that landed after it does", () => {
+    const landedAt = (second: number): TaskState => ({ is: "landed", landed: { at: ago(second), task: T1, commit: B } });
+    expect(mended({ is: "dropped", dropped: { at: ago(100), task: T1, reason: "no", direction: null } })).toEqual([]);
+    expect([mended(landedAt(501)), mended(landedAt(499))]).toEqual([[], ["lib/a.ts"]]);
+  });
+  test("are none where the head has not failed", () => {
+    expect(mended(null, "dig", { is: "passed", run: { commit: A, at: ago(500), passed: true } })).toEqual([]);
+  });
+});
 const NOT_DUE = { due: { due: false, why: "later" }, timed: { is: "none" }, work: { atWork: [], ended: [] }, said: [], mended: [] } as const;
 const DUE = { due: true, commit: B, command: "bun test", last: null, because: "landings", landed: 5 } as const;
 const work = (more: Partial<PlannedWork> = {}): PlannedWork => ({

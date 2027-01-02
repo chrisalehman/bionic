@@ -1,11 +1,11 @@
 // What a pass of the monitor sees: the run a session directs, its plan, its agents and what git says of its branch, all read at one
 // moment. It starts nothing and changes nothing. What no record says yet is handed on as not known, and nobody is told of it.
-import type { AgentId, RunName, SessionId, TaskId, WorktreeId } from "../core/ids.ts";
+import type { AgentId, RunName, SessionId, WorktreeId } from "../core/ids.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { climbs, isRooted, pathIn } from "../core/text/paths.ts";
 import { shellWord } from "../core/text/shell-word.ts";
 import { secondsOf, type Timestamp } from "../core/time.ts";
-import type { QuestionNow, RunAtAStart } from "../domain/admission/start-order.ts";
+import type { RunAtAStart } from "../domain/admission/start-order.ts";
 import { orderOfTaskStarts, tasksThatStartNow, writersAllowed } from "../domain/admission/start-rules.ts";
 import { takesAPlace, writersFree } from "../domain/admission/who-starts.ts";
 import { readBrief } from "../domain/agents/brief-reader.ts";
@@ -13,22 +13,26 @@ import { type AtPath, deliveryOf } from "../domain/agents/delivery.ts";
 import { agentName, agentsHeld, entryOfAgent, type HeldAgent, isOpen } from "../domain/agents/entries.ts";
 import { isReadOnly } from "../domain/agents/roles.ts";
 import type { AgentEntry, Brief, Delivery, Liveness, SessionState } from "../domain/agents/types.ts";
-import { type CommitsSince, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
+import { type Branch, questionByTheRecord } from "../domain/evidence/reviews.ts";
+import { type CommitsSince, failedBefore, fullTestRunsOf, headState, type MadeTestRun, type SaidOfHead, shownFailure, testRunsOf } from "../domain/evidence/test-runs.ts";
 import { commitsSinceOf, type ProseOfProject, writesProseAlone } from "../domain/landing/changed-paths.ts";
-import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun, type WorkUnderWay } from "../domain/landing/full-test-runs.ts";
+import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun, workUnderWay } from "../domain/landing/full-test-runs.ts";
 import { RUNNER } from "../domain/landing/timed-tests.ts";
 import type { PlannedWork, Seen, SeenTask } from "../domain/monitor/news-and-actions.ts";
 import type { SeenAgent, SeenWorktree, StatedInterval } from "../domain/monitor/what-stands.ts";
-import { timeBetweenPasses } from "../domain/monitor/what-stands.ts";
+import { mendedSince, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { matching, writesCode } from "../domain/plan/files.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
-import type { Plan, ReviewQuestion, Task } from "../domain/plan/types.ts";
+import type { Plan, Task } from "../domain/plan/types.ts";
+import { stateOfTask } from "../domain/report/work.ts";
 import type { ReadingOfRun } from "../domain/run/rules.ts";
 import { runOfCall } from "../domain/run/session.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState } from "../domain/run/types.ts";
 import { APPROVED_AT, approvalOf, PLAN } from "../domain/steps/approvals.ts";
+import { isAtWork } from "../domain/steps/asked.ts";
+import { isOver } from "../domain/steps/questions.ts";
 import { type RunBegun, runBegun } from "../formats/claims/run-begun.ts";
 import { type Configuration, type ConfigurationValues, readConfiguration } from "../formats/documents/configuration.ts";
 import { headSettings } from "../formats/documents/head.ts";
@@ -278,7 +282,7 @@ async function seenOfPlan(asked: Asked): Promise<SeenOfPlan> {
   const document = withChoices(file.value.value, run.settings);
   const reading = readPlan(document);
   // Before the plan is approved it is being written, and what it lacks is no damage.
-  const isApproved = run.approvals.some(({ of, early }) => of === PLAN && !early);
+  const isApproved = approvalOf({ of: PLAN, given: run.approvals, now: [] }).is !== "absent";
   if (!reading.valid) return { plan: isApproved ? "not-read" : "read", work: null, agents };
   return { plan: "read", work: await plannedWork(asked, { plan: reading.plan, writers: writersSetIn(document) }, agents), agents };
 }
@@ -305,7 +309,7 @@ async function agentsOf({ run, begun, session, held, now, running, store }: Aske
     return {
       entry, brief, ...await deliveryNow({ entry, brief, project: begun.project, now, turnHasJustEnded: false }),
       running: !isKnown ? "unknown" : running.has(entry.joined.agent) ? "alive" : "dead",
-      hasLanded: entry.task !== null && run.tasks.get(entry.task)?.is === "landed",
+      hasLanded: entry.task !== null && stateOfTask(run, entry.task).is === "landed",
     };
   }));
 }
@@ -333,27 +337,26 @@ async function plannedWork(asked: Asked, { plan, writers }: ReadPlan, agents: re
   const branch = await branchOf(begun.project, header.workingBranch, header.base, prose);
   const command = branch.head === null ? null : await commandOf(begun.project, branch.head, configuration.values);
   const tests = await fullTestRunsIn(asked, command, branch.since);
-  const isOver = (id: TaskId): boolean => ["landed", "dropped"].includes(run.tasks.get(id)?.is ?? "");
   const open = agents.filter(({ entry }) => isOpen(entry));
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(open.flatMap(({ entry }) => entry.task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
-    approved, questions: questionsNow(run, branch.since), head: headState(tests.said).is, isHeldByATestRun: false, decisions: [],
+    approved, questions: new Map(REVIEW_QUESTIONS.map((question) => [question, questionByTheRecord({ question, run, branch: branch.commits })])), head: headState(tests.said).is, isHeldByATestRun: false, decisions: [],
   };
   const isHeldByNone = orderOfTaskStarts.decide(atStart);
   const followed: FollowedBranch = {
     setting: header.fullTestRuns ?? USUAL_FULL_TEST_RUNS, head: branch.head, command, underWay: tests.underWay, said: tests.said, sinceTheBase: branch.sinceTheBase,
-    step: run.step, planIsApproved: approved.has(PLAN), buildIsOpen: all.some((task) => writesCode(task) && !isOver(task.id)), taskCanStart: isHeldByNone.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents),
+    step: run.step, planIsApproved: approved.has(PLAN), buildIsOpen: all.some((task) => writesCode(task) && !isOver(stateOfTask(run, task.id).is)), taskCanStart: isHeldByNone.some(({ waits }) => waits.length === 0), work: workUnderWay(run, agents.map(({ entry }) => entry)),
   };
   const runs = { due: fullTestRunIsDue.decide(followed), timed: { is: "none" } } as const;
   const order = noStartWhileAFullTestRunIsDue.decide(runs) === null ? isHeldByNone : orderOfTaskStarts.decide({ ...atStart, isHeldByATestRun: true });
-  const begunTasks = all.filter(({ id }) => ["working", "ready", "returned"].includes(run.tasks.get(id)?.is ?? ""));
+  const begunTasks = all.filter(({ id }) => isAtWork(stateOfTask(run, id).is));
   const free = writersFree({
     allowed: writersAllowed.decide({ set: writers, scale: header.scale }), atWork: open.filter(({ entry }) => !isReadOnly(entry.role)).length,
     beforeTheTestRun: placesBeforeTheNextFullTestRun({ branch: followed, open: begunTasks.filter(takesAPlace).map(({ id }) => id) })?.free ?? null,
   });
   return {
     plan, order, free, startNow: tasksThatStartNow.decide({ plan, order, places: free }), tasks: await Promise.all(begunTasks.map((task) => seenTask(task, asked, branch.head))),
-    testRuns: { ...runs, work: followed.work, said: tests.said, mended: mendedSince(run, all, tests.said) },
+    testRuns: { ...runs, work: followed.work, said: tests.said, mended: mendedSince(headState(tests.said), run, all) },
     // What only a review's own page, a goal's task and the conditions of a step say is not read yet, so nothing is told of them.
     added: [], reviews: [], goals: [], step: { planIsApproved: false, isWritten: false, lacks: [] },
   };
@@ -385,6 +388,8 @@ async function ask<Gives>(command: GitCommand<Gives>): Promise<Gives | null> {
 interface SeenBranch {
   readonly head: Commit | null;
   readonly sinceTheBase: CommitsSince;
+  /** As the reviews read it. Which release check passed and who ordered a landing is not read here, so either owes a reading. */
+  readonly commits: Branch;
   /** What was committed after one commit of the branch. */
   readonly since: (commit: Commit) => CommitsSince;
 }
@@ -392,22 +397,22 @@ interface SeenBranch {
 async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
   const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
   const changes = name === null || head === null || from === null ? null : await ask(COMMANDS.changesSince(project, { branch: name, since: from }));
-  if (changes === null) return { head, sinceTheBase: "not-read", since: () => "not-read" };
+  if (changes === null || from === null) return { head, sinceTheBase: "not-read", commits: [], since: () => "not-read" };
   const commits = commitsSinceOf(changes, prose);
   const since = (commit: Commit): CommitsSince => {
     const at = commits.findIndex((one) => one.commit === commit);
     return commit === from ? commits : at < 0 ? "elsewhere" : commits.slice(at + 1);
   };
-  return { head, sinceTheBase: commits, since };
+  return { head, sinceTheBase: commits, commits: [{ commit: from, changes: "prose" } as const, ...commits].map((one) => ({ ...one, checked: false, is: null })), since };
 }
 
 /** What a task left where it was begun. */
 async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entries, store }: Asked, head: Commit | null): Promise<SeenTask> {
-  const state = run.tasks.get(task);
+  const state = stateOfTask(run, task);
   const ready = entries.findLast(({ entry }) => entry.kind === "task-ready" && entry.task === task)?.entry;
   return {
     task, isOwn: kind === "integrate", saidReady: ready?.kind === "task-ready" ? ready.commit : null, isLeft: kind === "integrate" && artifact !== null && whatStandsAt(pointedFrom(artifact, { main: begun.project })).is === "written",
-    worktree: state === undefined || !("started" in state) || state.started.worktree === null || head === null ? null : await seenWorktree(state.started.worktree, head, store),
+    worktree: !("started" in state) || state.started.worktree === null || head === null ? null : await seenWorktree(state.started.worktree, head, store),
     // What the landing of a task is refused for is not read here, so a finished one is told of without it.
     waits: [],
   };
@@ -445,54 +450,12 @@ async function fullTestRunsIn({ run, session, turnBeganAt, configuration, store 
   const made = own.flatMap((one): readonly MadeTestRun[] => { const by = shown.get(one.session); return by === undefined ? [] : [{ run: one, shown: by }]; });
   const [first] = own;
   const runs = first === undefined ? [] : fullTestRunsOf({ command: first.intended.command, configuration: digestOf(configuration.bytes) }, made);
-  const earlier = (commit: Commit): readonly string[] => run.evidence.filter((one) => one.name === "earlier-failure" && one.commit === commit).map(({ value }) => value);
-  const failedAt = (commit: Commit): readonly string[] => run.evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];
   const said = [
-    ...runs.map((one) => {
-      const [failed, known] = [failedAt(one.commit), earlier(one.commit)];
-      return { at: one.at, kind: "full-test-run", run: one, failedBefore: failed.length > 0 && failed.every((test) => known.includes(test)), since: since(one.commit) } as const;
-    }),
+    ...runs.map((one) => ({ at: one.at, kind: "full-test-run", run: one, failedBefore: failedBefore(one.commit, run), since: since(one.commit) } as const)),
     ...run.waivers.filter(({ of }) => of === "full-test-run").map(({ at, commit }) => ({ at, kind: "released-over", commit, since: since(commit) } as const)),
   ];
   return {
     said: said.toSorted((one, other) => secondsOf(one.at) - secondsOf(other.at)),
     underWay: session.turn !== null && own.some((one) => one.session === session.session && one.reported === null && turnBeganAt !== null && one.intended.at >= turnBeganAt),
   };
-}
-
-/** The tests of the last run that failed which a later task names, in its words or its files. */
-function mendedSince(run: RunState, all: readonly Task[], said: readonly SaidOfHead[]): readonly string[] {
-  const state = headState(said);
-  if (state.is !== "failed") return [];
-  const { commit, at } = state.run;
-  const failed = run.evidence.findLast((one) => one.name === "full-test-run" && one.commit === commit)?.failed ?? [];
-  const mends = all.filter(({ id }) => { const its = run.tasks.get(id); return its?.is !== "dropped" && !(its?.is === "landed" && its.landed.at < at); });
-  return failed.filter((test) => mends.some(({ does, files }) => does.includes(test) || files.some(({ path }) => path === test)));
-}
-
-/** Who may still change the working branch: each open agent that writes, and the last one of a task whose work is left. */
-function workUnderWay({ tasks }: RunState, agents: readonly SeenAgent[]): WorkUnderWay {
-  const writing = agents.filter(({ entry, hasLanded }) => !isReadOnly(entry.role) && !hasLanded && (entry.task === null || tasks.get(entry.task)?.is !== "dropped"));
-  const open = writing.filter(({ entry }) => isOpen(entry));
-  const left = writing.filter(({ entry }) => entry.task !== null && !open.some((one) => one.entry.task === entry.task));
-  const last = left.filter((one, at) => !left.slice(at + 1).some(({ entry }) => entry.task === one.entry.task));
-  return { atWork: open.map(({ entry }) => agentName(entry)), ended: last.map(({ entry }) => agentName(entry)) };
-}
-
-// ---- the questions of the reviews
-
-/**
- * Where each question stands as far as the run's record says it. Only a review's own page tells what of it is answered, so one that did
- * not pass holds what waits for it until something is decided.
- */
-function questionsNow({ reviews }: RunState, since: SeenBranch["since"]): ReadonlyMap<ReviewQuestion, QuestionNow> {
-  return new Map(REVIEW_QUESTIONS.flatMap((question): readonly (readonly [ReviewQuestion, QuestionNow])[] => {
-    const own = reviews.filter((one) => one.question === question);
-    const newest = own.at(-1);
-    if (newest === undefined) return [];
-    if (own.some(({ result }) => result !== "pass")) return [[question, { is: "failing", waits: "decision" }]];
-    const after = since(newest.commit);
-    if (typeof after === "string" || after.some(({ changes }) => changes === "code")) return [[question, { is: "not-covered", owes: "reading" }]];
-    return [[question, after.every(({ changes }) => changes === "prose") ? { is: "covered" } : { is: "not-covered", owes: "release-check" }]];
-  }));
 }

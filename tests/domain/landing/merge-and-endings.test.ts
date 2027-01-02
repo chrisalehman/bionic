@@ -6,10 +6,12 @@ import { describe, expect, test } from "bun:test";
 import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
+import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
   commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
+  workUnderWay,
 } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import {
   endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, landingPastTheReleaseHasItsNumbers, lostLandingIsDecidedAgain, mergeRules, moveOfTheWorkingBranch, noMoveUnderATestRun,
@@ -360,6 +362,25 @@ rule(noStartWhileAFullTestRunIsDue, wordings["no-start-while-a-full-test-run-is-
     ["a start where it is not known whether a run is due", { due: { due: "not-known" }, timed: NO_TIMED }],
   ]);
 
+describe("the work under way", () => {
+  const ended = { is: "ended", at: at(5) } as const;
+  const agentOf = (name: string, more: Partial<AgentEntry> = {}): AgentEntry => ({
+    at: at(1), agentCall: idOf("tool-call", `call-${name}`), name, role: "bionic:implementor", run: idOf("run", "wave-7"), task: T1, worktree: null, brief: null, joined: null, state: { is: "working" },
+    moreTime: [], moreFiles: [], takenOver: [], ...more,
+  });
+  const none = { tasks: new Map() };
+  test("is of each open agent that writes, with a task or without", () => {
+    expect(workUnderWay(none, [agentOf("ada"), agentOf("bob", { task: null }), agentOf("cleo", { role: "bionic:critic" })])).toEqual({ atWork: ["ada", "bob"], ended: [] });
+  });
+  test("is left by the last agent of a task that none is at any more", () => {
+    expect(workUnderWay(none, [agentOf("ada", { state: ended }), agentOf("bob", { state: ended }), agentOf("cleo", { state: ended, task: null })])).toEqual({ atWork: [], ended: ["bob"] });
+    expect(workUnderWay(none, [agentOf("ada", { state: ended }), agentOf("bob")])).toEqual({ atWork: ["bob"], ended: [] });
+  });
+  test("is none of a task that is over", () => {
+    const over: RunState["tasks"] = new Map([[T1, { is: "landed", landed: { at: at(6), task: T1, commit: A } }], [T2, { is: "dropped", dropped: { at: at(6), task: T2, reason: "no", direction: null } }]]);
+    expect(workUnderWay({ tasks: over }, [agentOf("ada"), agentOf("bob", { task: T2, state: ended }), agentOf("cleo", { task: T3 })])).toEqual({ atWork: ["cleo"], ended: [] });
+  });
+});
 rule(fullTestRunWaitsForWorkUnderWay, wordings["full-test-run-waits-for-work-under-way"],
   [
     ["a run with agents at work", { due: DUE, timed: NO_TIMED, work: { atWork: ["ada", "bob"], ended: [] } }, { commit: C, atWork: ["ada", "bob"], ended: [], isRead: true }, [short(C), "ada, bob"]],
