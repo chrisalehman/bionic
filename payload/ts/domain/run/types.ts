@@ -8,7 +8,7 @@ import type { SessionEntry } from "../../formats/records/session-record.ts";
 import type { AllowanceName, Step } from "../plan/types.ts";
 
 /** An entry of any record: when it was added, and what it says by its kind. */
-interface Logged {
+export interface Logged {
   readonly at: Timestamp;
   readonly entry: { readonly kind: string };
 }

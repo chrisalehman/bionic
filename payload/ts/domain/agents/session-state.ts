@@ -4,6 +4,7 @@ import { byBytes } from "../../core/text/order.ts";
 import type { AgentJoin } from "../../formats/claims/agent-join.ts";
 import type { StopRequestUse } from "../../formats/claims/stop-request-use.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
+import { entriesOfKind } from "../run/entries.ts";
 import type { EntryOf } from "../run/types.ts";
 import type { ActiveSession, AgentEntry, SessionState } from "./types.ts";
 
@@ -16,24 +17,11 @@ export interface KeptOfSessions {
   readonly used: ReadonlyMap<Id<"stop-request">, StopRequestUse>;
 }
 
-type Entry = SessionEntry["entry"];
-type Kind = Entry["kind"];
-
-/** The entries of one kind as the domain has them: when each was added, and what it says. */
-function allOf<One extends Kind>(record: readonly SessionEntry[], kind: One): readonly EntryOf<SessionEntry, One>[] {
-  const isOf = (entry: Entry): entry is Extract<Entry, { readonly kind: One }> => entry.kind === kind;
-  return record.flatMap(({ at, entry }) => {
-    if (!isOf(entry)) return [];
-    const { kind: _, ...says } = entry;
-    return [{ at, ...says }];
-  });
-}
-
 /** The sessions whose records are needed for this session's state and are not there yet. An agent that was taken over has its entry in the record of the session that started it. */
 export function recordsToRead(session: SessionId, records: KeptOfSessions["records"]): readonly SessionId[] {
   const met = new Set([session]);
   // A set gives out what is added to it while it is gone through, and holds each once, so a round of sessions ends.
-  for (const one of met) for (const { from } of allOf(records.get(one) ?? [], "agent-adopted")) met.add(from);
+  for (const one of met) for (const { from } of entriesOfKind(records.get(one) ?? [], "agent-adopted")) met.add(from);
   return [...met].filter((one) => !records.has(one));
 }
 
@@ -42,7 +30,7 @@ export const agentCallsOf = (record: readonly SessionEntry[]): readonly ToolCall
   record.flatMap(({ entry }) => (entry.kind === "agent-started" || entry.kind === "agent-adopted" ? [entry.agentCall] : []));
 
 /** The stops the session's orchestrator asked for, in the order of its record. The use of each is kept under its request. */
-export const stopRequestsOf = (record: readonly SessionEntry[]): readonly EntryOf<SessionEntry, "stop-requested">[] => allOf(record, "stop-requested");
+export const stopRequestsOf = (record: readonly SessionEntry[]): readonly EntryOf<SessionEntry, "stop-requested">[] => entriesOfKind(record, "stop-requested");
 
 /**
  * The entries of all records in the order of time. Within a record its own order holds, also where the clock went back. In one second
@@ -76,7 +64,7 @@ function after(one: AgentEntry, { at, session, entry }: SessionEntry): AgentEntr
 function entriesOf(session: SessionId, { records, joins }: KeptOfSessions): ReadonlyMap<ToolCallId, AgentEntry> {
   const all = inOrder(session, records);
   const entries = new Map<ToolCallId, AgentEntry>();
-  for (const start of allOf(all, "agent-started")) {
+  for (const start of entriesOfKind(all, "agent-started")) {
     const join = joins.get(start.agentCall);
     // A second start under one call is the same start, reported again.
     if (!entries.has(start.agentCall)) {
@@ -102,25 +90,25 @@ function entriesOf(session: SessionId, { records, joins }: KeptOfSessions): Read
  */
 export function sessionState(session: SessionId, kept: KeptOfSessions): SessionState {
   const record = kept.records.get(session) ?? [];
-  const [activated] = allOf(record, "session-activated");
-  const closedQuestions = new Set(allOf(record, "open-question-closed").map(({ question }) => question));
-  const started = allOf(record, "turn-started").at(-1)?.turn ?? null;
+  const [activated] = entriesOfKind(record, "session-activated");
+  const closedQuestions = new Set(entriesOfKind(record, "open-question-closed").map(({ question }) => question));
+  const started = entriesOfKind(record, "turn-started").at(-1)?.turn ?? null;
   // Another core knows its own agents' starts, so what an earlier one could not tell apart ends with it.
   const sinceCore = record.slice(record.findLastIndex(({ entry }) => entry.kind === "core-started") + 1);
   return {
     session,
     activated: activated ?? null,
-    plan: allOf(record, "session-plan-set").at(-1) ?? null,
-    turn: allOf(record, "turn-ended").some(({ turn }) => turn === started) ? null : started,
+    plan: entriesOfKind(record, "session-plan-set").at(-1) ?? null,
+    turn: entriesOfKind(record, "turn-ended").some(({ turn }) => turn === started) ? null : started,
     agents: {
       entries: entriesOf(session, kept),
-      notToldApart: allOf(record, "agents-not-told-apart"),
-      startedWithoutId: allOf(sinceCore, "agent-started-without-id").at(0) ?? null,
+      notToldApart: entriesOfKind(record, "agents-not-told-apart"),
+      startedWithoutId: entriesOfKind(sinceCore, "agent-started-without-id").at(0) ?? null,
     },
     stopRequests: stopRequestsOf(record).map((one) => ({ ...one, used: kept.used.get(one.request) ?? null })),
-    questions: allOf(record, "open-question-asked").filter(({ question }) => !closedQuestions.has(question)),
-    failureShown: allOf(record, "failure-shown").at(-1) ?? null,
-    failingCommandReported: allOf(record, "failing-command-reported").at(-1) ?? null,
+    questions: entriesOfKind(record, "open-question-asked").filter(({ question }) => !closedQuestions.has(question)),
+    failureShown: entriesOfKind(record, "failure-shown").at(-1) ?? null,
+    failingCommandReported: entriesOfKind(record, "failing-command-reported").at(-1) ?? null,
   };
 }
 

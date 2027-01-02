@@ -400,6 +400,26 @@ table("the kind of a command", kind, [
   ["in a text for a shell, and in a word", "bash -c 'pytest a'; echo $(pytest); echo pytest", "- test-run test-run - -"],
 ]);
 
+/** The script of each command that is of a kind, as it is handed out beside the kind. */
+const scripts = (test: string) => (text: string): string => kindsIn(run(text), { ...DECLARED, "test-command": test })
+  .map(({ script }) => (script === null ? "-" : script.is === "runner" ? `runner${script.namesFiles ? " of files" : ""}` : script.name)).join(" ");
+table("the script of a test run", scripts("just test"), [
+  ["the runner", "bash tests/run.sh; tests/run.sh --jobs 4; bash -x /p/tests/run.sh; cd tests && ./run.sh", "runner runner runner runner"],
+  ["the runner that is told its files", "tests/run.sh --only a.test.sh; cd tests && bash run.sh --jobs 2 --only a.test.sh b.test.sh", "runner of files runner of files"],
+  ["a file of tests", "bash -x tests/a.test.sh b.test.sh; ./B.test.sh; env A=1 bash tests/run.test.sh tests/run.sh", "a.test.sh B.test.sh run.test.sh"],
+  ["a run of tests by no script", "just test tests/run.sh; npm test tests/a.test.sh; cargo test", "- - -"],
+  ["a script whose name only the shell knows", "bash \"$X\"; bash $X/run.sh; cd /p/tests/run.sh && bash \"$X\"", "- - -"],
+  ["work of another kind that names one", "just bench tests/run.sh; eslint a.test.sh", "- -"],
+]);
+table("the script of a test run where the project names a script of the runner's name for its tests", scripts("scripts/run.sh"), [
+  ["that script", "scripts/run.sh; scripts/run.sh one-file; cd /p && ./scripts/run.sh", "- -"],
+  ["the runner beside it", "tests/run.sh; scripts/run.sh a && bash tests/run.sh --only a.test.sh", "runner - runner of files"],
+]);
+table("the script of a test run where the project names the runner itself for its tests", scripts("tests/run.sh"), [
+  ["the runner", "tests/run.sh; tests/run.sh --only a.test.sh", "runner runner of files"],
+  ["the runner that runs nothing", "tests/run.sh --list; tests/run.sh --only", "- -"],
+]);
+
 test("each kind stands beside its command, and those that wait for room are told from those that do not", () => {
   expect(kindsIn(run("echo a; npm ci && pytest"), DECLARED).map(({ kind: one, command: { command } }) => [one, command.from])).toEqual([["install", 8], ["test-run", 18]]);
   expect((["test-run", "browser", "compile", "check", "install", "build", "perhaps-test-run"] as const).map(weightOf)).toEqual(["heavy", "heavy", "heavy", "heavy", "light", "light", "perhaps-heavy"]);
