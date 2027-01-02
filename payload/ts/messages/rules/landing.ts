@@ -2,12 +2,12 @@
 import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/landing/rules.ts";
+import { tasksOfPlan } from "../tasks-of-plan.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
 
 const AGAIN = "then ask for the landing again";
-const tasksOfPlan = (tasks: readonly string[]): string => (tasks.length === 0 ? "The plan has no task." : `Its tasks are: ${tasks.join(", ")}.`);
 
 const NOT_AT_WORK: { readonly [Is in Facts["no-landing-of-task-not-at-work"]["is"]]: (task: string) => string } = {
   "pending": (task) => `no agent was started for ${task}, so there is no work of it to land. Start one for it first`,
@@ -94,7 +94,7 @@ export const wordings: Wordings<Facts> = {
   "no-withdrawal-of-task-not-queued": ({ task, queue }) => `bionic: ${task} does not wait to land, so nothing was taken out of the landing queue. ${queue.length === 0 ? "No task of this run waits." : `These wait: ${queue.join(", ")}.`}`,
 
   "landing-names-a-task-of-the-plan": ({ named, tasks }) =>
-    `bionic: nothing was put into the landing queue, because ${named === "" ? "the call names no task and was made in no task's worktree" : `the plan has no task ${named}`}. ${tasksOfPlan(tasks)} Name one of them, or make the call in the worktree of the task.`,
+    `bionic: nothing was put into the landing queue, because ${named === "" ? "the call names no task and was made in no task's worktree" : `the plan has no task ${named}`}. ${tasksOfPlan({ tasks })} Name one of them, or make the call in the worktree of the task.`,
   "no-landing-of-task-not-at-work": ({ task, is }) => `bionic: nothing was landed: ${NOT_AT_WORK[is](task)}.`,
   "no-landing-into-another-run": ({ worktree, madeFor, run }) => `bionic: ${worktree} was not landed, because it was made for the run ${madeFor} and this call belongs to the run ${run}. Land it from the session that directs ${madeFor}.`,
   "no-landing-of-integration-task": ({ task }) => `bionic: ${task} was not landed from its worktree, because it brings the work of others together and the run was reviewed: it lands by its record. Remove the worktree and ask for the landing of ${task} by name.`,

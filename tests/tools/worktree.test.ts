@@ -6,19 +6,16 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
-import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
-import { read, write } from "../../payload/ts/formats/format.ts";
+import { read } from "../../payload/ts/formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
-import type { DeclaredMessage } from "../../payload/ts/messages/message.ts";
 import { idOf } from "../formats/samples.ts";
 import { instead, planted, session, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode, Result } from "../stub/claude-code.ts";
 import { headOf, open, type Setting, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
-import { CORE, keptAt, SESSION } from "../support/recorded-session.ts";
-import { at } from "../support/rule-cases.ts";
-import { keepBrief, planAt, put, RUN } from "../support/run-on-disk.ts";
-import { message, ruled } from "../support/tool-answers.ts";
+import { keptAt, SESSION } from "../support/recorded-session.ts";
+import { keepBrief, keepOwner, planAt, put, RUN } from "../support/run-on-disk.ts";
+import { type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { turnedAway } from "../support/two-runs.ts";
 import { valueOf } from "../support/value-of.ts";
 
@@ -35,17 +32,10 @@ function ownersOf(one: World, worktree: string): readonly WorktreeOwner[] {
   const path = keptAt(one, worktreeOwner.place, { worktree });
   return existsSync(path) ? valueOf(read(worktreeOwner, { ok: true, value: new Uint8Array(readFileSync(path)) })).entries : [];
 }
-/** Puts an entry there as another run, or another place, has it. */
-const keepOwner = (one: World, worktree: string, more: Partial<WorktreeOwner>): void => put(keptAt(one, worktreeOwner.place, { worktree }), write(worktreeOwner, {
-  at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", RUN), task: null, agentName: null, path: join(one.project, ".worktrees", worktree), branch: `wt/${worktree}`, base: headOf(one.project), ...more,
-}));
 const branchesOf = ({ project }: World): readonly string[] => git(project, "branch", "--format=%(refname:short)").split("\n");
 const worktreesOf = ({ project }: World): readonly string[] => git(project, "worktree", "list", "--porcelain").split("\n").flatMap((line) => (line.startsWith("worktree ") ? [line.slice("worktree ".length)] : [])).slice(1);
 
-type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
-const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
-const inWords = (said: readonly Said[]): string => said.map(ruleSays).join("\n\n");
-const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
+const inWords = (said: readonly RuleSaid[]): string => said.map(ruleSays).join("\n\n");
 
 // ---- create
 
@@ -122,7 +112,7 @@ describe("CREATE", () => {
 
   interface Case extends Setting {
     readonly given?: Given;
-    readonly refused: (one: World) => readonly Said[];
+    readonly refused: (one: World) => readonly RuleSaid[];
   }
   const row = (kind: string): string => `| T1 | 4 | ${kind} | Dig the pond | - | 30 | - | - | - |`;
   const REFUSED: Readonly<Record<string, Case>> = {
@@ -298,7 +288,7 @@ describe("REMOVE", () => {
 
 describe("WHOSE", () => {
   const OTHER = "a-hedge";
-  const cases: Readonly<Record<string, { readonly then?: (one: World) => void; readonly path: (one: World) => string; readonly refused: (one: World) => Said }>> = {
+  const cases: Readonly<Record<string, { readonly then?: (one: World) => void; readonly path: (one: World) => string; readonly refused: (one: World) => RuleSaid }>> = {
     "nothing": { path: (one) => pathOf(one, "none"), refused: (one) => ["no-change-to-what-is-no-worktree", { given: pathOf(one, "none"), found: "nothing" }] },
     "the main checkout": { path: ({ project }) => project, refused: ({ project }) => ["no-change-to-what-is-no-worktree", { given: project, found: "no-worktree" }] },
     "a folder inside a worktree": { then: (one) => mkdirSync(join(pathOf(one), "src")), path: (one) => join(pathOf(one), "src"), refused: (one) => ["no-change-to-what-is-no-worktree", { given: join(pathOf(one), "src"), found: "no-worktree" }] },

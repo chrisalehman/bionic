@@ -2,18 +2,17 @@
 // work, the session and its agents, and the worktrees of its tasks. Each test changes what its case turns on.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { read, write } from "../../payload/ts/formats/format.ts";
+import { read } from "../../payload/ts/formats/format.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { type TestRunEntry, testRuns } from "../../payload/ts/formats/records/test-runs.ts";
-import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { idOf } from "../formats/samples.ts";
 import { session as sessionWith, SHIPPED, type World } from "../start/planted.ts";
 import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
 import { git } from "./host.ts";
-import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./recorded-session.ts";
+import { keepJoin, keepLines, keptAt, lineOf, SESSION } from "./recorded-session.ts";
 import { at } from "./rule-cases.ts";
-import { approvalOfPlan, beginRun, keepInRun, keepWorktree, planAt, put, repositoryWorld, RUN } from "./run-on-disk.ts";
+import { approvalOfPlan, beginRun, keepInRun, keepOwner, keepWorktree, planAt, put, repositoryWorld, RUN } from "./run-on-disk.ts";
 import { valueOf } from "./value-of.ts";
 
 export type Entry = RunEntry["entry"];
@@ -40,7 +39,7 @@ export interface Setting {
   /** The branch checked out. */
   readonly branch?: string;
   /** The worktrees there are, each with the agent and the task it is of. */
-  readonly worktrees?: Readonly<Record<string, { readonly agent?: string; readonly task?: string }>>;
+  readonly worktrees?: Readonly<Record<string, { readonly agent?: string; readonly task?: string; /** Another run than the one at work. */ readonly run?: string }>>;
   readonly env?: Readonly<Record<string, string>>;
   readonly then?: (one: World) => void;
 }
@@ -62,11 +61,9 @@ export function worldOf(setting: Setting): World {
     beginRun(one, at(0), planText(headOf(project), setting));
     keepInRun(one, at(1), [...(setting.unapproved === true ? [] : approvalOfPlan(one)), { kind: "step-taken", step: setting.step ?? 4 }, ...(setting.run ?? [])]);
   }
-  for (const [name, { agent = null, task = null }] of Object.entries(setting.worktrees ?? {})) {
-    const path = keepWorktree(one, name, agent, at(1));
-    if (task !== null) put(keptAt(one, worktreeOwner.place, { worktree: name }), write(worktreeOwner, {
-      at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", RUN), task: idOf("task", task), agentName: agent, path, branch: `wt/${name}`, base: headOf(path),
-    }));
+  for (const [name, { agent = null, task = null, run = RUN }] of Object.entries(setting.worktrees ?? {})) {
+    keepWorktree(one, name, agent, at(1));
+    keepOwner(one, name, { run: idOf("run", run), task: task === null ? null : idOf("task", task), agentName: agent });
   }
   const { by } = setting;
   const run = setting.noRun === true ? null : idOf("run", RUN);

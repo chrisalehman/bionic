@@ -14,14 +14,17 @@ interface TasksOfAPlan {
   readonly tasks: { readonly keys: () => Iterable<string> };
 }
 
+type NotOfThePlan = { readonly task: string; readonly tasks: readonly string[] };
+/** What is told of a task that a plan does not have: its name, and those the plan has. Null where it is one of them. */
+export function notOfThePlan(task: string, { tasks: all }: TasksOfAPlan): NotOfThePlan | null {
+  const tasks: readonly string[] = [...all.keys()];
+  return tasks.includes(task) ? null : { task, tasks };
+}
 export const namedTaskIsOfThePlan = refuses({
   name: "named-task-is-of-the-plan",
   decides: "A task that a call names is one of the plan's.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ task, plan }: NamedTask & { readonly plan: TasksOfAPlan }): { readonly task: string; readonly tasks: readonly string[] } | null => {
-    const tasks: readonly string[] = [...plan.tasks.keys()];
-    return tasks.includes(task) ? null : { task, tasks };
-  },
+  decide: ({ task, plan }: NamedTask & { readonly plan: TasksOfAPlan }): NotOfThePlan | null => notOfThePlan(task, plan),
 });
 
 type NotRead = { readonly task: string; readonly columns: readonly string[]; readonly why: readonly string[]; readonly found: readonly string[] };
@@ -42,7 +45,7 @@ export const noStartOutsideTheApprovedPlan = refuses({
   appliesTo: "tool", override: "never", measuredAfresh: [],
   /** `approved` are the texts of the plan that count: the one the principal approved last, and each that a task was registered with since. */
   decide: ({ task, approved }: NamedTask & { readonly approved: readonly TasksOfAPlan[] }): { readonly task: string; readonly isApproved: boolean } | null =>
-    (approved.some(({ tasks }) => [...tasks.keys()].includes(task)) ? null : { task, isApproved: approved.length > 0 }),
+    (approved.some((text) => notOfThePlan(task, text) === null) ? null : { task, isApproved: approved.length > 0 }),
 });
 
 interface MaybeLanded extends NamedTask {

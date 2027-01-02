@@ -31,8 +31,8 @@ hooks/poker/plan.sh	672	poker_verb_amend	076abb9ac2c5	refuses	no-rule an entry i
 hooks/poker/plan.sh	674	poker_verb_amend	b98717e13fce	refuses	no-rule an entry is known by its start's call, so none is read for another
 hooks/poker/plan.sh	676	poker_verb_amend	02243d80acbf	refuses	no-rule an entry is known by its start's call, so none is read for another
 hooks/poker/plan.sh	1327	poker_verb_brief	e1790096e804	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
-hooks/poker/plan.sh	1335	poker_verb_brief	995a004df089	refuses	no-brief-for-unknown-task
-hooks/poker/plan.sh	1344	poker_verb_brief	ca9fc21bc787	refuses	no-brief-for-unknown-task
+hooks/poker/plan.sh	1335	poker_verb_brief	995a004df089	refuses	named-task-is-of-the-plan
+hooks/poker/plan.sh	1344	poker_verb_brief	ca9fc21bc787	refuses	named-task-is-of-the-plan
 hooks/poker/plan.sh	1346	poker_verb_brief	89d56b5e8741	refuses	no-rule a plan that gives one task twice has a fault, so none is read from it
 hooks/poker/plan.sh	1352	poker_verb_brief	7ab9576af194	refuses	no-rule these words are part of the program, so no file of them can be missing
 hooks/poker/plan.sh	1373	poker_verb_brief	86cfde074948	refuses	no-brief-under-name-not-of-its-task

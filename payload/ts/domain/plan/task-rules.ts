@@ -16,7 +16,7 @@ import { questionsOf, readersAt } from "./readers.ts";
 import { buildsAPart, saysWhatWasReused } from "./reuse.ts";
 import { growthOf, MEASURED } from "./sizes.ts";
 import { PLAN, STEP_OF_THE_RELEASE } from "./steps.ts";
-import { reasonToWait, tasksTable } from "./tasks.ts";
+import { namesAnything, reasonToWait, tasksTable } from "./tasks.ts";
 import type { Plan, PlanFault, PlanReading, ReviewQuestion, Task, TaskKind } from "./types.ts";
 import { circlesIn, isRelease, type Progress, waitsOf, waitsOnSharedFiles } from "./waits.ts";
 
@@ -148,7 +148,7 @@ export const criterionNamesATaskOfThePlan = refuses({
     const ids = new Set((tasksTable(documents.plan)?.rows ?? []).map(({ cell }) => cell("id")));
     const wrong = criteriaOf(documents).flatMap(({ id, cell }) => {
       const words = cell("task");
-      if (words === AT_THE_CLOSE || !/[A-Za-z0-9]/.test(words)) return [];
+      if (words === AT_THE_CLOSE || !namesAnything(words)) return [];
       return listed(words).filter((task) => !ids.has(task)).map((found) => ({ id, found }));
     });
     return ifAny(wrong, { criteria: wrong.map(({ id }) => id), found: wrong.map(({ found }) => found) });

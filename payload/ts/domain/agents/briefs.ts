@@ -6,6 +6,7 @@ import { trimmed } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { isWithin } from "../../core/text/paths.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
+import { notOfThePlan } from "../plan/drop-rules.ts";
 import { buildsAPart, saysWhatWasReused } from "../plan/reuse.ts";
 import type { Plan, TaskKind } from "../plan/types.ts";
 import { labelsTyped } from "./brief-reader.ts";
@@ -110,25 +111,14 @@ export function taskOfStart({ brief, name, plan }: StartUnderName): TaskId | nul
   return only === undefined || others.length > 0 ? null : only;
 }
 
-type NoTask = { readonly task: string; readonly tasks: readonly string[] };
-function noTask(task: string, plan: PlanTasks): NoTask | null {
-  const tasks: readonly string[] = [...plan.tasks.keys()];
-  return tasks.includes(task) ? null : { task, tasks };
-}
 export const noStartForUnknownTask = refuses({
   name: "no-start-for-unknown-task",
   decides: "The task a brief names is one of the plan's.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
-  decide: ({ brief, plan }: Omit<StartUnderName, "name">): NoTask | null => {
+  decide: ({ brief, plan }: Omit<StartUnderName, "name">): ReturnType<typeof notOfThePlan> => {
     const task = taskOf(brief);
-    return task === null || plan === null || brief.isPrototype ? null : noTask(task, plan);
+    return task === null || plan === null || brief.isPrototype ? null : notOfThePlan(task, plan);
   },
-});
-export const noBriefForUnknownTask = refuses({
-  name: "no-brief-for-unknown-task",
-  decides: "A brief is made for a task of the plan and for nothing else.",
-  appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ task, plan }: { readonly task: string; readonly plan: PlanTasks }): NoTask | null => noTask(task, plan),
 });
 
 type OfSeveral = { readonly name: string; readonly tasks: readonly string[] };
@@ -351,7 +341,7 @@ export const noTurnEndWithUndeclaredFiles = refuses({
 
 export const briefRules = [
   noStartWhereNothingCanBeWritten, noStartWithoutArtifact, noStartWithArtifactOutside, noStartWithoutDuration, noStartWithFilesNotUnderstood, noAddedFilesNotUnderstood,
-  noStartForUnknownTask, noBriefForUnknownTask, noStartUnderNameOfSeveralTasks, noStartUnderNameOfAnotherTask, noBriefUnderNameNotOfItsTask,
+  noStartForUnknownTask, noStartUnderNameOfSeveralTasks, noStartUnderNameOfAnotherTask, noBriefUnderNameNotOfItsTask,
   noStartWithoutItsBrief, noStartWithChangedBrief, noStartWithBriefOfAnother, noStartWithoutSearchForReuse,
   noPrototypeForTask, noPrototypeWithoutItsWorktree, noPrototypeWriteWhereItShips,
   noBriefOverAnotherDocument, noBriefFromChangedSection, noLabelInTaskSection, noBriefNamingUnknownTool,

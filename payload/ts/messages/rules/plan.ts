@@ -6,6 +6,7 @@ import { KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/t
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/plan/rules.ts";
 import type { PlanFault } from "../../domain/plan/types.ts";
+import { tasksOfPlan } from "../tasks-of-plan.ts";
 import type { Wordings } from "../wording.ts";
 
 const listed = (words: readonly string[]): string => words.join(", ");
@@ -142,7 +143,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "fixes-are-forecast": ({ found }) => `bionic: the plan does not say how many fixes it expects${found === "" ? "" : `: its line says “${found}”`}. Add a whole number to its head, as \`fix-forecast: 3\`.`,
 
   // ---- a task that a call names, and dropping one
-  "named-task-is-of-the-plan": ({ task, tasks }) => `bionic: the plan has no task ${task}, so nothing was done. ${tasks.length === 0 ? "It has no task at all." : `Its tasks are ${listed(tasks)}.`} Name one of the plan's. One that is still to be made is written into the plan first, and task add then registers it.`,
+  "named-task-is-of-the-plan": ({ task, tasks }) => `bionic: the plan has no task ${task}, so nothing was done. ${tasksOfPlan({ tasks })} Name one of the plan's. One that is still to be made is written into the plan first, and task add then registers it.`,
   "named-task-can-be-read": ({ task, columns, why, found }) =>
     `bionic: the plan's row of ${task} is not understood, so nothing was done. ${each(columns, (column, at) => `${column === "" ? "The row" : `\`${column}\``} ${FAULT_OF_A_ROW[at(why)]?.(at(found)) ?? at(why)}`)}. Mend the row and make this call again.`,
   "no-start-outside-the-approved-plan": ({ task, isApproved }) => (isApproved

@@ -7,7 +7,7 @@ import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { read } from "../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-record.ts";
-import { type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
+import { type DeclaredMessage, type FactsByMessage, wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../../payload/ts/messages/rule.ts";
 import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import type { World } from "../start/planted.ts";
@@ -20,6 +20,11 @@ import { valueOf } from "./value-of.ts";
 
 export const message = <Name extends keyof FactsByMessage>(name: Name, facts: FactsByMessage[Name]): string => wordingOfMessage<Name>({ message: name, facts });
 export const ruled = <Name extends keyof FactsByRule>(rule: Name, facts: FactsByRule[Name]): string => wordingOfRule({ rule, facts });
+
+/** A rule with what it refuses for, and its words. */
+export type RuleSaid = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
+export const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
+export const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
 
 /** What a tool answers, and whether that is a failure: its words, one part after the other. */
 export type Answer = readonly [words: string, failed: boolean];

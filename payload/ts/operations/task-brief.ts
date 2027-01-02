@@ -7,17 +7,18 @@ import { type Digest, digestOf } from "../core/text/digest.ts";
 import { pathIn } from "../core/text/paths.ts";
 import type { Timestamp } from "../core/time.ts";
 import {
-  noBriefForUnknownTask, noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
+  noBriefFromChangedSection, noBriefNamingUnknownTool, noBriefOverAnotherDocument, noBriefUnderNameNotOfItsTask, noLabelInTaskSection,
 } from "../domain/agents/briefs.ts";
 import { agentName, filesAdded, isOpen } from "../domain/agents/entries.ts";
 import { nameForTheTask, type PagesRead, pathsOfATask, pinsIn, shellTestsOf, toolsNamedIn } from "../domain/agents/task-brief.ts";
 import type { AgentEntry } from "../domain/agents/types.ts";
 import { ownCallsSince, rangeToRead } from "../domain/evidence/reading-asked.ts";
 import { causeName, type QuestionAsRead, type Reading, readingsIn, type RecordedCause, toldAs } from "../domain/evidence/reviews.ts";
-import { namedTaskCanBeRead } from "../domain/plan/drop-rules.ts";
+import { namedTaskCanBeRead, namedTaskIsOfThePlan } from "../domain/plan/drop-rules.ts";
 import { readPlan } from "../domain/plan/reader.ts";
 import { questionsOf } from "../domain/plan/readers.ts";
 import type { Plan, PlanFault, ReviewQuestion, Task } from "../domain/plan/types.ts";
+import { namesAnything } from "../domain/plan/tasks.ts";
 import { stateOfTask } from "../domain/report/work.ts";
 import { entriesOfKind } from "../domain/run/entries.ts";
 import { approvedTextIsKept } from "../domain/run/rules.ts";
@@ -43,7 +44,7 @@ import { failsOnUnread, recordAt, why } from "./kept.ts";
 import { headOfBranch } from "./landings.ts";
 import { documentOf, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed } from "./reviews.ts";
-import { approvalsOf, branchOf, CONFIGURATION, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
+import { approvalsOf, branchOf, CONFIGURATION, listedSinceTheBase, proseOf, type RunUnderWay, runUnderWay } from "./run-read.ts";
 import { addToRun } from "./runs.ts";
 import { planUnderWay } from "./step-facts.ts";
 
@@ -71,8 +72,8 @@ export async function workOf(run: RunState, { caller: { session }, store }: Call
 export const rowsNotRead = (faults: readonly PlanFault[]): readonly string[] => [...new Set(faults.flatMap(({ in: at }) => (at.part === "task" ? [at.task] : [])))];
 /** The agents that have a task and have not ended, by their names. */
 export const agentsWith = (task: TaskId, agents: readonly AgentEntry[]): readonly string[] => agents.filter((entry) => entry.task === task && isOpen(entry)).map(agentName);
-/** What a task is for. A cell that says there is nothing has a sign and no letter. */
-export const servedBy = ({ serves }: Task): readonly string[] => serves.filter((one) => /[A-Za-z0-9]/.test(one));
+/** What a task is for. */
+export const servedBy = ({ serves }: Task): readonly string[] => serves.filter(namesAnything);
 
 // ---- the plan as it was approved
 
@@ -124,7 +125,7 @@ export interface MadeBrief {
   readonly hasSection: boolean;
 }
 
-const OF_THE_PLAN = [noBriefForUnknownTask, namedTaskCanBeRead] as const;
+const OF_THE_PLAN = [namedTaskIsOfThePlan, namedTaskCanBeRead] as const;
 const OF_ITS_TASK = [noBriefUnderNameNotOfItsTask] as const;
 const OVER = [noBriefOverAnotherDocument] as const;
 const AS_APPROVED = [noBriefFromChangedSection] as const;
@@ -207,7 +208,7 @@ async function partsOf(task: Task, { work, name, section, approvedAt, head }: Of
   const branch = await branchOf(project, header.workingBranch, header.base, proseOf(project, configuration.values));
   const mended = [...run.resolutions, ...run.causeLinks].filter((one) => one.task === task.id);
   const questions = task.kind !== "review" && mended.length === 0 ? []
-    : await questionsReviewed({ run, plan: work.plan, main: project, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: [] });
+    : await questionsReviewed({ run, plan: work.plan, main: project, branch: listedSinceTheBase(branch), tests: [] });
 
   const paths = pathsOfATask(task, { folder: recordFolder, pages: pagesRead(run) });
   const files = [...new Set([...paths.files, ...agents.filter((entry) => entry.task === task.id).flatMap(filesAdded)])];

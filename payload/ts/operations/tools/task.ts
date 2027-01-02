@@ -16,10 +16,11 @@ import {
   dropFollowsTheApprovedPlan, namedTaskCanBeRead, namedTaskIsOfThePlan, noDropOfLandedTask, noDropOfTaskAtWork, noStartOfLandedTask, noStartOutsideTheApprovedPlan,
 } from "../../domain/plan/drop-rules.ts";
 import { writesCode } from "../../domain/plan/files.ts";
+import { changeOf } from "../../domain/monitor/news-and-actions.ts";
 import { titleOf } from "../../domain/plan/tasks.ts";
 import type { Task } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
-import { runCanBeRead } from "../../domain/run/rules.ts";
+import { isOver } from "../../domain/steps/questions.ts";
 import type { RunState, TaskState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { lineOfTheBrief } from "../../messages/tell/task.ts";
@@ -33,7 +34,7 @@ import { tried } from "../kept.ts";
 import { checkOfALanding, headOfBranch, joinedBy, placeOfALanding } from "../landings.ts";
 import { unrecordedReadings } from "../review-files.ts";
 import { type BranchFollowed, followedBranchOf, type RunUnderWay } from "../run-read.ts";
-import { addToRun, openRunOf, runAskedAbout } from "../runs.ts";
+import { addToRun, openRunOf, planIsGone, runAskedAbout } from "../runs.ts";
 import { mergeOf, type SeenMerge, worktreesOfRun } from "../step-facts.ts";
 import { agentsWith, approvedPlanOf, briefMade, rowsNotRead, servedBy, tasksIn, type Work, workOf } from "../task-brief.ts";
 import { worktreeMade } from "./worktree.ts";
@@ -50,13 +51,12 @@ async function workToChange(called: Called): Promise<WorkOfACall> {
   const own = await openRunOf(called);
   return own.ok ? await workIn(own.value.run, called) : { answer: own.error };
 }
-const READ = [runCanBeRead] as const;
 /** The run a call that only reads is about, which may be closed. */
 async function workAskedAbout(called: Called): Promise<WorkOfACall> {
   const asked = await runAskedAbout(called);
   if (!asked.ok) return { answer: asked.error };
   const { run, plan } = asked.value;
-  return plan === null ? { answer: not(...consult(READ, { run: run.run, record: "read", plan: "absent" }, openedIn(READ, called), "never")) } : await workIn(run, called);
+  return plan === null ? { answer: planIsGone(run.run, called) } : await workIn(run, called);
 }
 
 /** The plan's rows by their ids, as the rules on a named task take them. One that is not understood is a row of the plan all the same. */
@@ -263,11 +263,9 @@ export async function listTasks({ given: { landed, ordered }, ...called }: Calle
   );
 }
 
-/** When a task was over. Null where it is not. */
-const overAt = (state: TaskState): string | null => (state.is === "landed" ? state.landed.at : state.is === "dropped" ? state.dropped.at : null);
 /** What is over comes first, as it ended, then what is at work, and then what has not started, as it is to start. */
 function inOrder(tasks: readonly TaskId[], run: RunState, order: readonly TaskStart[]): readonly TaskId[] {
-  const over = tasks.flatMap((id) => { const at = overAt(stateOfTask(run, id)); return at === null ? [] : [{ id, at }]; }).toSorted((one, other) => byBytes(one.at, other.at)).map(({ id }) => id);
+  const over = tasks.flatMap((id) => { const state = stateOfTask(run, id); return isOver(state.is) ? changeOf(state).map((at) => ({ id, at })) : []; }).toSorted((one, other) => byBytes(one.at, other.at)).map(({ id }) => id);
   const toStart = order.map(({ task }) => task).filter((id) => tasks.includes(id));
   return [...over, ...tasks.filter((id) => !over.includes(id) && !toStart.includes(id)), ...toStart];
 }

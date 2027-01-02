@@ -1,6 +1,7 @@
 // What a pass of the monitor sees: the run a session directs, its plan, its agents and what git says of its branch, all read at one
 // moment. It starts nothing and changes nothing. What no record says yet is handed on as not known, and nobody is told of it.
-import type { AgentId, RunName, SessionId, WorktreeId } from "../core/ids.ts";
+import type { AgentId, Id, RunName, SessionId, WorktreeId } from "../core/ids.ts";
+import { type Result, succeeded } from "../core/result.ts";
 import { climbs } from "../core/text/paths.ts";
 import { secondsBetween, type Timestamp } from "../core/time.ts";
 import { orderOfTaskStarts, tasksThatStartNow, writingAgentsAllowed } from "../domain/admission/start-rules.ts";
@@ -25,13 +26,14 @@ import { approvalOf, PLAN } from "../domain/steps/approvals.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
 import { renderedDocument } from "../formats/documents/rendered-document.ts";
 import { readWrittenDocument, type WrittenDocument } from "../formats/documents/written-document.ts";
-import { pathOf, read } from "../formats/format.ts";
+import { type NotRead, pathOf, read } from "../formats/format.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readBytes } from "../system/files.ts";
 import { type Commit, COMMANDS } from "../system/git.ts";
-import { standing } from "../system/paths.ts";
+import type { NotOwned } from "../system/owned.ts";
+import { standing, type Unread } from "../system/paths.ts";
 import { runsWith } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
@@ -49,11 +51,16 @@ const ANSWER_MS = 20_000;
 
 // ---- one agent
 
+/** The text of the brief that stands under a name in a run. Null where there is none. */
+export async function briefKept(ids: { readonly run: RunName; readonly document: Id<"document"> }, store: Store): Promise<Result<string | null, NotOwned | Unread | NotRead>> {
+  const file = read(renderedDocument, await readKept(pathOf(store.state, renderedDocument.place, ids)));
+  return !file.ok ? file : succeeded(file.value.found && file.value.value.head.document === "brief" ? file.value.value.body : null);
+}
 /** What an agent was told to do, by its rendered brief. Null where it has none, or where that could not be read. */
 export async function briefOf({ run, brief }: Pick<AgentEntry, "run" | "brief">, store: Store): Promise<Brief | null> {
   if (run === null || brief === null) return null;
-  const file = read(renderedDocument, await readKept(pathOf(store.state, renderedDocument.place, { run, document: brief })));
-  return file.ok && file.value.found && file.value.value.head.document === "brief" ? readBrief(file.value.value.body) : null;
+  const text = await briefKept({ run, document: brief }, store);
+  return text.ok && text.value !== null ? readBrief(text.value) : null;
 }
 
 export interface AgentAsked {

@@ -66,10 +66,13 @@ export function readTasks(document: WrittenDocument): { readonly tasks: Readonly
   return { tasks: new Map([...tasks].filter(([id]) => times.get(id) === 1)), faults };
 }
 
+/** Whether a cell's words name anything: one that says there is nothing has a sign and no letter. */
+export const namesAnything = (words: string): boolean => /[A-Za-z0-9]/.test(words);
+
 function readRow(cell: (column: Column) => string, ids: ReadonlySet<string>, inRow: InRow): { readonly task: Task | null; readonly faults: readonly PlanFault[] } {
   const does = cell("task");
   const [id, step, kind, questions] = [idIn(cell("id")), stepIn(cell("step")), kindIn(cell("kind")), questionsIn(does)];
-  const needs = listed(cell("deps")).filter((words) => /[A-Za-z0-9]/.test(words)).map((words) => ({ words, need: needIn(words) }));
+  const needs = listed(cell("deps")).filter(namesAnything).map((words) => ({ words, need: needIn(words) }));
 
   const notUnderstood = (column: Column): PlanFault => (cell(column) === "" ? inRow(column, "missing", null) : inRow(column, "not-understood", cell(column)));
   const faults = [
@@ -174,5 +177,5 @@ function fileIn(words: string): readonly TaskFile[] {
 /** An artifact in the project's folder of documents is named from that folder. */
 function artifactIn(words: string): string | null {
   const path = pathIn(words).replace(/^\.bionic\/docs\//, "");
-  return path === "none" || !/[A-Za-z0-9]/.test(path) ? null : path;
+  return path === "none" || !namesAnything(path) ? null : path;
 }

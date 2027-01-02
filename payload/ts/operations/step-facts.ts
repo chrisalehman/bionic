@@ -36,7 +36,7 @@ import { ask, tipOfIntegration } from "./git-answers.ts";
 import { idsKept } from "./kept.ts";
 import { designOf, documentOf, faultsOfPlan, planOfRun, pointedFrom } from "./plan-written.ts";
 import { questionsReviewed, releaseChecksIn } from "./reviews.ts";
-import { approvalsOf, branchOf, commandOf, fullTestRunsIn, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
+import { approvalsOf, branchOf, commandOf, fullTestRunsIn, listedSinceTheBase, mustBeRead, proseOf, type RunUnderWay, type SeenBranch, withChoices } from "./run-read.ts";
 
 export interface AskedFacts extends RunUnderWay, AskedStep {
   /** What only a commit brings with it. Null where the run is to take the step. */
@@ -78,7 +78,7 @@ export async function stepFacts(asked: AskedFacts): Promise<FactsOfAStep> {
   const criteria = criteriaOf({ plan: document, design });
   const isOfTheDesign = approvalIn(approvals, APPROVED_AT[2]).is === "standing";
   const named = criteria.flatMap(({ cell }) => testNamedIn(cell("test")) ?? []);
-  const questions = await questionsReviewed({ run, plan, main, branch: branch.base === null || typeof branch.sinceTheBase === "string" ? null : { base: branch.base, since: branch.sinceTheBase }, tests: named });
+  const questions = await questionsReviewed({ run, plan, main, branch: listedSinceTheBase(branch), tests: named });
   const judged = await judgedCriteria({ asked, plan, criteria, questions, said, command, head, branch, isOfTheDesign, isSeen: (criterion) => approvalIn(approvals, criterion).is === "standing" });
   const states = judged.map(({ criterion, state }) => ({ criterion, state }));
 

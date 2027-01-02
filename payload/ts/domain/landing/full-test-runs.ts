@@ -3,6 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { folderOf } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
 import { typedIn } from "../../core/text/typed-command.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
@@ -10,7 +11,7 @@ import { isReadOnly } from "../agents/roles.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import { matching } from "../plan/files.ts";
+import { isPattern, isShellTest, namedByOneOf } from "../plan/files.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
@@ -58,9 +59,9 @@ interface OfATask {
   /** Whether the project's own runner is there and takes the files it is to run alone. */
   readonly runsTheseAlone: boolean;
 }
-const isShellTest = (file: string): boolean => file.endsWith(".test.sh");
 /** The runner takes a file by its name, and only one that lies beside it. */
-const OF_THE_RUNNER = new RegExp(`^${RUNNER.slice(0, RUNNER.lastIndexOf("/") + 1)}([^/]+)$`);
+export const BESIDE_THE_RUNNER = folderOf(RUNNER);
+const OF_THE_RUNNER = new RegExp(`^${BESIDE_THE_RUNNER}/([^/]+)$`);
 /**
  * A test of the shell is the runner's where it takes it, and runs by itself where it does not. Any other is run by the project's command for
  * one file. A task whose tests cannot all be run so has no command: one that left some out would be taken for a pass of them all.
@@ -70,9 +71,8 @@ export const commandOfATasksTestRun = chooses({
   decides: "The test run of a task is one command for the test files the task names, and for no others: the project's runner for those it takes, and the project's command for one file for each of the rest.",
   appliesTo: "tool",
   decide: ({ files, named, testCommand, runsTheseAlone }: OfATask): { readonly command: string | null; readonly tests: readonly string[] } => {
-    const patterns = (named ?? []).map(matching);
-    // A path with a mark that stands for any name is of no one file.
-    const tests = [...new Set(files)].filter((file) => !/[*?]/.test(file) && (isShellTest(file) || patterns.some((one) => one.test(file))));
+    const isNamed = namedByOneOf(named ?? []);
+    const tests = [...new Set(files)].filter((file) => !isPattern(file) && (isShellTest(file) || isNamed(file)));
     const command = testCommand === null || isBlank(testCommand) ? null : testCommand;
     const isTaken = (file: string): boolean => runsTheseAlone && OF_THE_RUNNER.test(file) && (isShellTest(file) || command === null);
     const ofTheRunner = tests.filter(isTaken).map((file) => file.replace(OF_THE_RUNNER, "$1"));

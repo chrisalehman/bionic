@@ -7,36 +7,29 @@ import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { readBrief } from "../../payload/ts/domain/agents/brief-reader.ts";
-import type { FactsByRule } from "../../payload/ts/domain/declared.ts";
 import { commandOfALandingCheck } from "../../payload/ts/domain/landing/check.ts";
 import { documentCopy } from "../../payload/ts/formats/claims/document-copy.ts";
-import { write } from "../../payload/ts/formats/format.ts";
-import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
-import type { DeclaredMessage, FactsByMessage } from "../../payload/ts/messages/message.ts";
+import type { FactsByMessage } from "../../payload/ts/messages/message.ts";
+import type { ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { idOf } from "../formats/samples.ts";
 import { session, SHIPPED, type World } from "../start/planted.ts";
 import type { Called, Caller } from "../stub/claude-code.ts";
 import { type Entry, headOf, kept, open, type Setting, worldOf } from "../support/guarded-command.ts";
 import { git } from "../support/host.ts";
-import { CORE, keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
+import { keepLines, keptAt, lineOf, SESSION } from "../support/recorded-session.ts";
 import { at } from "../support/rule-cases.ts";
 import { committed, keepInRun, planAt, put, RUN, runEntriesOf } from "../support/run-on-disk.ts";
-import { message, ruled } from "../support/tool-answers.ts";
+import type { Arguments } from "../support/sample-calls.ts";
+import { call, type RuleSaid, ruleSays, says } from "../support/tool-answers.ts";
 import { ALONE, keepAgent, turnedAway } from "../support/two-runs.ts";
 
 const LIMIT = 60_000;
-type Given = Readonly<Record<string, unknown>>;
 // What stands for a part of a text.
 const containing: (text: string) => unknown = expect.stringContaining;
 const matching: (pattern: RegExp) => unknown = expect.stringMatching;
-/** A call with the principal's yes, which a tool that asks for none never sees. */
-const call = (claude: Caller, tool: string, given: Given = {}): Promise<Called> => claude.call(`${OWN_TOOL}${tool}`, given, { answers: "person-yes" });
-const answerOf = async (claude: Caller, tool: string, given: Given = {}): Promise<Called["result"]> => (await call(claude, tool, given)).result;
+const answerOf = async (claude: Caller, tool: ToolName, given: Arguments = {}): Promise<Called["result"]> => (await call(claude, tool, given)).result;
 
-type Said = { readonly [Name in keyof FactsByRule]: readonly [Name, FactsByRule[Name]] }[keyof FactsByRule];
-const ruleSays = <Name extends keyof FactsByRule>([rule, facts]: readonly [Name, FactsByRule[Name]]): string => ruled(rule, facts);
-const says = ({ message: name, facts }: DeclaredMessage): string => message(name, facts);
-const refused = (...said: readonly Said[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
+const refused = (...said: readonly RuleSaid[]) => ({ failed: true, text: said.map(ruleSays).join("\n\n") });
 const did = (...said: readonly string[]) => ({ failed: false, text: said.join("\n\n") });
 
 const [T1, T2] = [idOf("task", "T1"), idOf("task", "T2")];
@@ -51,7 +44,7 @@ const digger = (one: World, task = "T1", name = `digger-${task}`) => keepAgent(o
 const row = (id: string, { step = "4", kind = "build", does = "Dig the pond", deps = "-", size = "30", serves = "-", files = `${id.toLowerCase()}.ts`, artifact = "-" } = {}): string => `| ${[id, step, kind, does, deps, size, serves, files, artifact].join(" | ")} |`;
 
 /** One who may not call it is told so, and nothing is recorded: an agent, where only the orchestrator may, and the main thread of another session. */
-function notForOthers(tool: "task_drop" | "task_brief" | "task_start", given: Given, by: readonly ("agent" | "another-session")[]): void {
+function notForOthers(tool: "task_drop" | "task_brief" | "task_start", given: Arguments, by: readonly ("agent" | "another-session")[]): void {
   for (const who of by) {
     test(`${who === "agent" ? "an agent" : "the main thread of another session"} is turned away, and nothing is recorded`, async () => {
       const one = worldOf({});
@@ -95,7 +88,7 @@ describe("DROP", () => {
     expect(text).not.toContain("T2-walk");
   }, LIMIT);
 
-  const REFUSED: Readonly<Record<string, Setting & { readonly task?: string; readonly says: Said }>> = {
+  const REFUSED: Readonly<Record<string, Setting & { readonly task?: string; readonly says: RuleSaid }>> = {
     "no task of the plan": { task: "T9", says: ["named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] }] },
     "a task of a plan that is not in force": { step: 3, unapproved: true, says: ["drop-follows-the-approved-plan", { task: "T1", step: 3 }] },
     "a task that has landed": { then: (one) => keep(one, started(T1), landed(one, T1)), says: ["no-drop-of-landed-task", { task: "T1" }] },
@@ -123,7 +116,7 @@ describe("DROP", () => {
 // ---- what cannot be read
 
 describe("UNREAD", () => {
-  const CALLS: readonly (readonly [string, Given])[] = [["task_list", {}], ["task_show", { task: "T1" }], ["task_brief", { task: "T1" }], ["task_drop", { task: "T1", why: "no need" }]];
+  const CALLS: readonly (readonly [ToolName, Arguments])[] = [["task_list", {}], ["task_show", { task: "T1" }], ["task_brief", { task: "T1" }], ["task_drop", { task: "T1", why: "no need" }]];
 
   test("where the record of another session cannot be read whole, each answer says that there may be an agent it does not name", async () => {
     const one = worldOf({});
@@ -248,16 +241,11 @@ describe("SHOW", () => {
   test("a task is shown as the plan has it, with its state, its agent and the worktree it is done in, and the same after the core was ended", async () => {
     const one = worldOf({
       tasks: [row("T1", { does: "Dig the pond. It is deep", serves: "R1, AC-1.2", files: "a.ts, b.ts", artifact: "record/w/T1.md" }), row("T2")],
-      worktrees: { "T1-pond": { agent: "digger-T1", task: "T1" }, "T2-walk": { agent: "walker", task: "T2" } }, run: [started(T1, "T1-pond")],
+      // A task of another run may have the same id, and its worktree is none of this run's.
+      worktrees: { "T1-pond": { agent: "digger-T1", task: "T1" }, "T2-walk": { agent: "walker", task: "T2" }, "T1-well": { task: "T1", run: "another" } }, run: [started(T1, "T1-pond")],
     });
     digger(one);
     const path = join(one.project, ".worktrees/T1-pond");
-    // A task of another run may have the same id, and its worktree is none of this run's.
-    const another = join(one.project, ".worktrees/T1-well");
-    git(one.project, "worktree", "add", "-q", "-b", "wt/T1-well", another);
-    put(keptAt(one, worktreeOwner.place, { worktree: "T1-well" }), write(worktreeOwner, {
-      at: at(1), core: CORE, session: idOf("session", SESSION), call: null, override: null, run: idOf("run", "another"), task: T1, agentName: null, path: another, branch: "wt/T1-well", base: headOf(another),
-    }));
     await using claude = open(one);
     const result = await show(claude);
     expect(result.failed).toBe(false);
@@ -370,7 +358,7 @@ const madeAs = (task: string, name: string, other: Partial<FactsByMessage["task-
 
 describe("BRIEF", () => {
   const BRIEF = "task_brief";
-  const brief = (claude: Caller, given: Given = { task: "T1" }) => answerOf(claude, BRIEF, given);
+  const brief = (claude: Caller, given: Arguments = { task: "T1" }) => answerOf(claude, BRIEF, given);
   const rendered = (one: World): readonly Entry[] => entriesOf(one, "document-rendered");
   const T1_ROW = row("T1", { does: "Dig the pond. It is deep", serves: "R1, AC-1.2", files: "a.ts, record/w/T1.md" });
 
@@ -470,8 +458,8 @@ describe("BRIEF", () => {
 
   const change = (from: string, to: string) => (one: World): void => put(planAt(one), readFileSync(planAt(one), "utf8").replace(from, to));
   const WITH_SECTION = [T1_ROW, row("T2"), ...section("T1", "Dig.", REUSE)];
-  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Given; readonly says: Said }>> = {
-    "no task of the plan": { given: { task: "T9" }, says: ["no-brief-for-unknown-task", { task: "T9", tasks: ["T1", "T2"] }] },
+  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Arguments; readonly says: RuleSaid }>> = {
+    "no task of the plan": { given: { task: "T9" }, says: ["named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] }] },
     "a task whose row is not understood": { tasks: [row("T1", { kind: "digging" }), row("T2")], says: ["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }] },
     "an agent's name of another task": { given: { task: "T1", agent: "walker-T2" }, says: ["no-brief-under-name-not-of-its-task", { name: "walker-T2", task: "T1", ofName: ["T2"] }] },
     "a document that bionic did not make there": { then: (one) => put(briefAt(one, "T1"), "by hand\n"), says: ["no-brief-over-another-document", { path: `.bionic/state/runs/${RUN}/T1/document.md` }] },
@@ -600,7 +588,7 @@ describe("BRIEF", () => {
 
 describe("START", () => {
   const START = "task_start";
-  const start = (claude: Caller, given: Given = { task: "T1" }) => answerOf(claude, START, given);
+  const start = (claude: Caller, given: Arguments = { task: "T1" }) => answerOf(claude, START, given);
   const begun = (one: World): readonly Entry[] => entriesOf(one, "task-started");
   const ARTIFACT = "record/w/T1.md";
   const T1_ROW = row("T1", { does: "Dig the pond. It is deep · complexity: standard", files: `a.ts, ${ARTIFACT}` });
@@ -706,7 +694,7 @@ describe("START", () => {
   }, LIMIT);
 
   const HALT = { words: "stop", at: at(1) } as const;
-  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Given; readonly brief?: string; readonly says: readonly Said[] | ((one: World) => readonly Said[]) }>> = {
+  const REFUSED: Readonly<Record<string, Setting & { readonly given?: Arguments; readonly brief?: string; readonly says: readonly RuleSaid[] | ((one: World) => readonly RuleSaid[]) }>> = {
     "no task of the plan": { given: { task: "T9" }, says: [["named-task-is-of-the-plan", { task: "T9", tasks: ["T1", "T2"] }]] },
     "a task whose row is not understood": { tasks: [row("T1", { kind: "digging" }), row("T2")], says: [["named-task-can-be-read", { task: "T1", columns: ["kind"], why: ["not-understood"], found: ["digging"] }]] },
     "a task that has landed": { then: (one) => keep(one, started(T1), landed(one, T1)), says: [["no-start-of-landed-task", { task: "T1" }]] },

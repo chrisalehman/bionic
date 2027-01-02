@@ -15,8 +15,6 @@ import {
 import type { Task } from "../../domain/plan/types.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { addEntry, notKept } from "../../formats/change.ts";
-import { renderedDocument } from "../../formats/documents/rendered-document.ts";
-import { pathOf, read } from "../../formats/format.ts";
 import { type WorktreeOwner, worktreeOwner } from "../../formats/records/worktree-owner.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { type Commit, COMMANDS } from "../../system/git.ts";
@@ -24,7 +22,7 @@ import { freeDiskAt, roomTakenBy } from "../../system/load.ts";
 import { type NotOwned, worktreesFolder } from "../../system/owned.ts";
 import { resolved, standing } from "../../system/paths.ts";
 import { deadlineIn } from "../../system/signals.ts";
-import { passOverWorktrees, readKept, type Store } from "../../system/store.ts";
+import { passOverWorktrees, type Store } from "../../system/store.ts";
 import { type InputOf, lastOfWorktree, namedPath } from "../asked.ts";
 import { byThisCore, type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type Checkout, checkoutOf, known, projectHere, worktreeOf } from "../checkout.ts";
@@ -32,6 +30,7 @@ import { askInTime, faultOfGit, toldByGit } from "../git-answers.ts";
 import { tried, why } from "../kept.ts";
 import { runUnderWay } from "../run-read.ts";
 import { openRunOf } from "../runs.ts";
+import { briefKept } from "../seen.ts";
 import { planUnderWay } from "../step-facts.ts";
 
 type Said = ToolAnswer["says"];
@@ -42,9 +41,9 @@ type Said = ToolAnswer["says"];
 async function briefUnder(name: string, run: RunName, store: Store): Promise<string | null> {
   const document = parseId("document", name);
   if (!document.ok) return null;
-  const file = read(renderedDocument, await readKept(pathOf(store.state, renderedDocument.place, { run, document: document.value })));
-  if (!file.ok) throw new Error(`the brief of ${name} was not read: ${why(file.error)}`);
-  return file.value.found ? file.value.value.body : null;
+  const text = await briefKept({ run, document: document.value }, store);
+  if (!text.ok) throw new Error(`the brief of ${name} was not read: ${why(text.error)}`);
+  return text.value;
 }
 
 // ---- making one

@@ -8,13 +8,12 @@ import { fullTestRunIsDue, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, p
 import {
   limitsMeasured, missedLimitsAreThereToMeasure, missedTimeLimitIsCleared, NO_RESULT, printedByTheRun, resultOfTheTimedTests, standOfTheTimedTests, timedTestsHaveAResult, type TimedTests,
 } from "../../domain/landing/timed-tests.ts";
-import { runCanBeRead } from "../../domain/run/rules.ts";
 import type { RunState } from "../../domain/run/types.ts";
 import { notKept } from "../../formats/change.ts";
 import { readAnyText } from "../../system/files.ts";
 import { type Called, did, not, openedIn, type ToolAnswer } from "../caller.ts";
 import { type BranchFollowed, changeOf, followedBranchOf, runUnderWay } from "../run-read.ts";
-import { addToRun, openRunOf, runAskedAbout, runOf } from "../runs.ts";
+import { addToRun, openRunOf, planIsGone, runAskedAbout, runOf } from "../runs.ts";
 import { otherSessionsOf } from "../sessions.ts";
 import { planUnderWay } from "../step-facts.ts";
 import type { ReportedTimedRun } from "../timed-tests.ts";
@@ -53,7 +52,7 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
   if (!asked.ok) return asked.error;
   const { run, plan } = asked.value;
   if (run.closed !== null) return did({ message: "regression-of-closed-run", facts: { run: run.run } });
-  if (plan === null) return not(...consult(UNREAD, { run: run.run, record: "read", plan: "absent" }, openedIn(UNREAD, called), "never"));
+  if (plan === null) return planIsGone(run.run, called);
 
   const seen = await branchNow(run, called);
   if (!seen.ok) return seen.error;
@@ -77,7 +76,6 @@ export async function regressionStatus(called: Called): Promise<ToolAnswer> {
     ...nextCommand(now, called).says,
   );
 }
-const UNREAD = [runCanBeRead] as const;
 
 // ---- the time limits that were missed
 

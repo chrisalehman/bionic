@@ -20,7 +20,7 @@ import { readBytes } from "../system/files.ts";
 import { holds } from "../system/paths.ts";
 import type { Store } from "../system/store.ts";
 import type { Working } from "./apply.ts";
-import { byThisCore, type Called, type ToolAnswer } from "./caller.ts";
+import { byThisCore, type Called, openedIn, type ToolAnswer } from "./caller.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
 /** A run that was read whole, with the moment of its last entry, or of its beginning where it has none yet. */
@@ -104,6 +104,11 @@ export async function openRunOf({ caller: { run: of }, store }: Pick<Called, "ca
     : consult([runCanBeRead] as const, unread, [], "never");
   return says.length > 0 || run === null || plan === null ? failed({ did: false, says }) : succeeded({ run, plan });
 }
+
+const READ = [runCanBeRead] as const;
+/** What a tool answers that needs the plan of a run where that file is gone. */
+export const planIsGone = (run: RunName, called: Pick<Called, "opened">): ToolAnswer =>
+  ({ did: false, says: consult(READ, { run, record: "read", plan: "absent" }, openedIn(READ, called), "never") });
 
 export interface RunsOfProject {
   /** Closed ones too, in the order of their names. */

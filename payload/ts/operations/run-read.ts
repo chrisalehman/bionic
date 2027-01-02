@@ -20,7 +20,7 @@ import { commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, workUnder
 import { RUNNER } from "../domain/shell-command/kinds.ts";
 import { type StatedInterval, timeBetweenPasses } from "../domain/monitor/what-stands.ts";
 import { isOfTheTimedTests, type TimedTests } from "../domain/landing/timed-tests.ts";
-import { matching, writesCode } from "../domain/plan/files.ts";
+import { namedByOneOf, writesCode } from "../domain/plan/files.ts";
 import { USUAL_FULL_TEST_RUNS } from "../domain/plan/scales.ts";
 import { isBuilding } from "../domain/plan/steps.ts";
 import type { Plan, PlanHeader, Task } from "../domain/plan/types.ts";
@@ -159,6 +159,9 @@ export interface SeenBranch {
   /** What was committed after one commit of the branch. */
   readonly since: (commit: Commit) => CommitsSince;
 }
+/** The commits since the one the run began at, as a review is read by them. Null where git did not list them. */
+export const listedSinceTheBase = ({ base, sinceTheBase }: Pick<SeenBranch, "base" | "sinceTheBase">): { readonly base: Commit; readonly since: Exclude<CommitsSince, string> } | null =>
+  (base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase });
 /** The branch is listed once from the commit the run began at, and what came after a later one is a part of that list. */
 export async function branchOf(project: string, name: string | null, base: string | null, prose: ProseOfProject): Promise<SeenBranch> {
   const [head, from] = await Promise.all([name === null ? null : ask(COMMANDS.commitAt(project, { name: `refs/heads/${name}` })), base === null ? null : ask(COMMANDS.commitAt(project, { name: base }))]);
@@ -179,9 +182,8 @@ export async function commandOf(project: string, head: Commit, settings: Setting
   const files = await ask(COMMANDS.filesAt(project, { commit: head }));
   if (files === null) return null;
   const named = settings["test-files"] ?? null;
-  const patterns = named?.map(matching);
   return commandOfAFullTestRun.decide({
-    testCommand: settings["test-command"] ?? null, files: patterns === undefined ? null : files.filter((file) => patterns.some((one) => one.test(file))).map(shellWord),
+    testCommand: settings["test-command"] ?? null, files: named === null ? null : files.filter(namedByOneOf(named)).map(shellWord),
     regressionCommand: settings["regression-command"] ?? null, hasRunner: files.includes(RUNNER),
   })?.command ?? null;
 }
@@ -250,7 +252,7 @@ export async function followedBranchOf(under: RunUnderWay, plan: Plan, agents: r
   const command = head === null ? null : await commandOf(begun.project, head, configuration.values);
   const { said, underWay, nothing } = await fullTestRunsIn(under, command, since);
   // Which test shows a criterion turns no question, so none is named.
-  const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: base === null || typeof sinceTheBase === "string" ? null : { base, since: sinceTheBase }, tests: [] });
+  const reviewed = await questionsReviewed({ run, plan, main: begun.project, branch: listedSinceTheBase({ base, sinceTheBase }), tests: [] });
   const atStart: RunAtAStart = {
     plan, run, withAnAgent: new Set(agents.filter(isOpen).flatMap(({ task }) => task ?? [])), ofProse: new Set(all.filter((task) => writesProseAlone(task, prose)).map(({ id }) => id)),
     approved, questions: new Map(reviewed.map((one) => [one.question, questionNow(one)])), head: headState(said).is, isHeldByATestRun: false, decisions: [],

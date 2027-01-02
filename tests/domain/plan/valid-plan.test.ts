@@ -505,8 +505,8 @@ describe("task-waits-for", () => {
 
 const two = { tasks: new Map(ids("T1", "T2").map((id) => [id, null] as const)) };
 rule(namedTaskIsOfThePlan, wordings["named-task-is-of-the-plan"], [
-  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are T1, T2.", "task add"]],
-  ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["It has no task at all."]],
+  ["a task the plan does not have", { task: "T3", plan: two }, { task: "T3", tasks: ["T1", "T2"] }, ["has no task T3", "Its tasks are: T1, T2.", "task add"]],
+  ["any task where the plan has none", { task: "T1", plan: { tasks: new Map() } }, { task: "T1", tasks: [] }, ["The plan has no task."]],
 ], [["one of the plan's", { task: "T2", plan: two }]]);
 const faultAt = (task: string, column: string | null, why: PlanFault["why"], found: string | null): PlanFault => ({ line: 1, in: { part: "task", task, column }, why, found });
 const atHead: PlanFault = { line: 1, in: { part: "header", setting: "scale" }, why: "missing", found: null };
